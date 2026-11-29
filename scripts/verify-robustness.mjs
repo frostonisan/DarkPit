@@ -61,4 +61,54 @@ try{
  ok(e.stats.armor.totalMax!==164,'Editable bases and own curve change combat capacity');eq(L.calculate(input).results.armor.total,e.stats.armor.totalMax,'Maj reads live settings');
 }finally{Object.assign(cfg.ratios,saved);P.progression.curves.robustness=curve;}
 const old=L.initialState();old.mode='current';old.umbras.robustness=1;old.attributes.strength=100;eq(L.calculate(old).results.armor.total,888,'Current comparison retains historical formula');
+const C=await import('../docs/js/combat/statistics.js');
+const presence=entity({robustness:150,strength:150});
+eq(C.calculateImposingPresence(presence),49.5,'Calibrated 150 Robustness / 150 Force');
+eq(C.calculateImposingPresence(entity({robustness:150})),39.6,'150 Robustness with no Force');
+eq(C.calculateImposingPresence(entity({strength:150})),0,'Force alone grants no presence');
+eq(C.calculateImposingPresence(entity({imposingPresence:7,strength:150})),7,'Normal source has no Force ratio');
+const autonomous=entity({imposingPresencePlus:7,strength:150});
+eq(C.calculateImposingPresence(autonomous),P.robustnessPresenceDetails(0,150,0,7).value,'Autonomous plus keeps fixed Force ratio');
+eq(C.calculateImposingPresence(frozen),0,'Frozen rank-two Umbra has no presence');
+for(const limit of [150,300,1500])for(const r of [0,1,50,150,151,300,1500])for(const f of [0,50,150,300])for(const fixed of [0,7])for(const plus of [0,5]) {
+ const e=entity({robustness:r,strength:f,imposingPresence:fixed,imposingPresencePlus:plus},limit);
+ const input=L.initialState();Object.assign(input,{mode:'maj',seuilUmbra:limit});input.umbras.robustness=r;input.attributes.strength=f;
+ input.fixed.imposingPresence=fixed;input.plus.imposingPresence=plus;
+ const row=S.getStatSystemResult(e,'imposingPresence'),lab=L.calculate(input).results.imposingPresence;
+ eq(C.calculateImposingPresence(e),row.value,'Combat calculator matches source engine');
+ eq(row.value,lab.total,'Lab matches presence including independent point limits and direct sources');
+ const parts=L.contributions(lab,'maj');eq(parts.fixed+parts.plus+parts.umbra,lab.total,'Lab pools presence once');
+ const card=D.calculateStatsDisplay('robustness',e).umbraPresentation;
+ const entry=card.entries.find(x=>x.stat==='imposingPresence');
+ eq(entry.value,r>0?row.generated:0,'Card shows only the Umbra contribution');
+ eq(entry.total.value,row.value,'Value helper includes all entity sources');
+ ok(!entry.exclusive&&entry.state==='X','Presence is a generated X stat, not a second passive');
+}
+const beforePresence=C.calculateImposingPresence(presence);
+A.destroyEntityArmor(presence);
+eq(C.calculateImposingPresence(presence),beforePresence,'Empty armor cannot disable presence');
+const savedPresence=JSON.parse(JSON.stringify(presence));E.recomputeEntityStats(savedPresence,options);
+eq(C.calculateImposingPresence(savedPresence),beforePresence,'Save/recompute preserves presence without refilling armor');
+eq(savedPresence.stats.armor.current,0,'Presence has no armor refill side effect');
+presence.baseStats.strength=50;E.recomputeEntityStats(presence,options);
+ok(C.calculateImposingPresence(presence)<beforePresence,'Force changes take effect on next read');
+const savedCurve=P.progression.curves.robustness, savedConstant=P.robustnessPresence.constant;
+try {
+ P.progression.curves.robustness={...savedCurve,intensity:4};
+ const value=C.calculateImposingPresence(presence);
+ P.robustnessPresence.constant=savedConstant*2;
+ ok(C.calculateImposingPresence(presence)<value,'Live balance change is not cached between reads');
+} finally {P.progression.curves.robustness=savedCurve;P.robustnessPresence.constant=savedConstant;}
+eq(C.calculateImposingPresence(entity({robustness:150,strength:150},1500)),49.5,'Raising the limit does not renormalize attained ratios');
+ok(C.calculateImposingPresence(entity({robustness:300,strength:300},1500))>49.5,'Growth continues above the 150 anchor');
+let previous=0;
+for(const n of [1,10,50,150,300,1500,1e9,1e100,Number.MAX_VALUE]){
+ const current=P.robustnessPresenceDetails(n,n,0,0,undefined,Number.MAX_VALUE).value;
+ ok(current>=previous&&current<99,'Finite generated curve is monotone and below its asymptote');previous=current;
+}
+eq(C.calculateImposingPresence(entity({imposingPresence:150})),99,'Direct total cannot exceed 99');
+eq(C.calculateImposingPresence(entity({imposingPresence:-50})),0,'Negative direct sources cannot create negative threat');
+const oldPresence=L.initialState();oldPresence.mode='current';oldPresence.umbras.robustness=150;oldPresence.attributes.strength=150;
+oldPresence.fixed.imposingPresence=7;oldPresence.plus.imposingPresence=5;
+eq(L.calculate(oldPresence).results.imposingPresence.total,0,'Historical laboratory does not invent presence');
 console.log(`Robustesse: ${checks} checks passed.`);

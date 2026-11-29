@@ -740,7 +740,7 @@ const hasValue =
       ? Number((resistance.reductionRatio * 100).toFixed(2))
       : resistance?.value ?? calculateResistanceReductionPercent(rawValue);
   }
-  if (['dodge', 'precision', 'bullsEye', 'criticalChance', 'criticalDamage', 'criticalResistance', 'alterationResistance', 'hindranceResistance', 'resilienceTotal', 'equilibreAggroReduction', 'equilibreInvisibleDetection', 'equilibreBalancedAttackChance', 'velocity', 'controlledSpeed', 'agileRetreat'].includes(normalizeStatKey(stat)) && valueTemplate?.includes('%')) rawValue = Number(Number(rawValue).toFixed(2));
+  if (['dodge', 'precision', 'bullsEye', 'criticalChance', 'criticalDamage', 'criticalResistance', 'alterationResistance', 'hindranceResistance', 'resilienceTotal', 'imposingPresence', 'equilibreAggroReduction', 'equilibreInvisibleDetection', 'equilibreBalancedAttackChance', 'velocity', 'controlledSpeed', 'agileRetreat'].includes(normalizeStatKey(stat)) && valueTemplate?.includes('%')) rawValue = Number(Number(rawValue).toFixed(2));
 
   // ✅ Filtre "zéro" uniquement si on dépend de rawValue (pas de value manuel)
   if (!showZero && !isManualValue) {

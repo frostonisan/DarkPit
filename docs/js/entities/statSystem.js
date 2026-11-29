@@ -35,7 +35,7 @@ export const STAT_SYSTEM_ORIGINS = Object.freeze({
   physicalPen: 'brutality', magicalPen: 'inflexion', physicalResistance: 'constitution',
   magicalResistance: 'integrite', dodge: 'adresse', velocity: 'vivacite', precision: 'vision', bullsEye: 'vision',
   controlledSpeed: 'vivacite', fatalSurvival: 'astrality', astralBody: 'astrality',
-  armor: 'robustness', HP: 'vitality', dayHpRegen: 'vitality',
+  armor: 'robustness', imposingPresence: 'robustness', HP: 'vitality', dayHpRegen: 'vitality',
   cognitiveExplosion: 'hypercognition', cognitiveGenerator: 'hypercognition',
   extraLife: 'transcendence', transcendenceTotal: 'transcendence',
   criticalChance: 'criticalPower', criticalDamage: 'criticalPower',
@@ -53,7 +53,7 @@ export const STAT_SYSTEM_ORIGINS = Object.freeze({
 const percentages = new Set(['physicalPen', 'magicalPen', 'physicalResistance', 'magicalResistance',
   'dodge', 'velocity', 'controlledSpeed', 'fatalSurvival', 'astralBody', 'transcendenceTotal', 'criticalChance', 'criticalDamage',
   'criticalResistance', 'alterationResistance', 'hindranceResistance', 'resilienceTotal',
-  'equilibreAggroReduction', 'equilibreInvisibleDetection', 'equilibreBalancedAttackChance',
+  'imposingPresence', 'equilibreAggroReduction', 'equilibreInvisibleDetection', 'equilibreBalancedAttackChance',
   'bloodFuryExecutionChance', 'bloodFuryTargetThreshold', 'bloodThirsty', 'hpBattleRegen',
   'attackCooldownReduc', 'attackPreparationReduc', 'attackExecutionReduc', 'attackRecoveryReduc',
   'attackProjectileSpeed', 'marathon', 'trailer', 'weaponOrfevre', 'weaponCollector']);
@@ -178,6 +178,7 @@ function makeRules() {
   add('equilibreAggroReduction', { ratioPercent: true, attribute: 'intelligence', equilibre: true });
   add('equilibreInvisibleDetection', { ratioPercent: true, attribute: 'agility', equilibre: true });
   add('equilibreBalancedAttackChance', { directPercentage: true });
+  add('imposingPresence', { ratioPercent: true, attribute: 'strength', robustnessPresence: true });
   for (const key of ['bloodFuryExecutionChance', 'bloodFuryTargetThreshold', 'bloodFuryExecutionDamage']) {
     add(key, { bloodExecution: true });
   }
@@ -272,6 +273,7 @@ export function calculateStatSources(inputs, requestedKey = null, { effective = 
         : globalThis.umbraProgression.astralityChanceDetails(umbra, ctx.read('intelligence'), normal, plus, undefined, limit))
         : rule.bloodThirsty ? globalThis.umbraProgression.bloodThirstyDetails(umbra, ctx.read('strength'), normal, plus, undefined, limit)
         : rule.battleRegen ? globalThis.umbraProgression.indestructibilityRegenDetails(umbra, ctx.read('strength'), normal, plus, undefined, limit)
+        : rule.robustnessPresence ? globalThis.umbraProgression.robustnessPresenceDetails(umbra, ctx.read('strength'), normal, plus, undefined, limit)
         : rule.ratioPercent ? globalThis.umbraProgression[rule.vivacite ? 'vivaciteDetails' : rule.equilibre ? 'equilibreDetails' : 'resilienceDetails'](key, umbra, ctx.read(rule.attribute), normal, plus, undefined, limit)
         : chance ? globalThis.umbraProgression.criticalChanceDetails(umbra, ctx.read('agility'), normal, plus, undefined, limit)
         : globalThis.umbraProgression.criticalDamageDetails(umbra, limit);

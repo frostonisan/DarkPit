@@ -320,6 +320,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   ];
   const EFFECTS = [
     { key:'physicalDamage', name:'Puissance physique', source:'vigueur', type:'power', attribute:'strength', coefficient:.5, gift:1, unit:'', description:'Renforce les dégâts des attaques qui utilisent la puissance physique.' },
+    { key:'imposingPresence', name:'Présence imposante', source:'robustness', type:'power', attribute:'strength', coefficient:.5, gift:0, unit:' %', description:'Augmente l’aggro générée par les dégâts, soins et éliminations, même sans armure restante.' },
     { key:'armor', name:'Armure', source:'robustness', type:'power', attribute:'strength', coefficient:.5, gift:1, unit:'', description:'Réserve qui absorbe les dégâts. Armure solaire recharge uniquement l’armure accordée par Robustesse au début de la journée, si l’entité est vivante.' },
     { key:'physicalResistance', name:'Résistance physique', source:'constitution', type:'resistance', attribute:'strength', coefficient:.5, gift:1, unit:' %', cap:100, description:'Réduit les dégâts physiques subis.' },
     { key:'HP', name:'HP max', source:'vitality', type:'hp', gift:1, unit:'', description:'Détermine les points de vie maximum. Aucun ratio de Force n’est ajouté à cette mécanique.' },
@@ -516,10 +517,10 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     for(const original of EFFECTS) {
       const spec=original.type==='critical'?{...original,attribute:'agility',coefficient:.4}:original;
       const u=umbras[spec.source], fixed=number(input.fixed?.[spec.key]), plus=number(input.plus?.[spec.key]);
-      const supportsDirect=spec.type!=='precision'&&!spec.derivedOnly&&spec.source!=='astrality', fixedApplied=supportsDirect?fixed:0, plusApplied=supportsDirect?plus:0;
+      const supportsDirect=spec.type!=='precision'&&!spec.derivedOnly&&spec.source!=='astrality'&&spec.key!=='imposingPresence', fixedApplied=supportsDirect?fixed:0, plusApplied=supportsDirect?plus:0;
       // In this rank-one scope, criticalPower is absent. criticalDamagePlus
       // activates the current critical damage rule; Precision alone does not.
-      const active=spec.type==='critical'?plus>0:u>0 || plusApplied>0;
+      const active=spec.key!=='imposingPresence'&&(spec.type==='critical'?plus>0:u>0 || plusApplied>0);
       const coefficient=active && spec.attribute?spec.coefficient:0;
       const attributeValue=spec.attribute?attributes[spec.attribute]:0;
       const attributeUsed=spec.source==='haste'?Math.min(150,Number(attributeValue.toFixed(2))):attributeValue;
@@ -549,7 +550,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         attributeGain=u>0?nearest(bonus*(1-(1-Math.min(Math.max(0,attributeUsed)/150,1))**2),2):0;
         generated=nearest(native+attributeGain,2);
       }
-      if(spec.source==='robustness') {
+      if(spec.key==='armor') {
         native=Math.ceil(u);common=active?10:0;
         attributeGain=active?Math.ceil(10+989*(-Math.expm1(-(((attributeValue+30)**3-30**3)/100**3))))-10:0;
         generated=native+common+attributeGain;
@@ -566,6 +567,8 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         attributeGain=spec.key==='fatalSurvival'&&u>0?nearest(60*(1-(1-Math.min(attributeValue,150)/150)**2),1):0;
         generated=native+attributeGain;common=0;
       }
+      // Presence did not exist in the frozen historical rules.
+      if(spec.key==='imposingPresence')native=generated=points=attributeGain=0;
       let enhanced=plusApplied+generated;
       if(spec.type==='hp')enhanced=Math.ceil(enhanced);
       if(spec.type==='regen')enhanced=Math.floor(enhanced);
@@ -597,14 +600,14 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
           cap:cfg.maxPercent,capped:false,capLoss:0,pointLimit:live.calculateStatPointLimit(number(input.umbras?.astrality),0,0,limit)});
         continue;
       }
-      if(['fatalSurvival','astralBody','criticalChance','criticalDamage','criticalResistance','alterationResistance','hindranceResistance','equilibreAggroReduction','equilibreInvisibleDetection','velocity'].includes(spec.key)) {
+      if(['fatalSurvival','astralBody','criticalChance','criticalDamage','criticalResistance','alterationResistance','hindranceResistance','equilibreAggroReduction','equilibreInvisibleDetection','velocity','imposingPresence'].includes(spec.key)) {
         const row=snapshot.results[spec.key],used=umbras[spec.source]||0,a=attributes[spec.attribute]||0,chance=spec.key!=='criticalDamage';
-        const ratioPercent=['astrality','resilience','equilibre','vivacite'].includes(spec.source),cfg=ratioPercent?live[spec.source][spec.key]:live.critical.chanceCurve;
-        const fixed=row.fixedApplied,plus=row.plusApplied;
-        const detail=spec.source==='astrality'?(spec.key==='astralBody'?live.astralBodyDetails(used,a,undefined,limit):live.astralityChanceDetails(used,a,row.fixed,row.plus,undefined,limit)):ratioPercent?live[spec.source==='vivacite'?'vivaciteDetails':spec.source==='equilibre'?'equilibreDetails':'resilienceDetails'](spec.key,used,a,fixed,plus,undefined,limit):chance?live.criticalChanceDetails(used,a,row.fixedApplied,row.plusApplied,undefined,limit):live.criticalDamageDetails(used,limit);
+        const presence=spec.key==='imposingPresence',ratioPercent=presence||['astrality','resilience','equilibre','vivacite'].includes(spec.source),cfg=presence?live.robustnessPresence:ratioPercent?live[spec.source][spec.key]:live.critical.chanceCurve;
+        const fixed=presence?row.fixed:row.fixedApplied,plus=presence?row.plus:row.plusApplied;
+        const detail=presence?live.robustnessPresenceDetails(used,a,fixed,plus,undefined,limit):spec.source==='astrality'?(spec.key==='astralBody'?live.astralBodyDetails(used,a,undefined,limit):live.astralityChanceDetails(used,a,row.fixed,row.plus,undefined,limit)):ratioPercent?live[spec.source==='vivacite'?'vivaciteDetails':spec.source==='equilibre'?'equilibreDetails':'resilienceDetails'](spec.key,used,a,fixed,plus,undefined,limit):chance?live.criticalChanceDetails(used,a,row.fixedApplied,row.plusApplied,undefined,limit):live.criticalDamageDetails(used,limit);
         const generated=chance?detail.generated:detail.value,common=chance?0:live.critical.damage.nativeBasePercent;
         const total=chance?detail.value:Math.max(0,common+generated+row.fixedApplied+row.plusApplied);
-        Object.assign(row,{updated:true,supportsDirect:spec.source==='astrality'?!spec.derivedOnly:row.supportsDirect,critical:!ratioPercent,ratioPercent,uniquePassive:spec.uniquePassive||!chance&&used>0,unit:' %',name:!chance&&used>0?spec.passiveName:spec.name,
+        Object.assign(row,{updated:true,supportsDirect:presence|| (spec.source==='astrality'?!spec.derivedOnly:row.supportsDirect),critical:!ratioPercent,ratioPercent,uniquePassive:spec.uniquePassive||!chance&&used>0,unit:' %',name:!chance&&used>0?spec.passiveName:spec.name,
           u:number(input.umbras?.[spec.source]),umbraUsed:used,active:used>0||chance&&plus>0,
           attribute:chance?spec.attribute:null,attributeUsed:a,attributeValue:a,
           attributeGain:chance?detail.attribute.value:0,attributeBase:chance?cfg.ratios.attribute:0,
@@ -688,6 +691,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     return {fixed:nearest(fixed,8),plus:nearest(plus,8),umbra:nearest(umbra,8),x:nearest(x,8)};
   }
   const statConversions = Object.freeze([
+    {key:'imposingPresence',name:'Présence imposante'},
     {key:'velocity',name:'Vélocité'}, {key:'controlledSpeed',name:'Vitesse contrôlée'},
     {key:'equilibreAggroReduction',name:'Réduction d’aggro'}, {key:'equilibreInvisibleDetection',name:'Perception équilibrée'}, {key:'equilibreBalancedAttackChance',name:'Attaque équilibrée'},
     {key:'bullsEye',name:'Bull’s Eye'}, {key:'dodge',name:'Esquive'},
@@ -704,6 +708,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         shape:returning?cfg.constant:live.astralityChanceDetails(1,0,0,0,cfg).constant,start:returning?cfg.basePercent:0,agility:0};
     }
     if(live.vivacite[key])return {kind:'critical',vivaciteKey:key,attribute:'agility',limit:live.vivacite[key].maxPercent,shape:live.vivacite[key].constant,start:0,agility:0};
+    if(key==='imposingPresence')return {kind:'critical',presence:true,attribute:'strength',limit:live.robustnessPresence.maxPercent,shape:live.robustnessPresence.constant,start:0,agility:0};
     if(live.equilibre[key])return {kind:'critical',equilibreKey:key,attribute:live.equilibre[key].attribute,limit:live.equilibre[key].maxPercent,shape:live.equilibre[key].constant,start:0,agility:0};
     if(live.resilience[key])return {kind:'critical',resilienceKey:key,attribute:live.resilience[key].attribute||'agility',limit:live.resilience[key].maxPercent,shape:live.resilience[key].constant,start:0,agility:0};
     if(key==='criticalChance')return {kind:'critical',limit:live.critical.chanceCurve.maxPercent,shape:live.critical.chanceCurve.constant,start:0,agility:0};
@@ -728,6 +733,10 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     if(settings.vivaciteKey) {
       const live=globalThis.umbraProgression,key=settings.vivaciteKey,cfg={...live.vivacite[key],maxPercent:limit,constant:shape};
       return key==='controlledSpeed'?live.controlledSpeedDetails(points,settings.agility,cfg,seuilUmbra).percent:live.vivaciteDetails(key,points,settings.agility,0,0,cfg,seuilUmbra).value;
+    }
+    if(settings.presence) {
+      const live=globalThis.umbraProgression;
+      return live.robustnessPresenceDetails(points,settings.agility,0,0,{...live.robustnessPresence,maxPercent:limit,constant:shape},seuilUmbra).value;
     }
     if(settings.equilibreKey) {
       const live=globalThis.umbraProgression,key=settings.equilibreKey,cfg={...live.equilibre[key],maxPercent:limit,constant:shape};
@@ -889,6 +898,11 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         find('formula').textContent=settings.vivaciteKey==='velocity'
           ? 'Vivacité et Agilité suivent chacune leur courbe commune. Le score est converti en réduction du délai de tour.'
           : 'Vivacité fournit les points de Vitesse contrôlée ; la courbe d’Agilité renforce leur ratio. Atténuation des mouvements commandés par le joueur uniquement.';
+      }
+      if(settings.presence) {
+        find('points-label').textContent='Robustesse (points retenus)';
+        find('result').textContent=`${fmt(settings.points)} Robustesse · ${fmt(settings.agility)} Force → +${fmt(percent)} %`;
+        find('formula').textContent='Présence imposante : S = Robustesse × ratio progressif + Force × 0,5 × ratio progressif ; bonus = plafond × S / (courbure + S).';
       }
       if(settings.equilibreKey) {
         const attribute=settings.attribute==='intelligence'?'Intelligence':'Agilité';

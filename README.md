@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.7.1-dev — 28 novembre 2026
+## Version actuelle : 0.93.8-dev — 29 novembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Robustesse : Présence imposante — 0.93.8-dev — 29 novembre 2026
+
+Robustesse fournit aussi Présence imposante, qui augmente l’aggro générée par les
+dégâts admissibles, soins et éliminations. Ses ratios de Robustesse et de Force
+suivent les courbes et limites communes ; le total est plafonné à 99 %.
+À 150 Robustesse et 150 Force (limite 150), le bonus est de +49,50 %.
+Il reste actif sans armure restante et influence le ciblage des lords, sans
+modifier les priorités des sbires. Armure solaire et Attaque équilibrée gardent
+leur fonctionnement. La carte affiche l’apport propre de l’Umbra, les helpers
+le total de l’entité ; les calculs restent mémorisés individuellement.
+Le [suivi de l’idée d’aggro](docs/AGGRO_EN_RESERVE.txt) conserve l’ancien essai
+et documente cette intégration dans Robustesse.
 
 ### Combat : perte de mouvement visible — 0.93.7.1-dev — 28 novembre 2026
 

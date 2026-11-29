@@ -55,7 +55,7 @@ import {
   calculateMysticismBaseProcChance, calculateMysticismIntelProcChance, calculateMysticismProcChance, calculateMysticismBaseTranceDuration,
   calculateMysticismIntelTranceDuration, calculateMysticismTranceDuration, calculateMysticismBasePreparationAcceleration, calculateMysticismIntelPreparationAcceleration,
   calculateMysticismPreparationAcceleration, calculateMysticismBaseDamageBonus, calculateMysticismIntelDamageBonus, calculateMysticismTotalDamageBonus,
-  vivaciteResult, equilibreResult, calculateEquilibreBaseAggroReduction, calculateEquilibreIntelAggroReduction,
+  vivaciteResult, equilibreResult, imposingPresenceResult, calculateEquilibreBaseAggroReduction, calculateEquilibreIntelAggroReduction,
   calculateEquilibreAggroReduction, calculateEquilibreBaseInvisibleDetection, calculateEquilibreAgiInvisibleDetection, calculateEquilibreInvisibleDetection,
   calculateEquilibreBaseBalancedAttackChance, calculateEquilibreIntelBalancedAttackChance, calculateEquilibreAttackChance, calculateOccultismBaseInvisibilityChance,
   calculateOccultismAgiInvisibilityChance, calculateOccultismInvisibilityChance, calculateOccultismBaseTargetableChance, calculateOccultismAgiTargetableChance,
@@ -1957,7 +1957,12 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
     const ability = total.contributions.find(part => part.kind === 'umbra');
     calculations.generatedUmbraSource = explain(ability);
     calculations[`${detail.target}Total`] = explain(total);
-    if (statKey === 'robustness') calculations.armorBonus = explain(total.contributions.find(part => part.kind === 'umbra'));
+    if (statKey === 'robustness') {
+      calculations.armorBonus = explain(total.contributions.find(part => part.kind === 'umbra'));
+      const presence = buildStatSystemModel(imposingPresenceResult(entite), entite);
+      calculations.imposingPresenceTotal = presence;
+      calculations.imposingPresence = presence.contributions.find(part => part.kind === 'umbra');
+    }
     return calculations;
   }
 

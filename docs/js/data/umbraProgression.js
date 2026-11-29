@@ -317,6 +317,13 @@
   function equilibreDetails(key, points, attribute = 0, normal = 0, plus = 0, settings = equilibre[key], limit = defaultUmbraThreshold) {
     return ratioPercentDetails('equilibre', settings.attribute, points, attribute, normal, plus, settings, limit);
   }
+  // Fixed half-cap calibration at 150 Robustness / 150 Force with ratios 1.85.
+  // A higher entity limit or later curve edit must not renormalize this anchor.
+  const robustnessPresence = { constant: 150 * 1.85 * 1.5, maxPercent: 99,
+    attribute: 'strength', ratios: { source: 1, attribute: 0.5 } };
+  function robustnessPresenceDetails(points, strength = 0, normal = 0, plus = 0, settings = robustnessPresence, limit = defaultUmbraThreshold) {
+    return ratioPercentDetails('robustness', 'strength', points, strength, normal, plus, settings, limit);
+  }
   function balancedAttackDetails(points, intelligence = 0, settings = equilibre.equilibreBalancedAttackChance, limit = defaultUmbraThreshold) {
     return exclusivePercentDetails('equilibre', points, intelligence, settings, limit);
   }
@@ -571,6 +578,7 @@
     ambidextry, ambidextryChanceDetails, ambidextryDamageDetails,
     vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming,
     equilibre, equilibreDetails, balancedAttackDetails, defaultUmbraThreshold, getUmbraThreshold,
+    robustnessPresence, robustnessPresenceDetails,
     getProgressiveStatKeys, calculateProgressivePower, calculateStatPointLimit,
     getProgressiveRatio, progressivePowerPart });
 })();

@@ -636,6 +636,13 @@ adjectif:"",
   uniquePassive: true,
   description: STAT_HELPER_DESCRIPTIONS.resilienceTotal
 },{
+  name: "Présence imposante",
+  key: "imposingPresence",
+  nature: "statistic",
+  attribut: "force",
+  type: "special",
+  description: STAT_HELPER_DESCRIPTIONS.imposingPresence
+},{
   name: "Réduction d’aggro",
   key: "equilibreAggroReduction",
   nature: "statistic",

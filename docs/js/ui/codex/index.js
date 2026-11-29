@@ -1164,6 +1164,12 @@ function createShiftStatDom(entite) {
 }));
 
 utilitaireBlock.appendChild(createValideStatDom({
+  stat: "imposingPresence",
+  label: "Présence imposante :",
+  value: "+ ${value} %",
+  entite
+}));
+utilitaireBlock.appendChild(createValideStatDom({
   stat: "equilibreInvisibleDetection",
   label: "Perception équilibrée :",
   value: "${value} %",

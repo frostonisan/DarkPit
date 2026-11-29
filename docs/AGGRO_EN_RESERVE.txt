@@ -1,4 +1,24 @@
-Augmentation d’aggro — idée conservée en réserve
+Augmentation d’aggro — suivi de l’idée conservée
+
+Décision du 29 novembre 2026 — intégration dans Robustesse, 0.93.8-dev
+Présence imposante est une statistique de Robustesse, avec les variantes normal,
++ et X du système commun. Ce n’est pas une nouvelle passive. Armure solaire et
+Attaque équilibrée restent inchangées. Le bonus demeure actif à zéro armure.
+Ratios : Robustesse × 1 et Force × 0,5, avec leurs courbes progressives communes.
+Poids S = Robustesse × ratio progressif + Force × 0,5 × ratio progressif.
+Bonus généré = 99 × S / (416,25 + S). Plafond total : 99 %.
+La constante 416,25 est une calibration fixe, pas une valeur redimensionnée par
+la limite de l’entité. À 150 Robustesse et 150 Force : +49,50 % (×1,495).
+À 150 Robustesse sans Force : +39,60 %. La progression continue au-delà de 150
+en suivant la limite et les rendements de dépassement communs.
+Clé active : imposingPresence ; configuration : robustnessPresence dans
+docs/js/data/umbraProgression.js. Ciblage : docs/js/combat/lordTurn.js.
+Le bonus multiplie l’aggro des dégâts admissibles, soins et éliminations après
+la réduction d’aggro, et se cumule avec le rôle. Il ne force pas le ciblage,
+ne recrée pas les dégâts exclus par Attaque équilibrée et ne modifie pas les
+priorités des sbires. Aucun nouveau timer, état temporaire ou format de sauvegarde.
+
+Historique : essai dans Équilibre, retiré le 27 novembre 2026
 Décision du 27 novembre 2026
 
 Statut : retirée d’Équilibre ; aucun effet actif dans le jeu.
@@ -62,5 +82,5 @@ l’essai retiré ; ils ne constituent pas une validation d’une future version
 Les préférences de calcul par effet, les contributions propres sur la carte
 et le total de l’entité dans le helper de valeur restent les conventions UI.
 
-Ne pas activer cette idée automatiquement. Aucun nouveau cooldown, aucune
+Cet essai d’Équilibre ne doit pas être réactivé automatiquement. Aucun nouveau cooldown, aucune
 dissipation de malus et aucune nouvelle passive ne sont autorisés par ce retrait.

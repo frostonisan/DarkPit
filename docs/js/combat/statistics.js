@@ -2561,6 +2561,14 @@ export function equilibreResult(entity, key) {
 export function calculateEquilibreBaseAggroReduction(entity) {
   return equilibreResult(entity, 'equilibreAggroReduction').base;
 }
+export function imposingPresenceResult(entity) {
+  const system = getStatSystemResult(entity, 'imposingPresence');
+  if (system) return system;
+  const inputs = entity?.baseStats ? getStatSystemInputs(entity)
+    : { ...entity?.stats, robustness: getSafe(entity, 'robustness', 0) };
+  return calculateStatSources(inputs, 'imposingPresence', { effective: true, seuilUmbra: getUmbraThreshold(entity) });
+}
+export function calculateImposingPresence(entity) { return imposingPresenceResult(entity).value; }
 export function calculateEquilibreIntelAggroReduction(entity) {
   return equilibreResult(entity, 'equilibreAggroReduction').bonuses[0]?.value || 0;
 }

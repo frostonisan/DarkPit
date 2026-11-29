@@ -1,4 +1,4 @@
-import { calculateEquilibreAggroReduction, calculateEquilibreInvisibleDetection, calculateOccultismTargetableChanceDisplay, clearForcedInvisibleTargetAccuracy, isOccultismInvisibleTarget, markForcedInvisibleTargetAccuracy } from "./statistics.js";
+import { calculateImposingPresence, calculateEquilibreAggroReduction, calculateEquilibreInvisibleDetection, calculateOccultismTargetableChanceDisplay, clearForcedInvisibleTargetAccuracy, isOccultismInvisibleTarget, markForcedInvisibleTargetAccuracy } from "./statistics.js";
 import { withStatReadSnapshot } from "../entities/statSystem.js";
 import { EffectMessage } from "./effects.js";
 import { listingFocusLord } from "../rendering/hud.js";
@@ -36,7 +36,8 @@ function calculateLordAggroEntry(entity) {
   }
 
   // Balanced attacks already contribute zero to totalAggroDamage.
-  const aggroScore = (aggroDamage + aggroHeal + aggroKills) * aggroRole;
+  const aggroBonus = calculateImposingPresence(entity);
+  const aggroScore = (aggroDamage + aggroHeal + aggroKills) * (1 + aggroBonus / 100) * aggroRole;
 
   return {
     name: entity.name,
@@ -48,6 +49,7 @@ function calculateLordAggroEntry(entity) {
     aggroDamage,
     rawDamageAggro: totalDamage,
     aggroReduction,
+    aggroBonus,
     aggroScore,
     aggroRole,
     role: roles,
@@ -235,6 +237,7 @@ export function lordEnemyTarget(defendingEntities, deadEnemies, resolve, attacke
         `Soins - ${entity.totalHeal}pts, ` +
         `Kills - ${entity.kills}, ` +
         `Multiplicateur rôle - x${entity.aggroRole}, ` +
+        `Présence imposante - +${entity.aggroBonus.toFixed(2)}%, ` +
         `Score d'aggro - ${entity.aggroScore.toFixed(2)}pts`
       );
     });
