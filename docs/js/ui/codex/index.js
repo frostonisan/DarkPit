@@ -1062,7 +1062,7 @@ defenceBlock.appendChild(createValideStatDom({
 
 defenceBlock.appendChild(createValideStatDom({
   stat: "occultism",
-  label: "Bonus critique prochaine attaque :",
+  label: "Critique de sortie :",
   value: "+ ${value} %",
   entite,
   calculatorName: "calculateOccultismCritChanceBonus"

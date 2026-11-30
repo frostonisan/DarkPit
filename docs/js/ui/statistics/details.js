@@ -55,7 +55,7 @@ import {
   mysticismResult,
   vivaciteResult, equilibreResult, imposingPresenceResult, calculateEquilibreBaseAggroReduction, calculateEquilibreIntelAggroReduction,
   calculateEquilibreAggroReduction, calculateEquilibreBaseInvisibleDetection, calculateEquilibreAgiInvisibleDetection, calculateEquilibreInvisibleDetection,
-  calculateEquilibreBaseBalancedAttackChance, calculateEquilibreIntelBalancedAttackChance, calculateEquilibreAttackChance, calculateOccultismBaseInvisibilityChance,
+  calculateEquilibreBaseBalancedAttackChance, calculateEquilibreIntelBalancedAttackChance, calculateEquilibreAttackChance, calculateOccultismBaseInvisibilityChance, occultismResult,
   calculateOccultismAgiInvisibilityChance, calculateOccultismInvisibilityChance, calculateOccultismBaseTargetableChance, calculateOccultismAgiTargetableChance,
   calculateOccultismTargetableChance, calculateOccultismBaseDodgeBonus, calculateOccultismAgiDodgeBonus, calculateOccultismDodgeBonus,
   calculateOccultismBaseCritChanceBonus, calculateOccultismAgiCritChanceBonus, calculateOccultismCritChanceBonus, calculateOccultismShadowFragilityPercent,
@@ -600,21 +600,23 @@ if (statKey === "precision") {
 if (statKey === "occultism") {
   const value = Number(statValue ?? safe("occultism", 0)) || 0;
   result.occultismValue = value;
-  result.occultismBaseInvisibilityChance = calculateOccultismBaseInvisibilityChance(entite);
-  result.occultismAgiInvisibilityChance = calculateOccultismAgiInvisibilityChance(entite);
-  result.occultismInvisibilityChance = calculateOccultismInvisibilityChance(entite);
-  result.occultismBaseTargetableChance = calculateOccultismBaseTargetableChance(entite);
-  result.occultismAgiTargetableChance = calculateOccultismAgiTargetableChance(entite);
-  result.occultismTargetableChance = calculateOccultismTargetableChance(entite);
-  result.occultismBaseDodgeBonus = calculateOccultismBaseDodgeBonus(entite);
-  result.occultismAgiDodgeBonus = calculateOccultismAgiDodgeBonus(entite);
-  result.occultismDodgeBonus = calculateOccultismDodgeBonus(entite);
-  result.occultismBaseCritChanceBonus = calculateOccultismBaseCritChanceBonus(entite);
-  result.occultismAgiCritChanceBonus = calculateOccultismAgiCritChanceBonus(entite);
-  result.occultismCritChanceBonus = calculateOccultismCritChanceBonus(entite);
+  result.occultismDetails = Object.fromEntries(['invisibility', 'avoidance', 'dodge', 'critical'].map(key => [key, occultismResult(entite, key)]));
+  const { invisibility, avoidance, dodge, critical } = result.occultismDetails;
+  result.occultismBaseInvisibilityChance = invisibility.base + invisibility.source.value;
+  result.occultismAgiInvisibilityChance = invisibility.attribute.value;
+  result.occultismInvisibilityChance = invisibility.value;
+  result.occultismBaseTargetableChance = avoidance.active ? 100 - avoidance.base - avoidance.source.value : 0;
+  result.occultismAgiTargetableChance = avoidance.attribute.value;
+  result.occultismTargetableChance = avoidance.active ? 100 - avoidance.value : 0;
+  result.occultismBaseDodgeBonus = dodge.base + dodge.source.value;
+  result.occultismAgiDodgeBonus = dodge.attribute.value;
+  result.occultismDodgeBonus = dodge.value;
+  result.occultismBaseCritChanceBonus = critical.base + critical.source.value;
+  result.occultismAgiCritChanceBonus = critical.attribute.value;
+  result.occultismCritChanceBonus = critical.value;
   result.occultismShadowFragilityPercent = calculateOccultismShadowFragilityPercent(entite);
-result.occultismTargetableChanceDisplay = calculateOccultismTargetableChanceDisplay(entite);
-result.occultismPreparationSpeedDebuff = calculateOccultismPreparationSpeedDebuff(entite);
+  result.occultismTargetableChanceDisplay = avoidance.value;
+  result.occultismPreparationSpeedDebuff = calculateOccultismPreparationSpeedDebuff(entite);
   result.displayValue = value;
 }
 
@@ -1265,7 +1267,7 @@ if (canonicalStatKey === "piercingDamage") {
 }
 // Display-only breakdowns. Keep the combat totals above as the source of truth.
 result.helperDetails = {
-  active: Object.fromEntries(['bloodFury', 'hypercognition', 'indestructibility', 'astrality', 'transcendence', 'resilience', 'weaponMastery', 'ambidextry', 'esoterism', 'mysticism']
+  active: Object.fromEntries(['bloodFury', 'hypercognition', 'indestructibility', 'astrality', 'transcendence', 'resilience', 'weaponMastery', 'ambidextry', 'esoterism', 'mysticism', 'occultism']
     .map(key => [key, Number(safe(key, 0)) > 0])),
   sources: {},
 };
@@ -1908,7 +1910,6 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
     'precisionBonus', 'indestructibilityBonus', 'indestructibilityReductionTotal',
     'hpBattleRegenPercent', 'astralityTotal',
     'equilibreAggroReduction', 'equilibreInvisibleDetection', 'equilibreBalancedAttackChance',
-    'occultismInvisibilityChance', 'occultismTargetableChance', 'occultismDodgeBonus', 'occultismCritChanceBonus',
     'critTotalChance', 'critDamageBonus', 'resilienceCritTotalBonus', 'resilienceAlteTotalBonus',
     'bloodFuryExecutionBonus', 'bloodFuryExecDamage', 'bloodFuryBloodThirstyBonus',
     'resilienceTotalCancelBonus', 'hypercognitionBonus', 'hypercognitionEssences',
@@ -2046,37 +2047,21 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       break;
     }
     case 'occultism': {
-      const curvedPart = (source, contribution, cfg, maximumField, calculateBonus, unit = percent, divisor = 1) => {
-        const cap = cfg[`${source}Target`];
-        const sourcePart = part(source, contribution / divisor, eased(source, cfg[maximumField], cap, cfg.curvePower), unit);
-        sourcePart.curvePreview = {
-          current: { points: read(source), value: sourcePart.value },
-          maximum: { points: cap, value: active ? calculateBonus({ stats: { [statKey]: current, [source]: cap } }) / divisor : 0 },
-        };
-        return sourcePart;
-      };
-      // Each row binds the existing total, its two engine contributions and its balance curve.
-      const rows = [
-        ['occultismInvisibilityChance', 'occultism', 'occultismBaseInvisibilityChance', 'occultismAgiInvisibilityChance', 'agility', balanceData.occultism.invisibility, 'baseChancePercent', 'agilityMaxBonusPercent', calculateOccultismAgiInvisibilityChance],
-        ['occultismTargetableChance', 'occultism', 'occultismBaseTargetableChance', 'occultismAgiTargetableChance', 'agility', balanceData.occultism.targetable, 'baseChancePercent', 'agilityMaxBonusPercent', calculateOccultismAgiTargetableChance],
-        ['occultismDodgeBonus', 'dodge', 'occultismBaseDodgeBonus', 'occultismAgiDodgeBonus', 'agility', balanceData.occultism.dodge, 'baseBonusPercent', 'agilityMaxBonusPercent', calculateOccultismAgiDodgeBonus, ''],
-      ];
-      for (const [key, visual, baseKey, bonusKey, source, cfg, baseField, maximumField, calculateBonus, unit = percent, divisor = 1] of rows) {
-        const bonusPart = curvedPart(source, result[bonusKey], cfg, maximumField, calculateBonus, unit, divisor);
-        if (key === 'occultismTargetableChance') bonusPart.operator = '−';
-        add(key, visual, [
-          part('neutral', result[baseKey] / divisor, [constant(cfg[baseField] / divisor, unit)], unit),
-          bonusPart,
-        ], unit, result[key] / divisor);
+      for (const [key, id, visual] of [
+        ['invisibility', 'occultismInvisibilityChance', 'occultism'],
+        ['avoidance', 'occultismTargetableChance', 'occultism'],
+        ['dodge', 'occultismDodgeBonus', 'dodge'],
+        ['critical', 'occultismCritChanceBonus', 'criticalChance'],
+      ]) {
+        const d = result.occultismDetails[key];
+        const score = `Score : ${d.points} × ${roundBalance(d.sourceRatio, 6)} + ${d.agility} × ${roundBalance(d.attributeRatio, 6)}. Les ratios incluent les courbes d’Occultisme et d’Agilité.`;
+        const conversion = d.max == null ? `${d.base} + score, arrondi au point le plus proche. Points sans plafond.`
+          : `${d.base} + (${d.max} − ${d.base}) × score / (${d.constant} + score).`;
+        add(id, visual, [fixedPart(d.base, d.unit), d.source, d.attribute], d.unit, d.value,
+          d.active ? `${score} Total : ${conversion}` : 'Inactif sans Occultisme.');
       }
-      if (statKey === 'occultism') {
-        const cfg = balanceData.occultism.critical;
-        // The critical total uses only agility, even though a base field exists in balanceData.
-        add('occultismCritChanceBonus', 'criticalChance', [curvedPart('agility', result.occultismCritChanceBonus,
-          cfg, 'agilityMaxBonusPercent', calculateOccultismAgiCritChanceBonus)]);
-        add('occultismPreparationSpeedDebuff', 'indiscretion', [fixedPart(balanceData.occultism.drawbacks.preparationSpeedDebuffPercent)]);
-        add('occultismShadowFragilityPercent', 'fragility', [fixedPart(balanceData.occultism.drawbacks.shadowFragilityPercent)]);
-      }
+      add('occultismPreparationSpeedDebuff', 'indiscretion', [fixedPart(result.occultismPreparationSpeedDebuff)]);
+      add('occultismShadowFragilityPercent', 'fragility', [fixedPart(result.occultismShadowFragilityPercent)]);
       break;
     }
     case 'astrality': {

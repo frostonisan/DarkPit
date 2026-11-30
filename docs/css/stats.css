@@ -3390,6 +3390,18 @@ width: 15px;
 .umbra-card-readable .umbra-unique-passive { margin-top: 8px; }
 .umbra-card-readable .umbra-passive-heading { margin-bottom: 2px; }
 .umbra-helper-card[data-stat="bloodFury"] { width: 640px; }
+.umbra-helper-card[data-stat="occultism"] { width: 680px; }
+.umbra-helper-card[data-stat="occultism"] .umbra-effect-sentence { text-align: center; }
+[data-passive-group="occultism"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
+[data-passive-group="occultism"] > .umbra-effect-row { min-width: 0; }
+[data-passive-group="occultism"] > [data-umbra-passive],
+[data-passive-group="occultism"] > [data-umbra-capacity="occultismCritChanceBonus"] { grid-column: 1 / -1; }
+[data-passive-group="occultism"] > .umbra-card-line { display: none; grid-column: 1 / -1; }
+[data-passive-group="occultism"] > [data-umbra-passive] + .umbra-card-line,
+[data-passive-group="occultism"] > [data-umbra-capacity="occultismCritChanceBonus"] + .umbra-card-line,
+[data-passive-group="occultism"] > [data-umbra-capacity="occultismDodgeBonus"] + .umbra-card-line { display: block; }
+[data-umbra-capacity="occultismCritChanceBonus"] > .umbra-effect-heading { width: fit-content; min-width: 0; margin-inline: auto; gap: 16px; }
+
 .umbra-helper-card[data-stat="esoterism"] { width: 720px; }
 [data-umbra-passives="esoterism"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
 [data-umbra-passives="esoterism"] > .umbra-passive-heading,
@@ -3399,7 +3411,7 @@ width: 15px;
 [data-umbra-passives="esoterism"] > .umbra-passive-group + .umbra-passive-group::before { content: ''; position: absolute; left: -12px; top: 5px; bottom: 5px; width: 1px; background: linear-gradient(transparent, var(--umbra-border), transparent); }
 [data-umbra-passives="esoterism"] .umbra-effect-sentence { text-align: center; }
 
-.umbra-helper-card:is([data-stat="bloodFury"], [data-stat="ambidextry"], [data-stat="esoterism"], [data-stat="mysticism"]) > .stat-hover-body { overflow: visible; flex-shrink: 0; }
+.umbra-helper-card:is([data-stat="bloodFury"], [data-stat="ambidextry"], [data-stat="esoterism"], [data-stat="mysticism"], [data-stat="occultism"]) > .stat-hover-body { overflow: visible; flex-shrink: 0; }
 .umbra-helper-card[data-stat="bloodFury"] .umbra-card-line { margin-block: 2px; }
 .umbra-helper-card[data-stat="bloodFury"] .umbra-effect-row { padding-block: 4px; }
 [data-passive-group="bloodExecution"] {

@@ -760,7 +760,7 @@ function buildUmbraPresentationCard(presentation, { result } = {}) {
   const passiveTitle = umbraContextLink('exclusive-passives', passives.length > 1 ? 'Passives exclusives' : 'Passive exclusive',
     `Passives exclusives · ${presentation.name}`,
     `Ces capacités sont accordées par l’Umbra ${escapeEssenceHTML(presentation.name)}. Elles agissent automatiquement lorsque leurs conditions sont réunies : ${passives.map(entry => escapeEssenceHTML(entry.name)).join(', ')}.`);
-  const passiveContent = ['bloodFury', 'esoterism'].includes(presentation.key)
+  const passiveContent = ['bloodFury', 'esoterism', 'occultism'].includes(presentation.key)
     ? passives.map(passive => `<div class="umbra-passive-group" data-passive-group="${passive.stat}">${[passive, ...presentation.entries.filter(entry => entry.passiveOf === passive.stat)].map(section).join(separator)}</div>`).join('')
     : passiveEntries.map(section).join(separator);
   const passiveFrame = passives.length ? `<section class="umbra-unique-passive" data-umbra-passives="${presentation.key}">${corners.map(corner => `<span class="umbra-passive-corner ${corner}" aria-hidden="true"></span>`).join('')}<div class="umbra-passive-heading">${passiveTitle}</div>${separator}${passiveContent}</section>` : '';
@@ -995,8 +995,8 @@ const statEffects = {
   equilibreInvisibleDetection: `• ${effectTitle('balance-view', 'Perception équilibrée')} : l'entité a ${umbra('equilibreInvisibleDetection', percent('balance-view', result.equilibreInvisibleDetection, [constant(result.equilibreBaseInvisibleDetection, ' %'), percentPart('agility', result.equilibreAgiInvisibleDetection)]))} de réduction de l’évitement du ciblage des ennemis invisibles, en points de pourcentage.`,
   equilibreBalancedAttackChance: `• ${effectTitle('balance-strike', 'Attaque équilibrée')} : l'entité a ${umbra('equilibreBalancedAttackChance', percent('balance-strike', result.equilibreBalancedAttackChance, [constant(result.equilibreBaseBalancedAttackChance, ' %'), percentPart('intelligence', result.equilibreIntelBalancedAttackChance)]))} de chance que sa prochaine attaque ne génère aucune aggro.`,
   occultismInvisibilityChance: `• L'entité a ${umbra('occultismInvisibilityChance', percent('occultism', result.occultismInvisibilityChance, [constant(result.occultismBaseInvisibilityChance, ' %'), percentPart('agility', result.occultismAgiInvisibilityChance)]))} de chance de devenir invisible pendant la préparation de son attaque.`,
-  occultismCritChanceBonus: `• ${effectTitle('criticalChance', 'Critique chance', { bonus: true })} : l'invisibilité augmente sa chance de critique de ${umbra('occultismCritChanceBonus', percent('criticalChance', result.occultismCritChanceBonus, [percentPart('agility', result.occultismAgiCritChanceBonus)], { signed: true }), { signed: true })}.`,
-  occultismTargetableChance: `• Invisible, l'entité n'a que ${umbra('occultismTargetableChance', percent('occultism', result.occultismTargetableChance, [constant(result.occultismBaseTargetableChance, ' %'), percentPart('agility', result.occultismAgiTargetableChance)]))} de chance de pouvoir être ciblée. Si elle est la seule cible possible, elle peut encore être visée.<br>Contre la dernière cible admissible invisible, toute attaque offensive au corps à corps ou à distance subit 50 % d’évitement, réduit par la Précision de l’attaquant. Seules les attaques magiques pures sont exemptées. L’Agilité améliore l’évitement du ciblage ; la détection d’Équilibre le diminue.`,
+  occultismCritChanceBonus: `• ${effectTitle('criticalChance', 'Critique chance', { bonus: true })} : la sortie d’invisibilité augmente la chance du prochain jet de critique de ${umbra('occultismCritChanceBonus', percent('criticalChance', result.occultismCritChanceBonus, [percentPart('agility', result.occultismAgiCritChanceBonus)], { signed: true }), { signed: true })}.`,
+  occultismTargetableChance: `• Invisible, l’entité a ${umbra('occultismTargetableChance', percent('occultism', result.occultismTargetableChanceDisplay, []))} de chance d’échapper au ciblage avant détection adverse. La dernière cible admissible reste ciblable.`,
   occultismDodgeBonus: `• ${effectTitle('dodge', 'Esquive', { bonus: true })} : l'entité gagne temporairement ${umbra('occultismDodgeBonus', calculation('dodge', result.occultismDodgeBonus, '', [constant(result.occultismBaseDodgeBonus), contribution('agility', result.occultismAgiDodgeBonus)], { signed: true }), { signed: true })} en esquive.`,
   esoterismBonus: `• L'entité a ${umbra('esoterismBonus', nonlinear('esoterism', result.esoterismBonus, 'esoterism', statValue ?? safe('esoterism', 0), ' %'))} de chance de réduire une source de ${effectTitle('magicalDamage', 'dégâts magiques')} subis.`,
   esoterismTotalReduction: `• L'entité réduit de ${umbra('esoterismTotalReduction', percent('esoterism', result.esoterismTotalReduction, [constant(result.esoterismBaseReduction, ' %'), percentPart('agility', result.esoterismAgiReduction)]))} une source de ${effectTitle('magicalDamage', 'dégâts magiques')} subis lorsque l'Ésotérisme se déclenche.`,
@@ -1012,8 +1012,8 @@ output.statEffectHelpers = {
   resilienceAlteTotalBonus: `Les ${effectTitle('alteration', "altérations d'état")} subies par l'entité sont ${umbra('resilienceAlteTotalBonus', '')} moins efficaces.`,
   resilienceTotalCancelBonus: `Les ${effectTitle('alteration', "altérations d'état")} et ${effectTitle('entrave', 'entraves')} subies par l'entité ont ${umbra('resilienceTotalCancelBonus', '', { icon: 'resilienceTotal' })} de chance d'échouer totalement.`,
   occultismInvisibilityChance: `L'entité a ${umbra('occultismInvisibilityChance', '')} de chance de devenir invisible.`,
-  occultismTargetableChance: `L'entité n'a que ${umbra('occultismTargetableChance', '')} de chance d'être prise pour cible quand elle est invisible.`,
-  occultismCritChanceBonus: `L'attaque qui se prépare pendant l'invisibilité aura ${umbra('occultismCritChanceBonus', '', { signed: true })} de chance de coup critique supplémentaire.`,
+  occultismTargetableChance: `L’entité a ${umbra('occultismTargetableChance', '')} de chance d’échapper au ciblage pendant l’invisibilité, avant la détection adverse.`,
+  occultismCritChanceBonus: `Le prochain jet de critique après la sortie d’invisibilité bénéficie de ${umbra('occultismCritChanceBonus', '', { signed: true })} de chance de coup critique supplémentaire.`,
   equilibreAggroReduction: `L'entité génère ${umbra('equilibreAggroReduction', '')} d'aggro en moins en attaquant.`,
   equilibreInvisibleDetection: `L’entité réduit l’évitement du ciblage des ennemis invisibles de ${umbra('equilibreInvisibleDetection', '')} points de pourcentage.`,
   equilibreBalancedAttackChance: `L'entité a ${umbra('equilibreBalancedAttackChance', '')} de chance que son attaque soit équilibrée : elle ne génère alors pas d'aggro.`,
@@ -1270,11 +1270,11 @@ const umbraAbilities = {
   ],
   occultism: [
     ['occultismInvisibilityChance', 'Invisibilité', "Chance de devenir invisible pendant la préparation de l’attaque."],
-    ['occultismCritChanceBonus', 'Critique en invisibilité', "Augmente temporairement la chance de critique pendant l’invisibilité.", null, null, true],
-    ['occultismTargetableChance', 'Chance d’être ciblée', "Chance de pouvoir être ciblée pendant l’invisibilité. L’entité peut encore être visée si elle est la dernière cible admissible.<br>Dans ce cas, les attaques offensives subissent 50 % d’évitement, réduit par la Précision de l’attaquant ; les attaques magiques pures sont exemptées. L’Agilité améliore l’évitement du ciblage et la détection d’Équilibre le réduit."],
-    ['occultismDodgeBonus', 'Esquive en invisibilité', "Points d’esquive supplémentaires pendant l’invisibilité.", null, null, true],
-    ['occultismPreparationSpeedDebuff', 'Discrétion', "Ralentit la préparation de l’attaque pendant l’invisibilité."],
-    ['occultismShadowFragilityPercent', 'Fragilité des ombres', "Augmente les dégâts reçus pendant l’invisibilité."],
+    ['occultismCritChanceBonus', 'Critique de sortie', "À la sortie d’invisibilité, augmente la chance du prochain jet de critique, dans la limite de 99 % de chance totale.", null, 'criticalChance', true],
+    ['occultismTargetableChance', 'Évitement du ciblage', "Chance d’échapper au ciblage pendant l’invisibilité, avant soustraction de la Perception équilibrée adverse. Tend vers 99 % : une possibilité d’être ciblée subsiste.<br>Si l’entité est la dernière cible admissible, elle reste ciblable et bénéficie d’un jet distinct d’évitement de 50 %, diminué par la Précision adverse. Les attaques magiques pures sont exemptées."],
+    ['occultismDodgeBonus', 'Esquive en invisibilité', "Points d’esquive supplémentaires pendant l’invisibilité, sans plafond de points. La chance totale d’esquive reste limitée à 99 %.", null, null, true],
+    ['occultismPreparationSpeedDebuff', 'Discrétion', "Augmente la durée de préparation pendant l’invisibilité : +100 % correspond à une durée doublée."],
+    ['occultismShadowFragilityPercent', 'Fragilité des ombres', "Augmente les dégâts reçus pendant l’invisibilité : +100 % correspond à des dégâts doublés."],
   ],
   movement: [
     ['movementMaxCharges', 'Déplacements max', "Capacité de la réserve de déplacements.", 'shift', null, true],
@@ -1325,7 +1325,7 @@ function structuredUmbraHelper() {
     const explanationId = id === `${target}Total` ? modelKey : id;
     models[explanationId] = { ...model, name };
     const stat = target || icon || source.stat;
-    const exclusive = ['ambidextry', 'esoterism', 'mysticism'].includes(key) || Boolean(total?.system?.uniquePassive);
+    const exclusive = ['ambidextry', 'esoterism', 'mysticism', 'occultism'].includes(key) || Boolean(total?.system?.uniquePassive);
     const calculationId = family && !exclusive && total?.improvement && target !== 'criticalDamage' ? `${target}Ratio` : explanationId;
     if (calculationId !== explanationId) models[calculationId] = total.system?.umbraFlat
       ? { ...total.improvement, name, value: model.value - total.system.umbraFlat, unit: model.unit }
@@ -1364,6 +1364,15 @@ function structuredUmbraHelper() {
       if (entry.id !== 'mysticismProcChance') entry.passiveOf = 'mysticTrance';
     }
     entries[0].sentence = 'Pendant la transe, l’entité prépare ses attaques plus vite. Une attaque lancée sous cet effet inflige des dégâts supplémentaires.';
+  }
+  if (key === 'occultism') {
+    for (const entry of entries) {
+      entry.grant = false;
+      entry.signed = ['occultismDodgeBonus', 'occultismCritChanceBonus', 'occultismPreparationSpeedDebuff', 'occultismShadowFragilityPercent'].includes(entry.id);
+      entry.sentence = '';
+      if (entry.id !== 'occultismInvisibilityChance') entry.passiveOf = 'occultism';
+    }
+    entries[0].sentence = 'Un jet au début de chaque préparation. L’invisibilité dure jusqu’à la fin de celle-ci ; elle améliore l’esquive et permet un critique de sortie, au prix d’une préparation plus longue et d’une fragilité accrue.';
   }
   if (key === 'astrality') {
     const survivalHP = { id: 'fatalSurvivalHP', stat: 'HP', name: 'HP après une Survie fatale', value: 1, unit: ' HP',

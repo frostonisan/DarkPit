@@ -62,10 +62,12 @@ for (const extra of [{}, { criticalDamage: 10 }, { criticalDamagePlus: 10 }, { c
 }
 for (const agility of [0, 75, 150, 300]) {
   const e = entity({ occultism: 1, agility });
-  eq(D.calculateOccultismTargetableChance(e), agility === 0 ? 10 : agility === 75 ? 2.5 : 0, 'Agility lowers targetability');
-  eq(D.calculateOccultismTargetableChanceDisplay(e), agility === 0 ? 90 : agility === 75 ? 97.5 : 100, 'Agility improves targeting avoidance');
+  const avoidance = D.calculateOccultismTargetableChanceDisplay(e);
+  eq(D.calculateOccultismTargetableChance(e) + avoidance, 100, 'Targetability complements avoidance');
+  ok(avoidance >= 90 && avoidance < 99, 'Targeting avoidance preserves a residual chance');
   const helper = _D.calculateStatsDisplay('occultism', e);
-  ok(helper.umbraHelperCalculations.occultismTargetableChance.parts[1].operator === '−', 'Helper subtracts agility');
+  eq(helper.umbraHelperCalculations.occultismTargetableChance.value, avoidance, 'Helper describes avoidance used in combat');
+  ok(helper.umbraHelperCalculations.occultismTargetableChance.parts[2].stat === 'agility', 'Helper identifies Agility contribution');
 }
 for (const precision of [0, 1, 30, 150]) eq(D.calculateInvisibleTargetAvoidChance(entity({ precision })), 50 * (1 - E.calculatePrecisionPercent(precision) / 100), 'Only final Precision reduces the 50% avoidance');
 eq(D.calculateInvisibleTargetAvoidChance(entity({ agility: 150 })), 50, 'No separate agility accuracy bonus');

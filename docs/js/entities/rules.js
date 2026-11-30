@@ -989,6 +989,10 @@ registerCombatState('boosts', () => true, (_, { entities }) => {
       // Nature stacks own a renewable shared deadline in effects.js.
       boost.timeout = boost.expiresAt === null || boost.attackNatureTemporary ? null
         : setTimeout(boost.remove, Math.max(0, boost.expiresAt - clockNow()));
+      // Occultisme ends these indefinite buffs at preparation completion / the
+      // next critical roll. Restore their existing lifecycle handles after F5.
+      if (stat === 'dodge' && boost.source === 'occultismInvisible') entity.removeOccultismDodgeBoost = boost.remove;
+      if (stat === 'criticalChance' && boost.source === 'occultismExitCrit') entity.removeOccultismCritBoost = boost.remove;
     }
   }
 });

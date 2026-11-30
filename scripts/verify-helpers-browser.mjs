@@ -1378,58 +1378,31 @@ try {
     // Équilibre now uses progressive direct percentages: covered by verify-equilibre.mjs and verify-equilibre-browser.mjs.
     // Mysticisme progressive ratios and shared helper models: verify-mysticism.mjs and verify-mysticism-browser.mjs.
     const curveCases = [
-      ['occultism', 'occultismInvisibilityChance', 'agility', 'invisibility', 'calculateOccultismAgiInvisibilityChance', 'calculateOccultismInvisibilityChance', 5.4, 15],
-      ['occultism', 'occultismTargetableChance', 'agility', 'targetable', 'calculateOccultismAgiTargetableChance', 'calculateOccultismTargetableChance', 3.6, 10],
-      ['occultism', 'occultismDodgeBonus', 'agility', 'dodge', 'calculateOccultismAgiDodgeBonus', 'calculateOccultismDodgeBonus', 9, 25, ''],
-      ['occultism', 'occultismCritChanceBonus', 'agility', 'critical', 'calculateOccultismAgiCritChanceBonus', 'calculateOccultismCritChanceBonus', 9, 25],
+      ['occultism','occultismInvisibilityChance','invisibility','agility','calculateOccultismInvisibilityChance'],
+      ['occultism','occultismTargetableChance','avoidance','agility','calculateOccultismTargetableChanceDisplay'],
+      ['occultism','occultismDodgeBonus','dodge','agility','calculateOccultismDodgeBonus'],
+      ['occultism','occultismCritChanceBonus','critical','agility','calculateOccultismCritChanceBonus'],
+      ['mysticism','mysticismProcChance','proc','intelligence','calculateMysticismProcChance'],
+      ['mysticism','mysticismDamageBonus','damage','intelligence','calculateMysticismTotalDamageBonus'],
     ];
     window.__umbraCurveCases = [];
-    for (const [stat, key, source, section, contributionFn, totalFn, example, maximum, unit = ' %', divisor = 1] of curveCases) {
-      const config = balanceData[stat][section];
-      const original = { ...config };
-      const index = section === 'critical' ? 0 : 1;
-      const getModel = probe => D.calculateStatsDisplay(stat, probe).umbraHelperCalculations[key];
-      for (const points of [-1, 0, 1, 150]) for (const attribute of [-1, 0, .5, 6, 30, 149.9, 150, 151, 300]) {
-        const probe = { stats: { [stat]: points, [source]: attribute } };
-        const before = JSON.stringify(probe);
-        const model = getModel(probe);
-        const part = model.parts[index];
-        const expected = D[contributionFn](probe) / divisor;
-        const limit = config[`${source}Target`];
-        const expectedMaximum = D[contributionFn]({ stats: { [stat]: points, [source]: limit } }) / divisor;
-        check(part.curvePreview.current.points === attribute && part.curvePreview.current.value === expected
-          && part.value === expected, `${key}: the current contribution matches its rounded engine calculation`);
-        check(part.curvePreview.maximum.points === limit && part.curvePreview.maximum.value === expectedMaximum,
-          `${key}: the maximum follows the engine cap and inactive state`);
-        check(part.unit === unit && model.value === D[totalFn](probe) / divisor, `${key}: display units and total match combat`);
-        check(H.buildUmbraContributionHelper(model, index).includes('Bonus inactif.') === (points <= 0),
-          `${key}: inactive contributions retain their explanation`);
-        if (index === 1) {
-          const fixed = H.buildUmbraContributionHelper(model, 0);
-          check(model.parts[0].fixed && fixed.includes('neutral') && !/×|→/.test(fixed), `${key}: the fixed base has a neutral detail without an invented ratio`);
-        }
-        check(JSON.stringify(probe) === before, `${key}: a preview never mutates the entity`);
+    for (const [stat,key,section,source,totalFn] of curveCases) {
+      const config=balanceData[stat][section],original=config.ratios.source;
+      const getModel=probe=>D.calculateStatsDisplay(stat,probe).umbraHelperCalculations[key];
+      for(const points of [-1,0,1,150])for(const attribute of [-1,0,.5,30,150,151,1500]){
+        const probe={seuilUmbra:1500,stats:{[stat]:points,[source]:attribute}},before=JSON.stringify(probe),model=getModel(probe);
+        check(model.parts.length===3&&model.parts[0].fixed,`${key}: base and two progressive sources`);
+        check(model.parts[1].stat===stat&&model.parts[2].stat===source,`${key}: correct Umbra and attribute`);
+        check(model.value===D[totalFn](probe),`${key}: helper and combat agree`);
+        check(model.parts.slice(1).every(p=>p.compact&&!p.curvePreview),`${key}: live ratios replace the old 150-point cap`);
+        if(points<=0)check(model.value===0,`${key}: inactive without its Umbra`);
+        check(JSON.stringify(probe)===before,`${key}: read-only preview`);
       }
-      const model = getModel({ stats: { [stat]: 25, [source]: 30 } });
-      check(model.parts[index].curvePreview.current.value === example && model.parts[index].curvePreview.maximum.value === maximum,
-        `${key}: the 30-point example and maximum remain exact`);
-      const frozen = getModel({ archetypeFrozen: true, stats: { [stat]: 25, [source]: 30 } });
-      check(frozen.value === 0 && frozen.parts[index].curvePreview.current.value === 0
-        && frozen.parts[index].curvePreview.maximum.value === 0, `${key}: frozen entities receive no hypothetical active bonus`);
-      check(JSON.stringify(config) === JSON.stringify(original), `${key}: reading details leaves balance unchanged`);
-      try {
-        const maxField = section === 'trance' ? 'intelligenceMaxSeconds' : `${source}MaxBonusPercent`;
-        Object.assign(config, { [`${source}Target`]: 200, [maxField]: 12.345, curvePower: 3 });
-        if ('decimals' in config) config.decimals = 1;
-        const probe = { stats: { [stat]: 25, [source]: 40 } };
-        const changed = getModel(probe);
-        check(changed.parts[index].curvePreview.current.value === D[contributionFn](probe) / divisor
-          && changed.parts[index].curvePreview.maximum.points === 200
-          && changed.parts[index].curvePreview.maximum.value === D[contributionFn]({ stats: { [stat]: 25, [source]: 200 } }) / divisor,
-          `${key}: changed coefficients, curve, rounding and cap are read live`);
-        check(changed.value === D[totalFn](probe) / divisor, `${key}: dynamic totals remain the combat totals`);
-      } finally { Object.assign(config, original); }
-      window.__umbraCurveCases.push({ stat, key, source, index, example, maximum, unit });
+      const probe={stats:{[stat]:25,[source]:30}},model=getModel(probe);
+      check(getModel({archetypeFrozen:true,...probe}).value===0,`${key}: frozen Umbra`);
+      try{config.ratios.source*=2;check(getModel(probe).value>model.value,`${key}: live coefficients`);}
+      finally{config.ratios.source=original;}
+      window.__umbraCurveCases.push({stat,key,source,index:2,unit:model.unit});
     }
     const occultismModels = D.calculateStatsDisplay('occultism', { stats: { occultism: 25, agility: 30 } }).umbraHelperCalculations;
     for (const key of ['occultismPreparationSpeedDebuff', 'occultismShadowFragilityPercent']) {
@@ -1999,7 +1972,7 @@ try {
         assert.equal(await detail.count(), 1, 'Switching contributions replaces the sub-helper');
         assert.equal(await detail.locator('.stat-hover-header .umbra-description').innerText(),
           `Détail du ratio : ${source === 'intelligence' ? 'Intelligence' : 'Agilité'}`);
-        assert.equal(await detail.locator('.stat-hover-body').innerText(), `30 → ${example}${unit}`);
+        assert.match(await detail.locator('.stat-hover-body').innerText(), /30\s*×/, 'Actual progressive multiplier is shown');
         assert.equal(await detail.locator(`.picto-stat.${source}`).count(), 1);
         assert.equal(await detail.locator(`.helper-figure[data-helper-stat="${source}"]`).count(), 2);
         const color = await trigger.locator(`span.${source}:not(.picto-stat)`).evaluate(node => getComputedStyle(node).color);
@@ -2019,12 +1992,12 @@ try {
     });
     await page.evaluate(() => new Promise(requestAnimationFrame));
     assert.equal(await staleDetail.evaluate(node => node.isConnected), true, `${stat}: a live update retains the open detail`);
-    assert.match(await staleDetail.innerText(), /0 → 0/, `${stat}: detail refreshes without another hover`);
+    assert.match(await staleDetail.innerText(), /0\s*×\s*0/, `${stat}: detail refreshes without another hover`);
     await staleDetail.dispose();
     await page.mouse.move(1, 1);
     for (const { key, index, maximum, unit } of cases) {
       await helper.locator(`[data-umbra-calculation="${key}"][data-umbra-part="${index}"]`).focus();
-      assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(), `0 → 0${unit}`);
+      assert.match(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(), /0\s*×\s*0/);
     }
     await page.locator('body').dispatchEvent('click');
     assert.equal(await page.locator('[data-umbra-pinned="true"], [data-umbra-detail]').count(), 0, `${stat}: clicking outside closes both layers`);

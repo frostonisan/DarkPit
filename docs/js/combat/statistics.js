@@ -2614,119 +2614,39 @@ function getOccultismValue(entite) {
   return Number(getSafe(entite, "occultism", 0)) || 0;
 }
 
-function getOccultismAgilityValue(entite) {
-  return Number(getSafe(entite, "agility", 0)) || 0;
+export function occultismResult(entity, effect = 'invisibility') {
+  return withStatReadSnapshot(() => globalThis.umbraProgression.occultismDetails(effect,
+    getOccultismValue(entity), getSafe(entity, 'agility', 0), getUmbraThreshold(entity)));
 }
 
-function roundOccultismValue(value, decimals = balanceData.occultism.invisibility.decimals) {
-  return roundBalance(value, decimals);
+export function calculateOccultismBaseInvisibilityChance(entity) {
+  const d = occultismResult(entity); return d.base + d.source.value;
 }
-
-function calculateOccultismSoftCapBonus(value, maxBonus, targetValue, curvePower = 2) {
-  const v = Math.max(0, Number(value) || 0);
-  const ratio = Math.min(v / targetValue, 1);
-  return maxBonus * (1 - Math.pow(1 - ratio, curvePower));
+export function calculateOccultismAgiInvisibilityChance(entity) { return occultismResult(entity).attribute.value; }
+export function calculateOccultismInvisibilityChance(entity) { return occultismResult(entity).value; }
+export function calculateOccultismBaseTargetableChance(entity) {
+  const d = occultismResult(entity, 'avoidance'); return d.active ? 100 - d.base - d.source.value : 0;
 }
-
-export function calculateOccultismBaseInvisibilityChance(entite) {
-  return getOccultismValue(entite) > 0 ? balanceData.occultism.invisibility.baseChancePercent : 0;
+export function calculateOccultismAgiTargetableChance(entity) { return occultismResult(entity, 'avoidance').attribute.value; }
+export function calculateOccultismTargetableChance(entity) {
+  const d = occultismResult(entity, 'avoidance'); return d.active ? 100 - d.value : 0;
 }
-
-export function calculateOccultismAgiInvisibilityChance(entite) {
-  const cfg = balanceData.occultism.invisibility;
-  if (getOccultismValue(entite) <= 0) return 0;
-  return roundOccultismValue(
-    calculateOccultismSoftCapBonus(getOccultismAgilityValue(entite), cfg.agilityMaxBonusPercent, cfg.agilityTarget, cfg.curvePower),
-    cfg.decimals
-  );
+export function calculateOccultismTargetableChanceDisplay(entity) { return occultismResult(entity, 'avoidance').value; }
+export function calculateOccultismBaseDodgeBonus(entity) {
+  const d = occultismResult(entity, 'dodge'); return d.base + d.source.value;
 }
-
-export function calculateOccultismInvisibilityChance(entite) {
-  const cfg = balanceData.occultism.invisibility;
-  if (getOccultismValue(entite) <= 0) return 0;
-  return roundOccultismValue(
-    calculateOccultismBaseInvisibilityChance(entite) +
-      calculateOccultismAgiInvisibilityChance(entite),
-    cfg.decimals
-  );
+export function calculateOccultismAgiDodgeBonus(entity) { return occultismResult(entity, 'dodge').attribute.value; }
+export function calculateOccultismDodgeBonus(entity) { return occultismResult(entity, 'dodge').value; }
+export function calculateOccultismBaseCritChanceBonus(entity) {
+  const d = occultismResult(entity, 'critical'); return d.base + d.source.value;
 }
-
-export function calculateOccultismBaseTargetableChance(entite) {
-  return getOccultismValue(entite) > 0 ? balanceData.occultism.targetable.baseChancePercent : 0;
+export function calculateOccultismAgiCritChanceBonus(entity) { return occultismResult(entity, 'critical').attribute.value; }
+export function calculateOccultismCritChanceBonus(entity) { return occultismResult(entity, 'critical').value; }
+export function calculateOccultismShadowFragilityPercent(entity) {
+  return getOccultismValue(entity) > 0 ? balanceData.occultism.drawbacks.shadowFragilityPercent : 0;
 }
-
-export function calculateOccultismAgiTargetableChance(entite) {
-  const cfg = balanceData.occultism.targetable;
-  if (getOccultismValue(entite) <= 0) return 0;
-  return roundOccultismValue(
-    calculateOccultismSoftCapBonus(getOccultismAgilityValue(entite), cfg.agilityMaxBonusPercent, cfg.agilityTarget, cfg.curvePower),
-    cfg.decimals
-  );
-}
-
-export function calculateOccultismTargetableChance(entite) {
-  const cfg = balanceData.occultism.targetable;
-  if (getOccultismValue(entite) <= 0) return 0;
-  return roundOccultismValue(
-    calculateOccultismBaseTargetableChance(entite) -
-      calculateOccultismAgiTargetableChance(entite),
-    cfg.decimals
-  );
-}
-
-export function calculateOccultismBaseDodgeBonus(entite) {
-  return getOccultismValue(entite) > 0 ? balanceData.occultism.dodge.baseBonusPercent : 0;
-}
-
-export function calculateOccultismAgiDodgeBonus(entite) {
-  const cfg = balanceData.occultism.dodge;
-  if (getOccultismValue(entite) <= 0) return 0;
-
-  return Math.round(
-    calculateOccultismSoftCapBonus(getOccultismAgilityValue(entite), cfg.agilityMaxBonusPercent, cfg.agilityTarget, cfg.curvePower)
-  );
-}
-
-export function calculateOccultismDodgeBonus(entite) {
-  if (getOccultismValue(entite) <= 0) return 0;
-
-  return Math.round(
-    calculateOccultismBaseDodgeBonus(entite) +
-    calculateOccultismAgiDodgeBonus(entite)
-  );
-}
-
-export function calculateOccultismBaseCritChanceBonus(entite) {
-  return balanceData.occultism.critical.baseChanceBonusPercent;
-}
-
-export function calculateOccultismAgiCritChanceBonus(entite) {
-  const cfg = balanceData.occultism.critical;
-  if (getOccultismValue(entite) <= 0) return 0;
-  return roundOccultismValue(
-    calculateOccultismSoftCapBonus(getOccultismAgilityValue(entite), cfg.agilityMaxBonusPercent, cfg.agilityTarget, cfg.curvePower),
-    cfg.decimals
-  );
-}
-
-export function calculateOccultismCritChanceBonus(entite) {
-  const cfg = balanceData.occultism.critical;
-  if (getOccultismValue(entite) <= 0) return 0;
-  return roundOccultismValue(
-    calculateOccultismAgiCritChanceBonus(entite),
-    cfg.decimals
-  );
-}
-export function calculateOccultismShadowFragilityPercent(entite) {
-  return getOccultismValue(entite) > 0 ? balanceData.occultism.drawbacks.shadowFragilityPercent : 0;
-}
-export function calculateOccultismPreparationSpeedDebuff(entite) {
-  return getOccultismValue(entite) > 0 ? balanceData.occultism.drawbacks.preparationSpeedDebuffPercent : 0;
-}
-export function calculateOccultismTargetableChanceDisplay(entite) {
-  const cfg = balanceData.occultism.targetable;
-  if (getOccultismValue(entite) <= 0) return 0;
-  return roundOccultismValue(cfg.displayBasePercent - calculateOccultismTargetableChance(entite), cfg.decimals);
+export function calculateOccultismPreparationSpeedDebuff(entity) {
+  return getOccultismValue(entity) > 0 ? balanceData.occultism.drawbacks.preparationSpeedDebuffPercent : 0;
 }
 
 function getOccultismDomNodes(entite) {

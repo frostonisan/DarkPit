@@ -414,43 +414,7 @@ export const balanceData = {
   equilibre: globalThis.umbraProgression.equilibre,
   vivacite: globalThis.umbraProgression.vivacite,
 
-  occultism: {
-    // Pilote calculateOccultism* et les buffs temporaires d'invisibilité :
-    // invisibilité, ciblabilité, esquive bonus, critique de sortie et fragilité d'ombre.
-    invisibility: {
-      baseChancePercent: 50,
-      agilityMaxBonusPercent: 15,
-      agilityTarget: 150,
-      curvePower: 2,
-      decimals: 2,
-    },
-    targetable: {
-      baseChancePercent: 10,
-      agilityMaxBonusPercent: 10,
-      agilityTarget: 150,
-      curvePower: 2,
-      displayBasePercent: 100,
-      decimals: 2,
-    },
-    forcedTarget: { avoidChancePercent: 50 },
-    dodge: {
-      baseBonusPercent: 50,
-      agilityMaxBonusPercent: 25,
-      agilityTarget: 150,
-      curvePower: 2,
-    },
-    critical: {
-      baseChanceBonusPercent: 0,
-      agilityMaxBonusPercent: 25,
-      agilityTarget: 150,
-      curvePower: 2,
-      decimals: 2,
-    },
-    drawbacks: {
-      shadowFragilityPercent: 100,
-      preparationSpeedDebuffPercent: 100,
-    },
-  },
+  occultism: globalThis.umbraProgression.occultism,
 
   resilience: globalThis.umbraProgression.resilience,
 
@@ -461,6 +425,9 @@ export const balanceData = {
 export function getStatEffectMaximum(key) {
   const b = balanceData, p = globalThis.umbraProgression;
   switch (key) {
+    case 'occultismInvisibilityChance': return b.occultism.invisibility.max;
+    case 'occultismTargetableChance': return b.occultism.avoidance.max;
+    case 'occultismCritChanceBonus': return b.occultism.critical.max;
     case 'dodgeChance': return p.dodgeCurve.maxPercent;
     case 'precisionChance': return p.precisionCurve.maxPercent;
     case 'resistanceReduction': return p.resistanceCurve.maxPercent;

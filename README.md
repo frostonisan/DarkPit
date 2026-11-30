@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.10-dev — 30 novembre 2026
+## Version actuelle : 0.93.11-dev — 30 novembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,21 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Occultisme : invisibilité progressive — 0.93.11-dev — 30 novembre 2026
+
+Occultisme et Agilité renforcent désormais l’invisibilité, l’évitement du ciblage,
+l’esquive temporaire et le critique de sortie selon les courbes et limites communes.
+À 150/150 : 65 % d’invisibilité, 98 % d’évitement, +75 points d’esquive et +25 points
+de chance de critique. À 1 500/1 500, limite 1 500 : 96,93 %, 98,98 %, +1 334 points
+et +93,60 points de chance de critique. Les probabilités tendent vers 99 % ; les
+points d’esquive n’ont aucun plafond. La chance totale de critique reste limitée à 99 %.
+La carte regroupe les six paramètres d’Invisibilité, conserve les choix de calcul
+individuels et présente le total de l’entité dans les helpers. Le laboratoire
+compare les anciens barèmes aux courbes partagées. Discrétion, Fragilité des ombres,
+la détection adverse et le ciblage forcé de la dernière cible restent applicables.
+Après rechargement d’un combat en pause, les bonus temporaires d’esquive et de
+critique retrouvent leur retrait normal à la fin de leur effet.
 
 ### Mysticisme : Transe mystique progressive — 0.93.10-dev — 30 novembre 2026
 

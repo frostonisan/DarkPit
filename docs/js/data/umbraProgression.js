@@ -128,6 +128,32 @@
       source: part('mysticism', points, sourceValue), attribute: part('intelligence', intelligence, generated - sourceValue),
       sourceRatio, attributeRatio, weight, max: cfg.max, constant: cfg.constant, unit: cfg.unit };
   }
+  // Fixed calibration at 150 Occultisme / 150 Agility: 65%, 98%, +75 points, +25%.
+  // The entity limit changes retained points and curve progression, never these bases.
+  const occultismRatios = score => ({ source: score / (150 * 1.85 * 1.5), attribute: score / (150 * 1.85 * 3) });
+  const occultism = {
+    invisibility: { base: 50, max: 99, constant: 98, ratios: occultismRatios(98 * 15 / 34), unit: ' %' },
+    avoidance: { base: 90, max: 99, constant: 98, ratios: occultismRatios(98 * 8), unit: ' %' },
+    dodge: { base: 50, ratios: occultismRatios(25), unit: '', rounded: true },
+    critical: { base: 0, max: 99, constant: 98, ratios: occultismRatios(98 * 25 / 74), unit: ' %' },
+    forcedTarget: { avoidChancePercent: 50 },
+    drawbacks: { shadowFragilityPercent: 100, preparationSpeedDebuffPercent: 100 },
+  };
+  function occultismDetails(key, points, agility = 0, limit = defaultUmbraThreshold) {
+    points = Math.max(0, capacity(points)); agility = Math.max(0, capacity(agility));
+    const cfg = occultism[key], active = points > 0, base = active ? cfg.base : 0;
+    const detail = ratioPercentDetails('occultism', 'agility', points, agility, 0, 0,
+      { ...cfg, ratioDecimals: 4, maxPercent: cfg.max == null ? undefined : cfg.max - cfg.base }, limit);
+    const raw = base + detail.value;
+    // Keep the asymptote below its ceiling even after floating-point addition.
+    const value = cfg.rounded ? Math.round(raw) : cfg.max == null ? raw : Math.min(cfg.max - Number.EPSILON * cfg.max, raw);
+    const part = source => ({ ...source, unit: cfg.unit, rounded: false });
+    return { key, points, agility, limit, active, base, generated: detail.generated, raw, value,
+      source: part(detail.source), attribute: part(detail.attribute),
+      sourceRatio: detail.sourceRatio, attributeRatio: detail.attributeRatio,
+      weight: active ? Math.min(Number.MAX_VALUE, points * detail.sourceRatio + agility * detail.attributeRatio) : 0,
+      max: cfg.max, constant: cfg.constant, unit: cfg.unit, rounded: !!cfg.rounded };
+  }
   // Preserve 95% magical reduction at 150 Agility (shared curve 1.85).
   // Piercing uses exactly half the resolved magical reduction, not half a score.
   const esoterism = {
@@ -605,7 +631,7 @@
     indestructibility, indestructibilityChanceDetails, indestructibilityReductionDetails, indestructibilityRegenDetails, indestructibilityCooldownDetails,
     blood, bloodThirstyDetails, bloodFuryExecutionDetails,
     esoterism, esoterismChanceDetails, esoterismReductionDetails, esoterismPiercingDetails, esoterismCooldownDetails,
-    ambidextry, ambidextryChanceDetails, ambidextryDamageDetails, mysticism, mysticismDetails,
+    ambidextry, ambidextryChanceDetails, ambidextryDamageDetails, mysticism, mysticismDetails, occultism, occultismDetails,
     vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming,
     equilibre, equilibreDetails, balancedAttackDetails, defaultUmbraThreshold, getUmbraThreshold,
     robustnessPresence, robustnessPresenceDetails,
