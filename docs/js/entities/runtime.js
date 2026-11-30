@@ -2018,7 +2018,7 @@ export function recomputeEntityStats(entite, options = {}) {
   "attackProjectileSpeed"
   ].forEach(key => {
     if (stats[key] === undefined) return;
-    stats[key] = Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, Number(stats[key]) || 0));
+    stats[key] = Math.min(key === 'attackProjectileSpeed' ? globalThis.umbraProgression.hasteProjectileMaximum() : ATTACK_TIME_REDUC_CAP, Math.max(0, Number(stats[key]) || 0));
   });
 };
 
@@ -2530,17 +2530,8 @@ export function calculateIndestructibilityPercent(points, limit) {
   return globalThis.umbraProgression.indestructibilityChanceDetails(points, limit).value;
 }
 
-export function calculateHastePercent(points) {
-  if (points <= 0) return 0;
-  const cfg = balanceData.baseUmbraCurves.haste;
-
-  if (points === 1) return cfg.firstPointPercent;
-
-  const percent = cfg.minPercent +
-    (cfg.maxPercent - cfg.minPercent) *
-    (1 - Math.exp(-points / cfg.growthDivisor));
-
-  return Math.min(Number(percent.toFixed(cfg.decimals)), cfg.maxPercent);
+export function calculateHastePercent(points, limit) {
+  return globalThis.umbraProgression.hasteDetails('attackPreparationReduc', points, 0, 0, 0, limit).generated;
 }
 
 export function calculateEsoterismPercent(entity, pointsOverride) {

@@ -617,6 +617,25 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       [key,live.calculateStatPointLimit(number(value),0,0,limit).value]));
     const snapshot=calculateCurrent({...input,attributes,umbras});
     for(const spec of EFFECTS) {
+      if(spec.source==='haste') {
+        const row=snapshot.results[spec.key],used=umbras.haste||0,a=attributes.intelligence||0;
+        const cfg=live.haste.effects[spec.key],detail=live.hasteDetails(spec.key,used,a,row.fixed,row.plus,limit);
+        Object.assign(row,{updated:true,ratioPercent:true,unit:' %',attribute:'intelligence',
+          u:number(input.umbras?.haste),umbraUsed:used,active:used>0||row.plus>0,
+          attributeUsed:a,attributeValue:a,attributeGain:detail.attribute.value,attributeBase:cfg.ratios.attribute,
+          attributeMultiplier:used>0?live.getProgressiveRatio(a,'intelligence',limit):1,
+          umbraBase:cfg.ratios.source,multiplier:live.getProgressiveRatio(used,'haste',limit),
+          nativeGain:detail.source.value,generated:detail.generated,common:0,gift:0,giftRate:0,
+          total:detail.value,uncapped:detail.generated+row.fixed+row.plus,cap:detail.max,
+          capped:detail.value>=detail.max,capLoss:Math.max(0,detail.generated+row.fixed+row.plus-detail.value),
+          criticalParts:[detail.source,detail.attribute],fixedApplied:detail.normalApplied,plusApplied:detail.plusApplied,
+          coefficient:detail.attribute.compact.multiplier.value,
+          state:used>0?'X':row.plus>0?'+':'normal',
+          description:spec.key==='attackProjectileSpeed'?'Vitesse progressive de Hâte et Intelligence ; la durée est divisée par le facteur de vitesse après la réduction d’exécution.':spec.description,
+          pointLimit:live.calculateStatPointLimit(number(input.umbras?.haste),0,0,limit),
+          attributePointLimit:live.calculateStatPointLimit(number(input.attributes?.intelligence),0,0,limit)});
+        continue;
+      }
       if(['mysticism','occultism'].includes(spec.source)) {
         const row=snapshot.results[spec.key],used=umbras[spec.source]||0,a=attributes[spec.attribute]||0;
         const detail=live[spec.source+'Details'](spec.parameter,used,a,limit),cfg=live[spec.source][spec.parameter];

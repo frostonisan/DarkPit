@@ -914,12 +914,6 @@ export function calculateRangeRatio(entite, attack = entite?.currentAttack) {
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
-const scalePercentRounded = (stat, statMax, percentMax) => {
-  const s = Number(stat) || 0;
-  const raw = (clamp(s, 0, statMax) / statMax) * percentMax;
-  return Math.round(raw); // 0.4 -> 0 / 0.5 -> 1
-};
-
 export function calculateStrength(entite) {
   const v = (getSafe(entite, "strength") ?? 0);
   return parseFloat(Number(v).toFixed(2));
@@ -930,58 +924,28 @@ export function calculateAgility(entite) {
   return parseFloat(Number(v).toFixed(2));
 }
 
-// 0 intel -> 0% ; 150 intel -> 30%
+export function hasteResult(entite, key, hasteValue = null) {
+  return globalThis.umbraProgression.hasteDetails(key,
+    Number(hasteValue ?? getHastePoints(entite)) || 0, Number(getSafe(entite, 'intelligence', 0)) || 0,
+    0, 0, globalThis.umbraProgression.getUmbraThreshold(entite));
+}
 export function calculateHasteIntelRatio(entite, hasteValue = null) {
-  const cfg = balanceData.attackTime.hasteRatios;
-  const effectiveHaste = Number(hasteValue ?? getHastePoints(entite)) || 0;
-  if (effectiveHaste <= 0) return 0;
-  const intel = calculateIntelligence(entite);
-  return scalePercentRounded(intel, cfg.statCap, cfg.intelligencePrepMaxPercent);
+  return hasteResult(entite, 'attackPreparationReduc', hasteValue).attribute.value;
 }
-
 export function calculateHasteCDReduc(entite) {
-  const cfg = balanceData.attackTime.hasteRatios;
-  if (getHastePoints(entite) <= 0) return 0;
-  const intel = calculateIntelligence(entite);
-  return scalePercentRounded(intel, cfg.statCap, cfg.intelligenceCooldownMaxPercent);
+  return hasteResult(entite, 'attackCooldownReduc').generated;
 }
-
 export function calculateHasteRecupReduc(entite) {
-  const cfg = balanceData.attackTime.hasteRatios;
-  const haste = Number(getSafe(entite, "haste", 0)) || 0;
-  if (haste <= 0) return 0;
-
-  const agi = calculateAgility(entite);
-  return scalePercentRounded(agi, cfg.statCap, cfg.agilityRecoveryMaxPercent);
+  return hasteResult(entite, 'attackRecoveryReduc').generated;
 }
-
 export function calculateHastePrepReduc(entite, hasteValue) {
-  const effectiveHaste = Number(hasteValue ?? getHastePoints(entite)) || 0;
-  if (effectiveHaste <= 0) return 0;
-
-  const hastePct = Number(calculateHastePercent(effectiveHaste)) || 0;
-  const intelPct = Number(calculateHasteIntelRatio(entite, effectiveHaste)) || 0;
-  return round1(hastePct + intelPct);
+  return hasteResult(entite, 'attackPreparationReduc', hasteValue).generated;
 }
-
 export function calculateHasteExecReduc(entite) {
-  const cfg = balanceData.attackTime.hasteRatios;
-  if (getHastePoints(entite) <= 0) return 0;
-  const str = calculateStrength(entite);
-  return scalePercentRounded(str, cfg.statCap, cfg.strengthExecutionMaxPercent);
+  return hasteResult(entite, 'attackExecutionReduc').generated;
 }
 export function calculateHasteProjectilSpeed(entite) {
-  const cfg = balanceData.attackTime.hasteRatios;
-  if (getHastePoints(entite) <= 0) return 0;
-  const reducPct = Number(calculateHasteExecReduc(entite)); // 0..25 (ex: 1 = 1%)
-  if (!Number.isFinite(reducPct)) return 0;
-
-  const clampedPct = Math.max(0, Math.min(reducPct, cfg.projectileSpeedCapPercent));
-  const r = clampedPct / 100; // ratio 0..0.95
-
-  const speedBonusPct = (1 / (1 - r) - 1) * cfg.projectileSpeedBasePercent;
-
-  return roundBalance(speedBonusPct, cfg.projectileSpeedDecimals);
+  return hasteResult(entite, 'attackProjectileSpeed').generated;
 }
 
 export function getFinalAttackCooldownReduc(entite) {
@@ -989,7 +953,7 @@ export function getFinalAttackCooldownReduc(entite) {
   if (system) return system.value;
   const direct = Number(getSafe(entite, "attackCooldownReduc", 0)) || 0;
   const haste = Number(getSafe(entite, "haste", 0)) > 0 ? Number(calculateHasteCDReduc(entite)) || 0 : 0;
-  return round1(Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, direct + haste)));
+  return Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, direct + haste));
 }
 
 export function getFinalAttackPreparationReduc(entite) {
@@ -998,7 +962,7 @@ export function getFinalAttackPreparationReduc(entite) {
   const direct = Number(getSafe(entite, "attackPreparationReduc", 0)) || 0;
   const hasteValue = Number(getSafe(entite, "haste", 0)) || 0;
   const haste = hasteValue > 0 ? Number(calculateHastePrepReduc(entite, hasteValue)) || 0 : 0;
-  return round1(Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, direct + haste)));
+  return Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, direct + haste));
 }
 
 export function getFinalAttackExecutionReduc(entite) {
@@ -1006,7 +970,7 @@ export function getFinalAttackExecutionReduc(entite) {
   if (system) return system.value;
   const direct = Number(getSafe(entite, "attackExecutionReduc", 0)) || 0;
   const haste = Number(getSafe(entite, "haste", 0)) > 0 ? Number(calculateHasteExecReduc(entite)) || 0 : 0;
-  return round1(Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, direct + haste)));
+  return Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, direct + haste));
 }
 
 export function getFinalAttackRecoveryReduc(entite) {
@@ -1014,29 +978,27 @@ export function getFinalAttackRecoveryReduc(entite) {
   if (system) return system.value;
   const direct = Number(getSafe(entite, "attackRecoveryReduc", 0)) || 0;
   const haste = Number(getSafe(entite, "haste", 0)) > 0 ? Number(calculateHasteRecupReduc(entite)) || 0 : 0;
-  return round1(Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, direct + haste)));
+  return Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, direct + haste));
 }
 export function speedBonusToReducPercent(speedBonus) {
-  const cfg = balanceData.attackTime.hasteRatios;
+  const base = balanceData.attackTime.projectileSpeedBasePercent;
   const bonus = Math.max(0, Number(speedBonus) || 0);
-  if (bonus <= 0) return 0;
-  return round1((bonus / (cfg.projectileSpeedBasePercent + bonus)) * cfg.projectileSpeedBasePercent);
+  return bonus > 0 ? (bonus / (base + bonus)) * 100 : 0;
 }
 export function getFinalAttackProjectileSpeed(entite) {
   const system = getStatSystemResult(entite, 'attackProjectileSpeed');
   if (system) return system.value;
-  const direct = Number(getSafe(entite, "attackProjectileSpeed", 0)) || 0;
-  const haste = Number(getSafe(entite, "haste", 0)) > 0 ? Number(calculateHasteProjectilSpeed(entite)) || 0 : 0;
-  return round1(Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, direct + haste)));
+  const direct = Number(getSafe(entite, 'attackProjectileSpeed', 0)) || 0;
+  return Math.min(globalThis.umbraProgression.hasteProjectileMaximum(), Math.max(0, direct + calculateHasteProjectilSpeed(entite)));
 }
-
+// A speed bonus divides duration; it is never added as percentage points of reduction.
+export function combineAttackExecutionReduction(executionReduction, projectileSpeedBonus) {
+  const execution = clampPercent(executionReduction);
+  const speed = Math.max(0, Number(projectileSpeedBonus) || 0);
+  return clampPercent(100 * (1 - (1 - execution / 100) / (1 + speed / balanceData.attackTime.projectileSpeedBasePercent)));
+}
 export function calculateProjectilSpeedPercent(entite) {
-  const cfg = balanceData.attackTime.hasteRatios;
-  const bonusPct = Number(getFinalAttackProjectileSpeed(entite)); // ex: 3 -> +3%
-  if (!Number.isFinite(bonusPct)) return cfg.projectileSpeedBasePercent;
-
-  const totalPct = cfg.projectileSpeedBasePercent + bonusPct;
-  return roundBalance(totalPct, cfg.projectileSpeedDecimals);
+  return balanceData.attackTime.projectileSpeedBasePercent + getFinalAttackProjectileSpeed(entite);
 }
 
 export function calculateIntelligence(entite) {
@@ -1075,7 +1037,7 @@ function readEffectiveAttackTimings(attack, entite) {
   const hastePoints = getHastePoints(entite);
   const hasHaste = hastePoints > 0;
 
-  const hasteBase = hasHaste ? (Number(calculateHastePercent(hastePoints)) || 0) : 0;
+  const hasteBase = hasHaste ? hasteResult(entite, 'attackPreparationReduc', hastePoints).source.value : 0;
 
 const prepReduc = clampPercent(getFinalAttackPreparationReduc(entite));
 const cdReduc   = clampPercent(getFinalAttackCooldownReduc(entite));
@@ -1116,12 +1078,12 @@ const isPiercing =
   const meleeExecStrengthBonus = isMeleeAttack
     ? calculateExecStrengthRatio(Number(getSafe(entite, "strength", 0)) || 0)
     : 0;
-  const projectileSpeedReduc = isRangeAttack
-    ? clampPercent(getFinalAttackProjectileSpeed(entite))
+  const projectileSpeedBonus = isRangeAttack
+    ? getFinalAttackProjectileSpeed(entite)
     : 0;
 
   const totalExecReduc = isRangeAttack
-    ? clampPercent(execReduc + projectileSpeedReduc)
+    ? combineAttackExecutionReduction(execReduc, projectileSpeedBonus)
     : isMeleeAttack
       ? clampPercent(execReduc + meleeExecBaseBonus + meleeExecStrengthBonus)
       : execReduc;
@@ -1173,7 +1135,8 @@ const totalRecoveryReduc = clampPercent(
       cdReduc,
 
       execReduc,
-      projectileSpeedReduc,
+      projectileSpeedReduc: speedBonusToReducPercent(projectileSpeedBonus),
+      projectileSpeedBonus,
       meleeExecBaseBonus,
       meleeExecStrengthBonus,
       totalExecReduc,

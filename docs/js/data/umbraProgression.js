@@ -18,7 +18,7 @@
       // Un cycle garde sa largeur propre. +85 % de la base sur un cycle normal.
       curve: { profile: 'exp', intensity: 2.5, gainPercent: 85, residualPercent: 0.05 },
       // Surcharges indépendantes possibles : ex. strength: { intensity: 3 }.
-      curves: { mysticism: {}, esoterism: {}, ambidextry: {}, bloodFury: {}, strength: {}, vigueur: {}, intelligence: {}, esprit: {}, agility: {}, finesse: {}, constitution: {}, integrite: {}, adresse: {}, vision: {}, criticalPower: {}, resilience: {}, equilibre: {}, vivacite: {}, robustness: {}, astrality: {} },
+      curves: { haste: {}, mysticism: {}, esoterism: {}, ambidextry: {}, bloodFury: {}, strength: {}, vigueur: {}, intelligence: {}, esprit: {}, agility: {}, finesse: {}, constitution: {}, integrite: {}, adresse: {}, vision: {}, criticalPower: {}, resilience: {}, equilibre: {}, vivacite: {}, robustness: {}, astrality: {} },
     };
   // Conversions physique et magique indépendantes de la limite d'acquisition.
   const resistanceCurve = { constant: 150, physicalConstant: 70, magicalConstant: 70, maxPercent: 99 };
@@ -28,6 +28,53 @@
   const bullsEyeCurve = { constant: 98, maxPercent: 99, firstPointPercent: 1, agilityInfluence: 1 };
   const precisionCurve = { firstPointPercent: 5, minPercent: 5, maxPercent: 80, growthK: 0.025, decimals: 1 };
   const vision = { bullsEyeCurve };
+  // Fixed 150/150 calibration, independent of the owner's point limit.
+  // Haste contributes twice as much as Intelligence at equal curve settings.
+  const hasteEffect = (reference, firstPointPercent = 0) => {
+    const base = (98 * reference / (95 - reference)) / (150 * 1.85 * 3);
+    return { maxPercent: 95, constant: 98, firstPointPercent, ratioDecimals: 6,
+      ratios: { source: base * 2, attribute: base } };
+  };
+  const haste = {
+    reductionCapPercent: 95,
+    projectileSpeedBasePercent: 100,
+    effects: {
+      attackPreparationReduc: hasteEffect(61.1, 1.5),
+      attackCooldownReduc: hasteEffect(25),
+      attackExecutionReduc: hasteEffect(25),
+      attackRecoveryReduc: hasteEffect(25),
+      attackProjectileSpeed: hasteEffect(25),
+    },
+  };
+  function hasteProjectileMaximum() {
+    const cap = haste.effects.attackProjectileSpeed.maxPercent;
+    return haste.projectileSpeedBasePercent * cap / (100 - cap);
+  }
+  function hasteDetails(key, points, intelligence = 0, normal = 0, plus = 0, limit = defaultUmbraThreshold) {
+    const cfg = haste.effects[key];
+    const detail = ratioPercentDetails('haste', 'intelligence', points, intelligence, 0, plus, cfg, limit);
+    const minimum = points > 0 ? cfg.firstPointPercent : 0;
+    if (detail.generated < minimum) {
+      detail.source.value += minimum - detail.generated;
+      detail.source.compact.multiplier.value = detail.source.value / points;
+      detail.generated = minimum;
+    }
+    const reduction = detail.generated;
+    if (key === 'attackProjectileSpeed') {
+      detail.generated = haste.projectileSpeedBasePercent * reduction / (100 - reduction);
+      const scale = reduction > 0 ? detail.generated / reduction : 0;
+      for (const part of [detail.source, detail.attribute]) {
+        part.value *= scale;
+        part.compact.multiplier.value *= scale;
+      }
+      detail.max = hasteProjectileMaximum();
+    }
+    const fixed = Math.max(0, Math.min(detail.max, detail.generated + capacity(normal)));
+    detail.value = Math.max(0, Math.min(detail.max, detail.generated + capacity(normal) + capacity(plus)));
+    detail.normalApplied = fixed - detail.generated;
+    detail.plusApplied = detail.value - fixed;
+    return { ...detail, reduction, points: Math.max(0, capacity(points)), intelligence: Math.max(0, capacity(intelligence)), limit };
+  }
   const critical = {
     chanceCurve: { constant: 98, maxPercent: 99, ratios: { source: 1, attribute: 0.5 } },
     damage: { nativeBasePercent: 50, sourceRatio: 1 },
@@ -632,6 +679,7 @@
     blood, bloodThirstyDetails, bloodFuryExecutionDetails,
     esoterism, esoterismChanceDetails, esoterismReductionDetails, esoterismPiercingDetails, esoterismCooldownDetails,
     ambidextry, ambidextryChanceDetails, ambidextryDamageDetails, mysticism, mysticismDetails, occultism, occultismDetails,
+    haste, hasteDetails, hasteProjectileMaximum,
     vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming,
     equilibre, equilibreDetails, balancedAttackDetails, defaultUmbraThreshold, getUmbraThreshold,
     robustnessPresence, robustnessPresenceDetails,

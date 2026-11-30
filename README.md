@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.11-dev — 30 novembre 2026
+## Version actuelle : 0.93.12-dev — 30 novembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,25 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Hâte : Intelligence et délais progressifs — 0.93.12-dev — 30 novembre 2026
+
+Les cinq effets de Hâte suivent les courbes communes de Hâte et d’Intelligence,
+avec une pondération 2:1. Force et Agilité ne renforcent plus cette Umbra.
+À 150/150 : −61,1 % de préparation, −25 % de cooldown, d’exécution et de
+récupération, +33,33 % de vitesse des projectiles. À 1 500/1 500, limite 1 500 :
+−93,98 %, −90,09 % et +908,86 % respectivement. La préparation conserve son
+minimum de 1,5 % au premier point. Les rendements de dépassement de la limite
+restent ceux du système commun ; les anciens arrêts à 150 points disparaissent.
+
+Le bonus de vitesse divise désormais la durée après réduction d’exécution :
+à 150/150, un trajet de référence de 1,6 s dure 0,9 s. Les délais cumulés restent
+plafonnés à 95 % de réduction. La vitesse possède le plafond correspondant
+(+1 900 %) ; elle n’est plus confondue avec une réduction limitée à 95 %.
+La carte affiche les seules contributions de Hâte, les helpers exposent les
+totaux de l’entité. Les calculs individuels restent centrés et mémorisés ; seuls
+les noms des stats X portent un dégradé. Le laboratoire compare l’ancien barème
+aux calculs partagés du jeu.
 
 ### Occultisme : invisibilité progressive — 0.93.11-dev — 30 novembre 2026
 

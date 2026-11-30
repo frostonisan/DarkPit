@@ -99,35 +99,13 @@ export const balanceData = {
     indestructibility: globalThis.umbraProgression.indestructibility.chance,
 
     // Pilote calculateHastePercent : réduction de préparation donnée par Hâte avant ratios.
-    haste: {
-      firstPointPercent: 1.5,
-      minPercent: 1.5,
-      maxPercent: 35,
-      growthDivisor: 70,
-      decimals: 2,
-    },
+    haste: globalThis.umbraProgression.haste.effects.attackPreparationReduc,
 
     // Pilote calculateEsoterismPercent : chance brute d'Esotérisme.
     esoterism: globalThis.umbraProgression.esoterism.chance,
   },
 
-  attackTime: {
-    // Pilote les calculateHaste*/getFinalAttack*/applyReducToMs :
-    // toutes les réductions de temps d'attaque partagent ce cap.
-    reductionCapPercent: 95,
-
-    // Pilote les ratios secondaires de Hâte vers préparation/cooldown/exécution/récupération/projectiles.
-    hasteRatios: {
-      statCap: 150,
-      intelligencePrepMaxPercent: 30,
-      intelligenceCooldownMaxPercent: 25,
-      agilityRecoveryMaxPercent: 25,
-      strengthExecutionMaxPercent: 25,
-      projectileSpeedCapPercent: 95,
-      projectileSpeedBasePercent: 100,
-      projectileSpeedDecimals: 2,
-    },
-  },
+  attackTime: globalThis.umbraProgression.haste,
 
   attackDamage: {
     // Pilote les helpers de nature d'attaque et les bases de dégâts :
@@ -462,7 +440,9 @@ export function getStatEffectMaximum(key) {
     case 'ambidextryTotalChance': return b.ambidextry.chance.maxPercent;
     case 'marathon': case 'trailer': case 'movementMarathonChance': case 'movementTrailerChance': return b.movement.charges.chanceMaxPercent;
     case 'movementStartingTotalCurrent': return b.movement.charges.maxStartingPercent;
-    case 'attackCooldownReduc': case 'attackPreparationReduc': case 'attackExecutionReduc': case 'attackRecoveryReduc': case 'attackProjectileSpeed': return b.attackTime.reductionCapPercent;
+    case 'attackCooldownReduc': case 'attackPreparationReduc': case 'attackExecutionReduc': case 'attackRecoveryReduc': return b.attackTime.reductionCapPercent;
+    case 'attackProjectileSpeed': case 'projectileTime': case 'hasteProjectilSpeed': return p.hasteProjectileMaximum();
+    case 'hastePreparation': case 'hasteCDReduc': case 'hasteExecutionReduc': case 'hasteRecupReduc': return b.attackTime.reductionCapPercent;
     case 'vitalityBonus': return b.generatedStats.vitalityHp.maxBonus;
     default: return undefined;
   }

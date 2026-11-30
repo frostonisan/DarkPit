@@ -32,7 +32,7 @@ import {
   createAttackStatView, attemptAttackerDamages, attemptDodge, attemptInvisibleTargetAccuracy, rollAttackCritical,
   calculateAmbidextryTotalChance, calculateAmbidextryDamageBonus, getFinalAttackCooldownReduc, getFinalAttackPreparationReduc,
   getFinalAttackExecutionReduc, getFinalAttackRecoveryReduc, getFinalAttackProjectileSpeed, clampPercent,
-  getHastePoints, applyReducToMs, attemptRangeBrokenSpell, attemptMeleeBrokenSpell,
+  getHastePoints, applyReducToMs, combineAttackExecutionReduction, attemptRangeBrokenSpell, attemptMeleeBrokenSpell,
   attemptMeleeExecBonus, attemptMysticismTrance, attemptEquilibreAttack, attemptOccultismInvisibility,
   clearOccultismInvisibleState, calculateOccultismPreparationSpeedDebuff, applyOccultismExitCritBoost, shouldApplyForcedInvisibleTargetAccuracy,
   totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi
@@ -233,10 +233,10 @@ function readAttackTimingsWithHaste(attacker, attack) {
     hasPiercingNature &&
     !isTranspiercing;
   const projectileSpeedPct = flags.isRange
-    ? clampPercent(getFinalAttackProjectileSpeed(attacker))
+    ? getFinalAttackProjectileSpeed(attacker)
     : 0;
   const totalExecutionReducPct = flags.isRange
-    ? clampPercent(execReducPct + projectileSpeedPct)
+    ? combineAttackExecutionReduction(execReducPct, projectileSpeedPct)
     : execReducPct;
   const piercingRecupReducPct = isPiercing
     ? totalPiercingRecupReductionWithAgi(attacker, attack)

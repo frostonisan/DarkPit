@@ -23,7 +23,7 @@ import { calculateHypercognitionEssenceCount } from "../../items/essenceInventor
 import { astralCooldownRemaining, transcendentalCooldownRemaining, indestructibilityCooldownRemaining, esoterismCooldownRemaining } from "../../combat/effects.js";
 import { getEquipmentResourceCurrent, getEquipmentResourceMax } from "../../items/resourceStocks.js";
 import {
-  getStatContributions, getStatInputProvenance, getAttackPurity, ATTACK_TIME_REDUC_CAP, calculateTotalDodgeBonus,
+  hasteResult, getStatContributions, getStatInputProvenance, getAttackPurity, ATTACK_TIME_REDUC_CAP, calculateTotalDodgeBonus,
   calculateIndestructibilityPercentFromEntity, caluclateIndestructibilityStrengthReduction, caluclateIndestructibilityReduction, caluclateIndestructibilityReductionTotal,
   calculateHpBattleRegenStrengthRatio, calculateHpBattleRegenIndestructibilityRatio, calculateHpBattleRegenBase, calculateHpBattleRegenPercent,
   calculateHpBattleRegenAmount, esoterismResult,
@@ -740,18 +740,18 @@ const buildAutonomousHasteStatDisplay = ({
   const hasteValue = Number(getHastePoints(entite) || 0);
   const hasteBonus = hasteValue > 0 ? Number(hasteCalculator(entite, hasteValue) || 0) : 0;
 
-const cappedTotal = Math.min(ATTACK_TIME_REDUC_CAP, Math.max(0, total));
+const cappedTotal = Math.min(getStatEffectMaximum(key) ?? ATTACK_TIME_REDUC_CAP, Math.max(0, total));
 
-result[totalProp] = round1(cappedTotal);
+result[totalProp] = cappedTotal;
 result[baseProp] = round1(base);
-result[hasteProp] = round1(hasteBonus);
+result[hasteProp] = hasteBonus;
 result[otherProp] = round1(Math.max(0, cappedTotal - base - hasteBonus));
 };
 
 if (statKey === "haste") {
   const value = toNumber(statValue ?? safe("haste", 0), 0);
   result.hasteValue = value;
-  result.hastePercent = calculateHastePercent(value);
+  result.hastePercent = hasteResult(entite, 'attackPreparationReduc', value).source.value;
   result.hasteIntelRatio = calculateHasteIntelRatio(entite, value);
   result.hastePreparation = calculateHastePrepReduc(entite, value);
   result.hasteCDReduc = calculateHasteCDReduc(entite);
@@ -790,7 +790,7 @@ if (statKey === "preparationTimeDetail") {
   });
 
   result.hasteValue = value;
-  result.hastePercent = value > 0 ? calculateHastePercent(value) : 0;
+  result.hastePercent = value > 0 ? hasteResult(entite, 'attackPreparationReduc', value).source.value : 0;
   result.hasteIntelRatio = value > 0 ? calculateHasteIntelRatio(entite) : 0;
   result.hastePreparation = result.attackPreparationReducHaste;
 }
@@ -1339,11 +1339,15 @@ if (timingDisplayConfigs[statKey]) {
   const groups = [{ stat: statKey === 'executionRangeTimeDetail' ? 'executionTime' : stat,
     value: result[`${prefix}Total`], parts: result.helperDetails.sources[prefix],
     sources: getStatisticSourceTotals(entite, prefix, result) }];
-  if (statKey === 'executionRangeTimeDetail') groups.push({
-    stat: 'projectileTime', value: timings.reduc.projectileSpeedReduc,
-    parts: result.helperDetails.sources.attackProjectileSpeed,
-    sources: getStatisticSourceTotals(entite, 'attackProjectileSpeed', result),
-  });
+  if (statKey === 'executionRangeTimeDetail') {
+    // Express each speed contribution in the duration-reduction unit of this helper.
+    const factor = (1 - timings.reduc.execReduc / 100) * 100 / (100 + timings.reduc.projectileSpeedBonus);
+    groups.push({
+      stat: 'projectileTime', value: (1 - timings.reduc.execReduc / 100) * timings.reduc.projectileSpeedReduc,
+      parts: result.helperDetails.sources.attackProjectileSpeed.map(part => ({ ...part, value: part.value * factor })),
+      sources: getStatisticSourceTotals(entite, 'attackProjectileSpeed', result),
+    });
+  }
   if (statKey === 'executionTimeDetail') groups.push({
     stat: 'shortRange', value: timings.reduc.meleeExecBaseBonus + timings.reduc.meleeExecStrengthBonus,
     parts: [{ stat: 'shortRange', value: timings.reduc.meleeExecBaseBonus },
@@ -1364,7 +1368,13 @@ if (timingDisplayConfigs[statKey]) {
   const minimumMs = statKey === 'executionTimeDetail' && getAttackResolutionFlags(attack).isMelee ? 200 : 0;
   // Attribute only the reduction actually applied, including the shared cap.
   const reductionSources = groups.flatMap(group => {
-    if (group.sources) return group.sources;
+    if (group.sources) {
+      const sum = group.sources.reduce((total, source) => total + source.value, 0);
+      const factor = sum > 0 ? group.value / sum : 0;
+      return group.sources.map(source => ({ ...source, value: source.value * factor,
+        ...(source.normalValue != null ? { normalValue: source.normalValue * factor } : {}),
+        ...(source.improvedValue != null ? { improvedValue: source.improvedValue * factor } : {}) }));
+    }
     let previous = 0;
     return group.parts.map((part, index) => {
       const next = Math.min(group.value, previous + (Number(part.value) || 0));
@@ -1975,22 +1985,15 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       break;
     }
     case 'haste': {
-      const cfg = balanceData.attackTime.hasteRatios;
-      add('hastePreparation', 'haste', [
-        withCurvePreview(part('haste', result.hastePercent, curve('haste', balanceData.baseUmbraCurves.haste, value), percent, value > 0),
-          value, null, balanceData.baseUmbraCurves.haste.maxPercent),
-        part('intelligence', result.hasteIntelRatio, linear('intelligence', cfg.statCap, cfg.intelligencePrepMaxPercent, calculateIntelligence(entite)), percent, value > 0),
-      ]);
-      for (const [key, source, maximum, sourceValue, enabled] of [
-        ['hasteCDReduc', 'intelligence', cfg.intelligenceCooldownMaxPercent, calculateIntelligence(entite), getHastePoints(entite) > 0],
-        ['hasteExecutionReduc', 'strength', cfg.strengthExecutionMaxPercent, calculateStrength(entite), getHastePoints(entite) > 0],
-        ['hasteRecupReduc', 'agility', cfg.agilityRecoveryMaxPercent, calculateAgility(entite), active],
-      ]) add(key, 'haste', [part(source, result[key], linear(source, cfg.statCap, maximum, sourceValue), percent, enabled)]);
-      add('hasteProjectilSpeed', 'haste', [withCurvePreview(part('strength', result.hasteProjectilSpeed, [
-        '(', constant(1), '/', '(', constant(1), '-', 'min(', constant(cfg.projectileSpeedCapPercent), ',',
-        ...linear('strength', cfg.statCap, cfg.strengthExecutionMaxPercent, calculateStrength(entite)), ')', '/', constant(100), ')', '-', constant(1), ')', '*', constant(cfg.projectileSpeedBasePercent),
-      ], percent, getHastePoints(entite) > 0), calculateStrength(entite), cfg.statCap,
-        calculateHasteProjectilSpeed({ stats: { haste: current, strength: cfg.statCap } }))]);
+      const mapping = { hastePreparation: 'attackPreparationReduc', hasteCDReduc: 'attackCooldownReduc',
+        hasteExecutionReduc: 'attackExecutionReduc', hasteRecupReduc: 'attackRecoveryReduc', hasteProjectilSpeed: 'attackProjectileSpeed' };
+      for (const [id, target] of Object.entries(mapping)) {
+        const row = getStatSystemResult(entite, target) || calculateStatSources({ haste: value, intelligence: Number(getSafe(entite, 'intelligence', 0)) || 0 }, target,
+          { effective: true, seuilUmbra: globalThis.umbraProgression.getUmbraThreshold(entite) });
+        const total = buildStatSystemModel(row, entite);
+        calculations[target + 'Total'] = total;
+        calculations[id] = total.contributions.find(source => source.kind === 'umbra');
+      }
       break;
     }
     case 'indestructibility': {

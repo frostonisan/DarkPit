@@ -1219,7 +1219,7 @@ const umbraAbilities = {
     ['hastePreparation', 'Préparation', "Réduit la durée de préparation des attaques.", 'attackPreparationReduc', 'preparation-haste', true],
     ['hasteCDReduc', 'Cooldown', "Réduit le délai avant de pouvoir relancer une attaque.", 'attackCooldownReduc', 'cooldown-haste', true],
     ['hasteExecutionReduc', 'Exécution', "Réduit la durée d’exécution des attaques.", 'attackExecutionReduc', 'execution-haste', true],
-    ['hasteProjectilSpeed', 'Vitesse des projectiles', "Augmente la vitesse des projectiles.", 'attackProjectileSpeed', 'projectile-speed-haste', true],
+    ['hasteProjectilSpeed', 'Vitesse des projectiles', "Augmente la vitesse des projectiles. La durée de vol est divisée par le facteur de vitesse, après la réduction d’exécution ; le cumul réduit au maximum la durée de 95 %.", 'attackProjectileSpeed', 'projectile-speed-haste', true],
     ['hasteRecupReduc', 'Récupération', "Réduit la durée de récupération après les attaques.", 'attackRecoveryReduc', 'recuperation-haste', true],
   ],
   indestructibility: [
@@ -1334,9 +1334,9 @@ function structuredUmbraHelper() {
       grant: additiveGrant || Boolean(family && !exclusive), exclusive, total, calculationId, explanationId,
       maximum: model.maximum ?? getStatEffectMaximum(modelKey),
       gradient: umbraRatioGradient(models[calculationId], key),
-      state: family && !exclusive && target !== 'cognitiveGenerator' ? 'X' : '',
+      state: (family || key === 'haste') && !exclusive && target !== 'cognitiveGenerator' ? 'X' : '',
       description: description || buildPlayerStatDescription(stat, name),
-      sentence: family ? '' : description,
+      sentence: family || key === 'haste' ? '' : description,
     }];
   });
   const detailEntries = entries.filter(entry => entry.calculationId !== entry.id).map(entry => ({
