@@ -64,7 +64,7 @@ const old=L.initialState();old.mode='current';old.umbras.robustness=1;old.attrib
 const C=await import('../docs/js/combat/statistics.js');
 const presence=entity({robustness:150,strength:150});
 eq(C.calculateImposingPresence(presence),49.5,'Calibrated 150 Robustness / 150 Force');
-eq(C.calculateImposingPresence(entity({robustness:150})),39.6,'150 Robustness with no Force');
+eq(C.calculateImposingPresence(entity({robustness:150})),33,'150 Robustness with no Force');
 eq(C.calculateImposingPresence(entity({strength:150})),0,'Force alone grants no presence');
 eq(C.calculateImposingPresence(entity({imposingPresence:7,strength:150})),7,'Normal source has no Force ratio');
 const autonomous=entity({imposingPresencePlus:7,strength:150});
@@ -92,21 +92,38 @@ eq(C.calculateImposingPresence(savedPresence),beforePresence,'Save/recompute pre
 eq(savedPresence.stats.armor.current,0,'Presence has no armor refill side effect');
 presence.baseStats.strength=50;E.recomputeEntityStats(presence,options);
 ok(C.calculateImposingPresence(presence)<beforePresence,'Force changes take effect on next read');
-const savedCurve=P.progression.curves.robustness, savedConstant=P.robustnessPresence.constant;
+const savedCurve=P.progression.curves.robustness, savedPresenceRatios={...P.robustnessPresence.ratios};
 try {
  P.progression.curves.robustness={...savedCurve,intensity:4};
  const value=C.calculateImposingPresence(presence);
- P.robustnessPresence.constant=savedConstant*2;
+ P.robustnessPresence.ratios.source=savedPresenceRatios.source/2;
  ok(C.calculateImposingPresence(presence)<value,'Live balance change is not cached between reads');
-} finally {P.progression.curves.robustness=savedCurve;P.robustnessPresence.constant=savedConstant;}
+} finally {P.progression.curves.robustness=savedCurve;Object.assign(P.robustnessPresence.ratios,savedPresenceRatios);}
 eq(C.calculateImposingPresence(entity({robustness:150,strength:150},1500)),49.5,'Raising the limit does not renormalize attained ratios');
 ok(C.calculateImposingPresence(entity({robustness:300,strength:300},1500))>49.5,'Growth continues above the 150 anchor');
 let previous=0;
 for(const n of [1,10,50,150,300,1500,1e9,1e100,Number.MAX_VALUE]){
  const current=P.robustnessPresenceDetails(n,n,0,0,undefined,Number.MAX_VALUE).value;
- ok(current>=previous&&current<99,'Finite generated curve is monotone and below its asymptote');previous=current;
+ ok(current>=previous&&Number.isFinite(current),'Unbounded curve is monotone and remains numerically finite');previous=current;
 }
-eq(C.calculateImposingPresence(entity({imposingPresence:150})),99,'Direct total cannot exceed 99');
+eq(C.calculateImposingPresence(entity({imposingPresence:150})),150,'Direct presence can exceed 99');
+eq(C.calculateImposingPresence(entity({imposingPresence:500,imposingPresencePlus:250})),750,'Independent sources have no percentage ceiling');
+const {getStatEffectMaximum}=await import('../docs/js/data/balanceData.js');
+const {statMaximumLabel}=await import('../docs/js/data/helpers.js');
+ok(getStatEffectMaximum('imposingPresence')===undefined,'No game ceiling declared for presence');
+for(const [r,f,limit,expected,armor] of [[150,0,150,33,428],[150,150,150,49.5,567],
+ [1500,0,1500,1694.5945945945946,15750],[1500,1500,1500,2541.891891891892,22875]]){
+ const e=entity({robustness:r,strength:f},limit),row=S.getStatSystemResult(e,'imposingPresence');
+ eq(C.calculateImposingPresence(e),expected,'Unbounded presence reference');
+ eq(e.stats.armor.totalMax,armor,'Armor also grows without a fixed ceiling');
+ eq(A.calculateRobustnessBonus(r,f,limit),armor,'Armor resource uses the same progressive curves');
+ eq(getStatEffectMaximum('armor')??0,0,'No fixed armor ceiling');
+ ok(statMaximumLabel(row.value,row.maximum)==='','No MAX badge for uncapped presence');
+ const settings={...L.conversionSettings('imposingPresence'),agility:f,seuilUmbra:limit};
+ eq(L.conversionPercent(r,settings),expected,'Forward converter follows point limit');
+ eq(L.conversionPoints(expected,settings),r,'Reverse converter accepts percentages above 100');
+}
+ok(C.calculateImposingPresence(entity({robustness:1500,strength:1500},150))<2541.891891891892,'Natural overflow still reduces gains beyond the entity limit');
 eq(C.calculateImposingPresence(entity({imposingPresence:-50})),0,'Negative direct sources cannot create negative threat');
 const oldPresence=L.initialState();oldPresence.mode='current';oldPresence.umbras.robustness=150;oldPresence.attributes.strength=150;
 oldPresence.fixed.imposingPresence=7;oldPresence.plus.imposingPresence=5;

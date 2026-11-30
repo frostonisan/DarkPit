@@ -317,10 +317,11 @@
   function equilibreDetails(key, points, attribute = 0, normal = 0, plus = 0, settings = equilibre[key], limit = defaultUmbraThreshold) {
     return ratioPercentDetails('equilibre', settings.attribute, points, attribute, normal, plus, settings, limit);
   }
-  // Fixed half-cap calibration at 150 Robustness / 150 Force with ratios 1.85.
-  // A higher entity limit or later curve edit must not renormalize this anchor.
-  const robustnessPresence = { constant: 150 * 1.85 * 1.5, maxPercent: 99,
-    attribute: 'strength', ratios: { source: 1, attribute: 0.5 } };
+  // Unbounded threat multiplier, calibrated to +49.5% at 150 / 150.
+  // These fixed percentage ratios keep growing along the shared point curves.
+  const presenceRatio = 49.5 / (150 * 1.85 * 1.5);
+  const robustnessPresence = { attribute: 'strength',
+    ratios: { source: presenceRatio, attribute: presenceRatio * 0.5 } };
   function robustnessPresenceDetails(points, strength = 0, normal = 0, plus = 0, settings = robustnessPresence, limit = defaultUmbraThreshold) {
     return ratioPercentDetails('robustness', 'strength', points, strength, normal, plus, settings, limit);
   }
@@ -341,22 +342,26 @@
   }
   function ratioPercentDetails(origin, attributeKey, sourcePoints, attributePoints, normal, plus, settings, limit = defaultUmbraThreshold) {
     const points = Math.max(0, capacity(sourcePoints)), attribute = Math.max(0, capacity(attributePoints));
-    const max = Math.max(0, Math.min(99, Number(settings.maxPercent)));
+    const max = settings.maxPercent == null ? Infinity : Math.max(0, Math.min(99, Number(settings.maxPercent)));
     const constant = Math.max(Number.EPSILON, Number(settings.constant) || 98);
     const sourceRatio = settings.ratios.source * getProgressiveRatio(points, origin, limit);
     const attributeRatio = settings.ratios.attribute * (points > 0 ? getProgressiveRatio(attribute, attributeKey, limit) : 1);
     const sourceWeight = Math.min(Number.MAX_VALUE, points * sourceRatio);
     const attributeWeight = points > 0 || plus > 0 ? Math.min(Number.MAX_VALUE, attribute * attributeRatio) : 0;
     const weight = Math.min(Number.MAX_VALUE, sourceWeight + attributeWeight);
-    const generated = weight > 0 ? Math.max(0, Math.min(max - Number.EPSILON * max, max / (1 + constant / weight))) : 0;
+    // Only explicit ceilings use the saturating conversion. Without one, the
+    // weighted progressive points are already percentage points of bonus.
+    const generated = !Number.isFinite(max) ? weight
+      : weight > 0 ? Math.max(0, Math.min(max - Number.EPSILON * max, max / (1 + constant / weight))) : 0;
     const scale = Math.max(1, sourceWeight, attributeWeight);
     const share = weight > 0 ? (sourceWeight / scale) / (sourceWeight / scale + attributeWeight / scale) : 0;
     const part = (stat, count, value) => ({ stat, value, unit: ' %', rounded: false, rounding: 'nearest',
       compact: { source: { stat, value: count }, multiplier: { stat, value: count > 0 ? value / count : 0, decimals: settings.ratioDecimals } } });
     const source = part(origin, points, Math.max(0, generated) * share);
     const attributePart = part(attributeKey, attribute, Math.max(0, generated) - source.value);
-    const fixed = Math.max(0, Math.min(max, generated + capacity(normal)));
-    const value = Math.max(0, Math.min(max, generated + capacity(normal) + capacity(plus)));
+    // Number.MAX_VALUE prevents numeric overflow, never a displayed game MAX.
+    const fixed = Math.max(0, Math.min(Number.MAX_VALUE, max, generated + capacity(normal)));
+    const value = Math.max(0, Math.min(Number.MAX_VALUE, max, generated + capacity(normal) + capacity(plus)));
     const normalApplied = fixed - generated;
     return { value, generated, source, attribute: attributePart,
       normalApplied, plusApplied: value - generated - normalApplied, max, constant, sourceRatio, attributeRatio };

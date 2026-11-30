@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.8-dev — 29 novembre 2026
+## Version actuelle : 0.93.9-dev — 30 novembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -13,7 +13,21 @@ Il suffit de publier le JavaScript actualisé pour changer la version affichée 
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
 
+### Robustesse : aggro sans plafond — 0.93.9-dev — 30 novembre 2026
+
+Présence imposante additionne désormais ses apports progressifs de Robustesse et
+de Force sans plafond ni asymptote à 99 %. Le repère de +49,50 % à 150/150 est
+conservé ; à 1 500/1 500 avec une limite de 1 500, le bonus atteint +2 541,89 %.
+Les limites et rendements de dépassement communs restent appliqués. Les bonus
+autonomes ne sont plus plafonnés et la valeur n’affiche plus MAX.
+L’armure conserve sa progression sans plafond fixe : 567 à 150/150, 22 875 à
+1 500/1 500. Sa capacité de réserve et sa recharge solaire restent inchangées.
+Le laboratoire accepte les pourcentages au-delà de 100 %, les convertit dans
+les deux sens et permet de régler la limite de points pour Présence imposante.
+
 ### Robustesse : Présence imposante — 0.93.8-dev — 29 novembre 2026
+
+Le plafond décrit dans cette version a été retiré en 0.93.9-dev.
 
 Robustesse fournit aussi Présence imposante, qui augmente l’aggro générée par les
 dégâts admissibles, soins et éliminations. Ses ratios de Robustesse et de Force

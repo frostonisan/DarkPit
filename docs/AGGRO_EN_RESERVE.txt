@@ -1,5 +1,23 @@
 Augmentation d’aggro — suivi de l’idée conservée
 
+Décision du 30 novembre 2026 — aggro sans plafond, 0.93.9-dev
+La demande retire la borne de 99 % et sa conversion asymptotique.
+Ratio de base Robustesse = 49,5 / (150 × 1,85 × 1,5) ; ratio Force = sa moitié.
+Bonus = Robustesse × ratio de base × courbe Robustesse
+      + Force × ratio de base Force × courbe Force.
+Aucun plafond d’effet n’est déclaré. Les limites de points et leurs rendements
+restent communs au jeu ; le plancher de l’aggro reste zéro.
+Sans bonus externes, pour une limite égale aux points indiqués :
+150 Robustesse / 0 Force : +33 % ; armure 428.
+150 Robustesse / 150 Force : +49,50 % ; armure 567.
+1 500 Robustesse / 0 Force : +1 694,59459 % ; armure 15 750.
+1 500 Robustesse / 1 500 Force : +2 541,89189 % ; armure 22 875.
+L’armure n’a pas de plafond fixe de progression ; son max reste la capacité
+calculée de la réserve. Aucun changement de recharge, d’armure restante ou de
+ciblage des sbires. La valeur d’aggro n’affiche pas MAX.
+La calibration plafonnée du 29 novembre ci-dessous devient historique.
+
+
 Décision du 29 novembre 2026 — intégration dans Robustesse, 0.93.8-dev
 Présence imposante est une statistique de Robustesse, avec les variantes normal,
 + et X du système commun. Ce n’est pas une nouvelle passive. Armure solaire et
