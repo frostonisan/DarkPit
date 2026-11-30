@@ -409,38 +409,7 @@ export const balanceData = {
     },
   },
 
-  mysticism: {
-    // Pilote calculateMysticism* et attemptMysticismTrance :
-    // proc, durée, accélération de préparation et bonus dégâts pendant la transe mystique.
-    proc: {
-      baseChancePercent: 5,
-      intelligenceMaxBonusPercent: 15,
-      intelligenceTarget: 150,
-      curvePower: 2,
-      decimals: 2,
-      totalDecimals: 50,
-    },
-    trance: {
-      baseDurationMs: 2000,
-      intelligenceMaxSeconds: 10,
-      intelligenceTarget: 150,
-      curvePower: 3,
-    },
-    preparation: {
-      baseAccelerationPercent: 100,
-      intelligenceMaxBonusPercent: 99,
-      intelligenceTarget: 150,
-      curvePower: 2,
-      decimals: 2,
-    },
-    damage: {
-      baseBonusPercent: 10,
-      intelligenceMaxBonusPercent: 50,
-      intelligenceTarget: 150,
-      curvePower: 2,
-      decimals: 2,
-    },
-  },
+  mysticism: globalThis.umbraProgression.mysticism,
 
   equilibre: globalThis.umbraProgression.equilibre,
   vivacite: globalThis.umbraProgression.vivacite,
@@ -520,6 +489,9 @@ export function getStatEffectMaximum(key) {
     case 'esoterismPiercingChance': return b.esoterism.piercing.maxPercent;
     case 'esoterismReduction': case 'esoterismTotalReduction': return b.esoterism.reduction.maxPercent;
     case 'esoterismPiercingReduction': return b.esoterism.reduction.maxPercent * b.esoterism.piercing.reductionRatio;
+    case 'mysticismProcChance': return b.mysticism.proc.max;
+    case 'mysticismTranceDuration': return b.mysticism.trance.max;
+    case 'mysticismPreparationAcceleration': return b.mysticism.preparation.max;
     case 'ambidextryTotalChance': return b.ambidextry.chance.maxPercent;
     case 'marathon': case 'trailer': case 'movementMarathonChance': case 'movementTrailerChance': return b.movement.charges.chanceMaxPercent;
     case 'movementStartingTotalCurrent': return b.movement.charges.maxStartingPercent;

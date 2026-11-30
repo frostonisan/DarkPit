@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.9-dev — 30 novembre 2026
+## Version actuelle : 0.93.10-dev — 30 novembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,24 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Mysticisme : Transe mystique progressive — 0.93.10-dev — 30 novembre 2026
+
+Les quatre paramètres de Transe mystique utilisent désormais les courbes et
+limites communes. Mysticisme contribue deux fois autant que l’Intelligence
+à points égaux. À 150/150, la transe conserve ses repères : 20 % de chance,
+12 secondes, +199 % de vitesse de préparation et +60 % de dégâts. À
+1 500/1 500 avec une limite de 1 500 : 90,26 %, 19,72 secondes, +388,59 %
+et +2 577,57 %. La chance tend vers 99 %, la durée vers 20 secondes et
+l’accélération vers +400 % ; les dégâts n’ont aucun plafond.
+
+La carte regroupe ces quatre paramètres dans une seule passive exclusive,
+avec leurs helpers et détails individuels. Le laboratoire compare les anciennes
+valeurs aux nouvelles et détaille les contributions des deux sources. Sa limite
+d’essai est modifiable par entité, sans modifier les réglages du jeu.
+La préparation bénéficie de la transe pendant son activité ; le supplément de
+dégâts concerne les attaques lancées sous cet effet. Aucun bonus ne s’active
+sans Mysticisme.
 
 ### Robustesse : aggro sans plafond — 0.93.9-dev — 30 novembre 2026
 

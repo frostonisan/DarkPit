@@ -29,8 +29,8 @@ const displayedNumber=text=>Number(text.replace(/[\s%]/g,'').replace(',','.'));
 const row = (state, key = 'physicalDamage') => calculate(state).results[key];
 assert.deepEqual(Array.from(umbras, spec => spec.key).sort(),
   ['vigueur', 'astrality', 'robustness', 'constitution', 'vitality', 'equilibre', 'resilience',
-    'esprit', 'integrite', 'haste', 'finesse', 'criticalPower', 'adresse', 'vivacite', 'vision'].sort(),
-  'Workshop exposes the fifteen supported Umbras, including Astrality');
+    'esprit', 'integrite', 'haste', 'mysticism', 'finesse', 'criticalPower', 'adresse', 'vivacite', 'vision'].sort(),
+  'Workshop exposes the sixteen supported Umbras, including Mysticisme');
 checks++;
 equal(attributes.length, 4, 'Four directing attributes');
 equal(initialState().limit,referenceLimit,'Initial entity cap uses the shared reference limit');
@@ -347,6 +347,11 @@ for (const [u, attribute, fixed, plus] of [[0,25,0,0],[0,25,3,1],[15,60,0,0],[15
   const snapshot=calculate(state);
   for (const spec of effects.filter(spec=>!['criticalPower','resilience'].includes(spec.source))) {
     let expected=spec.key==='bullsEye'?fixed+plus+Math.round(u):reference.nativeCalculate(inputs,spec.key,{effective:true}).value;
+    if(spec.source==='mysticism') {
+      const [base,bonus,power]=spec.historical;
+      const factor=spec.parameter==='trance'?1000:100;
+      expected=u>0?base+Math.round(bonus*(1-(1-Math.min(attribute/150,1))**power)*factor)/factor:0;
+    }
     // These families intentionally retain their pre-update behavior in Actuel.
     if(spec.source==='robustness')expected=fixed+plus+Math.ceil(u)+(u>0||plus>0?Math.ceil(10+989*(1-Math.exp(-((attribute+30)**3-30**3)/100**3))):0);
     if(spec.source==='vivacite') {
@@ -391,7 +396,9 @@ for(const seuilUmbra of [150,300])for(const points of [0,1,10,149,150,151,200,10
     // Astral return is a combat projection, not a stored stat. Use the same
     // shared calculation as combat, with the entity's retained stat values.
     const stat=key=>reference.nativeCalculate(inputs,key,{seuilUmbra}).value;
-    const expected=spec.key==='astralReturn'
+    const expected=spec.source==='mysticism'
+      ?reference.umbraProgression.mysticismDetails(spec.parameter,stat('mysticism'),stat('intelligence'),seuilUmbra).value
+      :spec.key==='astralReturn'
       ?reference.umbraProgression.astralReturnDetails(stat('astrality'),stat('strength'),stat('HP'),stat('agility')).percent
       :stat(spec.key);
     near(snapshot.results[spec.key].total,expected,`Maj parity with game: ${spec.key}, U=${points}, A=${attribute}`);
@@ -402,6 +409,14 @@ for(const seuilUmbra of [150,300])for(const points of [0,1,10,149,150,151,200,10
   }
 }
 const liveSettings=sandbox.umbraProgression;
+for(const [points,expected] of [[150,[20,12,199,60]],[1500,[90.25602265856222,19.723880597014926,388.58988324460336,2577.5675675675675]]]) {
+  const state={...initialState(),mode:'maj',seuilUmbra:points,umbras:{mysticism:points},attributes:{intelligence:points}};
+  const snapshot=calculate(state);
+  for(const [i,spec] of effects.filter(e=>e.source==='mysticism').entries()) {
+    const r=snapshot.results[spec.key];near(r.total,expected[i],`Mysticisme approved ${points}: ${spec.key}`);
+    equal(contributions(r,'maj').x,0,'Mysticisme is an exclusive passive, never an autonomous X stat');
+  }
+}
 const liveExample={...initialState(true),mode:'maj'};
 const beforeLive=row(liveExample).total;
 liveSettings.progression.curves.strength.intensity=5;
@@ -580,6 +595,17 @@ if (!process.argv.includes('--model-only')) {
     const input=(scope,group,key)=>scope.locator('input[data-group="'+group+'"][data-key="'+key+'"]');
     const total=(scope,key)=>scope.locator('[data-stat-total="'+key+'"]').innerText().then(displayedNumber);
     const owned=scope=>scope.locator('input[data-group],input.entity-name').evaluateAll(nodes=>nodes.map(n=>[n.dataset.group,n.dataset.key,n.value]));
+    await add(entity,'umbras','umbra-mysticism');
+    await input(entity,'attributes','intelligence').fill('150');
+    await input(entity,'umbras','mysticism').fill('150');
+    for(const [key,value] of [['mysticismProcChance',20],['mysticismTranceDuration',12],['mysticismPreparationAcceleration',199],['mysticismDamageBonus',60]]) {
+      const text=await entity.locator('[data-stat-total="'+key+'"]').innerText();
+      near(Number(text.replace(/[^0-9.,-]/g,'').replace(',','.')),value,'Mysticisme live laboratory '+key);
+      await entity.locator('[data-ui="curve-effect"]').selectOption(key);
+      check(!(await entity.locator('[data-ui="curve-native"]').innerText()).includes('undefined'),'Mysticisme inspector has a complete formula');
+    }
+    await entity.locator('[data-remove="umbra-mysticism"]').click();
+    await input(entity,'attributes','intelligence').fill('0');
     await entity.locator('.entity-name').fill('Attaquant');
     for(const [catalog,id] of [['umbras','umbra-vigueur'],['stats','fixed-physicalDamage'],['plus','plus-physicalDamage'],['x','x-physicalDamage']])await add(entity,catalog,id);
     await input(entity,'attributes','strength').fill('10');

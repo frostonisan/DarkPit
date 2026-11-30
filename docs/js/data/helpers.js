@@ -987,10 +987,10 @@ const statEffects = {
   resilienceTotalCancelBonus: `• ${effectTitle('resilience', 'Résilience totale', { icon: 'resilienceTotal' })} : les ${effectTitle('alteration', "altérations d'état")} et ${effectTitle('entrave', 'entraves')} subies par l'entité ont ${umbra('resilienceTotalCancelBonus', percent('resilience', result.resilienceTotalCancelBonus, [percentPart('resilience', result.resilienceCancelBonus), active('resilience') ? percentPart('strength', result.resiStrengthCancelBonus) : '']), { icon: 'resilienceTotal' })} de chance d'échouer totalement.`,
   ambidextryTotalChance: `• ${effectTitle('ambidextry', 'Chance de deuxième coup', { icon: 'ambidextryChance' })} : l'entité a ${umbra('ambidextryTotalChance', percent('ambidextry', result.ambidextryTotalChance, [percentPart('ambidextry', result.ambidextryProcBonus), percentPart('agility', result.ambidextryAgiChance)], { icon: 'ambidextryChance' }), { icon: 'ambidextryChance' })} de chance de réaliser un deuxième coup lors de son attaque.`,
   ambidextryDamageBonus: `• ${effectTitle('ambidextry', 'Dégâts du deuxième coup', { icon: 'dominantArm' })} : le premier coup fait ${figure('neutral', 100, ' %')} des dégâts ; le deuxième fait ${umbra('ambidextryDamageBonus', percent('ambidextry', result.ambidextryDamageBonus, [constant(ambidextrySecondHitBaseDamagePercent, ' %'), percentPart('ambidextry', result.ambidextryRatioBonus), percentPart('agility', result.ambidextryAgiRatioBonus)], { icon: 'dominantArm' }), { icon: 'dominantArm' })} du premier.<br>Les effets du premier coup peuvent également être réappliqués.`,
-  mysticismProcChance: `• ${effectTitle('mysticism', 'Trance mystique', { icon: 'mysticTrance' })} : l'entité a ${umbra('mysticismProcChance', percent('mysticism', result.mysticismProcChance, [constant(result.mysticismBaseProcChance, ' %'), percentPart('intelligence', result.mysticismIntelProcChance)], { icon: 'mysticTrance' }), { icon: 'mysticTrance' })} de chance d'entrer en transe.`,
-  mysticismTranceDuration: `• La transe dure ${umbra('mysticismTranceDuration', calculation('mysticism', seconds(result.mysticismTranceDuration), ' s', [constant(seconds(result.mysticismBaseTranceDuration), ' s'), contribution('intelligence', seconds(result.mysticismIntelTranceDuration), ' s')]))}.`,
-  mysticismPreparationAcceleration: `• ${effectTitle('preparationTime', 'Préparation', { bonus: true })} : pendant la transe, la préparation est accélérée de ${umbra('mysticismPreparationAcceleration', percent('mysticism', result.mysticismPreparationAcceleration, [constant(result.mysticismBasePreparationAcceleration, ' %'), percentPart('intelligence', result.mysticismIntelPreparationAcceleration)], { signed: true }), { signed: true })}.`,
-  mysticismDamageBonus: `• Si l'attaque est lancée pendant la transe, elle gagne ${umbra('mysticismDamageBonus', percent('mysticism', result.mysticismDamageBonus, [constant(result.mysticismBaseDamageBonus, ' %'), percentPart('intelligence', result.mysticismIntelDamageBonus)], { signed: true }), { signed: true })} de dégâts.`,
+  mysticismProcChance: `• ${effectTitle('mysticism', 'Transe mystique', { icon: 'mysticTrance' })} : l'entité a ${umbra('mysticismProcChance', percent('mysticism', result.mysticismProcChance, [constant(result.mysticismBaseProcChance, ' %'), percentPart('mysticism', result.mysticismSourceProcChance), percentPart('intelligence', result.mysticismIntelProcChance)], { icon: 'mysticTrance' }), { icon: 'mysticTrance' })} de chance d'entrer en transe.`,
+  mysticismTranceDuration: `• La transe dure ${umbra('mysticismTranceDuration', calculation('mysticism', seconds(result.mysticismTranceDuration), ' s', [constant(seconds(result.mysticismBaseTranceDuration), ' s'), contribution('mysticism', seconds(result.mysticismSourceTranceDuration), ' s'), contribution('intelligence', seconds(result.mysticismIntelTranceDuration), ' s')]))}.`,
+  mysticismPreparationAcceleration: `• ${effectTitle('preparationTime', 'Préparation', { bonus: true })} : pendant la transe, la préparation est accélérée de ${umbra('mysticismPreparationAcceleration', percent('mysticism', result.mysticismPreparationAcceleration, [constant(result.mysticismBasePreparationAcceleration, ' %'), percentPart('mysticism', result.mysticismSourcePreparationAcceleration), percentPart('intelligence', result.mysticismIntelPreparationAcceleration)], { signed: true }), { signed: true })}.`,
+  mysticismDamageBonus: `• Si l'attaque est lancée pendant la transe, elle gagne ${umbra('mysticismDamageBonus', percent('mysticism', result.mysticismDamageBonus, [constant(result.mysticismBaseDamageBonus, ' %'), percentPart('mysticism', result.mysticismSourceDamageBonus), percentPart('intelligence', result.mysticismIntelDamageBonus)], { signed: true }), { signed: true })} de dégâts.`,
   equilibreAggroReduction: `• L'${effectTitle('aggro', 'aggro')} générée par ses dégâts est réduite de ${umbra('equilibreAggroReduction', percent('equilibre', result.equilibreAggroReduction, [constant(result.equilibreBaseAggroReduction, ' %'), percentPart('intelligence', result.equilibreIntelAggroReduction)]))}.`,
   equilibreInvisibleDetection: `• ${effectTitle('balance-view', 'Perception équilibrée')} : l'entité a ${umbra('equilibreInvisibleDetection', percent('balance-view', result.equilibreInvisibleDetection, [constant(result.equilibreBaseInvisibleDetection, ' %'), percentPart('agility', result.equilibreAgiInvisibleDetection)]))} de réduction de l’évitement du ciblage des ennemis invisibles, en points de pourcentage.`,
   equilibreBalancedAttackChance: `• ${effectTitle('balance-strike', 'Attaque équilibrée')} : l'entité a ${umbra('equilibreBalancedAttackChance', percent('balance-strike', result.equilibreBalancedAttackChance, [constant(result.equilibreBaseBalancedAttackChance, ' %'), percentPart('intelligence', result.equilibreIntelBalancedAttackChance)]))} de chance que sa prochaine attaque ne génère aucune aggro.`,
@@ -1325,7 +1325,7 @@ function structuredUmbraHelper() {
     const explanationId = id === `${target}Total` ? modelKey : id;
     models[explanationId] = { ...model, name };
     const stat = target || icon || source.stat;
-    const exclusive = ['ambidextry', 'esoterism'].includes(key) || Boolean(total?.system?.uniquePassive);
+    const exclusive = ['ambidextry', 'esoterism', 'mysticism'].includes(key) || Boolean(total?.system?.uniquePassive);
     const calculationId = family && !exclusive && total?.improvement && target !== 'criticalDamage' ? `${target}Ratio` : explanationId;
     if (calculationId !== explanationId) models[calculationId] = total.system?.umbraFlat
       ? { ...total.improvement, name, value: model.value - total.system.umbraFlat, unit: model.unit }
@@ -1355,6 +1355,16 @@ function structuredUmbraHelper() {
     return [gift];
   });
   detailEntries.push(...directGrants);
+  if (key === 'mysticism') {
+    for (const entry of entries) {
+      // Four parameters belong to the same exclusive passive, not four stat grants.
+      entry.grant = false;
+      entry.signed = ['mysticismPreparationAcceleration', 'mysticismDamageBonus'].includes(entry.id);
+      entry.sentence = '';
+      if (entry.id !== 'mysticismProcChance') entry.passiveOf = 'mysticTrance';
+    }
+    entries[0].sentence = 'Pendant la transe, l’entité prépare ses attaques plus vite. Une attaque lancée sous cet effet inflige des dégâts supplémentaires.';
+  }
   if (key === 'astrality') {
     const survivalHP = { id: 'fatalSurvivalHP', stat: 'HP', name: 'HP après une Survie fatale', value: 1, unit: ' HP',
       description: 'Après une Survie fatale réussie, l’entité reste à 1 HP. Avec Astralité, Retour astral peut ensuite restaurer progressivement ses points de vie.' };

@@ -18,7 +18,7 @@
       // Un cycle garde sa largeur propre. +85 % de la base sur un cycle normal.
       curve: { profile: 'exp', intensity: 2.5, gainPercent: 85, residualPercent: 0.05 },
       // Surcharges indépendantes possibles : ex. strength: { intensity: 3 }.
-      curves: { esoterism: {}, ambidextry: {}, bloodFury: {}, strength: {}, vigueur: {}, intelligence: {}, esprit: {}, agility: {}, finesse: {}, constitution: {}, integrite: {}, adresse: {}, vision: {}, criticalPower: {}, resilience: {}, equilibre: {}, vivacite: {}, robustness: {}, astrality: {} },
+      curves: { mysticism: {}, esoterism: {}, ambidextry: {}, bloodFury: {}, strength: {}, vigueur: {}, intelligence: {}, esprit: {}, agility: {}, finesse: {}, constitution: {}, integrite: {}, adresse: {}, vision: {}, criticalPower: {}, resilience: {}, equilibre: {}, vivacite: {}, robustness: {}, astrality: {} },
     };
   // Conversions physique et magique indépendantes de la limite d'acquisition.
   const resistanceCurve = { constant: 150, physicalConstant: 70, magicalConstant: 70, maxPercent: 99 };
@@ -102,6 +102,31 @@
     const attribute = part('agility', agility, cfg.ratios.attribute);
     const base = active ? cfg.basePercent : 0;
     return { points, agility, limit, active, base, source, attribute, value: base + source.value + attribute.value };
+  }
+  // Fixed 150/150 calibration: 20%, 12s, +199% preparation, +60% damage.
+  // Mysticisme contributes twice as much as Intelligence; limits never recalibrate these bases.
+  const mysticismRatios = score => ({ source: score / (150 * 1.85 * 1.5), attribute: score / (150 * 1.85 * 3) });
+  const mysticism = {
+    proc: { base: 5, max: 99, constant: 98, ratios: mysticismRatios(98 * 15 / 79), unit: ' %' },
+    trance: { base: 2, max: 20, constant: 98, ratios: mysticismRatios(98 * 10 / 8), unit: ' s' },
+    preparation: { base: 100, max: 400, constant: 98, ratios: mysticismRatios(98 * 99 / 201), unit: ' %' },
+    damage: { base: 10, ratios: mysticismRatios(50), unit: ' %' },
+  };
+  function mysticismDetails(key, points, intelligence = 0, limit = defaultUmbraThreshold) {
+    points = Math.max(0, capacity(points)); intelligence = Math.max(0, capacity(intelligence));
+    const cfg = mysticism[key], active = points > 0, base = active ? cfg.base : 0;
+    const sourceRatio = cfg.ratios.source * getProgressiveRatio(points, 'mysticism', limit);
+    const attributeRatio = cfg.ratios.attribute * getProgressiveRatio(intelligence, 'intelligence', limit);
+    const sourceWeight = active ? points * sourceRatio : 0;
+    const attributeWeight = active ? intelligence * attributeRatio : 0;
+    const weight = sourceWeight + attributeWeight;
+    const generated = cfg.max == null ? weight : weight > 0 ? (cfg.max - base) / (1 + cfg.constant / weight) : 0;
+    const sourceValue = weight > 0 ? generated * sourceWeight / weight : 0;
+    const part = (stat, count, value) => ({ stat, value, unit: cfg.unit, rounded: false,
+      compact: { source: { stat, value: count }, multiplier: { stat, value: count > 0 ? value / count : 0, decimals: 6 } } });
+    return { key, points, intelligence, limit, active, base, generated, value: base + generated,
+      source: part('mysticism', points, sourceValue), attribute: part('intelligence', intelligence, generated - sourceValue),
+      sourceRatio, attributeRatio, weight, max: cfg.max, constant: cfg.constant, unit: cfg.unit };
   }
   // Preserve 95% magical reduction at 150 Agility (shared curve 1.85).
   // Piercing uses exactly half the resolved magical reduction, not half a score.
@@ -580,7 +605,7 @@
     indestructibility, indestructibilityChanceDetails, indestructibilityReductionDetails, indestructibilityRegenDetails, indestructibilityCooldownDetails,
     blood, bloodThirstyDetails, bloodFuryExecutionDetails,
     esoterism, esoterismChanceDetails, esoterismReductionDetails, esoterismPiercingDetails, esoterismCooldownDetails,
-    ambidextry, ambidextryChanceDetails, ambidextryDamageDetails,
+    ambidextry, ambidextryChanceDetails, ambidextryDamageDetails, mysticism, mysticismDetails,
     vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming,
     equilibre, equilibreDetails, balancedAttackDetails, defaultUmbraThreshold, getUmbraThreshold,
     robustnessPresence, robustnessPresenceDetails,

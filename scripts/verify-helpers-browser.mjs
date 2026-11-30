@@ -903,7 +903,6 @@ try {
       ['ambidextry', 'ambidextryChance', 'picto-ambi-chance.svg', 'Chance de deuxième coup'],
       ['ambidextry', 'dominantArm', 'picto-bras-faible.svg', 'Dégâts du deuxième coup'],
       ['robustness', 'solarArmor', 'picto-armor-solaire.svg', 'Armure solaire'],
-      ['mysticism', 'mysticTrance', 'picto-trance-mystic.svg', 'Trance mystique'],
     ]) {
       show(key);
       const label = [...host.querySelectorAll(`[data-helper-effect="${icon}"]`)]
@@ -923,20 +922,17 @@ try {
       check(asset.naturalWidth > 0 && asset.naturalHeight > 0, `${key}: invalid SVG ${file}`);
     }
     show('mysticism');
-    const tranceTitle = host.querySelector('[data-helper-effect="mysticTrance"]');
-    const mysticismTitle = host.querySelector('[data-helper-effect="mysticism"]');
-    check(tranceTitle.classList.contains('mysticism') && getComputedStyle(tranceTitle).color === getComputedStyle(mysticismTitle).color,
-      'Trance mystique preserves the Mysticisme title color');
-    check(getComputedStyle(host.querySelector('.helper-calculation-result .picto-stat.mysticTrance')).backgroundImage.includes('picto-trance-mystic.svg'),
-      'Trance mystique chance uses its effect pictogram');
-    check(host.querySelectorAll('.picto-stat.mysticTrance').length === 2
-      && host.querySelectorAll('.helper-calculation-result .picto-stat.mysticism:not(.mysticTrance)').length === 3,
-      'Only the trance heading and proc chance receive the new pictogram');
-    check(host.textContent.includes("peut déclencher une transe mystique pendant la préparation de l'attaque.")
-      && host.textContent.includes("Trance mystique : l'entité a") && host.textContent.includes('de chance d\'entrer en transe.')
-      && host.textContent.includes('La transe dure') && host.textContent.includes('pendant la transe, la préparation est accélérée')
-      && host.textContent.includes("Si l'attaque est lancée pendant la transe, elle gagne"),
-      'Mysticism retains its descriptions and four effect lines');
+    const trance = host.querySelector('[data-umbra-passives="mysticism"]');
+    check(trance?.querySelectorAll('[data-umbra-capacity]').length === 4,
+      'Mysticisme groups four parameters inside one exclusive passive');
+    check(trance.querySelectorAll('.umbra-passive-icon').length === 1
+      && getComputedStyle(trance.querySelector('.picto-stat.mysticTrance')).backgroundImage.includes('picto-trance-mystic.svg'),
+      'Transe mystique keeps its exclusive pictogram');
+    for (const id of ['mysticismProcChance','mysticismTranceDuration','mysticismPreparationAcceleration','mysticismDamageBonus']) {
+      check(Boolean(trance.querySelector(`[data-umbra-capacity="${id}"] [data-helper-value="${id}"]`)), `${id}: dedicated value and helper`);
+    }
+    check(trance.textContent.includes('Une attaque lancée sous cet effet inflige des dégâts supplémentaires.'),
+      'Mysticisme explains when its damage bonus applies');
     for (const [key, titles] of [
       ['weaponMastery', ['Charge +', 'Orfèvre armurier +', 'Collectionneur de guerre +']],
       ['haste', ['Préparation +', 'Cooldown +', 'Exécution +', 'Vitesse des projectiles +', 'Récupération +']],
@@ -1380,11 +1376,8 @@ try {
     }
     check(astralityRules.astralityChanceDetails(1).value===1,'First point gives exactly 1%');
     // Équilibre now uses progressive direct percentages: covered by verify-equilibre.mjs and verify-equilibre-browser.mjs.
+    // Mysticisme progressive ratios and shared helper models: verify-mysticism.mjs and verify-mysticism-browser.mjs.
     const curveCases = [
-      ['mysticism', 'mysticismProcChance', 'intelligence', 'proc', 'calculateMysticismIntelProcChance', 'calculateMysticismProcChance', 5.4, 15],
-      ['mysticism', 'mysticismTranceDuration', 'intelligence', 'trance', 'calculateMysticismIntelTranceDuration', 'calculateMysticismTranceDuration', 4.88, 10, ' s', 1000],
-      ['mysticism', 'mysticismPreparationAcceleration', 'intelligence', 'preparation', 'calculateMysticismIntelPreparationAcceleration', 'calculateMysticismPreparationAcceleration', 36, 100],
-      ['mysticism', 'mysticismDamageBonus', 'intelligence', 'damage', 'calculateMysticismIntelDamageBonus', 'calculateMysticismTotalDamageBonus', 18, 50],
       ['occultism', 'occultismInvisibilityChance', 'agility', 'invisibility', 'calculateOccultismAgiInvisibilityChance', 'calculateOccultismInvisibilityChance', 5.4, 15],
       ['occultism', 'occultismTargetableChance', 'agility', 'targetable', 'calculateOccultismAgiTargetableChance', 'calculateOccultismTargetableChance', 3.6, 10],
       ['occultism', 'occultismDodgeBonus', 'agility', 'dodge', 'calculateOccultismAgiDodgeBonus', 'calculateOccultismDodgeBonus', 9, 25, ''],

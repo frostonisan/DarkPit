@@ -52,9 +52,7 @@ import {
   totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi, getGeneratedUmbraStatDetail, getGeneratedUmbraTargetDetail,
   brutalityPercantBonus, brutalityBonus, brutalityPhysicalPowerBonus, brutalityTotalBonus,
   psionicPercantBonus, psionicBonus, psionicPMBonus, psionicTotalBonus,
-  calculateMysticismBaseProcChance, calculateMysticismIntelProcChance, calculateMysticismProcChance, calculateMysticismBaseTranceDuration,
-  calculateMysticismIntelTranceDuration, calculateMysticismTranceDuration, calculateMysticismBasePreparationAcceleration, calculateMysticismIntelPreparationAcceleration,
-  calculateMysticismPreparationAcceleration, calculateMysticismBaseDamageBonus, calculateMysticismIntelDamageBonus, calculateMysticismTotalDamageBonus,
+  mysticismResult,
   vivaciteResult, equilibreResult, imposingPresenceResult, calculateEquilibreBaseAggroReduction, calculateEquilibreIntelAggroReduction,
   calculateEquilibreAggroReduction, calculateEquilibreBaseInvisibleDetection, calculateEquilibreAgiInvisibleDetection, calculateEquilibreInvisibleDetection,
   calculateEquilibreBaseBalancedAttackChance, calculateEquilibreIntelBalancedAttackChance, calculateEquilibreAttackChance, calculateOccultismBaseInvisibilityChance,
@@ -673,18 +671,18 @@ if (statKey === "esoterism") {
 if (statKey === "mysticism") {
   const value = Number(statValue ?? safe("mysticism", 0)) || 0;
   result.mysticismValue = value;
-  result.mysticismBaseProcChance = calculateMysticismBaseProcChance(entite);
-  result.mysticismIntelProcChance = calculateMysticismIntelProcChance(entite);
-  result.mysticismProcChance = calculateMysticismProcChance(entite);
-  result.mysticismBaseTranceDuration = calculateMysticismBaseTranceDuration(entite);
-  result.mysticismIntelTranceDuration = calculateMysticismIntelTranceDuration(entite);
-  result.mysticismTranceDuration = calculateMysticismTranceDuration(entite);
-  result.mysticismBasePreparationAcceleration = calculateMysticismBasePreparationAcceleration(entite);
-  result.mysticismIntelPreparationAcceleration = calculateMysticismIntelPreparationAcceleration(entite);
-  result.mysticismPreparationAcceleration = calculateMysticismPreparationAcceleration(entite);
-  result.mysticismBaseDamageBonus = calculateMysticismBaseDamageBonus(entite);
-  result.mysticismIntelDamageBonus = calculateMysticismIntelDamageBonus(entite);
-  result.mysticismDamageBonus = calculateMysticismTotalDamageBonus(entite);
+  result.mysticismDetails = {};
+  for (const [key, suffix, factor] of [
+    ['proc', 'ProcChance', 1], ['trance', 'TranceDuration', 1000],
+    ['preparation', 'PreparationAcceleration', 1], ['damage', 'DamageBonus', 1]
+  ]) {
+    const detail = mysticismResult(entite, key);
+    result.mysticismDetails[key] = detail;
+    result[`mysticismBase${suffix}`] = detail.base * factor;
+    result[`mysticismSource${suffix}`] = detail.source.value * factor;
+    result[`mysticismIntel${suffix}`] = detail.attribute.value * factor;
+    result[`mysticism${suffix}`] = detail.value * factor;
+  }
   result.displayValue = value;
 }
 // === Équilibre ===
@@ -1267,7 +1265,7 @@ if (canonicalStatKey === "piercingDamage") {
 }
 // Display-only breakdowns. Keep the combat totals above as the source of truth.
 result.helperDetails = {
-  active: Object.fromEntries(['bloodFury', 'hypercognition', 'indestructibility', 'astrality', 'transcendence', 'resilience', 'weaponMastery', 'ambidextry', 'esoterism']
+  active: Object.fromEntries(['bloodFury', 'hypercognition', 'indestructibility', 'astrality', 'transcendence', 'resilience', 'weaponMastery', 'ambidextry', 'esoterism', 'mysticism']
     .map(key => [key, Number(safe(key, 0)) > 0])),
   sources: {},
 };
@@ -1909,7 +1907,6 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
     'hastePreparation', 'hasteCDReduc', 'hasteExecutionReduc', 'hasteRecupReduc', 'hasteProjectilSpeed',
     'precisionBonus', 'indestructibilityBonus', 'indestructibilityReductionTotal',
     'hpBattleRegenPercent', 'astralityTotal',
-    'mysticismProcChance', 'mysticismTranceDuration', 'mysticismPreparationAcceleration', 'mysticismDamageBonus',
     'equilibreAggroReduction', 'equilibreInvisibleDetection', 'equilibreBalancedAttackChance',
     'occultismInvisibilityChance', 'occultismTargetableChance', 'occultismDodgeBonus', 'occultismCritChanceBonus',
     'critTotalChance', 'critDamageBonus', 'resilienceCritTotalBonus', 'resilienceAlteTotalBonus',
@@ -2034,7 +2031,20 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       ] };
       break;
     }
-    case 'mysticism':
+    case 'mysticism': {
+      for (const [key, id] of [
+        ['proc', 'mysticismProcChance'], ['trance', 'mysticismTranceDuration'],
+        ['preparation', 'mysticismPreparationAcceleration'], ['damage', 'mysticismDamageBonus']
+      ]) {
+        const detail = result.mysticismDetails[key];
+        const score = `Score : ${detail.points} × ${roundBalance(detail.sourceRatio, 6)} + ${detail.intelligence} × ${roundBalance(detail.attributeRatio, 6)}. Les ratios incluent la courbe progressive de chaque source.`;
+        const conversion = detail.max == null ? `${detail.base} + score. Dégâts sans plafond.`
+          : `${detail.base} + (${detail.max} − ${detail.base}) × score / (${detail.constant} + score).`;
+        add(id, 'mysticism', [fixedPart(detail.base, detail.unit), detail.source, detail.attribute], detail.unit, detail.value,
+          detail.active ? `${score} Total : ${conversion}` : 'Transe inactive sans Mysticisme.');
+      }
+      break;
+    }
     case 'occultism': {
       const curvedPart = (source, contribution, cfg, maximumField, calculateBonus, unit = percent, divisor = 1) => {
         const cap = cfg[`${source}Target`];
@@ -2046,12 +2056,7 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
         return sourcePart;
       };
       // Each row binds the existing total, its two engine contributions and its balance curve.
-      const rows = statKey === 'mysticism' ? [
-        ['mysticismProcChance', 'mysticism', 'mysticismBaseProcChance', 'mysticismIntelProcChance', 'intelligence', balanceData.mysticism.proc, 'baseChancePercent', 'intelligenceMaxBonusPercent', calculateMysticismIntelProcChance],
-        ['mysticismTranceDuration', 'mysticism', 'mysticismBaseTranceDuration', 'mysticismIntelTranceDuration', 'intelligence', balanceData.mysticism.trance, 'baseDurationMs', 'intelligenceMaxSeconds', calculateMysticismIntelTranceDuration, ' s', 1000],
-        ['mysticismPreparationAcceleration', 'mysticism', 'mysticismBasePreparationAcceleration', 'mysticismIntelPreparationAcceleration', 'intelligence', balanceData.mysticism.preparation, 'baseAccelerationPercent', 'intelligenceMaxBonusPercent', calculateMysticismIntelPreparationAcceleration],
-        ['mysticismDamageBonus', 'mysticism', 'mysticismBaseDamageBonus', 'mysticismIntelDamageBonus', 'intelligence', balanceData.mysticism.damage, 'baseBonusPercent', 'intelligenceMaxBonusPercent', calculateMysticismIntelDamageBonus],
-      ] : [
+      const rows = [
         ['occultismInvisibilityChance', 'occultism', 'occultismBaseInvisibilityChance', 'occultismAgiInvisibilityChance', 'agility', balanceData.occultism.invisibility, 'baseChancePercent', 'agilityMaxBonusPercent', calculateOccultismAgiInvisibilityChance],
         ['occultismTargetableChance', 'occultism', 'occultismBaseTargetableChance', 'occultismAgiTargetableChance', 'agility', balanceData.occultism.targetable, 'baseChancePercent', 'agilityMaxBonusPercent', calculateOccultismAgiTargetableChance],
         ['occultismDodgeBonus', 'dodge', 'occultismBaseDodgeBonus', 'occultismAgiDodgeBonus', 'agility', balanceData.occultism.dodge, 'baseBonusPercent', 'agilityMaxBonusPercent', calculateOccultismAgiDodgeBonus, ''],

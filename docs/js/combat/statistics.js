@@ -2442,107 +2442,25 @@ export function attemptMysticismTrance(entite) {
     accelerationPercent,
   };
 }
-function getMysticismValue(entite) {
-  return Number(getSafe(entite, "mysticism", 0)) || 0;
+export function mysticismResult(entity, key = 'proc') {
+  return withStatReadSnapshot(() => {
+    const points = getSafe(entity, 'mysticism', 0);
+    return globalThis.umbraProgression.mysticismDetails(key, points,
+      points > 0 ? getSafe(entity, 'intelligence', 0) : 0, getUmbraThreshold(entity));
+  });
 }
-
-function getIntelligenceValue(entite) {
-  return Number(getSafe(entite, "intelligence", 0)) || 0;
-}
-
-function roundMysticismValue(value, decimals = balanceData.mysticism.proc.decimals) {
-  return roundBalance(value, decimals);
-}
-
-function calculateMysticismSoftCapBonus(intelligence, maxBonus, targetIntel, curvePower = 2) {
-  const intel = Math.max(0, Number(intelligence) || 0);
-  const ratio = Math.min(intel / targetIntel, 1);
-  return maxBonus * (1 - Math.pow(1 - ratio, curvePower));
-}
-
-export function calculateMysticismBaseProcChance(entite) {
-  return getMysticismValue(entite) > 0 ? balanceData.mysticism.proc.baseChancePercent : 0;
-}
-
-export function calculateMysticismIntelProcChance(entite) {
-  const cfg = balanceData.mysticism.proc;
-  if (getMysticismValue(entite) <= 0) return 0;
-  return roundMysticismValue(
-    calculateMysticismSoftCapBonus(getIntelligenceValue(entite), cfg.intelligenceMaxBonusPercent, cfg.intelligenceTarget, cfg.curvePower),
-    cfg.decimals
-  );
-}
-
-export function calculateMysticismProcChance(entite) {
-  const cfg = balanceData.mysticism.proc;
-  if (getMysticismValue(entite) <= 0) return 0;
-  return roundMysticismValue(
-    calculateMysticismBaseProcChance(entite) + calculateMysticismIntelProcChance(entite),
-    cfg.totalDecimals
-  );
-}
-
-export function calculateMysticismBaseTranceDuration(entite) {
-  return getMysticismValue(entite) > 0 ? balanceData.mysticism.trance.baseDurationMs : 0;
-}
-
-export function calculateMysticismIntelTranceDuration(entite) {
-  const cfg = balanceData.mysticism.trance;
-  if (getMysticismValue(entite) <= 0) return 0;
-  return Math.round(
-    calculateMysticismSoftCapBonus(getIntelligenceValue(entite), cfg.intelligenceMaxSeconds, cfg.intelligenceTarget, cfg.curvePower) * 1000
-  );
-}
-
-export function calculateMysticismTranceDuration(entite) {
-  if (getMysticismValue(entite) <= 0) return 0;
-  return calculateMysticismBaseTranceDuration(entite) + calculateMysticismIntelTranceDuration(entite);
-}
-
-export function calculateMysticismBasePreparationAcceleration(entite) {
-  return getMysticismValue(entite) > 0 ? balanceData.mysticism.preparation.baseAccelerationPercent : 0;
-}
-
-export function calculateMysticismIntelPreparationAcceleration(entite) {
-  const cfg = balanceData.mysticism.preparation;
-  if (getMysticismValue(entite) <= 0) return 0;
-  return roundMysticismValue(
-    calculateMysticismSoftCapBonus(getIntelligenceValue(entite), cfg.intelligenceMaxBonusPercent, cfg.intelligenceTarget, cfg.curvePower),
-    cfg.decimals
-  );
-}
-
-export function calculateMysticismPreparationAcceleration(entite) {
-  const cfg = balanceData.mysticism.preparation;
-  if (getMysticismValue(entite) <= 0) return 0;
-  return roundMysticismValue(
-    calculateMysticismBasePreparationAcceleration(entite) +
-      calculateMysticismIntelPreparationAcceleration(entite),
-    cfg.decimals
-  );
-}
-
-export function calculateMysticismBaseDamageBonus(entite) {
-  return getMysticismValue(entite) > 0 ? balanceData.mysticism.damage.baseBonusPercent : 0;
-}
-
-export function calculateMysticismIntelDamageBonus(entite) {
-  const cfg = balanceData.mysticism.damage;
-  if (getMysticismValue(entite) <= 0) return 0;
-  return roundMysticismValue(
-    calculateMysticismSoftCapBonus(getIntelligenceValue(entite), cfg.intelligenceMaxBonusPercent, cfg.intelligenceTarget, cfg.curvePower),
-    cfg.decimals
-  );
-}
-
-export function calculateMysticismTotalDamageBonus(attacker) {
-  const cfg = balanceData.mysticism.damage;
-  if (getMysticismValue(attacker) <= 0) return 0;
-  return roundMysticismValue(
-    calculateMysticismBaseDamageBonus(attacker) + calculateMysticismIntelDamageBonus(attacker),
-    cfg.decimals
-  );
-}
+export function calculateMysticismBaseProcChance(entity) { return mysticismResult(entity, 'proc').base; }
+export function calculateMysticismIntelProcChance(entity) { return mysticismResult(entity, 'proc').attribute.value; }
+export function calculateMysticismProcChance(entity) { return mysticismResult(entity, 'proc').value; }
+export function calculateMysticismBaseTranceDuration(entity) { return mysticismResult(entity, 'trance').base * 1000; }
+export function calculateMysticismIntelTranceDuration(entity) { return mysticismResult(entity, 'trance').attribute.value * 1000; }
+export function calculateMysticismTranceDuration(entity) { return mysticismResult(entity, 'trance').value * 1000; }
+export function calculateMysticismBasePreparationAcceleration(entity) { return mysticismResult(entity, 'preparation').base; }
+export function calculateMysticismIntelPreparationAcceleration(entity) { return mysticismResult(entity, 'preparation').attribute.value; }
+export function calculateMysticismPreparationAcceleration(entity) { return mysticismResult(entity, 'preparation').value; }
+export function calculateMysticismBaseDamageBonus(entity) { return mysticismResult(entity, 'damage').base; }
+export function calculateMysticismIntelDamageBonus(entity) { return mysticismResult(entity, 'damage').attribute.value; }
+export function calculateMysticismTotalDamageBonus(entity) { return mysticismResult(entity, 'damage').value; }
 export function vivaciteResult(entity, key) {
   const system = getStatSystemResult(entity, key);
   if (system) return system;

@@ -313,6 +313,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     { key:'esprit', name:'Esprit', axis:'intelligence', role:'Attaque' },
     { key:'integrite', name:'Intégrité', axis:'intelligence', role:'Défense' },
     { key:'haste', name:'Hâte', axis:'intelligence', role:'Utilitaire' },
+    { key:'mysticism', name:'Mysticisme', axis:'intelligence', role:'Utilitaire · niveau 3' },
     { key:'finesse', name:'Finesse', axis:'agility', role:'Attaque' },
     { key:'criticalPower', name:'Puissance critique', axis:'agility', role:'Attaque · niveau 2' },
     { key:'adresse', name:'Adresse', axis:'agility', role:'Défense' },
@@ -320,6 +321,13 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     { key:'vision', name:'Vision', axis:'agility', role:'Utilitaire' },
   ];
   const EFFECTS = [
+    ...[
+      ['mysticismProcChance', 'Chance de transe', 'proc', ' %', [5,15,2], 'Chance d’entrer en transe pendant la préparation.'],
+      ['mysticismTranceDuration', 'Durée de la transe', 'trance', ' s', [2,10,3], 'Durée de la transe mystique.'],
+      ['mysticismPreparationAcceleration', 'Préparation en transe', 'preparation', ' %', [100,99,2], 'Accélération de la préparation pendant la transe ; +100 % correspond à une vitesse doublée.'],
+      ['mysticismDamageBonus', 'Dégâts en transe', 'damage', ' %', [10,50,2], 'Supplément sans plafond pour une attaque lancée pendant la transe.'],
+    ].map(([key,name,parameter,unit,historical,description])=>({key,name,parameter,unit,historical,description,
+      source:'mysticism',type:'power',attribute:'intelligence',coefficient:0,gift:0,uniquePassive:true,derivedOnly:true})),
     { key:'physicalDamage', name:'Puissance physique', source:'vigueur', type:'power', attribute:'strength', coefficient:.5, gift:1, unit:'', description:'Renforce les dégâts des attaques qui utilisent la puissance physique.' },
     { key:'imposingPresence', name:'Présence imposante', source:'robustness', type:'power', attribute:'strength', coefficient:.5, gift:0, unit:' %', description:'Augmente l’aggro générée par les dégâts, soins et éliminations, même sans armure restante.' },
     { key:'armor', name:'Armure', source:'robustness', type:'power', attribute:'strength', coefficient:.5, gift:1, unit:'', description:'Réserve qui absorbe les dégâts. Armure solaire recharge uniquement l’armure accordée par Robustesse au début de la journée, si l’entité est vivante.' },
@@ -397,7 +405,11 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   // Repeated input events at the same point replace that departure, while
   // edits made after moving backward discard the now-unreachable future.
   function changeLimit(input,value) {
-    const limit=number(value);if(limit===input.limit)return input;
+    const limit=number(value);
+    // Live simulations change this entity's point threshold, never the shared
+    // cycle or coefficients. The historical Concept keeps its segment rule.
+    if(input.mode==='maj'||input.mode==='current')return {...input,limit,seuilUmbra:limit};
+    if(limit===input.limit)return input;
     const limitHistory={};
     for(const source of UMBRAS) {
       const start=number(input.umbras?.[source.key]);
@@ -570,6 +582,12 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       }
       // Presence did not exist in the frozen historical rules.
       if(spec.key==='imposingPresence')native=generated=points=attributeGain=0;
+      if(spec.source==='mysticism') {
+        const [base,bonus,power]=spec.historical;
+        native=common=u>0?base:0;
+        attributeGain=u>0?nearest(bonus*(1-(1-Math.min(attributeValue/150,1))**power),spec.parameter==='trance'?3:2):0;
+        generated=native+attributeGain;
+      }
       let enhanced=plusApplied+generated;
       if(spec.type==='hp')enhanced=Math.ceil(enhanced);
       if(spec.type==='regen')enhanced=Math.floor(enhanced);
@@ -591,6 +609,20 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       [key,live.calculateStatPointLimit(number(value),0,0,limit).value]));
     const snapshot=calculateCurrent({...input,attributes,umbras});
     for(const spec of EFFECTS) {
+      if(spec.source==='mysticism') {
+        const row=snapshot.results[spec.key],used=umbras.mysticism||0,a=attributes.intelligence||0;
+        const detail=live.mysticismDetails(spec.parameter,used,a,limit),cfg=live.mysticism[spec.parameter];
+        Object.assign(row,{updated:true,mysticismDetails:detail,supportsDirect:false,state:'normal',active:detail.active,
+          u:number(input.umbras?.mysticism),umbraUsed:used,attributeUsed:a,attributeValue:a,
+          multiplier:live.getProgressiveRatio(used,'mysticism',limit),attributeMultiplier:live.getProgressiveRatio(a,'intelligence',limit),
+          umbraBase:cfg.ratios.source,attributeBase:cfg.ratios.attribute,coefficient:detail.attributeRatio,
+          nativeGain:detail.source.value,attributeGain:detail.attribute.value,common:detail.base,
+          generated:detail.generated,total:detail.value,uncapped:detail.value,cap:detail.max??Infinity,capped:false,capLoss:0,
+          fixedApplied:0,plusApplied:0,gift:0,giftRate:0,
+          pointLimit:live.calculateStatPointLimit(number(input.umbras?.mysticism),0,0,limit),
+          attributePointLimit:live.calculateStatPointLimit(number(input.attributes?.intelligence),0,0,limit)});
+        continue;
+      }
       if(spec.key==='astralReturn') {
         const row=snapshot.results[spec.key],used=umbras.astrality||0,strength=attributes.strength||0;
         const detail=live.astralReturnDetails(used,strength,snapshot.results.HP.total,attributes.agility||0,undefined,limit),cfg=live.astrality.astralReturn;
@@ -674,6 +706,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     return {...snapshot,mode:'maj',limit,results:snapshot.results};
   }
   function contributions(row,mode='concept') {
+    if(row.source==='mysticism')return {fixed:0,plus:0,umbra:row.total,x:0};
     if(row.critical||row.ratioPercent)return {fixed:row.fixedApplied+row.common,plus:row.plusApplied+(row.umbraUsed>0?0:row.generated),umbra:row.umbraUsed>0?row.generated:0,x:row.umbraUsed>0&&!row.uniquePassive?row.generated:0};
     if(row.directPercentage) {
       const fixedTotal=Math.max(0,Math.min(row.passiveCurve.max,row.generated+row.fixedApplied));
@@ -787,7 +820,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   'use strict';
   const Lab=window.umbraLab, balance={gain:Lab.initialState().curve.cap,referenceLimit:Lab.referenceLimit};
   const profileDefaults=profile=>({...profile.defaults,cap:balance.gain,interval:balance.referenceLimit});
-  const newEntityState=example=>({...Lab.initialState(example),mode:'maj',limit:balance.referenceLimit});
+  const newEntityState=example=>({...Lab.initialState(example),mode:'maj',limit:balance.referenceLimit,seuilUmbra:globalThis.umbraProgression.defaultUmbraThreshold});
   function mountStatConversion() {
     const root=document.getElementById('stat-conversion'),find=id=>root.querySelector(`#conversion-${id}`);
     const fields=Object.fromEntries(['limit','shape','points','percent','agility','influence','seuilUmbra'].map(key=>[key,find(key)]));
@@ -1082,7 +1115,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     const row=document.createElement('tr'); row.dataset.entry=item.id;
     const title=document.createElement('button'); title.type='button'; title.className='effect-name'; title.dataset.detail=item.id;
     title.setAttribute('aria-controls',domId(`detail-${item.id}`)); title.textContent=item.name;
-    const name=cell('Élément',title), source=document.createElement('span'); source.className='source-name'; source.textContent=item.kind==='umbra'&&['criticalPower','resilience','equilibre','vivacite','robustness','astrality'].includes(item.key)?'Umbra · niveau 2':kindNames[item.kind]; name.append(source); row.append(name);
+    const name=cell('Élément',title), source=document.createElement('span'); source.className='source-name'; source.textContent=item.kind==='umbra'&&item.key==='mysticism'?'Umbra · niveau 3':item.kind==='umbra'&&['criticalPower','resilience','equilibre','vivacite','robustness','astrality'].includes(item.key)?'Umbra · niveau 2':kindNames[item.kind]; name.append(source); row.append(name);
     const points=cell('Points');
     if(item.group)points.append(stepper(item.group,item.key,state[item.group][item.key]||0,item.name,item.spec.unit?.includes('%')?.1:1));
     else { points.textContent='Calculés'; points.className='muted'; }
@@ -1101,6 +1134,14 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   }
   function withUmbra(key,value) { return {...state,umbras:{...state.umbras,[key]:value}}; }
   function formula(row,snapshot) {
+    if(row.source==='mysticism'&&snapshot.mode==='current') {
+      const [base,bonus,power]=row.historical;
+      return row.active?`${base} + ${bonus} × (1 − (1 − min(Intelligence / 150, 1))^${power}) = ${fmt(row.total,6)}${row.unit}`:'Transe inactive sans Mysticisme.';
+    }
+    if(row.mysticismDetails) {
+      const d=row.mysticismDetails;
+      return !d.active?'Transe inactive sans Mysticisme.':`Score : ${fmt(d.points)} × ${fmt(d.sourceRatio,6)} + ${fmt(d.intelligence)} × ${fmt(d.attributeRatio,6)} = ${fmt(d.weight,6)} ; ${d.max==null?`${d.base} + score`:`${d.base} + (${d.max} − ${d.base}) × score / (${d.constant} + score)`} = ${fmt(d.value,6)}${d.unit}`;
+    }
     if(row.directPercentage)return `${names[row.source]} ${fmt(row.umbraUsed)} · ratio de ${names[row.attribute]} ${fmt(row.passiveCurve.ratio,4)} → ${fmt(row.generated,2)} %`;
     const f=value=>fmt(value,6), n=row.native;
     if(row.updated)return `${majPart(row.sourcePart)} + ${majPart(row.attributePart)} = ${f(row.generated)}${row.unit}`;
@@ -1159,6 +1200,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     return `<div class="detail-title">${row.name}${row.state==='normal'?'':` ${row.state}`} · Concept</div><p class="description">${row.description}</p><dl class="calculation">${lines.map(([label,value])=>`<dt>${label}</dt><dd${label==='Total'?' class="result"':''}>${value}</dd>`).join('')}</dl><div class="notice">La statistique peut être arrondie. Les coefficients affichés sont abrégés ; le calcul conserve leur précision.</div>${progressionHTML(row)}`;
   }
   function currentDetailHTML(row,snapshot) {
+    if(row.source==='mysticism')return `<div class="detail-title">${row.name} · Old</div><p>Référence avant la mise à jour : au moins un point de Mysticisme active la base ; seule l’Intelligence augmente le résultat, jusqu’à 150 points.</p><p>${formula(row,snapshot)}</p>${progressionHTML(row)}`;
     const f=value=>fmt(value,6), lines=[['Points d’Umbra',`${names[row.source]} : ${f(row.u)}`],['Don fixe supplémentaire','0 · absent de la référence']];
     if(row.attribute) {
       lines.push(['Coefficient',`${names[row.attribute]} × ${f(row.coefficient)} · coefficient fixe`]);
@@ -1368,6 +1410,12 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         $('#curve-native').textContent=`${names[row.source]} : ${fmt(row.umbraUsed)} → ${fmt(row.nativeGain,4)} % accordés${row.common?` ; base native ${fmt(row.common)} %`:''}`;
       }
       if(row.returnDetails) { $('#curve-context').textContent='Retour astral : Force pour le budget de soin ; Agilité pour le cooldown astral. Intelligence et quantité d’Astralité ne changent ni le soin ni le délai.'; $('#curve-native').textContent=`${fmt(row.returnDetails.percent,2)} % des HP maximum sur ${fmt(row.returnDetails.seconds,2)} s ; Survie fatale indisponible pendant cette durée.`; }
+      if(row.mysticismDetails) {
+        $('#curve-context').textContent='Transe mystique · Une passive exclusive, quatre paramètres. Mysticisme et Intelligence suivent chacun leur courbe progressive.';
+        $('#curve-attribute').textContent=`Intelligence : contribution après conversion ${fmt(row.attributeGain,6)}${row.unit}`;
+        $('#curve-native').textContent=formula(row,snapshot);
+        $('#curve-next').textContent=`+1 Mysticisme : ${fmt(next.total,6)}${row.unit} au total (+${fmt(next.total-row.total,6)}${row.unit}).`;
+      }
       if(row.directPercentage) {
         const c=row.passiveCurve;
         $('#curve-context').textContent=`New · ${names[row.source]} génère directement ${row.name} en %. Le ratio évolutif de ${names[row.attribute]} accélère sa progression.`;
@@ -1390,6 +1438,10 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   }
   function majSummary(row,snapshot) {
     const f=value=>fmt(value,6),p=row.pointLimit,a=row.attributePointLimit,parts=Lab.contributions(row,snapshot.mode);
+    if(row.mysticismDetails) {
+      const d=row.mysticismDetails;
+      return `<div class="ratio-breakdown umbra-breakdown" data-umbra-breakdown="${row.key}"><b>${row.name} · Transe mystique · New</b><br>Mysticisme : ${f(p.natural)} saisis → ${f(p.value)} retenus ; Intelligence : ${f(a.natural)} → ${f(a.value)}. Limite ${f(p.limit)}.<br>${formula(row,snapshot)}<br>Base : ${f(d.base)}${d.unit} ; Mysticisme : ${f(d.source.value)}${d.unit} ; Intelligence : ${f(d.attribute.value)}${d.unit}.<br><strong>Total : ${f(d.value)}${d.unit}</strong> · ${d.max==null?'sans plafond':`limite ${f(d.max)}${d.unit} à l’infini`}.</div>`;
+    }
     if(row.returnDetails) {
       const r=row.returnDetails;
       if(!r.points)return '<div class="ratio-breakdown" data-umbra-breakdown="astralReturn"><b>Retour astral · New</b><br>Capacité inactive : nécessite Astralité.</div>';
@@ -1488,11 +1540,8 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     $('#current-rules').hidden=isMaj();
     $('#limit').title='New utilise le seuil d’Umbra de cette entité. Les saisies sont conservées entre New et Old.';
     for(const [id,value] of [['level',state.level],['limit',isMaj()?snapshot.limit:state.limit]]) {
-      $(`#${id}`).disabled=isMaj()&&id==='limit';
-      root.querySelector(`[data-reset-setting="${id}"]`).disabled=isMaj()&&id==='limit';
       if(document.activeElement!==$(`#${id}`))$(`#${id}`).value=value;
       const slider=root.querySelector(`[data-entity-setting="${id}"]`);
-      slider.disabled=isMaj()&&id==='limit';
       slider.max=Math.max(id==='limit'?balance.referenceLimit*4:100,value,Number(slider.max),1);
       slider.step=Number.isInteger(value)?'1':'any';slider.value=value;
     }
@@ -1561,7 +1610,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       if(state[group][key]!==Number(input.value))input.value=state[group][key];
     } else if(input.dataset.ui==='limit') {
       state=Lab.changeLimit(state,value);
-      $('#status').textContent='Limite modifiée : chaque Umbra commence sa nouvelle courbe dès le point suivant. Saisies conservées.';
+      $('#status').textContent=isConcept()?'Limite modifiée : chaque Umbra commence sa nouvelle courbe dès le point suivant. Saisies conservées.':'Limite d’essai modifiée pour cette entité. Saisies et coefficients du jeu conservés.';
     } else if(input.dataset.ui==='level')state.level=Math.max(1,Math.floor(value));
     render();
   });
