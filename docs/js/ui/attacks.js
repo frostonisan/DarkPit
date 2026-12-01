@@ -1417,13 +1417,8 @@ function createAttackSubmenu(entite, attackDetails, { compact = true, contextHos
   if (umbraHost) umbraHost.className = 'attack-submenu-umbra';
   const renderContext = (selected, owner = entite) => {
     if (!contextHost) return false;
-    const infos = createAttackSubmenuInfos(owner, attackDetails, { compact, attack: selected });
-    const title = document.createElement('div');
-    title.className = 'attack-context-title';
-    title.textContent = `Propriétés · ${attackDisplayName(selected)}`;
-    title.appendChild(createAttackPowerValue(selected, owner));
+    const infos = createAttackSubmenuInfos(owner, attackDetails, { compact, attack: selected, grouped: true });
     contextHost.replaceChildren();
-    contextHost.appendChild(title);
     if (infos) contextHost.appendChild(infos);
     umbraHost.replaceChildren(createAttackUmbraPanel(owner, selected, { showMissingRequirement: true }));
     return true;
@@ -1865,7 +1860,123 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   return frag;
 }
 
-function createAttackSubmenuInfos(entite, attackDetails, { compact = true, attack: selectedAttack = null } = {}) {
+function createAttackPropertyHeader(owner, attack, nature) {
+  const header = document.createElement('header');
+  header.className = 'attack-property-header';
+  const eyebrow = document.createElement('div');
+  eyebrow.className = 'attack-property-eyebrow';
+  eyebrow.textContent = 'Propriétés de l’attaque';
+  const title = document.createElement('div');
+  title.className = 'attack-context-title';
+  const name = document.createElement('span');
+  name.className = 'attack-context-name';
+  name.textContent = attackDisplayName(attack);
+  title.append(name, createAttackPowerValue(attack, owner));
+  const identity = document.createElement('div');
+  identity.className = 'attack-property-nature';
+  const icon = document.createElement('span');
+  icon.className = `picto-stat ${nature.stat}`;
+  icon.setAttribute('aria-hidden', 'true');
+  identity.append(icon, nature.label);
+  header.append(eyebrow, title, identity);
+  return header;
+}
+
+// Reuse the calculated rows and their helper metadata. This runs only when the
+// selected attack / its stats are published, never from the combat frame loop.
+function groupAttackPropertyRows(fragment) {
+  const groups = new Map([
+    ['nature', ['Effet de nature', document.createDocumentFragment()]],
+    ['modifiers', ['Modificateurs', document.createDocumentFragment()]],
+    ['criticals', ['Critiques', document.createDocumentFragment()]],
+  ]);
+  const metrics = document.createElement('div');
+  metrics.className = 'attack-critical-metrics';
+  const natureStats = new Set(['fracass', 'psionic', 'transpiercingPower', 'perforation', 'brokenSpell', 'messedSpell']);
+  for (const row of [...fragment.children]) {
+    if (row.matches('.stat-container')) {
+      const name = row.querySelector('.stat-name');
+      const hadColon = /:\s*$/.test(name.textContent);
+      const label = name.textContent.replace(/\s*:\s*$/, '');
+      const rank = label.match(/\s+([X+]+(?:\s+\d+)?|\d+)$/);
+      name.textContent = rank ? label.slice(0, rank.index) : label;
+      if (rank) {
+        const badge = document.createElement('span');
+        badge.className = 'attack-property-rank';
+        badge.textContent = rank[1];
+        name.append(' ', badge);
+      }
+      if (hadColon) {
+        // Keep the label read by existing stat helpers; the sheet uses alignment
+        // rather than punctuation to separate a property's name and value.
+        const punctuation = document.createElement('span');
+        punctuation.hidden = true;
+        punctuation.textContent = ' :';
+        name.append(punctuation);
+      }
+      if (row.dataset.stat === 'executionMelee') {
+        row.querySelector('.stat-picto-valeur > .picto-stat').classList.add('executionTime');
+      }
+      if (row.dataset.stat === 'transpiercingPower') {
+        const value = row.querySelector('.entite-stat');
+        const bonus = value.textContent.match(/^Bonus de (\+\s*.+) aux dégâts$/);
+        if (bonus) {
+          value.textContent = bonus[1].replace(/\+\s+/, '+');
+          row.dataset.valueTemplate = '+${value}';
+          const caption = document.createElement('small');
+          caption.className = 'attack-property-caption';
+          caption.textContent = 'Bonus aux dégâts';
+          name.append(caption);
+        }
+      }
+    }
+    if (['criticalChance', 'criticalDamage'].includes(row.dataset.stat)) {
+      metrics.append(row);
+    } else {
+      const key = row.matches('.attack-critical-panel') ? 'criticals'
+        : row.matches('.attack-nature-signature') || natureStats.has(row.dataset.stat) ? 'nature' : 'modifiers';
+      groups.get(key)[1].append(row);
+    }
+  }
+  const critical = groups.get('criticals')[1];
+  if (metrics.childElementCount) critical.prepend(metrics);
+  const panel = critical.querySelector('.attack-critical-panel');
+  const list = panel?.querySelector('ul');
+  const note = panel?.querySelector('small');
+  if (list && (list.children.length > 1 || note)) {
+    const details = document.createElement('details');
+    details.className = 'attack-critical-details';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Voir les détails';
+    details.append(summary);
+    if (list.children.length > 1) {
+      const rest = document.createElement('ul');
+      while (list.children.length > 1) rest.append(list.children[1]);
+      details.append(rest);
+    }
+    if (note) details.append(note);
+    panel.append(details);
+  }
+  const result = document.createDocumentFragment();
+  for (const [key, [label, rows]] of groups) {
+    if (!rows.childNodes.length) continue;
+    const section = document.createElement('section');
+    section.className = 'attack-property-group';
+    section.dataset.attackPropertyGroup = key;
+    section.setAttribute('aria-label', label);
+    const heading = document.createElement('h3');
+    heading.className = 'attack-property-heading';
+    heading.textContent = label;
+    const body = document.createElement('div');
+    body.className = 'attack-property-body';
+    body.append(rows);
+    section.append(heading, body);
+    result.append(section);
+  }
+  return result;
+}
+
+function createAttackSubmenuInfos(entite, attackDetails, { compact = true, attack: selectedAttack = null, grouped = false } = {}) {
   const attack = selectedAttack || getCurrentAttack(entite, attackDetails, getPendingInventoryCodexAttackTarget(entite));
   if (!attack) return null;
 
@@ -1880,9 +1991,19 @@ function createAttackSubmenuInfos(entite, attackDetails, { compact = true, attac
     // Use the displayed attack, which can differ from the entity's active attack.
     const selected = resolveAttackDefinitionForEntity(owner, attackSelectionKey(attack), attackDetails) || attack;
     const frag = attackSubmenuInfos(resolveAttackRangeType(selected), resolveAttackNatureType(selected, owner), owner, selected);
-    root.replaceChildren(header);
+    const detailsOpen = root.querySelector('.attack-critical-details')?.open;
+    if (grouped) {
+      const nature = getAttackNatureRules(selected);
+      root.className = `attack-submenu-infos attack-property-sheet ${nature.stat}`;
+      root.dataset.attackNature = nature.key;
+      root.replaceChildren(createAttackPropertyHeader(owner, selected, nature));
+    } else root.replaceChildren(header);
     if (frag.childNodes.length) {
-      root.appendChild(frag);
+      root.appendChild(grouped ? groupAttackPropertyRows(frag) : frag);
+      if (detailsOpen) {
+        const details = root.querySelector('.attack-critical-details');
+        if (details) details.open = true;
+      }
     } else {
       const empty = document.createElement('small');
       empty.className = 'attack-context-empty';

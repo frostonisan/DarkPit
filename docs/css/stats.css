@@ -3782,6 +3782,263 @@ width: 15px;
 
 .section-attaques .attack-nature-signature p { color: #c5c1bd; font-size: 12px; line-height: 1.4; }
 
+/* Attack property sheet. The existing nature class supplies --stat-color;
+ * all framing is CSS, with no decorative assets or running animations. */
+.section-attaques .codex-attack-context .attack-submenu-infos.attack-property-sheet {
+  --property-accent: var(--stat-color, #b9b9b9);
+  --property-bright: color-mix(in srgb, var(--property-accent) 48%, #fff8df);
+  --property-edge: color-mix(in srgb, var(--property-accent) 54%, #383125);
+  --property-line: color-mix(in srgb, var(--property-accent) 25%, transparent);
+  position: relative;
+  padding: 21px 16px 22px;
+  border: 1px solid var(--property-edge);
+  border-radius: 3px;
+  color: #eee8d8;
+  text-shadow: none;
+  background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--property-accent) 10%, transparent), transparent 55%), #0b0c0b;
+  box-shadow: inset 0 0 0 3px #0b0c0b, inset 0 0 0 4px var(--property-line), inset 0 0 24px #0008;
+}
+
+.attack-property-sheet .attack-property-header {
+  position: relative;
+  padding: 0 2px 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--property-edge);
+}
+
+.attack-property-header::after {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  bottom: -5px;
+  left: calc(50% - 4px);
+  border: 1px solid var(--property-bright);
+  background: #17170e;
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 3px #0b0c0b;
+}
+
+.attack-property-eyebrow {
+  color: var(--property-bright);
+  font-size: 10px;
+  letter-spacing: .19em;
+  text-transform: uppercase;
+  line-height: 1.5;
+}
+
+.section-attaques .attack-property-sheet .attack-context-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 12px;
+  padding: 0;
+  border: 0;
+  color: #f3eddb;
+  font: 600 clamp(21px, 7cqw, 30px)/1.12 Georgia, 'Times New Roman', serif;
+}
+
+.attack-property-sheet .attack-context-name { flex: 1; min-width: 0; }
+
+.attack-property-sheet .attack-context-title .attack-power-value {
+  flex: none;
+  margin: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--property-edge);
+  border-radius: 3px;
+  color: var(--property-bright);
+  background: linear-gradient(135deg, var(--property-line), #10110b 70%);
+  box-shadow: inset 0 0 0 2px #0b0c0b, inset 0 0 0 3px var(--property-line);
+  font: 20px/1 Georgia, 'Times New Roman', serif;
+}
+
+.attack-property-nature {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--property-bright);
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.attack-property-sheet .attack-property-nature > .picto-stat {
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  background-size: contain;
+}
+
+.attack-property-group + .attack-property-group { margin-top: 21px; }
+
+.attack-property-sheet .attack-property-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 0 13px;
+  color: var(--property-bright);
+  font: 600 12px/1.3 Georgia, 'Times New Roman', serif;
+  letter-spacing: .16em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.attack-property-heading::before, .attack-property-heading::after {
+  content: '';
+  flex: 1;
+  min-width: 8px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--property-edge));
+}
+
+.attack-property-heading::after { transform: scaleX(-1); }
+
+.attack-property-body {
+  position: relative;
+  padding: 6px 12px;
+  border: 1px solid var(--property-edge);
+  border-radius: 12px 3px;
+  background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--property-accent) 12%, transparent), transparent 75%), #10110c;
+  box-shadow: inset 0 0 0 2px #080907, inset 0 0 0 3px var(--property-line), 0 3px 8px #0005;
+}
+
+.attack-property-group[data-attack-property-group="modifiers"] .attack-property-body {
+  background: linear-gradient(135deg, #1a1b17, #0c0d0b);
+  border-color: color-mix(in srgb, var(--property-accent) 30%, #48483c);
+}
+
+.attack-property-sheet .attack-property-body .stat-container { padding: 11px 0; }
+.attack-property-sheet .attack-property-body > .stat-container + .stat-container { border-top: 1px solid var(--property-line); }
+
+.attack-property-sheet .stat-container .stat-picto-valeur {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  width: auto;
+  text-align: left;
+}
+
+.attack-property-sheet .stat-picto-valeur > .picto-stat {
+  box-sizing: border-box;
+  width: 35px;
+  height: 35px;
+  margin: 0;
+  border: 1px solid var(--property-edge);
+  border-radius: 50%;
+  background-color: #15170e;
+  background-size: 23px;
+  background-position: center;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 2px #070907, 0 1px 3px #0008;
+}
+
+.attack-property-sheet .stat-container .stat-name {
+  margin: 0;
+  padding: 0;
+  color: #eee8d8;
+  font: 13px/1.35 Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.attack-property-sheet .stat-name > span:not(.attack-property-rank) { color: inherit; }
+
+.attack-property-rank {
+  display: inline-block;
+  margin-left: 3px;
+  padding: 1px 5px;
+  border: 1px solid var(--property-edge);
+  border-radius: 3px;
+  color: var(--property-bright);
+  background: #0c0d09;
+  font: 12px/1.15 Georgia, 'Times New Roman', serif;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.attack-property-sheet .attack-property-caption {
+  display: block;
+  margin-top: 3px;
+  color: var(--property-bright);
+  font: italic 12px/1.25 Georgia, 'Times New Roman', serif;
+}
+
+.attack-property-sheet .stat-container .entite-stat {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  margin: 0;
+  width: auto;
+  color: #fff3cc;
+  font: 19px/1.1 Georgia, 'Times New Roman', serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.attack-property-sheet .entite-stat .value-duo, .attack-property-sheet .entite-stat .less-bonus { margin: 0; color: inherit; }
+.attack-property-sheet .entite-stat .picto-stat { width: 15px; height: 15px; margin: 0; background-size: contain; }
+
+.attack-property-sheet .attack-critical-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 17px 0 12px;
+}
+
+.attack-property-sheet .attack-critical-metrics .stat-container {
+  padding: 0 5px 12px;
+  border: 1px solid var(--property-edge);
+  border-radius: 9px 2px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--property-accent) 17%, #10110a), #0c0d08);
+  box-shadow: inset 0 0 0 2px #0a0b07, inset 0 0 0 3px var(--property-line);
+}
+
+.attack-property-sheet .attack-critical-metrics .stat-picto-valeur {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 7px;
+}
+
+.attack-property-sheet .attack-critical-metrics .picto-stat { margin-top: -13px; }
+.attack-property-sheet .attack-critical-metrics .entite-stat { grid-row: 2; justify-content: center; font-size: clamp(21px, 7.5cqw, 32px); }
+.attack-property-sheet .attack-critical-metrics .stat-name { grid-row: 3; text-align: center; font-size: 11px; }
+
+.attack-property-sheet .attack-critical-panel {
+  margin: 0;
+  padding: 14px 0 6px;
+  border: 0;
+  background: none;
+}
+
+.attack-property-sheet .attack-critical-metrics + .attack-critical-panel { border-top: 1px solid var(--property-edge); }
+.attack-property-sheet .attack-critical-panel > strong { color: #f3eddb; font: 600 20px/1.2 Georgia, 'Times New Roman', serif; }
+.attack-property-sheet .attack-critical-panel > strong .picto-stat { width: 32px; height: 32px; flex-basis: 32px; }
+.attack-property-sheet .attack-critical-bonus { display: table; padding: 4px 8px; border: 1px solid var(--property-edge); border-radius: 5px 1px; color: var(--property-bright); font-size: 12px; }
+.attack-property-sheet .attack-critical-panel ul { padding-left: 16px; color: #e4dfce; font: 12px/1.5 Arial, sans-serif; }
+.attack-property-sheet .attack-critical-panel > ul { list-style: none; padding: 0; }
+.attack-property-sheet .attack-critical-details { margin-top: 12px; }
+.attack-property-sheet .attack-critical-details summary { padding: 6px 0; color: var(--property-bright); text-align: right; cursor: pointer; font-size: 12px; }
+.attack-property-sheet .attack-critical-details summary:focus-visible { outline: 1px solid var(--property-bright); outline-offset: 3px; }
+.attack-property-sheet .attack-critical-details[open] summary { border-bottom: 1px solid var(--property-line); }
+.attack-property-sheet .attack-nature-signature { padding: 10px 0; border: 0; }
+.attack-property-sheet .attack-nature-signature + .attack-nature-signature { border-top: 1px solid var(--property-line); }
+.attack-property-sheet .attack-nature-signature strong { color: var(--property-bright); font-size: 17px; }
+
+@container (max-width: 300px) {
+  .section-attaques .codex-attack-context .attack-submenu-infos.attack-property-sheet { padding: 17px 10px; }
+  .attack-property-sheet .attack-property-body { padding-inline: 8px; }
+  .attack-property-sheet .stat-container .stat-picto-valeur { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 6px; }
+  .attack-property-sheet .stat-picto-valeur > .picto-stat { width: 28px; height: 28px; background-size: 19px; }
+  .attack-property-sheet .stat-container .stat-name { font-size: 12px; }
+  .attack-property-sheet .stat-container .entite-stat { font-size: 16px; }
+  .attack-property-sheet .attack-critical-metrics .stat-picto-valeur { grid-template-columns: minmax(0, 1fr); }
+  .attack-property-sheet .attack-critical-metrics .stat-name { font-size: 10px; }
+  .attack-property-sheet .attack-critical-metrics .entite-stat { font-size: 23px; }
+}
+
 .section-attaques .attack-umbra-title { color: #ddd3bd; font-size: 12px; }
 
 .section-attaques .attack-umbra-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }

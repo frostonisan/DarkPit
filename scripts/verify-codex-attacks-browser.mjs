@@ -232,7 +232,7 @@ try {
     let umbras = umbraBand?.querySelector('.attack-umbra-panel');
     check(attackSide && !codex.querySelector(':scope > .codex-colomn-1 .codex-entity-view'), 'Attack tab replaces the entity thumbnail with its contextual panel');
     check(!attackSide.querySelector('.attack-nature-overview, .attack-umbra-panel')
-      && sideInfos?.querySelector('.attack-context-section-title')?.textContent === "Compétences de l'attaque",
+      && sideInfos?.querySelector('.attack-property-eyebrow')?.textContent === 'Propriétés de l’attaque',
       'Left rail contains only the selected attack skills');
     const selectedDefinition = readAttackDefinitionsForEntity(entity).find(attack => attack.functionName === 'resurrection');
     let focusedCard = surface.querySelector('.attack-details');
@@ -253,7 +253,7 @@ try {
     check(sideInfos && umbras && (focusedCard.compareDocumentPosition(umbraBand) & Node.DOCUMENT_POSITION_FOLLOWING),
       'Umbra affinities form a section beneath the attack card');
     check(attackSide.querySelector('.attack-context-title')?.textContent.includes('Résurrection')
-      && sideInfos.querySelector('.attack-context-section-title')?.textContent === "Compétences de l'attaque",
+      && sideInfos.querySelector('.attack-property-group[data-attack-property-group="criticals"] .attack-critical-panel'),
       'Attack context separates its global title from attack skills');
     check(!umbras.querySelector('.attack-umbra-title')
       && !umbras.querySelector('.attack-umbra-heading')
@@ -524,8 +524,31 @@ try {
       source: 'essenceur', entityId: ratioEntity.id, entite: matchingEntity, attack: matchingEntity.attackDetails[0],
     } }));
     check(ratioCodex.querySelector('.attack-details .attack-loot-name').textContent === 'Quick Attack sublime'
-      && ratioCodex.querySelector('.attack-context-title').textContent === 'Propriétés · Quick Attack sublime',
+      && ratioCodex.querySelector('.attack-context-name').textContent === 'Quick Attack sublime',
       'Matching essence immediately adds sublime to the detail and context titles');
+    const piercingSheet = ratioCodex.querySelector('.attack-property-sheet');
+    const propertyOrder = node => [...node.querySelectorAll(':scope > .attack-property-group')]
+      .map(group => group.dataset.attackPropertyGroup).join('|');
+    check(propertyOrder(piercingSheet) === 'nature|modifiers|criticals'
+      && piercingSheet.querySelector('[data-attack-property-group="nature"] [data-stat="transpiercingPower"]')
+      && piercingSheet.querySelector('[data-attack-property-group="nature"] [data-stat="perforation"]')
+      && piercingSheet.querySelector('[data-attack-property-group="modifiers"] [data-stat="executionMelee"]')
+      && piercingSheet.querySelector('[data-attack-property-group="criticals"] .attack-critical-panel'),
+      'Piercing properties keep nature, modifiers, then all critical effects together');
+    check(piercingSheet.dataset.attackNature === 'yellow'
+      && getComputedStyle(piercingSheet).getPropertyValue('--property-accent').trim() === '#ffd400'
+      && !piercingSheet.querySelector('img')
+      && !getComputedStyle(piercingSheet).backgroundImage.includes('url(')
+      && [...piercingSheet.querySelectorAll('.stat-container')].every(row => row.dataset.hover === 'true'),
+      'The piercing sheet reuses the yellow nature color and helper rows without decorative images');
+    const beforeRefresh = [...piercingSheet.querySelectorAll('.stat-container')].map(row =>
+      [row.dataset.stat, row.querySelector('.entite-stat').textContent]);
+    piercingSheet._refreshStats(matchingEntity);
+    check(propertyOrder(piercingSheet) === 'nature|modifiers|criticals'
+      && JSON.stringify(beforeRefresh) === JSON.stringify([...piercingSheet.querySelectorAll('.stat-container')]
+        .map(row => [row.dataset.stat, row.querySelector('.entite-stat').textContent])),
+      'Stat refresh preserves grouping and all displayed attack values');
+    window.__piercingPropertyFixture = structuredClone(matchingEntity);
     check(_ui.createAttackLightDescription(matchingEntity.attackDetails[0], matchingEntity)
       .querySelector('.combat-attack-helper-name').textContent === 'Quick Attack sublime',
       'The compact combat helper shares the sublime title');
@@ -565,6 +588,13 @@ try {
         source: 'essenceur', entityId: owner.id, entite: owner, attack,
       } }));
       const panel = ratioCodex.querySelector('.codex-attack-context .attack-critical-panel');
+      const sheet = ratioCodex.querySelector('.attack-property-sheet');
+      const presentGroups = propertyOrder(sheet).split('|');
+      check(sheet.dataset.attackNature === key
+        && presentGroups.join('|') === ['nature', 'modifiers', 'criticals'].filter(group => presentGroups.includes(group)).join('|')
+        && panel.closest('[data-attack-property-group="criticals"]')
+        && [...sheet.querySelectorAll('.attack-nature-signature')].every(row => row.closest('[data-attack-property-group="nature"]')),
+        `${label}: nature changes retain ordered groups and separate critical effects from nature signatures`);
       check(ratioCodex.querySelectorAll('.attack-critical-panel').length === 1
         && panel?.dataset.criticalNature === key
         && panel.querySelector('strong').textContent === `Coup critique ${label}`
@@ -773,6 +803,76 @@ try {
     assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
     await page.screenshot({ path: `outputs/codex-attacks-tests/critical-spectral-${viewport.width}.png` });
   }
+  await page.evaluate(async () => {
+    const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
+    document.querySelectorAll('.codex-entity-scan').forEach(node => node.remove());
+    const host = document.querySelector('#game-windows .Game-UI .menu-map-container');
+    const owner = window.__piercingPropertyFixture;
+    const { recomputeEntityStats } = await import('/js/entities/runtime.js');
+    owner.baseStats = { ...owner.baseStats, criticalPower: 50, agility: 100, piercingDamage: 80 };
+    recomputeEntityStats(owner, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+    const codex = createCodexEntityScan(owner, host, `codex-entity_${owner.id}`);
+    codex.querySelector('.codex-attacks').parentElement.click();
+  });
+  for (const viewport of [{ width: 1812, height: 900 }, { width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const sheet = page.locator('.codex-attack-context .attack-property-sheet');
+    assert.equal(await sheet.locator('.attack-critical-metrics .stat-container').count(), 2);
+    const geometry = await sheet.evaluate(root => ({
+      overflow: root.scrollWidth - root.clientWidth,
+      rowsFit: [...root.querySelectorAll('.stat-picto-valeur')].every(row => row.scrollWidth <= row.clientWidth + 1),
+      groups: [...root.querySelectorAll('.attack-property-group')].map(group => group.getBoundingClientRect().top),
+      theme: getComputedStyle(root).getPropertyValue('--property-accent').trim(),
+    }));
+    assert.ok(geometry.overflow <= 1 && geometry.rowsFit, JSON.stringify({ viewport, geometry }));
+    assert.ok(geometry.groups.every((top, index, groups) => index === 0 || top > groups[index - 1]));
+    assert.equal(geometry.theme, '#ffd400');
+    await page.screenshot({ path: `outputs/codex-attacks-tests/properties-piercing-${viewport.width}.png` });
+    if (viewport.width === 1812) await sheet.screenshot({ path: 'outputs/codex-attacks-tests/properties-piercing-panel.png' });
+    const details = sheet.locator('.attack-critical-details');
+    if (await details.count()) {
+      await details.locator('summary').click();
+      assert.equal(await details.getAttribute('open'), '');
+      await sheet.evaluate(root => root._refreshStats(window.__piercingPropertyFixture));
+      assert.equal(await details.getAttribute('open'), '', 'Refreshing stats keeps critical details expanded');
+      assert.ok(await sheet.evaluate(root => root.scrollWidth <= root.clientWidth + 1));
+      await page.screenshot({ path: `outputs/codex-attacks-tests/properties-piercing-details-${viewport.width}.png` });
+      await details.locator('summary').click();
+    }
+  }
+  const touchPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  touchPage.on('pageerror', error => errors.push(error.message));
+  await touchPage.addInitScript(() => {
+    Element.prototype.requestFullscreen = async () => { throw new DOMException('Test refuses fullscreen', 'NotAllowedError'); };
+  });
+  await touchPage.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
+  await touchPage.locator('#game-windows .Game-UI').waitFor({ state: 'attached' });
+  await touchPage.evaluate(async owner => {
+    const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
+    const { entites } = await import('/js/entities/runtime.js');
+    entites.splice(0, entites.length, owner);
+    window.selectedArmyA = [owner];
+    localStorage.setItem('selectedArmyA', JSON.stringify([owner]));
+    document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove());
+    const host = document.querySelector('#game-windows .Game-UI');
+    host.style.cssText = 'position:fixed;inset:0;z-index:2000000;display:block;background:#191414;';
+    const menu = document.createElement('div');
+    menu.className = 'menu-map-container';
+    host.replaceChildren(menu);
+    const codex = createCodexEntityScan(owner, menu, `codex-entity_${owner.id}`);
+    codex.querySelector('.codex-attacks').parentElement.click();
+  }, await page.evaluate(() => window.__piercingPropertyFixture));
+  await touchPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.equal(await touchPage.locator('#game-shell').getAttribute('data-rotated'), 'true', 'Touch portrait keeps automatic landscape');
+  const touchSheet = touchPage.locator('.attack-property-sheet');
+  assert.ok(await touchSheet.evaluate(root => root.scrollWidth <= root.clientWidth + 1));
+  await touchPage.screenshot({ path: 'outputs/codex-attacks-tests/properties-piercing-touch-portrait.png' });
+  const touchDetails = touchSheet.locator('.attack-critical-details');
+  await touchDetails.locator('summary').tap();
+  assert.equal(await touchDetails.getAttribute('open'), '', 'Critical details remain reachable by touch in automatic landscape');
+  await touchPage.screenshot({ path: 'outputs/codex-attacks-tests/properties-piercing-touch-details.png' });
+  await touchPage.close();
   assert.deepEqual(errors, [], 'No browser runtime errors');
   console.log(reports.join('\n'));
   console.log('PASS: codex attack tab, settings, single/disabled states, inventory deep link and desktop/mobile layout');
