@@ -1377,6 +1377,10 @@ function structuredUmbraHelper() {
     starting.description = `${helperFigure('shift', startingPercent.value, ' %')} de la réserve de déplacements est disponible au début du combat. Le nombre de déplacements est arrondi à l’entier supérieur.`;
     const maximum = entries.find(entry => entry.id === 'movementMaxCharges');
     maximum.sentence = '';
+    maximum.passiveOf = 'shift';
+    starting.passiveOf = 'shift';
+    entries.push({ id: 'movementReserve', stat: 'shift', name: 'Déplacements', exclusive: true,
+      description: 'Passive exclusive de Mouvement : accorde une réserve maximale de déplacements et les déplacements courants disponibles au début du combat.' });
     for (const entry of entries.filter(entry => ['marathon', 'trailer'].includes(entry.stat))) {
       entry.state = 'X';
       entry.sentence = entry.description.split('<br>')[0];
