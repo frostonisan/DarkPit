@@ -1222,11 +1222,11 @@ const umbraAbilities = {
     ['HpRegenAmount', 'Régénération journalière', `Restaure ces HP au ${umbraContextLink('day-start', 'début de chaque nouvelle journée', 'Régénération journalière', 'Cette régénération se déclenche au changement de journée du jeu, si l’entité est vivante.')}, si l’entité est vivante.`, 'dayHpRegen', null, true],
   ],
   haste: [
-    ['hastePreparation', 'Préparation', "Réduit la durée de préparation des attaques.", 'attackPreparationReduc', 'preparation-haste', true],
-    ['hasteCDReduc', 'Cooldown', "Réduit le délai avant de pouvoir relancer une attaque.", 'attackCooldownReduc', 'cooldown-haste', true],
-    ['hasteExecutionReduc', 'Exécution', "Réduit la durée d’exécution des attaques.", 'attackExecutionReduc', 'execution-haste', true],
-    ['hasteProjectilSpeed', 'Vitesse des projectiles', "Augmente la vitesse des projectiles. La durée de vol est divisée par le facteur de vitesse, après la réduction d’exécution ; le cumul réduit au maximum la durée de 95 %.", 'attackProjectileSpeed', 'projectile-speed-haste', true],
-    ['hasteRecupReduc', 'Récupération', "Réduit la durée de récupération après les attaques.", 'attackRecoveryReduc', 'recuperation-haste', true],
+    ['hastePreparation', 'Préparation hâtive', "Réduit la durée de préparation des attaques.", 'attackPreparationReduc', 'preparation-haste', true],
+    ['hasteCDReduc', 'Cooldown hâtif', "Réduit le délai avant de pouvoir relancer une attaque.", 'attackCooldownReduc', 'cooldown-haste', true],
+    ['hasteExecutionReduc', 'Exécution hâtive', "Réduit la durée d’exécution des attaques.", 'attackExecutionReduc', 'execution-haste', true],
+    ['hasteProjectilSpeed', 'Vitesse des projectiles hâtive', "Augmente la vitesse des projectiles. La durée de vol est divisée par le facteur de vitesse, après la réduction d’exécution ; le cumul réduit au maximum la durée de 95 %.", 'attackProjectileSpeed', 'projectile-speed-haste', true],
+    ['hasteRecupReduc', 'Récupération hâtive', "Réduit la durée de récupération après les attaques.", 'attackRecoveryReduc', 'recuperation-haste', true],
   ],
   indestructibility: [
     ['indestructibilityBonus', 'Indestructibilité totale', STAT_HELPER_DESCRIPTIONS.indestructibilityTotal, null, 'indestructibilityTotal'],
