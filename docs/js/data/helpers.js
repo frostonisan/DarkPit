@@ -531,7 +531,7 @@ export const UMBRA_PRESENTATIONS = {
   vision: 'Améliore la précision et l’efficacité des attaques à distance.',
   criticalPower: 'Permet à l’entité de réaliser des coups critiques ! Les coups critiques améliorent grandement les effets des attaques. Voir dans chaque attaque.',
   vitality: 'Augmente les points de vie et leur régénération journalière.',
-  haste: 'Accélère fortement la préparation et plus légèrement les autres phases des attaques. L’Intelligence renforce Hâte.',
+  haste: 'Accélère les différentes phases des attaques.',
   indestructibility: 'Permet d’annuler des dégâts, de les atténuer et de récupérer des points de vie.',
   esoterism: 'Atténue les dégâts magiques et peut étendre sa protection aux dégâts perçants.',
   ambidextry: 'Permet de porter un deuxième coup avec les attaques compatibles.',
@@ -1219,7 +1219,7 @@ const umbraAbilities = {
     ['hastePreparation', 'Préparation', "Réduit la durée de préparation des attaques.", 'attackPreparationReduc', 'preparation-haste', true],
     ['hasteCDReduc', 'Cooldown', "Réduit le délai avant de pouvoir relancer une attaque.", 'attackCooldownReduc', 'cooldown-haste', true],
     ['hasteExecutionReduc', 'Exécution', "Réduit la durée d’exécution des attaques.", 'attackExecutionReduc', 'execution-haste', true],
-    ['hasteProjectilSpeed', 'Vitesse des projectiles', "Augmente la vitesse des projectiles sans plafond. La durée de vol est divisée par le facteur de vitesse, après la réduction d’exécution ; elle tend vers zéro sans l’atteindre pour un score fini de Hâte.", 'attackProjectileSpeed', 'projectile-speed-haste', true],
+    ['hasteProjectilSpeed', 'Vitesse des projectiles', "Augmente la vitesse des projectiles. La durée de vol est divisée par le facteur de vitesse, après la réduction d’exécution ; le cumul réduit au maximum la durée de 95 %.", 'attackProjectileSpeed', 'projectile-speed-haste', true],
     ['hasteRecupReduc', 'Récupération', "Réduit la durée de récupération après les attaques.", 'attackRecoveryReduc', 'recuperation-haste', true],
   ],
   indestructibility: [

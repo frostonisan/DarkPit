@@ -242,7 +242,7 @@ try {
     const meleeRate = calc.calculateDirectAttackHps(melee, boosted);
     const actualMelee = calc.attemptMeleeExecBonus(boosted, melee, melee.executionTime);
     check(meleeRate.timings.executionTime === actualMelee.finalExecMs
-      && meleeRate.secondDelay === calc.applyReducToMs(500, actualMelee.totalReduc, actualMelee.durationFactor),
+      && meleeRate.secondDelay === calc.applyReducToMs(500, actualMelee.totalReduc),
       'HPS melee execution and repeat delay use all the same reductions as combat');
     check(near(meleeRate.expectedCycle, meleeRate.timings.preparationTime
       + Math.max(200, actualMelee.finalExecMs) + meleeRate.timings.recoveryTime + meleeRate.speed),

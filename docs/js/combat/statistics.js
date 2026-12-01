@@ -1022,21 +1022,10 @@ export function getHastePoints(entite) {
   return Number(entite?.haste ?? entite?.hastePoints ?? 0) || 0;
 }
 
-export function getAttackDurationFactor(entity, key, reduction, extraReduction = 0) {
-  const factor = getStatSystemResult(entity, key)?.hasteCurve?.durationFactor
-    ?? (1 - clampPercent(reduction) / 100);
-  return Math.max(0, Math.min(1, factor - extraReduction / 100));
-}
-
-export function applyProjectileSpeedFactor(executionFactor, speedBonus) {
-  return executionFactor > 0
-    ? Math.max(Number.MIN_VALUE, executionFactor / (1 + Math.max(0, speedBonus) / balanceData.attackTime.projectileSpeedBasePercent))
-    : 0;
-}
-
-export const applyReducToMs = (baseMs, reducPercent, durationFactor = 1 - clampPercent(reducPercent) / 100) => {
+export const applyReducToMs = (baseMs, reducPercent) => {
   const ms = Number(baseMs) || 0;
-  return ms > 0 && durationFactor > 0 ? Math.max(Number.MIN_VALUE, ms * durationFactor) : 0;
+  const p = clampPercent(reducPercent, 0, balanceData.attackTime.reductionCapPercent);
+  return Math.max(0, Math.round(ms * (1 - p / 100)));
 };
 
 // ✅ UI + debug : timings effectifs
@@ -1119,19 +1108,11 @@ const totalRecoveryReduc = clampPercent(
   balanceData.attackTime.reductionCapPercent
 );
 	
-  const executionFactor = getAttackDurationFactor(entite, 'attackExecutionReduc', execReduc,
-    isMeleeAttack ? meleeExecBaseBonus + meleeExecStrengthBonus : 0);
-  const durationFactors = {
-    cooldown: getAttackDurationFactor(entite, 'attackCooldownReduc', cdReduc),
-    preparationTime: getAttackDurationFactor(entite, 'attackPreparationReduc', prepReduc),
-    executionTime: isRangeAttack ? applyProjectileSpeedFactor(executionFactor, projectileSpeedBonus) : executionFactor,
-    recoveryTime: getAttackDurationFactor(entite, 'attackRecoveryReduc', recReduc, specificRecoveryReduc),
-  };
   const effective = {
-    cooldown:        applyReducToMs(base.cooldown, cdReduc, durationFactors.cooldown),
-    preparationTime: applyReducToMs(base.preparationTime, prepReduc, durationFactors.preparationTime),
-    executionTime:   applyReducToMs(base.executionTime, totalExecReduc, durationFactors.executionTime),
-    recoveryTime:    applyReducToMs(base.recoveryTime, totalRecoveryReduc, durationFactors.recoveryTime),
+    cooldown:        applyReducToMs(base.cooldown, cdReduc),
+    preparationTime: applyReducToMs(base.preparationTime, prepReduc),
+    executionTime:   applyReducToMs(base.executionTime, totalExecReduc),
+    recoveryTime:    applyReducToMs(base.recoveryTime, totalRecoveryReduc),
   };
 
   const phase = {
@@ -1142,7 +1123,6 @@ const totalRecoveryReduc = clampPercent(
 
   return {
     base,
-    durationFactors,
     effective,
     impactExecutionTime: isMeleeAttack ? Math.max(200, effective.executionTime) : effective.executionTime,
     phase,
@@ -1197,7 +1177,7 @@ function calculateDirectAttackRate(attack, entity) {
   const flags = getAttackResolutionFlags(attack);
   const view = createAttackStatView(entity, attack);
   const amount = Math.max(0, Number(calculateAttackDamagePreview(view, attack).totalDamage) || 0);
-  const { effective: timings, reduc, durationFactors } = getEffectiveAttackTimings(attack, view);
+  const { effective: timings, reduc } = getEffectiveAttackTimings(attack, view);
   const speed = Math.max(1, Number(getSafe(view, 'speed', 1000)) || 1000);
   if (![amount, speed, ...Object.values(timings)].every(Number.isFinite)) return null;
   const prep = timings.preparationTime;
@@ -1219,7 +1199,7 @@ function calculateDirectAttackRate(attack, entity) {
   const ambidextryChance = flags.canAmbidextry
     ? Math.min(1, Math.max(0, calculateAmbidextryTotalChance(view) / 100)) : 0;
   const secondAmount = Math.round(amount * calculateAmbidextryDamageBonus(view) / 100);
-  const secondDelay = applyReducToMs(500, reduc.totalExecReduc, durationFactors.executionTime);
+  const secondDelay = applyReducToMs(500, reduc.totalExecReduc);
   const secondExecution = flags.isMelee ? Math.max(120, timings.executionTime) : 0;
   const doubleCycle = flags.isMelee
     ? Math.max(baseCycle, cooldown, prep + Math.max(execution, secondDelay + secondExecution) + recovery + speed)
@@ -2023,15 +2003,13 @@ export function attemptMeleeExecBonus(attacker, attack, baseExecMs) {
   );
 
   const totalReduc = clampPercent(attackExecutionReduc + meleeReduc + strengthReduc, 0, attackTimeCap);
-  const durationFactor = getAttackDurationFactor(attacker, 'attackExecutionReduc', attackExecutionReduc, meleeReduc + strengthReduc);
-  const finalExecMs = applyReducToMs(base, totalReduc, durationFactor);
+  const finalExecMs = applyReducToMs(base, totalReduc);
 
   return {
     applied: totalReduc > 0,
     totalReduc,
     baseExecMs: base,
     finalExecMs,
-    durationFactor,
     debug: {
       baseExecMs: base,
       attackExecutionReduc,

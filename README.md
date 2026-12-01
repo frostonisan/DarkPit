@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.16.4-dev — 1er décembre 2026
+## Version actuelle : 0.93.17-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,21 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Restauration du calcul précédent de Hâte — 0.93.17-dev — 1er décembre 2026
+
+La révision Hâte de 0.93.16 est annulée : le calcul partagé retrouve la somme
+Hâte × ratio de Hâte + Intelligence × ratio d’Intelligence. Chaque contribution
+retrouve ses propres points et son pictogramme dans les cinq détails de calcul.
+L’Intelligence reste le seul attribut de cette version de Hâte.
+
+Le retour est complet : anciens coefficients, minimum de préparation à 1,5 %,
+réductions bornées à 95 %, vitesse des projectiles bornée à +1 900 %, délais
+arrondis en millisecondes et cumul multiplicatif de l’exécution avec la vitesse.
+À 150 Hâte et Intelligence : préparation 61,1 %, autres délais 25 %,
+projectiles +33,33 %. Combat, estimations, helpers et laboratoire New utilisent
+à nouveau ce calcul. Les choix d’affichage mémorisés et les totaux d’entité
+dans les helpers sont conservés.
 
 ### Rapport de bataille et pictos de Robustesse — 0.93.16.4-dev — 1er décembre 2026
 
@@ -55,7 +70,7 @@ Son entité est un sbire recrutable pour que « Tout ramasser » fonctionne sur 
 de la démonstration. La fermeture nettoie les effets et délais, et la préférence de
 réduction des animations reste respectée.
 
-### Hâte centrée sur la préparation — 0.93.16-dev — 1er décembre 2026
+### Hâte centrée sur la préparation — 0.93.16-dev — annulée en 0.93.17
 
 La préparation utilise le score Hâte × 0,30 × courbe de Hâte × courbe
 d’Intelligence ; les autres effets utilisent 0,01. Sans Hâte, aucun bonus

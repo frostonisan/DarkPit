@@ -32,8 +32,7 @@ import {
   createAttackStatView, attemptAttackerDamages, attemptDodge, attemptInvisibleTargetAccuracy, rollAttackCritical,
   calculateAmbidextryTotalChance, calculateAmbidextryDamageBonus, getFinalAttackCooldownReduc, getFinalAttackPreparationReduc,
   getFinalAttackExecutionReduc, getFinalAttackRecoveryReduc, getFinalAttackProjectileSpeed, clampPercent,
-  getHastePoints, applyReducToMs, getAttackDurationFactor, applyProjectileSpeedFactor,
-  combineAttackExecutionReduction, attemptRangeBrokenSpell, attemptMeleeBrokenSpell,
+  getHastePoints, applyReducToMs, combineAttackExecutionReduction, attemptRangeBrokenSpell, attemptMeleeBrokenSpell,
   attemptMeleeExecBonus, attemptMysticismTrance, attemptEquilibreAttack, attemptOccultismInvisibility,
   clearOccultismInvisibleState, calculateOccultismPreparationSpeedDebuff, applyOccultismExitCritBoost, shouldApplyForcedInvisibleTargetAccuracy,
   totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi
@@ -78,7 +77,7 @@ async function runDynamicPreparationTimerWithMysticism(attacker, basePreparation
   if (!canPrepare()) return false;
   let recordedOccultismSlow = state.recordedSlow;
 
-  const totalDuration = Math.max(Number.MIN_VALUE, Number(basePreparationMs) || 0);
+  const totalDuration = Math.max(1, Number(basePreparationMs) || 1);
 
   attacker.preparationTime = totalDuration - virtualProgressMs;
   attacker.preparationProgressRatio = virtualProgressMs / totalDuration;
@@ -252,23 +251,16 @@ function readAttackTimingsWithHaste(attacker, attack) {
       : 0;
   const totalRecoveryReducPct = clampPercent(recupReducPct + specificRecoveryReducPct);
 
-  const durationFactors = {
-    preparationTime: getAttackDurationFactor(attacker, 'attackPreparationReduc', prepReducPct),
-    cooldown: getAttackDurationFactor(attacker, 'attackCooldownReduc', cdReducPct),
-    executionTime: applyProjectileSpeedFactor(getAttackDurationFactor(attacker, 'attackExecutionReduc', execReducPct), projectileSpeedPct),
-    recoveryTime: getAttackDurationFactor(attacker, 'attackRecoveryReduc', recupReducPct, specificRecoveryReducPct),
-  };
   const timings = {
-    preparationTime: applyReducToMs(preparationTime, prepReducPct, durationFactors.preparationTime),
-    executionTime: applyReducToMs(executionTime, totalExecutionReducPct, durationFactors.executionTime),
-    recoveryTime: applyReducToMs(recoveryTime, totalRecoveryReducPct, durationFactors.recoveryTime),
-    cooldown: applyReducToMs(cooldown, cdReducPct, durationFactors.cooldown),
+    preparationTime: applyReducToMs(preparationTime, prepReducPct),
+    executionTime: applyReducToMs(executionTime, totalExecutionReducPct),
+    recoveryTime: applyReducToMs(recoveryTime, totalRecoveryReducPct),
+    cooldown: applyReducToMs(cooldown, cdReducPct),
   };
 
   const hastePoints = getHastePoints(attacker);
 
   const debug = {
-    durationFactors,
     hastePoints,
     prepReducPct,
     cdReducPct,
@@ -648,13 +640,13 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
         target.targetStatut = 'activeTarget';
         if (isLord(attacker)) updateTargetStatut(attacker, target);
       }
-      let secondDelay = applyReducToMs(500, debug.totalExecutionReducPct, debug.durationFactors.executionTime);
+      let secondDelay = applyReducToMs(500, debug.totalExecutionReducPct);
       if (flags.isMelee) {
         const melee = attemptMeleeExecBonus(attacker, attack, debug.base.executionTime);
         attack.executionTime = melee.finalExecMs;
         attacker.executionTime = melee.finalExecMs;
         attacker.meleeExecDebug = melee.debug;
-        secondDelay = applyReducToMs(500, Number(melee.debug?.totalReduc) || 0, melee.durationFactor);
+        secondDelay = applyReducToMs(500, Number(melee.debug?.totalReduc) || 0);
       }
       const damageContext = attemptAttackerDamages(attacker, attack);
       attacker.currentPhase = flags.isRange ? 'attack_2' : 'attack_3';

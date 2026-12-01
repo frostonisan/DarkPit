@@ -107,8 +107,8 @@ ok(getPermanentStatChoices().some(choice=>choice.key==='bullsEye'),'Manual admin
 ok(!getPermanentStatChoices().some(choice=>choice.key==='bullsEyePlus'),'The unique Bull’s Eye passive has no autonomous + acquisition');
 ok(getPermanentStatChoices().filter(choice=>choice.key.startsWith('bullsEye')).every(choice=>choice.unit===' %'),'Admin grants show percentage units');
 const swift = entity({ attackExecutionReduc:20, attackProjectileSpeed:30 });
-eq(D.getRangePenaltyDetails(swift,attack(['red'])).executionMs,(10000 * .8 / 1.3),'Execution and projectile speed applied once: 10000 × .8 / 1.3');
-eq(D.calculateRangeRatio(swift,attack(['red'])),25 + 25 * (10000 * .8 / 1.3) / 10000,'Speed reduces the ranged penalty');
+eq(D.getRangePenaltyDetails(swift,attack(['red'])).executionMs,6154,'Execution and projectile speed applied once: 10000 × .8 / 1.3');
+eq(D.calculateRangeRatio(swift,attack(['red'])),25 + 25 * 6154 / 10000,'Speed reduces the ranged penalty');
 eq(D.calculateRangeRatio(swift,{...attack(['red'],5000),effectiveExecutionTime:5000}),37.5,'Launch duration is not reduced twice');
 const hasty = entity({ haste:20, strength:150 });
 ok(D.calculateRangeRatio(hasty,attack(['red'])) < 50,'Haste helps ranged damage via execution duration');

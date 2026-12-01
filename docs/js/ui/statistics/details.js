@@ -1364,9 +1364,7 @@ if (timingDisplayConfigs[statKey]) {
   }
   const bonus = clampPercent(groups.reduce((sum, group) => sum + (Number(group.value) || 0), 0));
   const baseMs = Number(statValue?.baseMs) || 0;
-  const timingKey = { cooldownTimeDetail: 'cooldown', preparationTimeDetail: 'preparationTime',
-    executionTimeDetail: 'executionTime', executionRangeTimeDetail: 'executionTime', recoveryTimeDetail: 'recoveryTime' }[statKey];
-  const calculatedMs = applyReducToMs(baseMs, bonus, timings.durationFactors[timingKey]);
+  const calculatedMs = applyReducToMs(baseMs, bonus);
   const minimumMs = statKey === 'executionTimeDetail' && getAttackResolutionFlags(attack).isMelee ? 200 : 0;
   // Attribute only the reduction actually applied, including the shared cap.
   const reductionSources = groups.flatMap(group => {
