@@ -1315,14 +1315,14 @@ padding: 5%;
   overflow: auto;
 }
 
-.entitylootContainer .entity-loot-colomne { width: 100%; min-width: 0; min-height: 0; margin: 0; }
+.entitylootContainer .entity-loot-colomne { width: 100%; min-width: 0; min-height: 0; margin: 0; position: relative; transform-origin: center top; }
 
 .entitylootContainer .entity-loot {
   box-sizing: border-box;
   position: relative;
   width: 100%;
-  flex: 0 0 184px;
-  height: 184px;
+  flex: 0 0 220px;
+  height: 220px;
   margin: 0;
   padding: 6px 12px;
   transform: none;
@@ -1335,7 +1335,7 @@ padding: 5%;
 
 .entitylootContainer .entityLoot-img-container { width: 100%; }
 
-.entitylootContainer .entity-loot .entityLoot-img-container .entite-loot-img { width: 100%; height: 136px; margin: auto; }
+.entitylootContainer .entity-loot .entityLoot-img-container .entite-loot-img { width: 100%; height: 172px; margin: auto; }
 
 .entitylootContainer .entite-loot-name { margin: 4px 0 0; font-size: 17px; line-height: 1.15; overflow-wrap: anywhere; }
 
@@ -1351,9 +1351,9 @@ padding: 5%;
   transform: none;
   border: 1px solid #86703f;
   background: rgba(0, 0, 0, .9);
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .entitylootContainer .is-previewed .entity-loot-detail,
@@ -1371,8 +1371,9 @@ padding: 5%;
 
 /* The game uses the shared landscape shell; isolated narrow views can scroll. */
 @media (max-width: 600px) and (pointer: fine) {
-  .entitylootContainer { grid-auto-rows: minmax(560px, auto); }
-  .entitylootContainer .entity-loot-detail { flex-shrink: 0; }
+  .entitylootContainer { grid-auto-rows: max-content; align-content: start; }
+  .entitylootContainer .entity-loot-colomne { min-height: min-content; }
+  .entitylootContainer .entity-loot-detail { flex: 1 0 auto; }
   .entitylootContainer .starter-card-content { flex-shrink: 0; overflow: visible; }
 }
 

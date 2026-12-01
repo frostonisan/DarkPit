@@ -572,18 +572,19 @@ function createStarterEquipment(entity) {
         const item = equippedId ? getEquippedItemById(equippedId) : null;
         const slot = document.createElement('li');
         slot.className = 'starter-equipment-slot';
-        const label = item?.displayName || `Emplacement ${key.slice(4)} disponible`;
+        const label = item?.displayName || `Emplacement d’équipement ${key.slice(4)} disponible`;
         slot.title = label;
         slot.setAttribute('aria-label', label);
-        const icon = document.createElement('img');
-        icon.src = cachedResourceUrl(item?.itemAsset || './media/assets/ui/picto-inventory.svg');
-        icon.alt = '';
-        icon.draggable = false;
-        slot.append(icon);
-        if (!item) slot.classList.add('is-available');
+        if (item) {
+            const icon = document.createElement('img');
+            icon.src = cachedResourceUrl(item.itemAsset);
+            icon.alt = '';
+            icon.draggable = false;
+            slot.append(icon);
+        }
         list.append(slot);
     }
-    return createStarterSection('equipment', 'Équipements', list);
+    return createStarterSection('equipment', 'Emplacements d’équipement', list);
 }
 
 function EntityNewGameStarter(entityIds, containerId) {
@@ -623,17 +624,23 @@ function EntityNewGameStarter(entityIds, containerId) {
     // before revealing the details. Later openings need no extra delay or timer.
     const openingDelay = container.closest('#game-windows')?.classList.contains('fade-in') === false ? 1000 : 0;
 
-    let selectedCard = null;
     let validated = false;
+    const syncStarterDetails = wrapper => {
+        const expanded = wrapper.matches('.is-previewed, .is-selected');
+        wrapper.querySelector('.entity-loot').setAttribute('aria-expanded', String(expanded));
+        const detail = wrapper.querySelector('.entity-loot-detail');
+        detail.inert = !expanded;
+        detail.setAttribute('aria-hidden', String(!expanded));
+    };
     const pinStarter = wrapper => {
         if (validated) return;
-        selectedCard = wrapper;
         entitylootContainer.querySelectorAll('.entity-loot-colomne').forEach(card => {
             const selected = card === wrapper;
             card.classList.toggle('is-selected', selected);
             card.classList.remove('is-previewed');
             card.querySelector('.entity-loot').setAttribute('aria-pressed', String(selected));
             card.querySelector('.starter-select-button').hidden = !selected;
+            syncStarterDetails(card);
         });
     };
     const validateStarter = entity => {
@@ -674,6 +681,7 @@ function EntityNewGameStarter(entityIds, containerId) {
         entityDiv.setAttribute('role', 'button');
         entityDiv.setAttribute('aria-label', `Consulter ${entity.name}`);
         entityDiv.setAttribute('aria-pressed', 'false');
+        entityDiv.setAttribute('aria-expanded', 'false');
         entityDiv.setAttribute('aria-controls', `entity-detail_${entity.id}`);
 
         const entityImgContainer = document.createElement('div');
@@ -700,6 +708,8 @@ function EntityNewGameStarter(entityIds, containerId) {
         const entityDetailDiv = document.createElement('div');
         entityDetailDiv.id = `entity-detail_${entity.id}`;
         entityDetailDiv.className = 'entity-loot-detail';
+        entityDetailDiv.inert = true;
+        entityDetailDiv.setAttribute('aria-hidden', 'true');
 
         const content = document.createElement('div');
         content.className = 'starter-card-content';
@@ -737,11 +747,17 @@ function EntityNewGameStarter(entityIds, containerId) {
             event.preventDefault();
             pinStarter(entityLootWrapper);
         });
-        entityLootWrapper.addEventListener('mouseenter', () => {
-            if (!selectedCard) entityLootWrapper.classList.add('is-previewed');
+        const previewStarter = visible => {
+            entityLootWrapper.classList.toggle('is-previewed', visible);
+            syncStarterDetails(entityLootWrapper);
+        };
+        entityDiv.addEventListener('mouseenter', () => previewStarter(true));
+        entityDiv.addEventListener('focus', () => previewStarter(true));
+        entityLootWrapper.addEventListener('focusout', event => {
+            if (!entityLootWrapper.contains(event.relatedTarget) && !entityLootWrapper.matches(':hover')) previewStarter(false);
         });
         entityLootWrapper.addEventListener('mouseleave', () => {
-            entityLootWrapper.classList.remove('is-previewed');
+            if (!entityLootWrapper.contains(document.activeElement)) previewStarter(false);
         });
     });
 }

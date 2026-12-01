@@ -2420,15 +2420,35 @@ opacity:1;
 }
 
 /* One finite entrance per starter view; removing the view cancels it naturally. */
-.entitylootContainer .entityLoot-img-container,
-.entitylootContainer .starter-section {
+.entitylootContainer .entityLoot-img-container {
   animation: starter-content-reveal 420ms ease-out backwards;
   animation-delay: var(--starter-card-delay, 0ms);
 }
 
-.entitylootContainer .starter-section--stats { animation-delay: calc(var(--starter-card-delay, 0ms) + 180ms); }
-.entitylootContainer .starter-section--attack { animation-delay: calc(var(--starter-card-delay, 0ms) + 360ms); }
-.entitylootContainer .starter-section--equipment { animation-delay: calc(var(--starter-card-delay, 0ms) + 540ms); }
+.entitylootContainer .entity-loot-colomne { transition: transform 240ms ease; }
+
+@media (hover: hover) and (pointer: fine) {
+  .entitylootContainer .entity-loot-colomne:is(.is-previewed, .is-selected):hover { transform: scale(1.025); z-index: 1; }
+}
+
+/* Reversible transitions follow hover/focus/selection without timers or rebuilds. */
+.entitylootContainer .entity-loot-detail {
+  transition: opacity 320ms ease, visibility 0s linear 360ms;
+}
+.entitylootContainer :is(.is-previewed, .is-selected) .entity-loot-detail {
+  transition-delay: 0s;
+}
+.entitylootContainer .starter-section {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 300ms ease, transform 300ms ease;
+}
+.entitylootContainer :is(.is-previewed, .is-selected) .starter-section {
+  opacity: 1;
+  transform: none;
+}
+.entitylootContainer :is(.is-previewed, .is-selected) .starter-section--attack { transition-delay: 100ms; }
+.entitylootContainer :is(.is-previewed, .is-selected) .starter-section--equipment { transition-delay: 200ms; }
 
 @keyframes starter-content-reveal {
   from { opacity: 0; transform: translateY(8px); }
@@ -2436,8 +2456,10 @@ opacity:1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .entitylootContainer .entityLoot-img-container,
-  .entitylootContainer .starter-section { animation: none; }
+  .entitylootContainer .entityLoot-img-container { animation: none; }
+  .entitylootContainer .entity-loot-colomne,
+  .entitylootContainer .entity-loot-detail,
+  .entitylootContainer .starter-section { transition: none; }
 }
 
 .attack-active-spark {

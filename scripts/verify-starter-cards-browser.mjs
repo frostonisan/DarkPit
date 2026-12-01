@@ -42,12 +42,54 @@ try {
     await page.screenshot({ path: resolve(output, `${name}-initial.png`) });
     assert.ok(await page.locator('.entity-loot-colomne').first().evaluate(node =>
       parseFloat(node.style.getPropertyValue('--starter-card-delay')) >= 1000), 'Initial reveal accounts for the shared game-window fade');
+    assert.ok(await page.locator('.entity-loot-detail').evaluateAll(nodes => nodes.every(node =>
+      node.inert && getComputedStyle(node).visibility === 'hidden' && getComputedStyle(node).opacity === '0')),
+    'Details start hidden and cannot receive focus');
+    const firstCard = page.locator('.entity-loot-colomne').first();
+    if (!options.hasTouch) {
+      await firstCard.locator('.entity-loot').hover();
+      const reveal = await firstCard.evaluate(wrapper => {
+        const animations = wrapper.getAnimations({ subtree: true }).filter(animation => animation.transitionProperty);
+        animations.forEach(animation => { animation.pause(); animation.currentTime = 150; });
+        const sections = [...wrapper.querySelectorAll('.starter-section')].map(node => Number(getComputedStyle(node).opacity));
+        const zoom = new DOMMatrix(getComputedStyle(wrapper).transform).a;
+        animations.forEach(animation => animation.finish());
+        return { sections, zoom, inert: wrapper.querySelector('.entity-loot-detail').inert };
+      });
+      assert.equal(reveal.inert, false);
+      if (options.reducedMotion === 'reduce') assert.ok(reveal.sections.every(opacity => opacity === 1));
+      else {
+        assert.ok(reveal.sections[0] > reveal.sections[1] && reveal.sections[1] > reveal.sections[2], 'Hover reveals Stats, Attack, then equipment progressively');
+        assert.ok(reveal.zoom > 1, 'Hover zooms the card');
+      }
+      await firstCard.locator('.starter-section--stats').hover();
+      assert.equal(await firstCard.locator('.entity-loot').getAttribute('aria-expanded'), 'true', 'Moving from the thumbnail into details keeps them open');
+      await page.screenshot({ path: resolve(output, `${name}-hover.png`) });
+      await page.mouse.move(0, 0);
+      const hide = await firstCard.evaluate(wrapper => {
+        const animations = wrapper.getAnimations({ subtree: true }).filter(animation => animation.transitionProperty);
+        animations.forEach(animation => { animation.pause(); animation.currentTime = 150; });
+        const detail = wrapper.querySelector('.entity-loot-detail');
+        const fadingOpacity = Number(getComputedStyle(detail).opacity);
+        animations.forEach(animation => animation.finish());
+        return { fadingOpacity, inert: detail.inert, opacity: getComputedStyle(detail).opacity, visibility: getComputedStyle(detail).visibility };
+      });
+      if (options.reducedMotion !== 'reduce') assert.ok(hide.fadingOpacity > 0 && hide.fadingOpacity < 1, 'Leaving fades out instead of hiding abruptly');
+      assert.equal(hide.inert, true);
+      assert.equal(hide.opacity, '0');
+      assert.equal(hide.visibility, 'hidden');
+      await firstCard.locator('.entity-loot').hover();
+      await page.mouse.move(0, 0);
+      await firstCard.locator('.entity-loot').hover();
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.entity-loot-detail')).opacity === '1');
+      assert.equal(await firstCard.locator('.entity-loot').getAttribute('aria-expanded'), 'true', 'A quick re-entry cancels the disappearance');
+    }
     await page.locator('.entity-loot').last().click();
-    const initialCards = await page.locator('.starter-card-content').evaluateAll(nodes => nodes.map(node => ({
-      height: node.clientHeight, contentHeight: node.scrollHeight,
-    })));
+    await page.waitForFunction(() => [...document.querySelectorAll('.is-selected .starter-section')].every(node => getComputedStyle(node).opacity === '1'));
     await page.screenshot({ path: resolve(output, `${name}-selected.png`) });
-    assert.ok(initialCards.every(card => card.contentHeight <= card.height + 1), `${name}: ordinary starters show stats, attack and equipment without scrolling: ${JSON.stringify(initialCards)}`);
+    await page.locator('.is-selected .starter-equipment-slot').last().scrollIntoViewIfNeeded();
+    assert.ok(await page.locator('.is-selected .starter-equipment-slot').last().isVisible(), 'Equipment remains reachable below the attack with the larger portrait');
+    await page.screenshot({ path: resolve(output, `${name}-equipment.png`) });
     const preview = await page.evaluate(async () => {
       const { entitesNestUp, enrichEntityStats, getEquipmentSlotKeys } = await import('/js/entities/runtime.js');
       const { EntityNewGameStarter } = await import('/js/ui/application.js');
@@ -65,40 +107,14 @@ try {
       document.querySelector('.entitylootContainer').remove();
       EntityNewGameStarter([first.id, source.id, third.id], 'game-container');
       if (JSON.stringify(source) !== before) throw Error('Starter inspection mutated the entity template');
-      const container = document.querySelector('.entitylootContainer');
-      const animations = container.getAnimations({ subtree: true }).filter(animation => animation.animationName === 'starter-content-reveal');
-      const frames = [120, 310, 500, 800].map(time => {
-        for (const animation of animations) { animation.pause(); animation.currentTime = time; }
-        const wrapper = container.querySelector('.entity-loot-colomne');
-        return ['.entityLoot-img-container', '.starter-section--stats', '.starter-section--attack'].map(selector =>
-          Number(getComputedStyle(wrapper.querySelector(selector)).opacity));
-      });
-      const equipmentAnimation = animations.find(animation => animation.effect.target.classList.contains('starter-section--equipment'));
-      let equipmentFrames = [];
-      if (equipmentAnimation) {
-        equipmentFrames = [500, 900].map(time => {
-          equipmentAnimation.currentTime = time;
-          return Number(getComputedStyle(equipmentAnimation.effect.target).opacity);
-        });
-      }
-      animations.forEach(animation => animation.finish());
-      return { animationCount: animations.length, frames, equipmentFrames,
-        slotCounts: [first, source, third].map(entity => getEquipmentSlotKeys(enrichEntityStats(structuredClone(entity))).length) };
+      return { slotCounts: [first, source, third].map(entity => getEquipmentSlotKeys(enrichEntityStats(structuredClone(entity))).length) };
     });
-    if (options.reducedMotion === 'reduce') assert.equal(preview.animationCount, 0, 'Reduced motion shows everything immediately');
-    else {
-      assert.ok(preview.animationCount > 0);
-      assert.ok(preview.frames[0][0] > 0 && preview.frames[0][1] === 0 && preview.frames[0][2] === 0, 'Portrait appears first');
-      assert.ok(preview.frames[1][1] > 0 && preview.frames[1][2] === 0, 'Stats appear before attacks');
-      assert.ok(preview.frames[2][2] > 0, 'Attacks appear next');
-      assert.deepEqual(preview.frames[3], [1, 1, 1]);
-      assert.ok(preview.equipmentFrames[0] === 0 && preview.equipmentFrames[1] > 0, 'Equipment appears last');
-    }
     assert.equal(preview.slotCounts[0], 0);
     assert.ok(preview.slotCounts[1] > 0);
     const card = page.locator('.entity-loot-colomne').last();
     if (options.hasTouch) await card.locator('.entity-loot').tap();
     else { await card.locator('.entity-loot').focus(); await page.keyboard.press('Enter'); }
+    await page.waitForFunction(() => [...document.querySelectorAll('.is-selected .starter-section')].every(node => getComputedStyle(node).opacity === '1'));
     const buttons = card.locator('button.attack-light-thumbnail');
     assert.equal(await buttons.count(), 3);
     for (let index = 0; index < 3; index++) {
@@ -131,6 +147,7 @@ try {
           cards: [...container.querySelectorAll('.entity-loot-colomne')].map(wrapper => ({
             sections: [...wrapper.querySelectorAll('.starter-section-title')].map(node => node.textContent),
             slots: wrapper.querySelectorAll('.starter-equipment-slot').length,
+            hexagonalSlots: [...wrapper.querySelectorAll('.starter-equipment-slot')].every(node => getComputedStyle(node).backgroundImage.includes('/hexastone.png') && !node.querySelector('img')),
             portraitHeight: wrapper.querySelector('.entite-loot-img').clientHeight,
             resources: [...wrapper.querySelectorAll('.starter-resources > [data-stat]')].map(node => node.dataset.stat),
             powers: [...wrapper.querySelectorAll('.starter-powers > [data-stat]')].map(node => node.dataset.stat),
@@ -154,9 +171,10 @@ try {
       assert.equal(state.hiddenMenus, true, 'Map levels, inventory and Codex are hidden during selection');
       if (name === 'portrait') assert.equal(state.rotated, 'true');
       for (const [cardIndex, entry] of state.cards.entries()) {
-        assert.deepEqual(entry.sections, preview.slotCounts[cardIndex] ? ['Stats', 'Attaque', 'Équipements'] : ['Stats', 'Attaque']);
+        assert.deepEqual(entry.sections, preview.slotCounts[cardIndex] ? ['Stats', 'Attaque', 'Emplacements d’équipement'] : ['Stats', 'Attaque']);
         assert.equal(entry.slots, preview.slotCounts[cardIndex], 'Preview uses the entity’s actual equipment capacity');
-        assert.ok(entry.portraitHeight >= 130, 'Entity image is enlarged from 96px');
+        assert.equal(entry.hexagonalSlots, true, 'Empty slots reuse the hexagonal equipment asset without a bag icon');
+        assert.ok(entry.portraitHeight >= 170, 'Entity image is enlarged again from 136px');
         assert.deepEqual(entry.powers, ['physicalDamage', 'magicalDamage', 'piercingDamage']);
         assert.deepEqual(entry.resources.filter(key => key !== 'extraLife'), ['HP', 'armor', 'shift']);
         assert.ok(entry.movement.includes('/'), 'Movement shows current/max');
@@ -192,7 +210,7 @@ try {
     await context.close();
   }
   await writeFile(resolve(output, 'report.json'), JSON.stringify(reports, null, 2));
-  console.log('PASS: progressive starter sections, larger portraits, conditional equipment, four viewports, reduced motion, touch/keyboard selection and reload.');
+  console.log('PASS: hover zoom, progressive reveal/hide, larger portraits, hexagonal equipment slots, four viewports, reduced motion, touch/keyboard selection and reload.');
 } finally {
   await browser.close();
   await new Promise(done => server.close(done));

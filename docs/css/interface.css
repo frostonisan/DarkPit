@@ -2764,13 +2764,9 @@ width: 100%;
 
 .starter-equipment { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 
-.starter-equipment-slot { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid #aa8a4c99; border-radius: 3px; background: #d3b4680d; }
+.starter-equipment .starter-equipment-slot { width: 36px; height: 40px; background-size: contain; flex-shrink: 0; }
 
 .starter-equipment-slot img { width: 28px; height: 28px; object-fit: contain; }
-
-.starter-equipment-slot.is-available { border-style: dashed; }
-
-.starter-equipment-slot.is-available img { opacity: .6; width: 22px; height: 22px; }
 
 .starter-stats { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
 
@@ -3370,7 +3366,7 @@ padding-bottom: 3%;
 .two-menus .codex-colomn-1 .entity-equipement{max-width: 700px;overflow-y: auto;
   height: 210px;}
 
-.stuff-slot{background-image: url("../media/assets/ui/hexastone.png");
+.stuff-slot, .starter-equipment-slot{background-image: url("../media/assets/ui/hexastone.png");
   background-size: 80px;
   background-repeat: no-repeat;
   width: 100px;
