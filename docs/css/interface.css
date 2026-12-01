@@ -5681,10 +5681,23 @@ display: flex;
 
 .loot-collector-burst {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 50%;
+    width: 64px;
+    height: 64px;
+    transform: translateX(-50%);
     visibility: visible;
     pointer-events: none;
     z-index: 3;
+}
+
+.loot-collector-burst::before {
+    content: '';
+    position: absolute;
+    inset: -20px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #ffe5f3 0%, var(--stat-color) 25%, transparent 68%);
+    filter: blur(4px);
 }
 
 .loot-collector-burst > .glitter-loot-container {
@@ -5705,9 +5718,30 @@ display: flex;
 .item-collector-mark {
     position: absolute;
     inset: 0;
-    border-radius: 6px;
-    box-shadow: 0 0 0 1px var(--stat-color), 0 0 16px color-mix(in srgb, var(--stat-color) 70%, transparent);
     pointer-events: none;
+}
+
+.item-wrapper:has(> .item-collector-mark) {
+    isolation: isolate;
+}
+
+.item-wrapper > .item-collector-mark::before {
+    content: '';
+    position: absolute;
+    top: 32px;
+    left: 50%;
+    width: 62px;
+    height: 62px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: var(--stat-color);
+    filter: blur(14px);
+    opacity: .9;
+    z-index: -1;
+}
+
+.item-wrapper:has(> .item-collector-mark) > .item-icon {
+    z-index: 1;
 }
 
 .item-collector-mark > .picto-stat.weaponCollector {
@@ -5721,6 +5755,7 @@ display: flex;
     background-color: #10090e;
     border: 1px solid var(--stat-color);
     border-radius: 50%;
+    z-index: 2;
     pointer-events: auto;
 }
 

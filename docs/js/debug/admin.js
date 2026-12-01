@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.93.16-dev';
+export const GAME_VERSION = '0.93.16.1-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { ENTITY_SIZE_OPTIONS, entitySizeInCells, setEntitySizeInCells, planEntityPlacements, releaseEntityFootprint, hexCoordonne, syncEntityFootprints } from "../board/controller.js";
@@ -52,6 +52,7 @@ import {
   getCycleForKey,
   normalizeArchetypeKey,
   entityBattleBooste,
+  isNonLordCombatant,
 } from "../entities/rules.js";
 import { levelBiome } from "../biome/level.js";
 import { balanceData } from "../data/balanceData.js";
@@ -6558,6 +6559,11 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
                     const chest = storage.chests.find(entry => String(entry.id) === String(result.chest.id));
                     const equipment = ItemDetails.filter(item => item.itemType?.includes('stuff'));
                     if (chest && equipment.length) {
+                        // Keep the demo collectable: a random lord cannot join the army through loot.
+                        const recruit = entityCatalog.find(isNonLordCombatant);
+                        if (recruit) chest.loot.entities = chest.loot.entities.map(reward => ({
+                            ...reward, sourceEntityId: recruit.id, sourceSerial: recruit.serial
+                        }));
                         chest.loot.stuff = [false, true].map((collectorLoot, index) => {
                             const template = equipment[index % equipment.length];
                             const itemId = template.itemId ?? template.id ?? template.serial;
@@ -6634,14 +6640,6 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             onBranchClick: () => openMiscType('chest')
         }),
         createRow({
-            label: 'Collec chest',
-            identity: 'Démo Collectionneur',
-            imageSrc: './media/assets/ui/picto-weapon-collector.svg',
-            draggable: true,
-            payload: () => ({ ...miscPayload('chest'), collectorDemo: true }),
-            onDoubleClick: () => spawnAdminMisc({ side: menuState.side, miscType: 'chest', collectorDemo: true })
-        }),
-        createRow({
             label: 'Corpse',
             identity: 'lootable par défaut',
             draggable: true,
@@ -6671,6 +6669,14 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
 
     const renderChestStatusRows = () => [
         backToMiscRow(),
+        createRow({
+            label: 'Collec chest',
+            identity: 'Démo Collectionneur',
+            imageSrc: './media/assets/ui/picto-weapon-collector.svg',
+            draggable: true,
+            payload: () => ({ ...miscPayload('chest'), collectorDemo: true }),
+            onDoubleClick: () => spawnAdminMisc({ side: menuState.side, miscType: 'chest', collectorDemo: true })
+        }),
         ...ADMIN_CHEST_STATUSES.map(status => createRow({
             label: status.label,
             identity: 'Chest',

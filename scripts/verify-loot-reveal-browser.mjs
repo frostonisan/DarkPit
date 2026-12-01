@@ -4,7 +4,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
 
-const root = resolve('docs'), output = resolve('outputs/loot-reveal-20261201');
+const root = resolve('docs'), output = resolve('outputs/loot-reveal-halo-20261201');
 await mkdir(output, { recursive: true });
 const server = createServer(async (req, res) => {
   const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
@@ -20,6 +20,12 @@ const checks = [], errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, hasTouch: true });
   page.on('pageerror', error => errors.push(error.stack || error.message));
+  page.on('console', async message => {
+    if (message.type() !== 'error' || !message.text().startsWith('[LOOT TRACE]')) return;
+    const details = await Promise.all(message.args().map(arg => arg.evaluate(value =>
+      JSON.stringify(value, (key, entry) => entry instanceof Error ? entry.stack : entry))));
+    errors.push(details.join(' '));
+  });
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
   await page.waitForSelector('#game-version');
   await page.evaluate(async () => {
@@ -51,6 +57,8 @@ try {
   });
   await page.locator('#admin-entity-form [data-admin-tab-key="misc"]').click();
   const row = page.locator('#admin-entity-list > .admin-entity-row').filter({ has: page.locator('span', { hasText: /^Collec chest$/ }) });
+  assert.equal(await row.count(), 0, 'Collector demo must not appear at the Misc root');
+  await page.getByRole('button', { name: 'Options coffre', exact: true }).click();
   assert.equal(await row.count(), 1);
   await row.dblclick();
   await page.waitForFunction(() => lootAudit.S.getChestStorage().chests.some(c => c.metadata?.collectorDemo));
@@ -61,12 +69,24 @@ try {
       collector: chest.loot.stuff.filter(i => i.collectorLoot).length, entity: chest.loot.entities.length, consumable: chest.loot.consommables.length };
   });
   assert.deepEqual({ ...demo, id: null }, { id: null, normal: 1, collector: 1, entity: 1, consumable: 1 });
-  checks.push('Admin Misc / Collec chest: real spawn with three ordinary rewards and one collector reward');
-  // Keep the drop target clear of the first chest's large sprite.
-  await row.dragTo(page.locator('#hex_15 .socle'), { force: true });
+  checks.push('Admin Misc / Chest / Collec chest: real spawn with three ordinary rewards and one collector reward');
+  // The first chest spawns on a random hex; use a clear target far from it.
+  const dropHex = await page.evaluate(() => {
+    const chest = lootAudit.S.getChestStorage().chests.find(c => c.id === lootAudit.id);
+    const origin = document.getElementById(chest.battlePosition).getBoundingClientRect();
+    return [...document.querySelectorAll('#hexGrid .hex')].filter(hex => {
+      const rect = hex.getBoundingClientRect();
+      return hex.id !== chest.battlePosition && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('.hex') === hex;
+    }).sort((a, b) => {
+      const distance = node => { const rect = node.getBoundingClientRect(); return Math.hypot(rect.x - origin.x, rect.y - origin.y); };
+      return distance(b) - distance(a);
+    })[0]?.id;
+  });
+  assert.ok(dropHex, 'An unobstructed drop target must exist');
+  await row.dragTo(page.locator(`#${dropHex} .socle`), { force: true });
   await page.waitForFunction(() => lootAudit.S.getChestStorage().chests.filter(c => c.metadata?.collectorDemo).length === 2);
   const dropped = await page.evaluate(() => lootAudit.S.getChestStorage().chests.find(c => c.metadata?.collectorDemo && c.id !== lootAudit.id));
-  assert.equal(dropped.battlePosition, 'hex_15');
+  assert.equal(dropped.battlePosition, dropHex);
   assert.equal(dropped.loot.stuff.filter(i => i.collectorLoot).length, 1);
   checks.push('Collec chest drag/drop preserves its demo rewards and requested hex');
   await page.locator('#admin-entity-form').screenshot({ path: resolve(output, 'admin-collec-chest.png') });
@@ -82,11 +102,12 @@ try {
     const cards = [...ui.querySelectorAll('[data-loot-reveal]')];
     const start = performance.now(), traces = [], seen = new Set();
     const record = () => cards.forEach((card, index) => {
-      const state = card.dataset.lootReveal, key = `${index}:${state}`;
-      if (state === 'pending' || seen.has(key)) return;
-      seen.add(key); traces.push({ index, state, time: performance.now() - start, collector: !!card.querySelector('.item-collector-mark') });
-      if (state === 'burst') {
-        const host = card.querySelector('.loot-collector-burst'), particles = [...host.querySelectorAll('.glitter-loot')];
+      const state = card.dataset.lootReveal, key = `${index}:${state}`, host = card.querySelector('.loot-collector-burst');
+      if (state === 'pending') return;
+      if (host && !seen.has(`${index}:burst`)) {
+        seen.add(`${index}:burst`);
+        traces.push({ index, state: 'burst', time: performance.now() - start, collector: true });
+        const particles = [...host.querySelectorAll('.glitter-loot')];
         // Freeze only the decorative particles at their peak for the screenshot;
         // the production reveal timers and reward ordering continue normally.
         if (lootAudit.captureBurst) for (const particle of particles) for (const animation of particle.getAnimations()) {
@@ -100,6 +121,9 @@ try {
           widths: particles.map(p => p.getBoundingClientRect().width),
           size: host.getBoundingClientRect().toJSON(), state };
       }
+      if (!seen.has(key)) {
+        seen.add(key); traces.push({ index, state, time: performance.now() - start, collector: !!card.querySelector('.item-collector-mark') });
+      }
     });
     lootAudit.spark = null; record(); lootAudit.observer?.disconnect();
     lootAudit.observer = new MutationObserver(record);
@@ -112,21 +136,26 @@ try {
   assert.deepEqual(await open(), [{ state: 'ready', inert: false }, ...Array.from({ length: 3 }, () => ({ state: 'pending', inert: true }))]);
   await page.waitForFunction(() => lootAudit.spark);
   const spark = await page.evaluate(() => lootAudit.spark);
-  assert.equal(spark.count, 15); assert.ok(spark.colors.every(c => c === spark.color));
-  assert.ok(spark.loops.every(n => n === '1')); assert.equal(spark.state, 'burst');
+  assert.equal(spark.count, 24); assert.ok(spark.colors.every(c => c === spark.color));
+  assert.ok(spark.loops.every(n => n === '1')); assert.equal(spark.state, 'ready');
   assert.ok(spark.opacity.every(n => Number(n) > .5));
   assert.ok(spark.visible.every(n => n === 'visible'));
-  assert.ok(spark.widths.some(width => width >= 9), JSON.stringify(spark.widths));
+  assert.ok(spark.widths.some(width => width >= 25), JSON.stringify(spark.widths));
   assert.ok(spark.size.width > 0 && spark.size.height > 0);
   await page.screenshot({ path: resolve(output, 'collector-burst.png') });
   await page.evaluate(() => { lootAudit.captureBurst = false; });
   await ready();
   const timing = await page.evaluate(() => lootAudit.traces);
   assert.deepEqual(timing.map(t => [t.index, t.state, t.collector]), [[0, 'ready', false], [1, 'ready', false], [2, 'ready', false], [3, 'burst', true], [3, 'ready', true]]);
-  for (let i = 1; i < timing.length; i++) assert.ok(timing[i].time - timing[i - 1].time >= (i >= 3 ? 140 : 70), JSON.stringify(timing));
-  assert.ok(timing.at(-1).time < 1500, JSON.stringify(timing));
+  const readyTimes=timing.filter(t=>t.state==='ready');
+  for (let i = 1; i < readyTimes.length; i++) {
+    const interval=readyTimes[i].time-readyTimes[i-1].time;
+    assert.ok(interval>=250&&interval<650,JSON.stringify(timing));
+  }
+  assert.ok(timing.at(-1).time-timing.at(-2).time<50,'Explosion and sprite appear together');
+  assert.ok(timing.at(-1).time < 2000, JSON.stringify(timing));
   await page.waitForFunction(() => !document.querySelector('.loot-collector-burst'));
-  await page.waitForFunction(() => [...lootAudit.ui.querySelectorAll('[data-loot-reveal]')].every(n => n.getAnimations().every(a => a instanceof CSSAnimation)));
+  await page.waitForFunction(() => [...lootAudit.ui.querySelectorAll('[data-loot-reveal]')].every(n => n.getAnimations({subtree:true}).every(a => a instanceof CSSAnimation)));
   const geometry = await page.evaluate(() => [...lootAudit.ui.querySelectorAll('[data-loot-reveal]')].map(n => ({
     rect: n.getBoundingClientRect().toJSON(), state: n.dataset.lootReveal,
     visibility: getComputedStyle(n).visibility, opacity: getComputedStyle(n).opacity,
@@ -134,7 +163,7 @@ try {
   })));
   assert.ok(geometry.every(g => g.visibility === 'visible' && g.opacity === '1' && g.rect.height > 0));
   await page.screenshot({ path: resolve(output, 'desktop-revealed.png') });
-  checks.push('Ordinary rewards appear in order at 110 ms intervals, then 15 colored sparks and a delayed collector pop-in');
+  checks.push('All rewards appear at 300 ms intervals; 24 colored sparks explode together with the collector pop-in');
 
   // Closing and replacing a menu cancels pending presentation, never the saved rewards.
   await open();
@@ -159,12 +188,12 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(); await ready();
   await page.waitForFunction(() => document.querySelector('#game-shell').dataset.rotated === 'true');
-  await page.waitForFunction(() => [...lootAudit.ui.querySelectorAll('[data-loot-reveal]')].every(n => n.getAnimations().every(a => a instanceof CSSAnimation)));
+  await page.waitForFunction(() => [...lootAudit.ui.querySelectorAll('[data-loot-reveal]')].every(n => n.getAnimations({subtree:true}).every(a => a instanceof CSSAnimation)));
   await page.screenshot({ path: resolve(output, 'mobile-revealed.png') });
   await open();
   await page.locator('.collect-all').tap();
   const collected = await page.evaluate(() => lootAudit.S.getChestStorage().chests.find(c => c.id === lootAudit.id).loot);
-  assert.ok(Object.values(collected).flat().every(reward => reward.collected === true));
+  assert.ok(Object.values(collected).flat().every(reward => reward.collected === true), JSON.stringify({collected, errors}));
   assert.equal(await page.locator('.loot-item-wrapper').count(), 0);
   assert.equal(await page.locator('.loot-collector-burst').count(), 0);
   checks.push('Mobile landscape: Tout ramasser skips the sequence and collects each reward once');

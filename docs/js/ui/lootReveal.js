@@ -1,7 +1,7 @@
 import { glitterLoot } from '../biome/meteo.js';
 
 // Menu presentation uses UI time, including while the combat clock is paused.
-// One pending reveal, at most two short bursts, no permanent RAF or observers.
+// One pending reveal, at most three short bursts, no permanent RAF or observers.
 export function revealLootRewards(mosaic, entries) {
   const queue = [...entries.values()];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21,7 +21,9 @@ export function revealLootRewards(mosaic, entries) {
     wrapper.removeAttribute('aria-hidden');
     wrapper.inert = false;
     if (!animate || reducedMotion || !wrapper.isConnected) return;
-    const animation = wrapper.animate(reward.collectorLoot === true ? [
+    // Keep the explosion and halo at full size while the sprite pops in.
+    const target = reward.collectorLoot === true ? wrapper.querySelector('.item-icon') || wrapper : wrapper;
+    const animation = target.animate(reward.collectorLoot === true ? [
       { opacity: 0, transform: 'scale(.35)' },
       { opacity: 1, transform: 'scale(1.14)', offset: .7 },
       { opacity: 1, transform: 'scale(1)' },
@@ -37,31 +39,23 @@ export function revealLootRewards(mosaic, entries) {
     host.className = 'loot-collector-burst weaponCollector';
     host.setAttribute('aria-hidden', 'true');
     wrapper.appendChild(host);
-    glitterLoot(host, { count: 15, color: 'var(--stat-color)', sizeMin: 15, sizeMax: 35 });
+    glitterLoot(host, { count: 24, color: 'var(--stat-color)', sizeMin: 34, sizeMax: 60 });
     const particles = host.querySelectorAll('.glitter-loot');
     particles.forEach((particle, index) => {
       const angle = index * Math.PI * 2 / particles.length + Math.random() * .25;
-      const distance = 34 + Math.random() * 36;
+      const distance = 60 + Math.random() * 55;
       particle.style.setProperty('--burst-x', `${Math.cos(angle) * distance}px`);
       particle.style.setProperty('--burst-y', `${Math.sin(angle) * distance}px`);
     });
-    bursts.set(host, later(() => { host.remove(); bursts.delete(host); }, 560));
+    bursts.set(host, later(() => { host.remove(); bursts.delete(host); }, 660));
   };
   const next = index => {
     if (stopped || index >= queue.length) return;
     const entry = queue[index];
     if (!entry.wrapper.isConnected) { next(index + 1); return; }
-    if (entry.reward.collectorLoot === true && !reducedMotion) {
-      entry.wrapper.dataset.lootReveal = 'burst';
-      burst(entry.wrapper);
-      later(() => {
-        show(entry);
-        later(() => next(index + 1), 300);
-      }, 180);
-    } else {
-      show(entry);
-      later(() => next(index + 1), queue[index + 1]?.reward.collectorLoot === true ? 180 : 110);
-    }
+    show(entry);
+    if (entry.reward.collectorLoot === true && !reducedMotion) burst(entry.wrapper);
+    later(() => next(index + 1), 300);
   };
   for (const { wrapper } of queue) {
     wrapper.dataset.lootReveal = 'pending';
@@ -80,7 +74,7 @@ export function revealLootRewards(mosaic, entries) {
   return {
     cancel,
     remove(wrapper) {
-      for (const animation of animations) if (animation.effect?.target === wrapper) {
+      for (const animation of animations) if (wrapper.contains(animation.effect?.target)) {
         animation.onfinish = null; animation.cancel(); animations.delete(animation);
       }
       for (const [host, timer] of bursts) if (host.parentElement === wrapper) {

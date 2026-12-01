@@ -160,7 +160,9 @@ try {
         counts.push([ui.querySelectorAll('.loot-item-wrapper').length,marks.length]);
         for(const mark of marks){
           const css=getComputedStyle(mark),icon=mark.querySelector('.picto-stat.weaponCollector');
-          if(!css.boxShadow.includes(css.color))throw Error('Collector shadow must use the stat color');
+          const halo=getComputedStyle(mark,'::before');
+          if(css.boxShadow!=='none')throw Error('Collector frame shadow must be removed');
+          if(halo.backgroundColor!==css.color||!halo.filter.includes('blur('))throw Error('Collector halo must blur the stat color behind the sprite');
           if(!getComputedStyle(icon).backgroundImage.includes('picto-weapon-collector.svg'))throw Error('Missing collector pictogram');
           if(!mark.parentElement.classList.contains('stuff'))throw Error('Only equipment may be marked');
         }
@@ -171,6 +173,7 @@ try {
     assert.deepEqual(cards,[[2,0],[3,0],[3,1]]);
     await page.locator('.loot-interface').waitFor({state:'visible'});
     await page.waitForFunction(()=>[...document.querySelectorAll('.loot-interface [data-loot-reveal]')].every(node=>node.dataset.lootReveal==='ready'));
+    await page.waitForFunction(()=>[...document.querySelectorAll('.loot-interface [data-loot-reveal]')].every(node=>node.getAnimations({subtree:true}).every(animation=>animation instanceof CSSAnimation)));
     assert.equal(await page.locator('#game-version').isVisible(),true);
     if(width===390)await page.waitForFunction(()=>document.querySelector('#game-shell')?.dataset.rotated==='true');
     await page.screenshot({path:resolve(output,`${width}-loot.png`)});

@@ -722,10 +722,18 @@ transition: all 0.5s ease-in-out;
   animation-delay: var(--delay);
 }
 .loot-collector-burst .glitter-loot-container > .glitter-loot {
-  animation: lootCollectorBurst 540ms ease-out both;
+  animation: lootCollectorBurst 640ms cubic-bezier(.12, .65, .25, 1) both;
+}
+.loot-collector-burst::before {
+  animation: lootCollectorFlash 300ms ease-out both;
+}
+@keyframes lootCollectorFlash {
+  0% { opacity: 1; transform: scale(.35); }
+  25% { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(1.65); }
 }
 @keyframes lootCollectorBurst {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(0deg); }
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(.35) rotate(0deg); }
   12% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
   65% { opacity: .9; }
   100% { opacity: 0; transform: translate(calc(-50% + var(--burst-x)), calc(-50% + var(--burst-y))) scale(.2) rotate(var(--rotation)); }
