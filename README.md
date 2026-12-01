@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.16.2-dev — 1er décembre 2026
+## Version actuelle : 0.93.16.3-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,12 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Attaques des starters en ligne — 0.93.16.3-dev — 1er décembre 2026
+
+Le bloc d’attaque du starter aligne maintenant les images à gauche et le nom,
+les propriétés et la description à droite. Les vignettes des différentes attaques
+restent sélectionnables dans la colonne de gauche.
 
 ### Sélection des starters compacte — 0.93.16.2-dev — 1er décembre 2026
 
