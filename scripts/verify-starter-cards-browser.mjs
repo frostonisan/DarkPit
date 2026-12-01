@@ -19,6 +19,14 @@ await new Promise(done => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ headless: true, channel: 'chrome' });
 const reports = [];
 await mkdir(output, { recursive: true });
+function sampleFadeOut(wrapper) {
+  const animations = wrapper.getAnimations({ subtree: true }).filter(animation => animation.transitionProperty);
+  animations.forEach(animation => { animation.pause(); animation.currentTime = 150; });
+  const detail = wrapper.querySelector('.entity-loot-detail');
+  const fadingOpacity = Number(getComputedStyle(detail).opacity);
+  animations.forEach(animation => animation.finish());
+  return { fadingOpacity, inert: detail.inert, opacity: getComputedStyle(detail).opacity, visibility: getComputedStyle(detail).visibility };
+}
 try {
   for (const [name, options] of [
     ['desktop', { viewport: { width: 1440, height: 900 } }],
@@ -66,14 +74,7 @@ try {
       assert.equal(await firstCard.locator('.entity-loot').getAttribute('aria-expanded'), 'true', 'Moving from the thumbnail into details keeps them open');
       await page.screenshot({ path: resolve(output, `${name}-hover.png`) });
       await page.mouse.move(0, 0);
-      const hide = await firstCard.evaluate(wrapper => {
-        const animations = wrapper.getAnimations({ subtree: true }).filter(animation => animation.transitionProperty);
-        animations.forEach(animation => { animation.pause(); animation.currentTime = 150; });
-        const detail = wrapper.querySelector('.entity-loot-detail');
-        const fadingOpacity = Number(getComputedStyle(detail).opacity);
-        animations.forEach(animation => animation.finish());
-        return { fadingOpacity, inert: detail.inert, opacity: getComputedStyle(detail).opacity, visibility: getComputedStyle(detail).visibility };
-      });
+      const hide = await firstCard.evaluate(sampleFadeOut);
       if (options.reducedMotion !== 'reduce') assert.ok(hide.fadingOpacity > 0 && hide.fadingOpacity < 1, 'Leaving fades out instead of hiding abruptly');
       assert.equal(hide.inert, true);
       assert.equal(hide.opacity, '0');
@@ -87,6 +88,21 @@ try {
     await page.locator('.entity-loot').last().click();
     await page.waitForFunction(() => [...document.querySelectorAll('.is-selected .starter-section')].every(node => getComputedStyle(node).opacity === '1'));
     await page.screenshot({ path: resolve(output, `${name}-selected.png`) });
+    if (!options.hasTouch) {
+      const selectedCard = page.locator('.entity-loot-colomne.is-selected');
+      assert.equal(await selectedCard.locator('.entity-loot').evaluate(node => node === document.activeElement), true, 'Click leaves focus on the selected portrait');
+      await page.mouse.move(0, 0);
+      const hide = await selectedCard.evaluate(sampleFadeOut);
+      if (options.reducedMotion !== 'reduce') assert.ok(hide.fadingOpacity > 0 && hide.fadingOpacity < 1, 'The selected card also fades out after pointer exit');
+      assert.equal(hide.inert, true);
+      assert.equal(hide.opacity, '0');
+      assert.equal(hide.visibility, 'hidden');
+      assert.equal(await selectedCard.locator('.entity-loot').getAttribute('aria-pressed'), 'true', 'Hiding details preserves the selection');
+      assert.equal(await selectedCard.locator('.entity-loot').getAttribute('aria-expanded'), 'false');
+      await selectedCard.locator('.entity-loot').hover();
+      await page.waitForFunction(() => [...document.querySelectorAll('.is-selected .starter-section')].every(node => getComputedStyle(node).opacity === '1'));
+      assert.equal(await selectedCard.locator('.starter-select-button').isVisible(), true, 'Returning restores the selected card and validation button');
+    }
     await page.locator('.is-selected .starter-equipment-slot').last().scrollIntoViewIfNeeded();
     assert.ok(await page.locator('.is-selected .starter-equipment-slot').last().isVisible(), 'Equipment remains reachable below the attack with the larger portrait');
     await page.screenshot({ path: resolve(output, `${name}-equipment.png`) });

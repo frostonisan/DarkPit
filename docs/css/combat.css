@@ -1356,8 +1356,7 @@ padding: 5%;
   pointer-events: none;
 }
 
-.entitylootContainer .is-previewed .entity-loot-detail,
-.entitylootContainer .is-selected .entity-loot-detail {
+.entitylootContainer .is-previewed .entity-loot-detail {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;

@@ -626,7 +626,7 @@ function EntityNewGameStarter(entityIds, containerId) {
 
     let validated = false;
     const syncStarterDetails = wrapper => {
-        const expanded = wrapper.matches('.is-previewed, .is-selected');
+        const expanded = wrapper.classList.contains('is-previewed');
         wrapper.querySelector('.entity-loot').setAttribute('aria-expanded', String(expanded));
         const detail = wrapper.querySelector('.entity-loot-detail');
         detail.inert = !expanded;
@@ -637,7 +637,7 @@ function EntityNewGameStarter(entityIds, containerId) {
         entitylootContainer.querySelectorAll('.entity-loot-colomne').forEach(card => {
             const selected = card === wrapper;
             card.classList.toggle('is-selected', selected);
-            card.classList.remove('is-previewed');
+            card.classList.toggle('is-previewed', selected);
             card.querySelector('.entity-loot').setAttribute('aria-pressed', String(selected));
             card.querySelector('.starter-select-button').hidden = !selected;
             syncStarterDetails(card);
@@ -756,8 +756,12 @@ function EntityNewGameStarter(entityIds, containerId) {
         entityLootWrapper.addEventListener('focusout', event => {
             if (!entityLootWrapper.contains(event.relatedTarget) && !entityLootWrapper.matches(':hover')) previewStarter(false);
         });
-        entityLootWrapper.addEventListener('mouseleave', () => {
-            if (!entityLootWrapper.contains(document.activeElement)) previewStarter(false);
+        entityLootWrapper.addEventListener('pointerleave', event => {
+            // A finger lifting after a tap is not a hover exit.
+            if (event.pointerType === 'touch') return;
+            // Selection survives; pointer exit always closes its details, even
+            // when the preceding click left focus on the portrait or an attack.
+            previewStarter(false);
         });
     });
 }

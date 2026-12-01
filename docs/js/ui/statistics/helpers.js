@@ -240,6 +240,8 @@ function fitUmbraCardText(helper) {
 
 function placeHelperInBounds(helperEl, anchorEl, { offset = 5, margin = 8, preservePosition = false } = {}) {
   if (!helperEl.isConnected || !anchorEl?.isConnected) return;
+  if (helperEl.dataset.umbraFocus === 'leaving') return;
+  const centered = helperEl.dataset.umbraFocus === 'centered';
   const anchor = overlayRect(helperEl, anchorEl);
   const bounds = getVisibleHelperBounds(helperEl, anchorEl, anchor);
   const nested = Boolean(helperEl._parentHelper?.isConnected);
@@ -247,7 +249,7 @@ function placeHelperInBounds(helperEl, anchorEl, { offset = 5, margin = 8, prese
   const width = Math.max(1, bounds.right - bounds.left - margin * 2);
   const previousTop = preservePosition ? parseFloat(helperEl.style.top) : NaN;
   const previousLeft = preservePosition ? parseFloat(helperEl.style.left) : NaN;
-  const fixedTop = !nested && Number.isFinite(previousTop) ? Math.max(bounds.top + margin, previousTop) : null;
+  const fixedTop = !centered && !nested && Number.isFinite(previousTop) ? Math.max(bounds.top + margin, previousTop) : null;
   const height = Math.max(1, bounds.bottom - margin - (naturalCard ? bounds.top + margin : fixedTop ?? bounds.top + margin));
   const visibility = helperEl.style.visibility;
   const framed = helperEl.classList.contains('umbra-helper-card');
@@ -312,6 +314,10 @@ function placeHelperInBounds(helperEl, anchorEl, { offset = 5, margin = 8, prese
     if (parent.right + offset + size.width <= bounds.right - margin) left = parent.right + offset;
     else if (parent.left - offset - size.width >= minLeft) left = parent.left - offset - size.width;
   }
+  if (centered) {
+    left = (bounds.left + bounds.right - size.width) / 2;
+    top = (bounds.top + bounds.bottom - size.height) / 2;
+  }
   helperEl.style.left = `${Math.min(Math.max(left, minLeft), maxLeft)}px`;
   helperEl.style.top = `${Math.min(Math.max(top, minTop), maxTop)}px`;
   helperEl.style.visibility = visibility;
@@ -321,6 +327,7 @@ function revealPositionedHelper(helper, { nextFrame = false } = {}) {
   const reveal = () => {
     const anchor = helper._sourceAnchor || helper._helperHost;
     if (!helper.isConnected || !anchor?.isConnected) return;
+    if (helper.dataset.umbraFocus === 'leaving') return;
     placeHelperInBounds(helper, anchor);
     helper.style.visibility = 'visible';
     helper.style.opacity = '1';
@@ -968,7 +975,55 @@ function activateHelperPictograms(helper) {
   }
 }
 
+function cancelUmbraFocusAnimation(helper) {
+  const animation = helper._umbraFocusAnimation;
+  if (!animation) return;
+  animation.onfinish = null;
+  animation.cancel();
+  delete helper._umbraFocusAnimation;
+}
+
+function fadeUmbraFocus(helper, opacity, duration, finish) {
+  const from = Number(getComputedStyle(helper).opacity);
+  cancelUmbraFocusAnimation(helper);
+  helper.style.transition = 'none';
+  helper.style.opacity = String(opacity);
+  if (from === opacity || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    finish();
+    return;
+  }
+  const animation = helper.animate([{ opacity: from }, { opacity }], { duration, easing: 'ease' });
+  helper._umbraFocusAnimation = animation;
+  animation.onfinish = () => {
+    if (helper._umbraFocusAnimation !== animation) return;
+    cancelUmbraFocusAnimation(helper);
+    if (helper.isConnected) finish();
+  };
+}
+
+function focusUmbraAtCenter(helper) {
+  // One finite animation owned by the pinned card. Replacement, closing and
+  // source removal cancel it through removePinnedUmbra; no timer or frame loop.
+  helper.dataset.umbraFocus = 'leaving';
+  helper.inert = true;
+  helper.style.pointerEvents = 'none';
+  fadeUmbraFocus(helper, 0, 180, () => {
+    if (!helper._helperHost?.isConnected || !helper._umbraRoot?.isConnected) {
+      removePinnedUmbra(helper);
+      return;
+    }
+    helper.dataset.umbraFocus = 'centered';
+    placeHelperInBounds(helper, helper._helperHost);
+    helper.style.visibility = 'visible';
+    fadeUmbraFocus(helper, 1, 260, () => {
+      helper.inert = false;
+      helper.style.pointerEvents = 'auto';
+    });
+  });
+}
+
 function removePinnedUmbra(helper) {
+  cancelUmbraFocusAnimation(helper);
   closeUmbraDetailChildren(helper);
   helper._helperHost?.removeAttribute('aria-expanded');
   helper.remove();
@@ -992,8 +1047,9 @@ function closeOpenHelpers() {
 
 function layoutPinnedUmbras() {
   pinnedUmbraHelpers.forEach(helper => {
+    if (helper.dataset.umbraFocus === 'leaving') return;
     placeHelperInBounds(helper, helper._helperHost);
-    helper.style.pointerEvents = 'auto';
+    if (!helper._umbraFocusAnimation) helper.style.pointerEvents = 'auto';
     revealPositionedHelper(helper);
   });
   layoutUmbraDetails();
@@ -1056,6 +1112,7 @@ function togglePinnedUmbra(host) {
       attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
   }
   refreshPinnedUmbras();
+  if (helper.classList.contains('umbra-helper-card')) focusUmbraAtCenter(helper);
 }
 
 function helperAttributeForStat(key) {

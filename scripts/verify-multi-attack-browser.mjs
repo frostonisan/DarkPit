@@ -536,9 +536,10 @@ try {
     check(wrapper.querySelector('.attack-light-description').dataset.attackKey === 'resurrection', 'Multi-attack starter switches its light description');
     checkLight(wrapper, 'Multi-attack starter');
     card.click();
-    wrapper.dispatchEvent(new MouseEvent('mouseleave'));
+    wrapper.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
     other.closest('.entity-loot-colomne').dispatchEvent(new MouseEvent('mouseenter'));
-    check(wrapper.classList.contains('is-selected') && !selectButton.hidden, 'Single click pins starter description and shows Select');
+    check(wrapper.classList.contains('is-selected') && !selectButton.hidden, 'Pointer exit preserves selection and its validation control');
+    check(!wrapper.classList.contains('is-previewed') && wrapper.querySelector('.entity-loot-detail').inert, 'Pointer exit closes details even after selection');
     check(localStorage.getItem('selectedArmyA') === before && !document.getElementById('confirmation-modal'), 'Consulting a starter does not save or open a confirmation');
     other.click();
     check(!wrapper.classList.contains('is-selected') && selectButton.hidden && root.querySelectorAll('.is-selected').length === 1, 'Another click switches selection without validating');
@@ -589,11 +590,16 @@ try {
   await firstStarter.locator('.attack-light-thumbnail[data-attack-key="resurrection"]').click();
   await page.mouse.move(5, 5);
   await page.waitForFunction(() => [...document.querySelectorAll('#starter-visual-fixture .attack-light-thumbnail img')].every(img => img.complete && img.naturalWidth > 0));
-  await page.waitForTimeout(200);
-  assert.equal(await firstStarter.locator('.entity-loot-detail').evaluate(node => getComputedStyle(node).opacity), '1', 'Pinned starter remains visible after pointer leaves');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#starter-visual-fixture .entity-loot-detail')).visibility === 'hidden');
+  assert.equal(await firstStarter.locator('.entity-loot-detail').evaluate(node => getComputedStyle(node).opacity), '0', 'Selected starter fades out after leaving, even with focus on an attack');
+  assert.equal(await starterCard.getAttribute('aria-pressed'), 'true', 'Closing details does not clear the selected starter');
+  await starterCard.hover();
+  await page.waitForFunction(() => [...document.querySelectorAll('#starter-visual-fixture .is-selected .starter-section')].every(node => getComputedStyle(node).opacity === '1'));
   await page.screenshot({ path: 'outputs/combat-tests/starter-light-desktop.png' });
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    await starterCard.hover();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#starter-visual-fixture .is-selected .entity-loot-detail')).opacity === '1');
     const geometry = await firstStarter.evaluate(node => {
       const card = node.getBoundingClientRect();
       const detail = node.querySelector('.entity-loot-detail');

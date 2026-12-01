@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.19-dev — 1er décembre 2026
+## Version actuelle : 0.93.19.1-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Focus Umbra centré et sortie des starters — 0.93.19.1-dev — 1er décembre 2026
+
+Au clic, une fiche Umbra déjà visible s’efface près de sa source avant de réapparaître
+progressivement au centre du cadre de jeu. Le même nœud conserve ses calculs et ses
+sous-détails ; les rafraîchissements et redimensionnements préservent le centrage.
+Le clic dans le vide referme la fiche. Une fermeture, un changement de carte ou le
+retrait de sa source annule la transition, et les animations réduites sont respectées.
+
+Les détails d’un starter disparaissent désormais en fondu dès que le pointeur sort
+de la carte, même après un clic sur le portrait ou une attaque. Le choix reste
+sélectionné et ses détails reviennent au survol suivant. Le relâchement d’un appui
+tactile ne ferme pas la carte, pour conserver la validation sur mobile.
 
 ### Attributs propres à chaque effet de Hâte — 0.93.19-dev — 1er décembre 2026
 

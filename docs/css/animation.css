@@ -2435,7 +2435,7 @@ opacity:1;
 .entitylootContainer .entity-loot-detail {
   transition: opacity 320ms ease, visibility 0s linear 360ms;
 }
-.entitylootContainer :is(.is-previewed, .is-selected) .entity-loot-detail {
+.entitylootContainer .is-previewed .entity-loot-detail {
   transition-delay: 0s;
 }
 .entitylootContainer .starter-section {
@@ -2443,12 +2443,12 @@ opacity:1;
   transform: translateY(8px);
   transition: opacity 300ms ease, transform 300ms ease;
 }
-.entitylootContainer :is(.is-previewed, .is-selected) .starter-section {
+.entitylootContainer .is-previewed .starter-section {
   opacity: 1;
   transform: none;
 }
-.entitylootContainer :is(.is-previewed, .is-selected) .starter-section--attack { transition-delay: 100ms; }
-.entitylootContainer :is(.is-previewed, .is-selected) .starter-section--equipment { transition-delay: 200ms; }
+.entitylootContainer .is-previewed .starter-section--attack { transition-delay: 100ms; }
+.entitylootContainer .is-previewed .starter-section--equipment { transition-delay: 200ms; }
 
 @keyframes starter-content-reveal {
   from { opacity: 0; transform: translateY(8px); }
