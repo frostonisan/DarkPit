@@ -5679,6 +5679,29 @@ display: flex;
             outline-offset: 3px;
         }
 
+.loot-collector-burst {
+    position: absolute;
+    inset: 0;
+    visibility: visible;
+    pointer-events: none;
+    z-index: 3;
+}
+
+.loot-collector-burst > .glitter-loot-container {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+}
+
+.loot-collector-burst .glitter-loot-container > .glitter-loot {
+    left: 50%;
+    top: 50%;
+    will-change: auto;
+}
+
 .item-collector-mark {
     position: absolute;
     inset: 0;

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.14.1-dev — 1er décembre 2026
+## Version actuelle : 0.93.15-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Apparition des butins et Collec chest — 0.93.15-dev — 1er décembre 2026
+
+Les récompenses ordinaires des coffres et dépouilles apparaissent dans leur ordre,
+une par une, à 110 ms d’intervalle. Les équipements obtenus grâce à Collectionneur
+arrivent ensuite : quinze étincelles de butin à la couleur de la statistique
+éclatent, puis l’équipement apparaît avec un pop-in. La présentation réutilise
+les particules existantes sans changer les tirages ni les récompenses enregistrées.
+
+La fermeture nettoie les animations et délais ; « Tout ramasser » passe la séquence.
+Le menu fonctionne pendant une pause du combat et respecte la préférence de
+réduction des animations. Dans Admin → Spawn → Misc, « Collec chest » crée par
+double clic ou glisser-déposer un coffre avec trois récompenses ordinaires et un
+équipement Collectionneur de démonstration, indépendamment du taux de butin réel.
 
 ### Repère visuel des butins Collectionneur — 0.93.14.1-dev — 1er décembre 2026
 

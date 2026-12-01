@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.93.14.1-dev';
+export const GAME_VERSION = '0.93.15-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { ENTITY_SIZE_OPTIONS, entitySizeInCells, setEntitySizeInCells, planEntityPlacements, releaseEntityFootprint, hexCoordonne, syncEntityFootprints } from "../board/controller.js";
@@ -8,6 +8,7 @@ import {
   isAdminMode, setAdminMode, getAvailablePlayerExperience, loadFromLocalStorage, saveToLocalStorage,
   armyAConfig, loadCurrentGameData, getOrCreateGameID, getVisibleHexes, purgeStatPreview,
   loadPlayerInfo, loadEquippedItems, addToEquippedItemsStorage, removeFromEquippedItemsStorage,
+  getChestStorage, CHESTS_STORAGE_KEY,
 } from "../storage/gameStorage.js";
 import { setBattleSlotCount, removeItem, isBattleConsumable, spawnBattleGroundItem, spawnAdminGroundSummon,
     setAdminGroundItemsInfinite, restoreBattleGroundItems, clearBattleGroundItems } from "../items/itemManager.js";
@@ -6533,7 +6534,8 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         position = null,
         statKey = null,
         crystalLevel = null,
-        amount = null
+        amount = null,
+        collectorDemo = false
     } = {}) => {
         if (!isAdminLevelActive()) return null;
 
@@ -6541,7 +6543,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             if (miscType === 'crystal') return spawnAdminGround({ side, position, crystal: true, statKey, crystalLevel, amount });
             const eventsApi = await import("../events/runtime.js");
             if (miscType === 'chest') {
-                return eventsApi.spawnChest({
+                const result = await eventsApi.spawnChest({
                     side,
                     status,
                     position,
@@ -6550,6 +6552,25 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
                     random: true,
                     eventKey: 'admin-spawn'
                 });
+                if (collectorDemo && result?.chest?.id) {
+                    // A fixed admin fixture, independent of the actual drop chance.
+                    const storage = getChestStorage();
+                    const chest = storage.chests.find(entry => String(entry.id) === String(result.chest.id));
+                    const equipment = ItemDetails.filter(item => item.itemType?.includes('stuff'));
+                    if (chest && equipment.length) {
+                        chest.loot.stuff = [false, true].map((collectorLoot, index) => {
+                            const template = equipment[index % equipment.length];
+                            const itemId = template.itemId ?? template.id ?? template.serial;
+                            return { lootInstanceId: `${chest.id}-collector-demo-${index}`, itemId, sourceId: itemId,
+                                lootType: 'stuff', collected: false, ...(collectorLoot ? { collectorLoot: true } : {}) };
+                        });
+                        chest.metadata = { ...chest.metadata, collectorDemo: true };
+                        chest.lootGeneratedAt ||= new Date().toISOString();
+                        saveToLocalStorage(CHESTS_STORAGE_KEY, storage);
+                        result.chest = chest;
+                    }
+                }
+                return result;
             }
 
             const corpseEntity = entity || getDefaultCorpseEntity();
@@ -6611,6 +6632,14 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             branchLabel: '>',
             branchAriaLabel: 'Options coffre',
             onBranchClick: () => openMiscType('chest')
+        }),
+        createRow({
+            label: 'Collec chest',
+            identity: 'Démo Collectionneur',
+            imageSrc: './media/assets/ui/picto-weapon-collector.svg',
+            draggable: true,
+            payload: () => ({ ...miscPayload('chest'), collectorDemo: true }),
+            onDoubleClick: () => spawnAdminMisc({ side: menuState.side, miscType: 'chest', collectorDemo: true })
         }),
         createRow({
             label: 'Corpse',
@@ -7133,6 +7162,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
                 statKey: payload.statKey ?? null,
                 crystalLevel: payload.crystalLevel ?? null,
                 amount: payload.amount ?? null,
+                collectorDemo: payload.collectorDemo === true,
                 position
             });
             return;

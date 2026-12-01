@@ -721,6 +721,15 @@ transition: all 0.5s ease-in-out;
   animation: glitterLootFloat var(--duration) ease-in-out infinite;
   animation-delay: var(--delay);
 }
+.loot-collector-burst .glitter-loot-container > .glitter-loot {
+  animation: lootCollectorBurst 540ms ease-out both;
+}
+@keyframes lootCollectorBurst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(0deg); }
+  12% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  65% { opacity: .9; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--burst-x)), calc(-50% + var(--burst-y))) scale(.2) rotate(var(--rotation)); }
+}
 .battle-ground-item {
   animation: battleGroundItemFloat 3.8s ease-in-out infinite;
 }

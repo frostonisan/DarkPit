@@ -170,6 +170,7 @@ try {
     });
     assert.deepEqual(cards,[[2,0],[3,0],[3,1]]);
     await page.locator('.loot-interface').waitFor({state:'visible'});
+    await page.waitForFunction(()=>[...document.querySelectorAll('.loot-interface [data-loot-reveal]')].every(node=>node.dataset.lootReveal==='ready'));
     assert.equal(await page.locator('#game-version').isVisible(),true);
     if(width===390)await page.waitForFunction(()=>document.querySelector('#game-shell')?.dataset.rotated==='true');
     await page.screenshot({path:resolve(output,`${width}-loot.png`)});

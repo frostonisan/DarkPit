@@ -11,6 +11,7 @@ import { damageImpact } from "../rendering/animations.js";
 import { getChestStorage, saveToLocalStorage, loadFromLocalStorage, CHESTS_STORAGE_KEY, getVisibleHexes } from "../storage/gameStorage.js";
 import { balanceData } from "../data/balanceData.js";
 import { getFinalWeaponCollectorBonus } from "../combat/statistics.js";
+import { revealLootRewards } from "../ui/lootReveal.js";
 
 // modularized-loot/loot/trace.js
 var LOOT_TRACE_PREFIX = "[LOOT TRACE]";
@@ -874,7 +875,7 @@ function openLootSourceInterface(sourceOrId, options = {}) {
   title.className = "loot-title";
   const titleText = document.createElement("div");
   titleText.className = "loot-title-text";
-  titleText.textContent = isCorpseSource(source) ? `D\xE9pouille de ${source.metadata?.sourceEntityName || source.sourceEntityName || "l\u2019ennemi"}` : "Contenu du coffre";
+  titleText.textContent = isCorpseSource(source) ? `D\xE9pouille de ${source.metadata?.sourceEntityName || source.sourceEntityName || "l\u2019ennemi"}` : source.metadata?.collectorDemo ? "Collec chest" : "Contenu du coffre";
   title.appendChild(titleText);
   const content = document.createElement("div");
   content.className = "loot-content";
@@ -913,11 +914,13 @@ function openLootSourceInterface(sourceOrId, options = {}) {
   else spawnChestCockroach(interfaceElement, { firstOpening: options.firstOpening === true });
   let interfaceClosed = false;
   let disconnectObserver = null;
+  let reveal = null;
   const closeLootInterface = () => {
     if (interfaceClosed) return;
     interfaceClosed = true;
     disconnectObserver?.disconnect();
     disconnectObserver = null;
+    reveal?.cancel();
     interfaceElement._cleanupCorpseBloodImpacts?.();
     interfaceElement._cleanupChestCockroach?.();
     interfaceElement.remove();
@@ -939,7 +942,7 @@ function openLootSourceInterface(sourceOrId, options = {}) {
     });
     disconnectObserver.observe(document.body, { childList: true, subtree: true });
   }
-  displayLootRewards(source, mosaic, description, {
+  reveal = displayLootRewards(source, mosaic, description, {
     collectSelectedButton,
     collectAllButton,
     onUpdated: options.onUpdated,
@@ -949,11 +952,12 @@ function openLootSourceInterface(sourceOrId, options = {}) {
 }
 function displayLootRewards(source, mosaic, description, controls) {
   const traceId = createLootTraceId(source.id, "interface");
-  const rewards = getRenderableLoot(source);
+  const rewards = getRenderableLoot(source).sort((a, b) => Number(a.collectorLoot === true) - Number(b.collectorLoot === true));
   const entries = /* @__PURE__ */ new Map();
   let selectedId = null;
   let collectionInProgress = false;
   const selectReward = (lootInstanceId) => {
+    if (entries.get(lootInstanceId)?.wrapper.inert) return;
     selectedId = lootInstanceId || null;
     for (const [id, entry] of entries) {
       const selected = id === selectedId;
@@ -978,7 +982,7 @@ function displayLootRewards(source, mosaic, description, controls) {
     collectingLootKeys.add(key);
     try {
       const entry = entries.get(lootInstanceId);
-      if (!entry) return false;
+      if (!entry || entry.wrapper.inert) return false;
       const inspected = inspectLootSource(source.id, lootInstanceId);
       if (!inspected.success) return false;
       const result = collectLootSource(source.id, lootInstanceId);
@@ -993,6 +997,7 @@ function displayLootRewards(source, mosaic, description, controls) {
         return false;
       }
       entries.delete(lootInstanceId);
+      reveal.remove(entry.wrapper);
       entry.wrapper.remove();
       if (selectedId === lootInstanceId) selectReward(null);
       const isEntity = result.category === "entities";
@@ -1037,6 +1042,7 @@ function displayLootRewards(source, mosaic, description, controls) {
   });
   controls.collectAllButton.addEventListener("click", () => {
     if (collectionInProgress || !entries.size) return;
+    reveal.finish();
     collectionInProgress = true;
     controls.collectSelectedButton.disabled = true;
     controls.collectAllButton.disabled = true;
@@ -1047,7 +1053,9 @@ function displayLootRewards(source, mosaic, description, controls) {
     controls.collectSelectedButton.disabled = !selectedId;
     updateState("Tout le contenu a \xE9t\xE9 ramass\xE9.");
   });
+  const reveal = revealLootRewards(mosaic, entries);
   updateState();
+  return reveal;
 }
 
 // modularized-loot/loot/reward-generator.js
