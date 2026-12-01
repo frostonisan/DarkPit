@@ -1211,20 +1211,9 @@ function addModifierValueToDelta(delta, stat, value) {
   }
 }
 
-export function calculateWeaponOrfevreActivePercentFromStats(stats = {}) {
-  if (Number(stats.weaponOrfevrePlus) > 0) return calculateStatSources(stats, 'weaponOrfevre', { effective: true }).value;
-  const directOrfevre = Math.max(0, Number(stats?.weaponOrfevre ?? 0) || 0);
-  const weaponMasteryValue = Math.max(0, Number(stats?.weaponMastery ?? 0) || 0);
-
-  if (weaponMasteryValue <= 0) {
-    return roundWeaponOrfevreContribution(directOrfevre);
-  }
-
-  const masteryBonus =
-    Number(calculateWeaponOrfevreWeaponMastery(null, weaponMasteryValue) || 0) +
-    Number(calculateWeaponOrfevreStrength(null, Math.max(0, Number(stats?.strength ?? 0) || 0)) || 0);
-
-  return roundWeaponOrfevreContribution(directOrfevre + masteryBonus);
+export function calculateWeaponOrfevreActivePercentFromStats(stats = {}, threshold) {
+  return roundWeaponOrfevreContribution(calculateStatSources(stats, 'weaponOrfevre',
+    { effective: true, seuilUmbra: threshold }).value);
 }
 
 export function buildWeaponOrfevreStuffModifier(rawDelta = {}, activePercent = 0) {
@@ -1338,7 +1327,7 @@ export function getWeaponOrfevrePreviewActivePercent(entite) {
       (Number(source.weaponMastery ?? 0) || 0) +
       (Number(preview.weaponMastery ?? 0) || 0),
     strength: previewStrength,
-  });
+  }, getUmbraThreshold(entite));
 }
 
 export function getStuffWeaponOrfevreBoostDetails(entite, itemOrDelta, options = {}) {
@@ -1652,11 +1641,9 @@ function refreshDerivedDurable(entite, baseStats, { stuffByIdOverride = null } =
   else delete entite.modifierStats.durable.derived.extraLife;
   
 const weaponMasteryPts = Number(primary.weaponMastery ?? 0) || 0;
-const strengthPts = Number(primary.strength ?? 0) || 0;
 
 const chargeBonus = weaponMasteryPts > 0
-  ? calculateWeaponMasteryCharge(null, weaponMasteryPts) +
-    weaponMasteryChargeStrenghtRatioBonus(null, strengthPts)
+  ? calculateWeaponMasteryCharge(entite, weaponMasteryPts)
   : 0;
 
 if (chargeBonus > 0) {
@@ -1987,7 +1974,7 @@ export function recomputeEntityStats(entite, options = {}) {
     strength: rawBasePlusMods.strength ?? 0,
   };
   const weaponOrfevreStuffPercent =
-    calculateWeaponOrfevreActivePercentFromStats(weaponOrfevreSourceStats);
+    calculateWeaponOrfevreActivePercentFromStats(weaponOrfevreSourceStats, getUmbraThreshold(entite));
   const effectiveStuff = buildWeaponOrfevreStuffModifiersById(
     entite.modifierStats.durable.stuff.byId,
     weaponOrfevreStuffPercent
@@ -2041,13 +2028,13 @@ const weaponMasteryValue = Number(basePlusMods.weaponMastery || 0);
 if (weaponMasteryValue > 0) {
   basePlusMods.weaponOrfevre =
     Number(basePlusMods.weaponOrfevre || 0) +
-    Number(calculateWeaponOrfevreWeaponMastery({ stats: basePlusMods }, weaponMasteryValue) || 0) +
-    Number(calculateWeaponOrfevreStrength({ stats: basePlusMods }) || 0);
+    Number(calculateWeaponOrfevreWeaponMastery({ stats: basePlusMods, seuilUmbra: getUmbraThreshold(entite) }, weaponMasteryValue) || 0) +
+    Number(calculateWeaponOrfevreStrength({ stats: basePlusMods, seuilUmbra: getUmbraThreshold(entite) }) || 0);
 
   basePlusMods.weaponCollector =
     Number(basePlusMods.weaponCollector || 0) +
-    Number(calculateWeaponMasteryTrophyChance({ stats: basePlusMods }, weaponMasteryValue) || 0) +
-    Number(calculateWeaponMasteryTrophyStrengthBonus({ stats: basePlusMods }) || 0);
+    Number(calculateWeaponMasteryTrophyChance({ stats: basePlusMods, seuilUmbra: getUmbraThreshold(entite) }, weaponMasteryValue) || 0) +
+    Number(calculateWeaponMasteryTrophyStrengthBonus({ stats: basePlusMods, seuilUmbra: getUmbraThreshold(entite) }) || 0);
 }
 
 // const hasteValue = Number(basePlusMods.haste || 0);
@@ -2284,8 +2271,9 @@ function getChargeMalusEquipmentIds(entity, byId) {
   const protectedIds = new Set();
   const generatedCharge = overrides => {
     const primary = applyModifiers(entity.baseStats, entity.modifierStats, { includeDerived: false, stuffByIdOverride: overrides });
+    applyDirectingPointLimits(entity, primary);
     return Number(primary.weaponMastery) > 0
-      ? calculateWeaponMasteryCharge(null, primary.weaponMastery) + weaponMasteryChargeStrenghtRatioBonus(null, primary.strength || 0)
+      ? calculateWeaponMasteryCharge(entity, primary.weaponMastery)
       : 0;
   };
   const currentGenerated = generatedCharge(byId);
@@ -2293,7 +2281,7 @@ function getChargeMalusEquipmentIds(entity, byId) {
     if (negativeModifierParts(delta.charge).length) { protectedIds.add(id); continue; }
     const withoutMalus = { ...delta };
     let indirect = false;
-    for (const key of ['strength', 'weaponMastery']) {
+    for (const key of ['weaponMastery']) {
       if (!negativeModifierParts(delta[key]).length) continue;
       indirect = true;
       withoutMalus[key] = typeof delta[key] === 'number' ? 0
@@ -2311,13 +2299,14 @@ export function getEquipmentSlotKeys(entity) {
 
 export function normalizeStuffSlots(entity, charge = 0, { preserve = true, persistEquipment = true, protectedIds = new Set() } = {}) {
   const prev = (entity.stuff && typeof entity.stuff === 'object') ? entity.stuff : {};
-  const slotCount = Math.max(0, Math.round(Number(charge) || 0));
+  const maxSlots = balanceData.weaponMastery.charge.max;
+  const slotCount = Math.max(0, Math.min(maxSlots, Math.round(Number(charge) || 0)));
   const slots = {};
   const allowed = new Set();
   const removedEquippedIds = [];
   if (preserve) {
     for (const slotKey of getEquipmentSlotKeys(entity)) {
-      if (prev[slotKey]?.some(id => protectedIds.has(id))) allowed.add(slotKey);
+      if (allowed.size < maxSlots && prev[slotKey]?.some(id => protectedIds.has(id))) allowed.add(slotKey);
     }
   }
   for (let i = 1; allowed.size < slotCount; i++) allowed.add(`slot${i}`);
@@ -2343,7 +2332,7 @@ export function normalizeStuffSlots(entity, charge = 0, { preserve = true, persi
     for (const [slotKey, rawSlot] of Object.entries(prev)
       .sort(([a], [b]) => Number(b.slice(4)) - Number(a.slice(4)))) {
       if (!allowed.has(slotKey)) {
-        if (removedEquippedIds.length === 0) collectRemovedIds(rawSlot);
+        if (removedEquippedIds.length === 0 || Object.keys(slots).length >= maxSlots) collectRemovedIds(rawSlot);
         else if (Array.isArray(rawSlot) && rawSlot.length) slots[slotKey] = rawSlot;
       }
     }
@@ -2496,21 +2485,12 @@ export function calculateTranscendenceExtraLife(points, limit) {
   return globalThis.umbraProgression.transcendenceExtraLifeDetails(points, limit).value;
 }
 
-export function calculateWeaponMasteryCharge(entite, value) {
-  const cfg = balanceData.weaponMastery.charge;
-  const sourceValue =
-    value ??
-    (typeof entite === "number" ? entite : getSafe(entite, "weaponMastery", 0));
-
-  const weaponMastery = Math.max(
-    0,
-    Math.floor(Number(sourceValue) || 0)
-  );
-
-  if (weaponMastery <= 0) return 0;
-
-  return Math.floor(weaponMastery / cfg.masteryDivisor) + cfg.masteryBaseBonus;
+export function calculateWeaponMasteryCharge(entity, value) {
+  const points = value ?? (typeof entity === 'number' ? entity : getSafe(entity, 'weaponMastery', 0));
+  return globalThis.umbraProgression.weaponMasteryDetails('charge', points, 0, 0, 0,
+    getUmbraThreshold(entity)).generated;
 }
+
 export function getBloodThirstyPercent(valueOrEntite) {
   return Number(
     typeof valueOrEntite === "number"

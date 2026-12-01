@@ -314,6 +314,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     { key:'integrite', name:'Intégrité', axis:'intelligence', role:'Défense' },
     { key:'haste', name:'Hâte', axis:'intelligence', role:'Utilitaire' },
     { key:'occultism', name:'Occultisme', axis:'agility', role:'Défense · niveau 3' },
+    { key:'weaponMastery', name:'Maîtrise d’arme', axis:'strength', role:'Utilitaire · niveau 3' },
     { key:'mysticism', name:'Mysticisme', axis:'intelligence', role:'Utilitaire · niveau 3' },
     { key:'finesse', name:'Finesse', axis:'agility', role:'Attaque' },
     { key:'criticalPower', name:'Puissance critique', axis:'agility', role:'Attaque · niveau 2' },
@@ -322,6 +323,12 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     { key:'vision', name:'Vision', axis:'agility', role:'Utilitaire' },
   ];
   const EFFECTS = [
+    ...[
+      ['charge','Charge','charge','',true,'Passive exclusive : augmente les emplacements, avec 18 au total au maximum.'],
+      ['weaponOrfevre','Orfèvre armurier','orfevre',' %',false,'Renforce les équipements ; la Force apporte le renforcement de la version + ou X.'],
+      ['weaponCollector','Collectionneur de guerre','trophy',' %',false,'Bonus de collection ; la Force apporte le renforcement de la version + ou X.'],
+    ].map(([key,name,parameter,unit,uniquePassive,description])=>({key,name,parameter,unit,uniquePassive,description,
+      source:'weaponMastery',type:'power',attribute:'strength',coefficient:0,gift:0,derivedOnly:uniquePassive})),
     ...[
       ['occultismInvisibilityChance','Invisibilité','invisibility',' %',[50,15,2],'Chance de devenir invisible pendant la préparation.'],
       ['occultismTargetableChance','Évitement du ciblage','avoidance',' %',[90,10,2],'Chance d’échapper au ciblage avant détection adverse ; la dernière cible reste ciblable.'],
@@ -588,6 +595,14 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         attributeGain=spec.key==='fatalSurvival'&&u>0?nearest(60*(1-(1-Math.min(attributeValue,150)/150)**2),1):0;
         generated=native+attributeGain;common=0;
       }
+      if(spec.source==='weaponMastery') {
+        if(spec.parameter==='charge') { native=u>0?Math.floor(u/10)+1:0; attributeGain=u>0?Math.floor(attributeValue/20):0; }
+        else if(spec.parameter==='orfevre') {
+          native=u>0?(u<=120?Math.floor(u/5)+1:25+Math.round((u-120)/10)):0;
+          attributeGain=active&&attributeValue>0?(attributeValue<=100?Math.max(1,Math.round(attributeValue/10)):10+Math.round((attributeValue-100)/20)):0;
+        } else { native=u>0?5+Math.round((u-1)*30/149):0; attributeGain=active?Math.round(attributeValue*5/150):0; }
+        generated=native+attributeGain;common=0;
+      }
       // Presence did not exist in the frozen historical rules.
       if(spec.key==='imposingPresence')native=generated=points=attributeGain=0;
       if(['mysticism','occultism'].includes(spec.source)) {
@@ -617,6 +632,22 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       [key,live.calculateStatPointLimit(number(value),0,0,limit).value]));
     const snapshot=calculateCurrent({...input,attributes,umbras});
     for(const spec of EFFECTS) {
+      if(spec.source==='weaponMastery') {
+        const row=snapshot.results[spec.key], used=umbras.weaponMastery||0, a=attributes.strength||0;
+        const d=live.weaponMasteryDetails(spec.parameter,used,a,row.fixed,row.plus,limit),cfg=live.weaponMastery[spec.parameter];
+        Object.assign(row,{updated:true,ratioPercent:true,weaponDetails:d,unit:spec.unit,
+          u:number(input.umbras?.weaponMastery),umbraUsed:used,active:used>0||row.plus>0,
+          attributeUsed:a,attributeValue:a,attributeGain:d.attribute.value,attributeBase:spec.uniquePassive?0:cfg.ratio,
+          umbraBase:spec.uniquePassive?cfg.ratio:0,multiplier:live.getProgressiveRatio(used,'weaponMastery',limit),
+          nativeGain:d.source.value,generated:d.generated,common:0,gift:0,giftRate:0,
+          total:d.value,uncapped:d.generated+row.fixed+row.plus,cap:d.max,capped:d.value>=d.max,
+          capLoss:Math.max(0,d.generated+row.fixed+row.plus-d.value),criticalParts:[d.source,d.attribute],
+          fixedApplied:d.normalApplied,plusApplied:d.plusApplied,coefficient:d.attribute.compact.multiplier.value,
+          state:spec.uniquePassive?'normal':used>0?'X':row.plus>0?'+':'normal',
+          pointLimit:live.calculateStatPointLimit(number(input.umbras?.weaponMastery),0,0,limit),
+          attributePointLimit:live.calculateStatPointLimit(number(input.attributes?.strength),0,0,limit)});
+        continue;
+      }
       if(spec.source==='haste') {
         const row=snapshot.results[spec.key],used=umbras.haste||0,a=attributes.intelligence||0;
         const cfg=live.haste.effects[spec.key],detail=live.hasteDetails(spec.key,used,a,row.fixed,row.plus,limit);
@@ -1142,7 +1173,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     const row=document.createElement('tr'); row.dataset.entry=item.id;
     const title=document.createElement('button'); title.type='button'; title.className='effect-name'; title.dataset.detail=item.id;
     title.setAttribute('aria-controls',domId(`detail-${item.id}`)); title.textContent=item.name;
-    const name=cell('Élément',title), source=document.createElement('span'); source.className='source-name'; source.textContent=item.kind==='umbra'&&['mysticism','occultism'].includes(item.key)?'Umbra · niveau 3':item.kind==='umbra'&&['criticalPower','resilience','equilibre','vivacite','robustness','astrality'].includes(item.key)?'Umbra · niveau 2':kindNames[item.kind]; name.append(source); row.append(name);
+    const name=cell('Élément',title), source=document.createElement('span'); source.className='source-name'; source.textContent=item.kind==='umbra'&&['mysticism','occultism','weaponMastery'].includes(item.key)?'Umbra · niveau 3':item.kind==='umbra'&&['criticalPower','resilience','equilibre','vivacite','robustness','astrality'].includes(item.key)?'Umbra · niveau 2':kindNames[item.kind]; name.append(source); row.append(name);
     const points=cell('Points');
     if(item.group)points.append(stepper(item.group,item.key,state[item.group][item.key]||0,item.name,item.spec.unit?.includes('%')?.1:1));
     else { points.textContent='Calculés'; points.className='muted'; }
@@ -1161,6 +1192,12 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   }
   function withUmbra(key,value) { return {...state,umbras:{...state.umbras,[key]:value}}; }
   function formula(row,snapshot) {
+    if(row.weaponDetails) {
+      const d=row.weaponDetails,cfg=globalThis.umbraProgression.weaponMastery[d.key];
+      return `Score : ${fmt(d.count)} × ${fmt(d.ratio,6)} = ${fmt(d.weight,6)} ; ${d.base} + (${cfg.max} − ${cfg.base}) × score / (${cfg.constant} + score) = ${fmt(d.raw,6)}${cfg.unit}${d.key==='charge'?' ; arrondi au plus proche, 18 emplacements au total au maximum.':''}`;
+    }
+    if(row.source==='weaponMastery'&&snapshot.mode==='current')return `Ancien barème par paliers : ${fmt(row.nativeGain)} de Maîtrise d’arme + ${fmt(row.attributeGain)} de Force = ${fmt(row.generated)}${row.unit}.`;
+
     if(['mysticism','occultism'].includes(row.source)&&snapshot.mode==='current') {
       const [base,bonus,power]=row.historical;
       return row.active?`${base} + ${bonus} × (1 − (1 − min(${names[row.attribute]} / 150, 1))^${power}) = ${fmt(row.total,6)}${row.unit}`:`Capacité inactive sans ${names[row.source]}.`;
@@ -1465,6 +1502,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   }
   function majSummary(row,snapshot) {
     const f=value=>fmt(value,6),p=row.pointLimit,a=row.attributePointLimit,parts=Lab.contributions(row,snapshot.mode);
+    if(row.weaponDetails)return `<div class="ratio-breakdown umbra-breakdown" data-umbra-breakdown="${row.key}"><b>${row.name}${row.uniquePassive?' · Passive exclusive':row.state==='normal'?'':' '+row.state} · New</b><br>${formula(row,snapshot)}<br>Contribution de l’Umbra : ${f(parts.umbra)}${row.unit}<br>Total : ${f(row.total)}${row.unit}</div>`;
     if(row.passiveDetails) {
       const d=row.passiveDetails;
       return `<div class="ratio-breakdown umbra-breakdown" data-umbra-breakdown="${row.key}"><b>${row.name} · ${names[row.source]} · New</b><br>${names[row.source]} : ${f(p.natural)} saisis → ${f(p.value)} retenus ; ${names[row.attribute]} : ${f(a.natural)} → ${f(a.value)}. Limite ${f(p.limit)}.<br>${formula(row,snapshot)}<br>Base : ${f(d.base)}${d.unit} ; ${names[row.source]} : ${f(d.source.value)}${d.unit} ; ${names[row.attribute]} : ${f(d.attribute.value)}${d.unit}.<br><strong>Total : ${f(d.value)}${d.unit}</strong> · ${d.max==null?'sans plafond':`limite ${f(d.max)}${d.unit} à l’infini`}.</div>`;

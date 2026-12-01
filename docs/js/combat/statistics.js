@@ -2871,82 +2871,28 @@ export function getTrailerChance(entiteOrValue) {
   ) || 0;
 }
 
-export function calculateWeaponOrfevreWeaponMastery(entite, value) {
-  const cfg = balanceData.weaponOrfevre.fromWeaponMastery;
-  const weaponMastery = Math.max(
-    0,
-    Math.floor(Number(value ?? getSafe(entite, "weaponMastery", 0)) || 0)
-  );
-
-  if (weaponMastery <= 0) return 0;
-
-  if (weaponMastery <= cfg.earlyCap) {
-    return Math.floor(weaponMastery / cfg.earlyDivisor) + cfg.earlyBaseBonus;
-  }
-
-  return cfg.lateBaseBonus + Math.round((weaponMastery - cfg.earlyCap) / cfg.lateDivisor);
+function weaponMasteryDetail(entity, key, points, strength) {
+  return globalThis.umbraProgression.weaponMasteryDetails(key,
+    points ?? getSafe(entity, 'weaponMastery', 0), strength ?? getSafe(entity, 'strength', 0),
+    0, 0, globalThis.umbraProgression.getUmbraThreshold(entity));
 }
-
-export function calculateWeaponOrfevreStrength(entite, value) {
-  const cfg = balanceData.weaponOrfevre.fromStrength;
-  const strength = Math.max(
-    0,
-    Math.floor(Number(value ?? getSafe(entite, "strength", 0)) || 0)
-  );
-
-  if (strength <= 0) return 0;
-
-  if (strength <= cfg.earlyCap) {
-    return Math.max(cfg.earlyMinBonus, Math.round(strength / cfg.earlyDivisor));
-  }
-
-  return cfg.lateBaseBonus + Math.round((strength - cfg.earlyCap) / cfg.lateDivisor);
+export function calculateWeaponOrfevreWeaponMastery(entity, value) {
+  return weaponMasteryDetail(entity, 'orfevre', value).source.value;
 }
-
-export function calculateWeaponOrfevreBonus(entite) {
-  const weaponMastery = Number(getSafe(entite, "weaponMastery", 0)) || 0;
-  if (weaponMastery <= 0) return 0;
-
-  const weaponMasteryBonus = calculateWeaponOrfevreWeaponMastery(entite);
-  const strengthBonus = calculateWeaponOrfevreStrength(entite);
-
-  return weaponMasteryBonus + strengthBonus;
+export function calculateWeaponOrfevreStrength(entity, value) {
+  return weaponMasteryDetail(entity, 'orfevre', undefined, value).attribute.value;
 }
-
-export function calculateWeaponMasteryTotalTrophyChance(entite, value) {
-  const weaponMasteryValue = Math.max(
-    0,
-    Math.floor(Number(value ?? getSafe(entite, "weaponMastery", 0)) || 0)
-  );
-
-  if (weaponMasteryValue <= 0) return 0;
-
-  return (
-    calculateWeaponMasteryTrophyChance(entite, weaponMasteryValue) +
-    calculateWeaponMasteryTrophyStrengthBonus(entite)
-  );
+export function calculateWeaponOrfevreBonus(entity) {
+  return weaponMasteryDetail(entity, 'orfevre').generated;
 }
-export function calculateWeaponMasteryTrophyChance(entite, value) {
-  const cfg = balanceData.weaponMastery.trophy;
-  const weaponMastery = Math.max(
-    0,
-    Math.floor(Number(value ?? getSafe(entite, "weaponMastery", 0)) || 0)
-  );
-
-  if (weaponMastery <= 0) return 0;
-
-  return cfg.basePercent + Math.round((weaponMastery - 1) * (cfg.masteryMaxBonusPercent / cfg.masteryRange));
+export function calculateWeaponMasteryTotalTrophyChance(entity, value) {
+  return weaponMasteryDetail(entity, 'trophy', value).generated;
 }
-export function calculateWeaponMasteryTrophyStrengthBonus(entite, value) {
-  const cfg = balanceData.weaponMastery.trophy;
-  const strength = Math.max(
-    0,
-    Math.floor(Number(value ?? getSafe(entite, "strength", 0)) || 0)
-  );
-
-  if (strength <= 0) return 0;
-
-  return Math.round(strength * (cfg.strengthMaxPercent / cfg.strengthCap));
+export function calculateWeaponMasteryTrophyChance(entity, value) {
+  return weaponMasteryDetail(entity, 'trophy', value).source.value;
+}
+export function calculateWeaponMasteryTrophyStrengthBonus(entity, value) {
+  return weaponMasteryDetail(entity, 'trophy', undefined, value).attribute.value;
 }
 export function getFinalWeaponOrfevreBonus(entite) {
   return Number(getSafe(entite, "weaponOrfevre", 0)) || 0;
@@ -2955,32 +2901,11 @@ export function getFinalWeaponOrfevreBonus(entite) {
 export function getFinalWeaponCollectorBonus(entite) {
   return Number(getSafe(entite, "weaponCollector", 0)) || 0;
 }
-export function calculateChargeEquipmentSlots(entite, value) {
-  return Math.max(
-    0,
-    Math.round(Number(value ?? getSafe(entite, "charge", 0)) || 0)
-  );
+export function calculateChargeEquipmentSlots(entity, value) {
+  return Math.max(0, Math.min(balanceData.weaponMastery.charge.max,
+    Math.round(Number(value ?? getSafe(entity, 'charge', 0)) || 0)));
 }
-export function weaponMasteryChargeStrenghtRatioBonus(entite, value) {
-  const cfg = balanceData.weaponMastery.charge;
-  const sourceValue =
-    value ??
-    (typeof entite === "number" ? entite : getSafe(entite, "strength", 0));
-
-  const strength = Math.max(
-    0,
-    Math.floor(Number(sourceValue) || 0)
-  );
-
-  return Math.floor(strength / cfg.strengthDivisor);
-}
-export function calculateWeaponMasteryTotalChargeBonus(entite, value) {
-  const weaponMasteryValue = Number(value ?? getSafe(entite, "weaponMastery", 0)) || 0;
-
-  if (weaponMasteryValue <= 0) return 0;
-
-  return (
-    calculateWeaponMasteryCharge(entite, weaponMasteryValue) +
-    weaponMasteryChargeStrenghtRatioBonus(entite)
-  );
+export function weaponMasteryChargeStrenghtRatioBonus() { return 0; }
+export function calculateWeaponMasteryTotalChargeBonus(entity, value) {
+  return weaponMasteryDetail(entity, 'charge', value).generated;
 }

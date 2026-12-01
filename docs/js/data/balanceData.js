@@ -344,25 +344,7 @@ export const balanceData = {
     },
   },
 
-  weaponMastery: {
-    // Pilote calculateWeaponMasteryCharge/weaponMasteryChargeStrenghtRatioBonus :
-    // Maîtrise d'arme et Force augmentent les emplacements d'équipement.
-    charge: {
-      masteryDivisor: 10,
-      masteryBaseBonus: 1,
-      strengthDivisor: 20,
-    },
-
-    // Pilote calculateWeaponMasteryTrophy* :
-    // Maîtrise d'arme et Force alimentent le collectionneur/trophée.
-    trophy: {
-      basePercent: 5,
-      masteryMaxBonusPercent: 30,
-      masteryRange: 149,
-      strengthCap: 150,
-      strengthMaxPercent: 5,
-    },
-  },
+  weaponMastery: globalThis.umbraProgression.weaponMastery,
 
   weaponOrfevre: {
     // Pilote calculateWeaponOrfevre* et l'amplification des contributions positives de stuff :
@@ -370,20 +352,6 @@ export const balanceData = {
     equipmentAmplification: {
       detailPrecision: 100,
       effectivePrecision: 1,
-    },
-    fromWeaponMastery: {
-      earlyCap: 120,
-      earlyDivisor: 5,
-      earlyBaseBonus: 1,
-      lateBaseBonus: 25,
-      lateDivisor: 10,
-    },
-    fromStrength: {
-      earlyCap: 100,
-      earlyDivisor: 10,
-      earlyMinBonus: 1,
-      lateBaseBonus: 10,
-      lateDivisor: 20,
     },
   },
 

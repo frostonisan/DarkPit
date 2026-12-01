@@ -475,6 +475,7 @@ adjectif:"",
    },{ 
     name: "Charge",  
     key: "charge",  
+    uniquePassive: true,
 	nature:"statistic",
     attribut: "null",  
     type: "special",  

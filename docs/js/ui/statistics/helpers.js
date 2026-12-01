@@ -243,7 +243,7 @@ function placeHelperInBounds(helperEl, anchorEl, { offset = 5, margin = 8, prese
   const anchor = overlayRect(helperEl, anchorEl);
   const bounds = getVisibleHelperBounds(helperEl, anchorEl, anchor);
   const nested = Boolean(helperEl._parentHelper?.isConnected);
-  const naturalCard = helperEl.classList.contains('umbra-helper-card') && ['bloodFury', 'ambidextry', 'esoterism', 'mysticism', 'occultism'].includes(helperEl.dataset.stat);
+  const naturalCard = helperEl.classList.contains('umbra-helper-card') && ['bloodFury', 'ambidextry', 'esoterism', 'mysticism', 'occultism', 'weaponMastery'].includes(helperEl.dataset.stat);
   const width = Math.max(1, bounds.right - bounds.left - margin * 2);
   const previousTop = preservePosition ? parseFloat(helperEl.style.top) : NaN;
   const previousLeft = preservePosition ? parseFloat(helperEl.style.left) : NaN;

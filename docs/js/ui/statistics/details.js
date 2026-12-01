@@ -2246,44 +2246,15 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       break;
     }
     case 'weaponMastery': {
-      const cfg = balanceData.weaponMastery;
-      const points = Math.max(0, Math.floor(value));
-      const strength = Math.max(0, Math.floor(read('strength')));
-      add('weaponMasteryChargeBonus', 'charge', [
-        withArithmetic(part(statKey, result.weaponMasteryChargeBrutRatioBonus,
-          ['floor(', input(statKey, points), '/', constant(cfg.charge.masteryDivisor), ')', '+', constant(cfg.charge.masteryBaseBonus)], '', points > 0),
-          [input(statKey, points), '×', coefficient(statKey, 1 / cfg.charge.masteryDivisor), '+', fixedTerm(cfg.charge.masteryBaseBonus)]),
-        part('strength', result.weaponMasteryChargeStrengthRatioBonus, withSimpleProduct(
-          ['floor(', input('strength', strength), '/', constant(cfg.charge.strengthDivisor), ')'],
-          input('strength', strength), token('strength', 1 / cfg.charge.strengthDivisor)), '', value > 0),
-      ], '');
-      const mastery = balanceData.weaponOrfevre.fromWeaponMastery;
-      const force = balanceData.weaponOrfevre.fromStrength;
-      const ownedPoints = Math.max(0, Math.floor(current));
-      const masteryFormula = ownedPoints <= mastery.earlyCap
-        ? ['floor(', input(statKey, ownedPoints), '/', constant(mastery.earlyDivisor), ')', '+', constant(mastery.earlyBaseBonus)]
-        : [constant(mastery.lateBaseBonus), '+', '(', input(statKey, ownedPoints), '-', constant(mastery.earlyCap), ')', '/', constant(mastery.lateDivisor)];
-      const strengthFormula = strength <= force.earlyCap
-        ? ['max(', constant(force.earlyMinBonus), ',', input('strength', strength), '/', constant(force.earlyDivisor), ')']
-        : [constant(force.lateBaseBonus), '+', '(', input('strength', strength), '-', constant(force.earlyCap), ')', '/', constant(force.lateDivisor)];
-      const masteryDetail = ownedPoints <= mastery.earlyCap
-        ? [input(statKey, ownedPoints), '×', coefficient(statKey, 1 / mastery.earlyDivisor, percent), '+', fixedTerm(mastery.earlyBaseBonus, percent)]
-        : [fixedTerm(mastery.lateBaseBonus, percent), '+', '(', input(statKey, ownedPoints), '−', fixedTerm(mastery.earlyCap), ')', '×', coefficient(statKey, 1 / mastery.lateDivisor, percent)];
-      const strengthDetail = strength <= force.earlyCap
-        ? [input('strength', strength), '×', coefficient('strength', 1 / force.earlyDivisor, percent)]
-        : [fixedTerm(force.lateBaseBonus, percent), '+', '(', input('strength', strength), '−', fixedTerm(force.earlyCap), ')', '×', coefficient('strength', 1 / force.lateDivisor, percent)];
-      add('weaponOrfevreBonus', 'weaponOrfevre', [
-        withArithmetic(part(statKey, calculateWeaponOrfevreWeaponMastery(entite), masteryFormula), masteryDetail),
-        withArithmetic(part('strength', result.weaponOrfevreStrength, strength > 0 ? strengthFormula : [input('strength', 0)]), strengthDetail,
-          active && strength > 0 && strength <= force.earlyCap ? force.earlyMinBonus : undefined),
-      ]);
-      add('weaponMasteryTrophyChance', 'weaponCollector', [
-        withArithmetic(part(statKey, result.weaponMasteryTrophyWeaponMasteryBonus,
-          [constant(cfg.trophy.basePercent), '+', '(', input(statKey, points), '-', constant(1), ')', '*', '(', constant(cfg.trophy.masteryMaxBonusPercent), '/', constant(cfg.trophy.masteryRange), ')'], percent, points > 0),
-          [fixedTerm(cfg.trophy.basePercent, percent), '+', '(', input(statKey, points), '−', fixedTerm(1), ')', '×',
-            coefficient(statKey, cfg.trophy.masteryMaxBonusPercent / cfg.trophy.masteryRange, percent)]),
-        part('strength', result.weaponMasteryTrophyStrengthBonus, [input('strength', strength), '*', token('strength', cfg.trophy.strengthMaxPercent / cfg.trophy.strengthCap)], percent, points > 0),
-      ]);
+      for (const [target, id] of [['charge', 'weaponMasteryChargeBonus'],
+        ['weaponOrfevre', 'weaponOrfevreBonus'], ['weaponCollector', 'weaponMasteryTrophyChance']]) {
+        const row = (value === current ? getStatSystemResult(entite, target) : null) || calculateStatSources({
+          ...(entite?.baseStats ? getStatSystemInputs(entite) : entite?.stats), weaponMastery: value, strength: read('strength') }, target,
+          { effective: true, seuilUmbra: globalThis.umbraProgression.getUmbraThreshold(entite) });
+        const total = buildStatSystemModel(row, entite);
+        calculations[target + 'Total'] = total;
+        calculations[id] = total.contributions.find(part => part.kind === 'umbra');
+      }
       break;
     }
   }

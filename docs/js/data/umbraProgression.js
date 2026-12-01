@@ -5,6 +5,39 @@
   'use strict';
   if (globalThis.umbraProgression) return;
   const defaultUmbraThreshold = 150;
+  // Fixed calibration, independent of the entity threshold. Charge uses the
+  // Umbra alone; the two autonomous improvements use Force. At 150 points:
+  // 9 slots (rounded), 41% equipment efficiency and 40% collection bonus.
+  const weaponMastery = {
+    charge: { base: 1, max: 18, constant: 98, ratio: (98 * 22 / 27) / (150 * 1.85), stat: 'weaponMastery', unit: '' },
+    orfevre: { base: 1, max: 100, constant: 98, ratio: (98 * 40 / 59) / (150 * 1.85), stat: 'strength', unit: ' %' },
+    trophy: { base: 5, max: 99, constant: 98, ratio: (98 * 35 / 59) / (150 * 1.85), stat: 'strength', unit: ' %' },
+  };
+  function weaponMasteryDetails(key, points, strength = 0, normal = 0, plus = 0, limit = defaultUmbraThreshold) {
+    const cfg = weaponMastery[key], charge = key === 'charge';
+    points = Math.max(0, capacity(points)); strength = Math.max(0, capacity(strength));
+    normal = capacity(normal); plus = charge ? 0 : capacity(plus);
+    const active = points > 0, enabled = active || (!charge && plus > 0);
+    const count = charge ? points : strength;
+    const ratio = cfg.ratio * (active ? getProgressiveRatio(count, cfg.stat, limit) : 1);
+    const weight = enabled ? Math.min(Number.MAX_VALUE, count * ratio) : 0;
+    const base = active ? cfg.base : 0;
+    const bonus = weight > 0 ? (cfg.max - cfg.base) / (1 + cfg.constant / weight) : 0;
+    const raw = base + bonus;
+    const generated = charge ? Math.round(raw) : raw;
+    // Charge debt remains signed; slot allocation clamps it separately.
+    // Direct equipment efficiency may exceed the Umbra's own asymptote.
+    const maximum = key === 'orfevre' ? Infinity : cfg.max;
+    const pool = n => charge ? Math.min(maximum, Math.round(n)) : Math.max(0, Math.min(maximum, n));
+    const fixed = pool(generated + normal), value = pool(generated + normal + plus);
+    const part = (stat, n, amount) => ({ stat, value: amount, unit: cfg.unit, rounded: false,
+      compact: { source: { stat, value: n }, multiplier: { stat, value: n > 0 ? amount / n : 0, decimals: 6 } } });
+    return { key, points, strength, limit, active, base, raw, generated, value, weight, ratio, count,
+      max: maximum, generationMax: cfg.max, constant: cfg.constant, unit: cfg.unit,
+      normalApplied: fixed - generated, plusApplied: value - fixed,
+      source: charge ? part('weaponMastery', points, generated) : { stat: 'neutral', value: base, unit: cfg.unit, fixed: true },
+      attribute: part('strength', strength, charge ? 0 : bonus) };
+  }
   function getUmbraThreshold(entity) {
     const threshold = Number(entity?.seuilUmbra ?? defaultUmbraThreshold);
     return Number.isFinite(threshold) && threshold >= 0 ? threshold : defaultUmbraThreshold;
@@ -18,7 +51,7 @@
       // Un cycle garde sa largeur propre. +85 % de la base sur un cycle normal.
       curve: { profile: 'exp', intensity: 2.5, gainPercent: 85, residualPercent: 0.05 },
       // Surcharges indépendantes possibles : ex. strength: { intensity: 3 }.
-      curves: { haste: {}, mysticism: {}, esoterism: {}, ambidextry: {}, bloodFury: {}, strength: {}, vigueur: {}, intelligence: {}, esprit: {}, agility: {}, finesse: {}, constitution: {}, integrite: {}, adresse: {}, vision: {}, criticalPower: {}, resilience: {}, equilibre: {}, vivacite: {}, robustness: {}, astrality: {} },
+      curves: { weaponMastery: {}, haste: {}, mysticism: {}, esoterism: {}, ambidextry: {}, bloodFury: {}, strength: {}, vigueur: {}, intelligence: {}, esprit: {}, agility: {}, finesse: {}, constitution: {}, integrite: {}, adresse: {}, vision: {}, criticalPower: {}, resilience: {}, equilibre: {}, vivacite: {}, robustness: {}, astrality: {} },
     };
   // Conversions physique et magique indépendantes de la limite d'acquisition.
   const resistanceCurve = { constant: 150, physicalConstant: 70, magicalConstant: 70, maxPercent: 99 };
@@ -679,7 +712,7 @@
     blood, bloodThirstyDetails, bloodFuryExecutionDetails,
     esoterism, esoterismChanceDetails, esoterismReductionDetails, esoterismPiercingDetails, esoterismCooldownDetails,
     ambidextry, ambidextryChanceDetails, ambidextryDamageDetails, mysticism, mysticismDetails, occultism, occultismDetails,
-    haste, hasteDetails, hasteProjectileMaximum,
+    haste, hasteDetails, hasteProjectileMaximum, weaponMastery, weaponMasteryDetails,
     vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming,
     equilibre, equilibreDetails, balancedAttackDetails, defaultUmbraThreshold, getUmbraThreshold,
     robustnessPresence, robustnessPresenceDetails,

@@ -1284,7 +1284,7 @@ const umbraAbilities = {
     ['movementTrailerChance', 'Traînard', `Chance de récupérer ${umbraContextLink('trailer-refill', helperFigure('shift', movementTrailerRefillAmount), 'Déplacements avec Traînard', `En cas de réussite, l’entité récupère ${movementTrailerRefillAmount} charges de déplacement au début de son tour, dans la limite de sa réserve.`)} déplacements au début du tour au lieu de ${umbraContextLink('base-refill', helperFigure('shift', movementRefillBaseAmount), 'Récupération habituelle de déplacements', `Sans déclenchement de Traînard, l’entité récupère ${movementRefillBaseAmount} charge de déplacement au début de son tour, dans la limite de sa réserve.`)}.<br>${movementRefillRule}`, 'trailer', null, true],
   ],
   weaponMastery: [
-    ['weaponMasteryChargeBonus', 'Charge', "Accorde des emplacements d’équipement supplémentaires.", 'charge', null, true],
+    ['weaponMasteryChargeBonus', 'Charge', "Accorde des emplacements d’équipement supplémentaires, dans la limite de 18 emplacements au total.", 'charge', null, true],
     ['weaponOrfevreBonus', 'Orfèvre armurier', "Renforce les bonus des équipements portés et atténue leurs malus.", 'weaponOrfevre', null, true],
     ['weaponMasteryTrophyChance', 'Collectionneur de guerre', "Augmente les chances de trouver des équipements dans les butins de guerre après une victoire.", 'weaponCollector', null, true],
   ],
@@ -1334,9 +1334,9 @@ function structuredUmbraHelper() {
       grant: additiveGrant || Boolean(family && !exclusive), exclusive, total, calculationId, explanationId,
       maximum: model.maximum ?? getStatEffectMaximum(modelKey),
       gradient: umbraRatioGradient(models[calculationId], key),
-      state: (family || key === 'haste') && !exclusive && target !== 'cognitiveGenerator' ? 'X' : '',
+      state: (family || ['haste', 'weaponMastery'].includes(key)) && !exclusive && target !== 'cognitiveGenerator' ? 'X' : '',
       description: description || buildPlayerStatDescription(stat, name),
-      sentence: family || key === 'haste' ? '' : description,
+      sentence: family || ['haste', 'weaponMastery'].includes(key) ? '' : description,
     }];
   });
   const detailEntries = entries.filter(entry => entry.calculationId !== entry.id).map(entry => ({

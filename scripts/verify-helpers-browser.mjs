@@ -1485,19 +1485,14 @@ try {
         physicalDamage: 12.7, bloodFuryExecutionDamage: 1.2 } };
       const before = JSON.stringify(probe);
       const models = D.calculateStatsDisplay('weaponMastery', probe).umbraHelperCalculations;
-      for (const [key, index, expected] of [
-        ['weaponMasteryChargeBonus', 0, E.calculateWeaponMasteryCharge(probe)],
-        ['weaponOrfevreBonus', 0, D.calculateWeaponOrfevreWeaponMastery(probe)],
-        ['weaponOrfevreBonus', 1, D.calculateWeaponOrfevreStrength(probe)],
-        ['weaponMasteryTrophyChance', 0, D.calculateWeaponMasteryTrophyChance(probe)],
+      for (const [key, expected] of [
+        ['weaponMasteryChargeBonus', E.calculateWeaponMasteryCharge(probe)],
+        ['weaponOrfevreBonus', D.calculateWeaponOrfevreBonus(probe)],
+        ['weaponMasteryTrophyChance', D.calculateWeaponMasteryTotalTrophyChance(probe)],
       ]) {
-        const part = models[key].parts[index];
-        check(part.value === expected, `${key}/${points}: the arithmetic source retains its engine value`);
-        check(part.arithmetic && H.buildUmbraContributionHelper(models[key], index), `${key}/${points}: the missing detail is now available`);
-        const changed = structuredClone(models[key]);
-        changed.parts[index].value += 123;
-        check(H.buildUmbraContributionHelper(changed, index) === H.buildUmbraContributionHelper(models[key], index),
-          `${key}: coefficients never depend on rounded contributions`);
+        check(Math.abs(models[key].value - expected) < 1e-8, `${key}/${points}: helper matches the engine`);
+        check(Math.abs(models[key].parts.reduce((sum, p) => sum + p.value, 0) - expected) < 1e-8, `${key}: contributions reconcile`);
+        models[key].parts.forEach((part,index) => check(!!H.buildUmbraContributionHelper(models[key],index), `${key}: source detail is available`));
       }
       const damage = D.calculateStatsDisplay('bloodFury', probe).umbraHelperCalculations.bloodFuryExecDamage;
       const coefficient = globalThis.umbraProgression.bloodFuryExecutionDetails(points, points, 12.7).damage.percent / 100;
@@ -1506,29 +1501,15 @@ try {
       check(damage.value === D.calculateExecutionDamage(probe), 'Execution total still matches combat, including rounding');
       check(JSON.stringify(probe) === before, 'Detail reads never alter the entity');
     }
-    const masteryCharge = balanceData.weaponMastery.charge;
-    const masteryOrfevre = balanceData.weaponOrfevre.fromWeaponMastery;
-    const strengthOrfevre = balanceData.weaponOrfevre.fromStrength;
-    const trophy = balanceData.weaponMastery.trophy;
-    const originalMasterySettings = [masteryCharge, masteryOrfevre, strengthOrfevre, trophy].map(config => ({ ...config }));
-    try {
-      Object.assign(masteryCharge, { masteryDivisor: 20, masteryBaseBonus: 2 });
-      Object.assign(masteryOrfevre, { earlyCap: 50, earlyDivisor: 4, lateDivisor: 8 });
-      Object.assign(strengthOrfevre, { earlyCap: 50, earlyDivisor: 5, lateDivisor: 25 });
-      Object.assign(trophy, { masteryMaxBonusPercent: 40, masteryRange: 199 });
-      for (const points of [25, 75]) {
-        const probe = { stats: { weaponMastery: points, strength: points } };
-        const models = D.calculateStatsDisplay('weaponMastery', probe).umbraHelperCalculations;
-        check(models.weaponMasteryChargeBonus.parts[0].arithmetic.terms[2].value === '0.05', 'Charge detail reads the updated divisor');
-        check(Number(models.weaponOrfevreBonus.parts[0].arithmetic.terms.find(term => term.stat === 'weaponMastery' && term.icon === null).value)
-          === (points <= 50 ? .25 : .125), 'Orfevre detail switches at the configured Mastery threshold');
-        check(Number(models.weaponOrfevreBonus.parts[1].arithmetic.terms.find(term => term.stat === 'strength' && term.icon === null).value)
-          === (points <= 50 ? .2 : .04), 'Orfevre detail switches at the configured Strength threshold');
-        check(models.weaponMasteryTrophyChance.parts[0].arithmetic.terms.at(-1).value === String(Number((40 / 199).toPrecision(6))),
-          'Collector detail retains the actual coefficient precision');
-      }
-    } finally {
-      [masteryCharge, masteryOrfevre, strengthOrfevre, trophy].forEach((config, index) => Object.assign(config, originalMasterySettings[index]));
+    for (const [effect, id] of [['charge', 'weaponMasteryChargeBonus'], ['orfevre', 'weaponOrfevreBonus'], ['trophy', 'weaponMasteryTrophyChance']]) {
+      const config = balanceData.weaponMastery[effect], original = config.ratio;
+      try {
+        config.ratio *= 2;
+        const probe = { stats: { weaponMastery: 150, strength: 150 } };
+        const model = D.calculateStatsDisplay('weaponMastery', probe).umbraHelperCalculations[id];
+        const expected = globalThis.umbraProgression.weaponMasteryDetails(effect,150,150).value;
+        check(Math.abs(model.value - expected) < 1e-8, `${effect}: live shared curve configuration`);
+      } finally { config.ratio = original; }
     }
     host.innerHTML = D.calculateStatsDisplay('ambidextry', entity).helpContent;
     check(host.textContent.startsWith("L'entité est si agile qu'elle peut manier ses deux bras pour attaquer plusieurs fois."),
@@ -1577,8 +1558,6 @@ try {
     const simpleCases = [
       ['integrite', 'generatedUmbraSource', 0, 'integrite', () => balanceData.generatedUmbraStats.sources.integrite.ratios.source],
       ['integrite', 'generatedUmbraSource', 1, 'intelligence', () => balanceData.generatedUmbraStats.sources.integrite.ratios.attribute],
-      ['weaponMastery', 'weaponMasteryChargeBonus', 1, 'strength', () => 1 / balanceData.weaponMastery.charge.strengthDivisor],
-      ['weaponMastery', 'weaponMasteryTrophyChance', 1, 'strength', () => balanceData.weaponMastery.trophy.strengthMaxPercent / balanceData.weaponMastery.trophy.strengthCap],
       ['haste', 'hasteCDReduc', 0, 'intelligence', () => balanceData.attackTime.hasteRatios.intelligenceCooldownMaxPercent / balanceData.attackTime.hasteRatios.statCap],
       ['haste', 'hasteExecutionReduc', 0, 'strength', () => balanceData.attackTime.hasteRatios.strengthExecutionMaxPercent / balanceData.attackTime.hasteRatios.statCap],
       ['ambidextry', 'ambidextryTotalChance', 1, 'agility', (_points, probe) => D.ambidextryResult(probe).attribute.compact.multiplier.value],
@@ -1597,20 +1576,7 @@ try {
       const part = ratioModel.parts[index];
       check(part.compact.source.value === points, `${stat}/${points}: actual input`);
       check(Math.abs(part.compact.multiplier.value - coefficient(points, probeEntity)) < 1e-12, `${stat}/${points}: coefficient comes from balance, independent of rounding`);
-      if (stat === 'weaponMastery' && key === 'weaponMasteryChargeBonus') {
-        check(part.value === Math.floor(points / balanceData.weaponMastery.charge.strengthDivisor), 'Charge rounding is untouched');
-        if (points === 25) {
-          check(part.compact.multiplier.value === .05 && part.value === 1, 'Screenshot regression: 25 times .05, not the fabricated .04');
-        }
-      }
     }
-    const chargeConfig = balanceData.weaponMastery.charge;
-    const originalDivisor = chargeConfig.strengthDivisor;
-    try {
-      chargeConfig.strengthDivisor = 40;
-      const changed = D.calculateStatsDisplay('weaponMastery', entity).umbraHelperCalculations.weaponMasteryChargeBonus.parts[1];
-      check(changed.compact.multiplier.value === .025, 'The displayed ratio updates when its configured divisor changes');
-    } finally { chargeConfig.strengthDivisor = originalDivisor; }
     const ratio = balanceData.hypercognition;
     check(!!ratio, 'Hypercognition config remains available');
     document.querySelectorAll('.stat-hover').forEach(node => node.remove());
@@ -2028,10 +1994,10 @@ try {
     ['esoterism', 'esoterismBonus', 0, false, false],
     ['esoterism', 'esoterismTotalReduction', 1, false, false],
     ['precision', 'precisionBonus', 0, false, true],
-    ['weaponMastery', 'weaponMasteryChargeBonus', 0, false, true],
-    ['weaponMastery', 'weaponOrfevreBonus', 0, false, true],
-    ['weaponMastery', 'weaponOrfevreBonus', 1, false, true],
-    ['weaponMastery', 'weaponMasteryTrophyChance', 0, false, true],
+    ['weaponMastery', 'weaponMasteryChargeBonus', 0, false, false],
+    ['weaponMastery', 'weaponOrfevreBonus', 0, false, false],
+    ['weaponMastery', 'weaponOrfevreBonus', 1, false, false],
+    ['weaponMastery', 'weaponMasteryTrophyChance', 0, false, false],
     ['bloodFury', 'bloodFuryExecutionBonus', 1, false, true],
     ['bloodFury', 'bloodFuryExecDamage', 1, false, true],
   ]) {

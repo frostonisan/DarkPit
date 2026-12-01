@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.12-dev — 30 novembre 2026
+## Version actuelle : 0.93.13-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,28 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Maîtrise d’arme : Charge exclusive et statistiques X — 0.93.13-dev — 1er décembre 2026
+
+Charge est la seule passive exclusive de cette Umbra. Ses emplacements progressent
+avec les points de Maîtrise d’arme et la courbe commune, sans apport de Force.
+La capacité totale est limitée à 18 emplacements, y compris les emplacements de
+base et les autres bonus. Le plafond est appliqué aux emplacements réels ; les
+malus de Charge restent pris en compte.
+
+Orfèvre armurier et Collectionneur de guerre restent autonomes en normal et + ;
+l’Umbra active leurs versions X. La Force apporte leur renforcement, avec sa
+courbe progressive en X et un ratio fixe en +. À 150 points de Maîtrise d’arme et
+150 de Force : 9 emplacements, +41 % d’efficacité et +40 % de collection. À 1 500
+points avec un seuil de 1 500 : 18 emplacements, +97,24 % et +96,01 %.
+Les bonus directs s’ajoutent une seule fois ; l’amplification des équipements
+conserve son calcul avant amplification, sans boucle de renforcement.
+
+Les cartes distinguent les deux statistiques X du bloc de Charge. Les helpers,
+les commandes de calcul et Index 14 utilisent les mêmes résultats que le moteur.
+La carte s’ajuste sans défilement intérieur sur ordinateur et mobile.
+Le calcul de Collectionneur est migré ; son utilisation par la génération des
+butins n’est pas ajoutée dans cette mise à jour.
 
 ### Hâte : Intelligence et délais progressifs — 0.93.12-dev — 30 novembre 2026
 
