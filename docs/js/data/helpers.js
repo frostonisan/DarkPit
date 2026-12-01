@@ -723,14 +723,8 @@ function buildUmbraInlineCalculation(entry, result, scope) {
   const calculationId = entry.calculationId || entry.id;
   const model = models[calculationId];
   if (!model?.parts) return '';
-  const ids = entry.calculationIds || [calculationId];
-  const formula = ids.map(id => {
-    const calculation = models[id];
-    if (!calculation?.parts) return '';
-    const parts = helperCalculationParts(calculation, { concise: true, ratioPath: ids.length > 1 ? `${scope}:${id}` : scope }) || helperFigure(entry.stat, 0);
-    const total = ids.length > 1 ? ` ${id === calculationId ? '→' : '='} ${helperFigure(calculation.stat, calculation.value, calculation.unit, { icon: null })}${id === calculationId && entry.calculationNote ? ` <small class="helper-calculation-note">(${escapeEssenceHTML(entry.calculationNote)})</small>` : ''}` : '';
-    return `<span data-umbra-section="calculation" data-umbra-calculation-details="${escapeEssenceAttribute(scope)}" data-umbra-inline-detail="${escapeEssenceAttribute(id)}" data-helper-technical hidden>${parts}${total}</span>`;
-  }).join('');
+  const parts = entry.calculationSummary || helperCalculationParts(model, { concise: true, ratioPath: scope }) || helperFigure(entry.stat, 0);
+  const formula = `<span data-umbra-section="calculation" data-umbra-calculation-details="${escapeEssenceAttribute(scope)}" data-umbra-inline-detail="${escapeEssenceAttribute(calculationId)}" data-helper-technical hidden>${parts}</span>`;
   return {
     button: `<button type="button" class="umbra-detail-toggle" data-umbra-detail-toggle="${escapeEssenceAttribute(scope)}" aria-expanded="false" title="Voir les ratios de la stat" aria-label="Voir les ratios de la stat : ${escapeEssenceAttribute(entry.name)}"><span class="umbra-detail-triangle" aria-hidden="true">▶</span></button>`,
     formula,
@@ -1374,8 +1368,7 @@ function structuredUmbraHelper() {
     detailEntries.push(startingPercent);
     const starting = entries.find(entry => entry.id === 'movementStartingCharges');
     starting.outOf = result.movementMaxCharges;
-    starting.calculationIds = [startingPercent.id, starting.id];
-    starting.calculationNote = 'arrondi au supérieur';
+    starting.calculationSummary = `${helperFigure('shift', startingPercent.value, ' %', { icon: null })} du max (${helperFigure('shift', starting.value, starting.value === 1 ? ' déplacement' : ' déplacements', { icon: null })})`;
     starting.sentence = '';
     starting.description = `${helperFigure('shift', startingPercent.value, ' %')} de la réserve de déplacements est disponible au début du combat. Le nombre de déplacements est arrondi à l’entier supérieur.`;
     const maximum = entries.find(entry => entry.id === 'movementMaxCharges');
