@@ -4,7 +4,7 @@ import { resolve, sep, extname } from 'node:path';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { dismissStarterForFixture } from './browser-test-fixture.mjs';
-const root = resolve('docs'), output = resolve('outputs/haste-20261130/browser');
+const root = resolve('docs'), output = resolve('outputs/haste-20261201/browser');
 await mkdir(output, { recursive: true });
 const server = createServer(async (req, res) => {
   const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
@@ -42,7 +42,7 @@ try {
     assert.equal(await card.locator('.umbra-passive-icon').count(), 0);
     const entries = await page.evaluate(() => audit.D.calculateStatsDisplay('haste', audit.e).umbraPresentation.entries);
     assert.deepEqual(entries.map(e => e.state), ['X', 'X', 'X', 'X', 'X']);
-    assert.equal(entries[0].value, 61.1); assert.equal(entries[0].total.value, 64.1);
+    assert.ok(Math.abs(entries[0].value - 61.1130400277764) < 1e-8); assert.ok(Math.abs(entries[0].total.value - 64.1130400277764) < 1e-8);
     for (const id of ids) {
       await card.locator(`[data-helper-value="${id}"]`).first().click(); await detail.waitFor({ state: 'visible' });
       assert.match(await detail.innerText(), /Total de l’entité/);
@@ -70,21 +70,21 @@ try {
   const engine = await page.evaluate(async () => {
     const D = await import('/js/combat/statistics.js'), X = await import('/js/combat/attackExecution.js');
     const checks = [];
-    for (const n of [0, 1, 150, 1500]) {
+    for (const n of [0, 1, 150, 1500, 10000, 1e12]) {
       audit.e.baseStats = { HP: 1000, haste: n, intelligence: n }; audit.e.seuilUmbra = Math.max(150, n);
       audit.E.recomputeEntityStats(audit.e, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
       const attack = { attackRange: ['range'], attacknature: ['physicalDamage'], preparationTime: 1000, executionTime: 1600, cooldown: 1000, recoveryTime: 1000 };
       const preview = D.getEffectiveAttackTimings(attack, audit.e).effective;
       const actual = X.buildAttackTimingsWithHaste(audit.e, attack).timings;
-      for (const key of Object.keys(preview)) if (preview[key] !== actual[key]) throw Error(key + ': engine/preview mismatch');
+      for (const key of Object.keys(preview)) if (preview[key] <= 0 || !Number.isFinite(preview[key]) || preview[key] !== actual[key]) throw Error(key + ': engine/preview mismatch');
       checks.push({ n, actual });
     }
     audit.show('haste'); return checks;
   });
-  assert.equal(engine.find(x => x.n === 150).actual.executionTime, 900);
-  assert.equal(engine.find(x => x.n === 1500).actual.executionTime, 80);
-  await card.screenshot({ path: resolve(output, '1500.png') });
-  checks.push('Engine and preview agree at 0/1/150/1500; projectile conversion and 95% combined cap');
+  assert.ok(Math.abs(engine.find(x => x.n === 150).actual.executionTime - 1444.6761914725015) < 1e-8);
+  assert.ok(Math.abs(engine.find(x => x.n === 1500).actual.executionTime - 7.291022939274877) < 1e-8);
+  await card.screenshot({ path: resolve(output, 'high-score.png') });
+  checks.push('Engine and preview agree at 0/1/150/1500/10000/10^12; projectile conversion, unbounded speed and finite positive duration');
   await page.close();
 
   const combatSource = await readFile('scripts/verify-indestructibility-browser.mjs', 'utf8');
@@ -110,7 +110,7 @@ try {
     const e = E.entites[0]; return { now: C.clockNow(), stage: e._combatAction?.stage, remaining: e.preparationTime,
       preparation: D.getFinalAttackPreparationReduc(e), speed: D.getFinalAttackProjectileSpeed(e) };
   });
-  const saved = await read(); await writeFile(resolve(output, 'paused.json'), JSON.stringify(saved, null, 2)); assert.equal(saved.preparation, 61.1); assert.ok(saved.remaining > 1500 && saved.remaining <= 1556);
+  const saved = await read(); await writeFile(resolve(output, 'paused.json'), JSON.stringify(saved, null, 2)); assert.ok(Math.abs(saved.preparation - 61.1130400277764) < 1e-8); assert.ok(saved.remaining > 1500 && saved.remaining <= 1556);
   await page.waitForTimeout(250); assert.deepEqual(await read(), saved, 'Pause freezes corrected preparation');
   await page.waitForFunction(() => !document.querySelector('#combat-pause-control')?.disabled);
   await page.reload(); await page.waitForFunction(() => document.querySelector('#combat-pause-control')?.textContent === 'Pause tactique · Espace pour reprendre' && !document.querySelector('#combat-pause-control').disabled);
@@ -127,7 +127,7 @@ try {
   const settingsBefore = await page.evaluate(() => JSON.stringify(globalThis.umbraProgression));
   if (!await picker.evaluate(n => n.open)) await picker.locator('summary').click();
   await picker.locator('[data-add="umbra-haste"]').click();
-  for (const [points, expected] of [[150, [61.1, 25, 100 / 3]], [1500, [93.98453951321027, 90.0878418846077, 908.862034239677]]]) {
+  for (const [points, expected] of [[150, [61.1130400277764, 4.977759462833458, 5.238520408163266]], [1500, [99.75927586249247, 93.2495264336146, 1381.3775510204082]]]) {
     await lab.locator('[data-ui="limit"]').fill(String(points));
     await lab.locator('input[data-group="attributes"][data-key="intelligence"]').fill(String(points));
     await lab.locator('input[data-group="umbras"][data-key="haste"]').fill(String(points));

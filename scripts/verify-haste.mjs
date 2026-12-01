@@ -19,11 +19,11 @@ const entity = (h, i = h, limit = 150, extra = {}) => {
   E.recomputeEntityStats(e, options); return e;
 };
 const effects = [
-  ['attackPreparationReduc', 'hastePreparation', 'calculateHastePrepReduc', 61.1, 93.98453951321027],
-  ['attackCooldownReduc', 'hasteCDReduc', 'calculateHasteCDReduc', 25, 90.0878418846077],
-  ['attackExecutionReduc', 'hasteExecutionReduc', 'calculateHasteExecReduc', 25, 90.0878418846077],
-  ['attackRecoveryReduc', 'hasteRecupReduc', 'calculateHasteRecupReduc', 25, 90.0878418846077],
-  ['attackProjectileSpeed', 'hasteProjectilSpeed', 'calculateHasteProjectilSpeed', 100 / 3, 908.862034239677],
+  ['attackPreparationReduc', 'hastePreparation', 'calculateHastePrepReduc', 61.1130400277764, 99.75927586249247],
+  ['attackCooldownReduc', 'hasteCDReduc', 'calculateHasteCDReduc', 4.977759462833458, 93.2495264336146],
+  ['attackExecutionReduc', 'hasteExecutionReduc', 'calculateHasteExecReduc', 4.977759462833458, 93.2495264336146],
+  ['attackRecoveryReduc', 'hasteRecupReduc', 'calculateHasteRecupReduc', 4.977759462833458, 93.2495264336146],
+  ['attackProjectileSpeed', 'hasteProjectilSpeed', 'calculateHasteProjectilSpeed', 5.238520408163266, 1381.3775510204082],
 ];
 const html = await readFile('docs/index-14.html', 'utf8');
 const script = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes('window.umbraLab ='));
@@ -59,11 +59,11 @@ for (const [key, id, fn] of effects) {
   eq(entry.value, D[fn](entity(150)), `${key}: card excludes external bonuses`);
   eq(entry.total.value, entry.value + 5, `${key}: helper includes normal and + once`);
   const high = D.hasteResult(entity(1e12, 1e12, 1e12), key);
-  ok(high.value < high.max && F.statMaximumLabel(high.value, high.max) === 'MAX', `${key}: display MAX without reaching asymptote`);
+  ok(high.value < high.max && F.statMaximumLabel(high.value, high.max) === (key === 'attackProjectileSpeed' ? '' : 'MAX'), `${key}: display MAX without reaching asymptote`);
   const normal = S.calculateStatSources({ intelligence: 150, [key]: 10 }, key);
   eq(normal.value, 10, `${key}: normal autonomous stat is fixed`);
   const plus = S.calculateStatSources({ intelligence: 150, [key + 'Plus']: 10 }, key);
-  ok(plus.value > 10 && plus.state === '+', `${key}: autonomous + preserves its attribute support`);
+  ok(plus.value === 10 && plus.state === '+', `${key}: no generated bonus with Haste zero, even with a + stat`);
 }
 eq(D.calculateHastePrepReduc(entity(1, 0)), 1.5, 'First point preparation minimum');
 const ranged = { attackRange: ['range'], attacknature: ['physicalDamage'], preparationTime: 1000, executionTime: 1600, cooldown: 1000, recoveryTime: 1000 };
@@ -76,11 +76,11 @@ for (const e of [entity(0), entity(150), entity(1500, 1500, 1500), entity(150, 1
   const projectiles = helper.groups.find(group => group.stat === 'projectileTime');
   eq(projectiles.parts.reduce((sum, part) => sum + part.value, 0), projectiles.value, 'Projectile breakdown uses duration units consistently');
 }
-eq(D.getEffectiveAttackTimings(ranged, entity(150)).effective.executionTime, 900, '1600 × .75 / (4/3) = 900 ms');
-eq(D.getEffectiveAttackTimings(ranged, entity(1500, 1500, 1500)).effective.executionTime, 80, 'Combined duration retains 5%');
+eq(D.getEffectiveAttackTimings(ranged, entity(150)).effective.executionTime, 1444.6761914725015, 'Execution and projectile factors multiply at 150');
+eq(D.getEffectiveAttackTimings(ranged, entity(1500, 1500, 1500)).effective.executionTime, 7.291022939274877, 'Combined duration continues below the former 5% floor');
 eq(D.combineAttackExecutionReduction(0, 100), 50, '+100% speed halves duration');
 eq(D.combineAttackExecutionReduction(25, 100), 62.5, 'Execution and speed multiply');
-eq(D.combineAttackExecutionReduction(95, 1900), 95, 'Combined explicit cap');
+eq(D.combineAttackExecutionReduction(95, 1900), 99.75, 'No combined 95% cap');
 const e = entity(150), initial = D.calculateHasteCDReduc(e);
 e.modifierStats.preview = { statLeveled: { intelligence: 100 } };
 ok(D.calculateHasteCDReduc(e) > initial, 'Live attribute preview invalidates reads');
@@ -91,3 +91,19 @@ try { cfg.ratios.source *= 2; ok(D.calculateHasteCDReduc(e) > initial, 'Live con
 finally { cfg.ratios.source = saved; }
 eq(D.calculateHasteCDReduc(e), initial, 'No stale calculation cache');
 console.log(`PASS Hâte: ${checks} checks (curves, limits, source attribution, Intelligence, timing, helpers, laboratory)`);
+
+// Regression: finite Haste scores never become instant through rounding or
+// cancellation; the projectile bonus continues beyond its former 1900% cap.
+for (const n of [1500, 10000, 1e12, 1e100]) {
+  const e = entity(n, n, n), t = D.getEffectiveAttackTimings(ranged, e);
+  for (const [phase, ms] of Object.entries(t.effective)) ok(Number.isFinite(ms) && ms > 0, `${phase}: finite positive duration at ${n}`);
+  if (n >= 10000) ok(D.getFinalAttackProjectileSpeed(e) > 1900, 'Unbounded projectile speed');
+  e.currentAttack = ranged;
+  const helper = H.calculateStatsDisplay('preparationTimeDetail', e, { baseMs: 1000 }).helperDetails.timing;
+  ok(helper.calculatedMs === t.effective.preparationTime, 'Helper retains the precise duration at large scores');
+}
+const fast = D.getEffectiveAttackTimings(ranged, entity(10000, 10000, 10000));
+ok(fast.effective.preparationTime < 1 && fast.effective.preparationTime > 0, 'Preparation can be shorter than one millisecond');
+eq(D.applyReducToMs(0, 99), 0, 'A zero base duration stays zero');
+eq(D.applyReducToMs(1000, 200), 0, 'Direct over-reduction never creates a negative duration');
+console.log(`PASS Hâte asymptote: ${checks} total checks`);

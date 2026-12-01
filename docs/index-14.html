@@ -651,8 +651,8 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       if(spec.source==='haste') {
         const row=snapshot.results[spec.key],used=umbras.haste||0,a=attributes.intelligence||0;
         const cfg=live.haste.effects[spec.key],detail=live.hasteDetails(spec.key,used,a,row.fixed,row.plus,limit);
-        Object.assign(row,{updated:true,ratioPercent:true,unit:' %',attribute:'intelligence',
-          u:number(input.umbras?.haste),umbraUsed:used,active:used>0||row.plus>0,
+        Object.assign(row,{updated:true,ratioPercent:true,hasteDetails:detail,unit:' %',attribute:'intelligence',
+          u:number(input.umbras?.haste),umbraUsed:used,active:used>0,
           attributeUsed:a,attributeValue:a,attributeGain:detail.attribute.value,attributeBase:cfg.ratios.attribute,
           attributeMultiplier:used>0?live.getProgressiveRatio(a,'intelligence',limit):1,
           umbraBase:cfg.ratios.source,multiplier:live.getProgressiveRatio(used,'haste',limit),
@@ -1473,6 +1473,12 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         $('#curve-attribute').textContent=row.uniquePassive?'Aucun ratio d’attribut':`${names[row.attribute]} : ${fmt(row.attributeUsed)} → ${fmt(row.attributeGain,4)} %`;
         $('#curve-native').textContent=`${names[row.source]} : ${fmt(row.umbraUsed)} → ${fmt(row.nativeGain,4)} % accordés${row.common?` ; base native ${fmt(row.common)} %`:''}`;
       }
+      if(row.hasteDetails) {
+        const h=row.hasteDetails;
+        $('#curve-context').textContent='New · Intelligence multiplie le score de Hâte. Sans Hâte, aucun bonus généré. Réduction vers 100 % à l’infini ; vitesse sans plafond.';
+        $('#curve-attribute').textContent=`Intelligence : ${fmt(h.intelligence)} → multiplicateur ×${fmt(h.attributeRatio,6)}`;
+        $('#curve-native').textContent=`Score : ${fmt(h.points)} Hâte × ${fmt(h.sourceRatio,6)} × ${fmt(h.attributeRatio,6)} = ${fmt(h.score,6)}`;
+      }
       if(row.returnDetails) { $('#curve-context').textContent='Retour astral : Force pour le budget de soin ; Agilité pour le cooldown astral. Intelligence et quantité d’Astralité ne changent ni le soin ni le délai.'; $('#curve-native').textContent=`${fmt(row.returnDetails.percent,2)} % des HP maximum sur ${fmt(row.returnDetails.seconds,2)} s ; Survie fatale indisponible pendant cette durée.`; }
       if(row.passiveDetails) {
         $('#curve-context').textContent=`${names[row.source]} · Une passive exclusive. ${names[row.source]} et ${names[row.attribute]} suivent chacun leur courbe progressive.`;
@@ -1502,6 +1508,10 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   }
   function majSummary(row,snapshot) {
     const f=value=>fmt(value,6),p=row.pointLimit,a=row.attributePointLimit,parts=Lab.contributions(row,snapshot.mode);
+    if(row.hasteDetails) {
+      const h=row.hasteDetails;
+      return `<div class="ratio-breakdown umbra-breakdown" data-umbra-breakdown="${row.key}"><b>${row.name} · Hâte · New</b><br>Score : ${f(h.points)} Hâte × ${f(h.sourceRatio)} × ${f(h.attributeRatio)} (courbe d’Intelligence) = ${f(h.score)}.<br>${row.key==='attackProjectileSpeed'?`Vitesse : 100 × score / ${h.constant}, sans plafond`:`Réduction : 100 × score / (${h.constant} + score), vers 100 % à l’infini${row.key==='attackPreparationReduc'?' ; minimum 1,5 % avec Hâte':''}`}<br>Contribution de l’Umbra : ${f(h.generated)} %<br>Total : ${f(h.value)} %</div>`;
+    }
     if(row.weaponDetails)return `<div class="ratio-breakdown umbra-breakdown" data-umbra-breakdown="${row.key}"><b>${row.name}${row.uniquePassive?' · Passive exclusive':row.state==='normal'?'':' '+row.state} · New</b><br>${formula(row,snapshot)}<br>Contribution de l’Umbra : ${f(parts.umbra)}${row.unit}<br>Total : ${f(row.total)}${row.unit}</div>`;
     if(row.passiveDetails) {
       const d=row.passiveDetails;

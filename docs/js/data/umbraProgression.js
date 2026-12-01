@@ -61,52 +61,55 @@
   const bullsEyeCurve = { constant: 98, maxPercent: 99, firstPointPercent: 1, agilityInfluence: 1 };
   const precisionCurve = { firstPointPercent: 5, minPercent: 5, maxPercent: 80, growthK: 0.025, decimals: 1 };
   const vision = { bullsEyeCurve };
-  // Fixed 150/150 calibration, independent of the owner's point limit.
-  // Haste contributes twice as much as Intelligence at equal curve settings.
-  const hasteEffect = (reference, firstPointPercent = 0) => {
-    const base = (98 * reference / (95 - reference)) / (150 * 1.85 * 3);
-    return { maxPercent: 95, constant: 98, firstPointPercent, ratioDecimals: 6,
-      ratios: { source: base * 2, attribute: base } };
-  };
+  // Intelligence amplifies Haste's score; it never creates one on its own.
+  const hasteEffect = (coefficient, firstPointPercent = 0) => ({
+    maxPercent: 100, constant: 98, firstPointPercent, ratioDecimals: 6,
+    ratios: { source: coefficient, attribute: 1 },
+  });
   const haste = {
-    reductionCapPercent: 95,
+    reductionCapPercent: 100,
     projectileSpeedBasePercent: 100,
     effects: {
-      attackPreparationReduc: hasteEffect(61.1, 1.5),
-      attackCooldownReduc: hasteEffect(25),
-      attackExecutionReduc: hasteEffect(25),
-      attackRecoveryReduc: hasteEffect(25),
-      attackProjectileSpeed: hasteEffect(25),
+      attackPreparationReduc: hasteEffect(0.30, 1.5),
+      attackCooldownReduc: hasteEffect(0.01),
+      attackExecutionReduc: hasteEffect(0.01),
+      attackRecoveryReduc: hasteEffect(0.01),
+      attackProjectileSpeed: hasteEffect(0.01),
     },
   };
   function hasteProjectileMaximum() {
-    const cap = haste.effects.attackProjectileSpeed.maxPercent;
-    return haste.projectileSpeedBasePercent * cap / (100 - cap);
+    return Infinity;
   }
   function hasteDetails(key, points, intelligence = 0, normal = 0, plus = 0, limit = defaultUmbraThreshold) {
     const cfg = haste.effects[key];
-    const detail = ratioPercentDetails('haste', 'intelligence', points, intelligence, 0, plus, cfg, limit);
+    points = Math.max(0, capacity(points)); intelligence = Math.max(0, capacity(intelligence));
+    const sourceRatio = cfg.ratios.source * getProgressiveRatio(points, 'haste', limit);
+    const attributeRatio = 1 + cfg.ratios.attribute * (getProgressiveRatio(intelligence, 'intelligence', limit) - 1);
+    const sourceScore = Math.min(Number.MAX_VALUE, points * sourceRatio);
+    const score = Math.min(Number.MAX_VALUE, sourceScore * attributeRatio);
+    const projectile = key === 'attackProjectileSpeed';
     const minimum = points > 0 ? cfg.firstPointPercent : 0;
-    if (detail.generated < minimum) {
-      detail.source.value += minimum - detail.generated;
-      detail.source.compact.multiplier.value = detail.source.value / points;
-      detail.generated = minimum;
-    }
-    const reduction = detail.generated;
-    if (key === 'attackProjectileSpeed') {
-      detail.generated = haste.projectileSpeedBasePercent * reduction / (100 - reduction);
-      const scale = reduction > 0 ? detail.generated / reduction : 0;
-      for (const part of [detail.source, detail.attribute]) {
-        part.value *= scale;
-        part.compact.multiplier.value *= scale;
-      }
-      detail.max = hasteProjectileMaximum();
-    }
-    const fixed = Math.max(0, Math.min(detail.max, detail.generated + capacity(normal)));
-    detail.value = Math.max(0, Math.min(detail.max, detail.generated + capacity(normal) + capacity(plus)));
-    detail.normalApplied = fixed - detail.generated;
-    detail.plusApplied = detail.value - fixed;
-    return { ...detail, reduction, points: Math.max(0, capacity(points)), intelligence: Math.max(0, capacity(intelligence)), limit };
+    const remaining = weight => Math.min(1 - minimum / 100, 1 / (1 + weight / cfg.constant));
+    // Keep the remaining fraction: subtracting a rounded percentage from 100
+    // would turn a finite score into an instant attack at large magnitudes.
+    const reductionOf = weight => Math.min(100 - 100 * Number.EPSILON,
+      Math.max(minimum, 100 / (1 + cfg.constant / weight)));
+    const convert = weight => projectile
+      ? Math.min(Number.MAX_VALUE, (weight / cfg.constant) * haste.projectileSpeedBasePercent)
+      : reductionOf(weight);
+    const generated = convert(score), sourceValue = convert(sourceScore);
+    const max = projectile ? Infinity : haste.reductionCapPercent;
+    const pool = flat => Math.max(0, Math.min(max, generated + flat));
+    const fixed = pool(capacity(normal)), value = pool(capacity(normal) + capacity(plus));
+    const part = (stat, amount) => ({ stat, value: amount, unit: ' %', rounded: false,
+      compact: { source: { stat: 'haste', value: points },
+        multiplier: { stat, value: points > 0 ? amount / points : 0, decimals: cfg.ratioDecimals } } });
+    return { points, intelligence, limit, sourceRatio, attributeRatio, score,
+      generated, value, max, constant: cfg.constant, reduction: reductionOf(score),
+      durationFactor: projectile ? 1 / (1 + value / haste.projectileSpeedBasePercent)
+        : Math.max(0, Math.min(1, remaining(score) - (capacity(normal) + capacity(plus)) / 100)),
+      normalApplied: fixed - generated, plusApplied: value - fixed,
+      source: part('haste', sourceValue), attribute: part('intelligence', generated - sourceValue) };
   }
   const critical = {
     chanceCurve: { constant: 98, maxPercent: 99, ratios: { source: 1, attribute: 0.5 } },

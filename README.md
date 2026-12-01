@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.15-dev — 1er décembre 2026
+## Version actuelle : 0.93.16-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,28 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Hâte centrée sur la préparation — 0.93.16-dev — 1er décembre 2026
+
+La préparation utilise le score Hâte × 0,30 × courbe de Hâte × courbe
+d’Intelligence ; les autres effets utilisent 0,01. Sans Hâte, aucun bonus
+n’est généré, même avec Intelligence ou une statistique +. Les bonus fixes
+restent autonomes. Les limites de l’entité et les rendements de dépassement
+restent ceux du système commun ; la préparation garde son minimum de 1,5 %
+avec Hâte.
+
+La réduction vaut 100 × score / (98 + score) : elle tend vers 100 % à l’infini.
+Le facteur de durée 98 / (98 + score) est conservé sans arrondi en millisecondes,
+y compris pour le combat, le DPS/HPS, les helpers et les doubles attaques.
+L’affichage peut indiquer MAX sans rendre instantanée une durée positive.
+La vitesse des projectiles vaut +100 × score / 98 %, sans plafond ; son facteur
+se cumule par multiplication avec celui de l’exécution.
+
+À 150 Hâte et Intelligence : préparation 61,11 %, autres délais 4,98 %,
+projectiles +5,24 %. À 1 500 dans les deux avec une limite de 1 500 : 99,76 %,
+93,25 % et +1 381,38 %. Le laboratoire New partage ces calculs. Les cartes
+montrent l’apport de Hâte, les helpers le total de l’entité ; les choix de calcul
+restent mémorisés individuellement.
 
 ### Apparition des butins et Collec chest — 0.93.15-dev — 1er décembre 2026
 
