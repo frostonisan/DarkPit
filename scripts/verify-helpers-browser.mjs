@@ -902,7 +902,7 @@ try {
       ['hypercognition', 'cognitiveGenerator', 'picto-generateur-cognitif.svg', 'Générateur cognitif'],
       ['ambidextry', 'ambidextryChance', 'picto-ambi-chance.svg', 'Chance de deuxième coup'],
       ['ambidextry', 'dominantArm', 'picto-bras-faible.svg', 'Dégâts du deuxième coup'],
-      ['robustness', 'solarArmor', 'picto-armor-solaire.svg', 'Armure solaire'],
+      ['robustness', 'solarArmor', 'picto-armor-solaire.svg', 'Armure de l’aube'],
     ]) {
       show(key);
       const label = [...host.querySelectorAll(`[data-helper-effect="${icon}"]`)]
@@ -967,7 +967,7 @@ try {
       'Robustness has two distinct effects');
     const solarTitle = host.querySelector('[data-helper-effect="solarArmor"]');
     const armorTitle = host.querySelector('[data-helper-effect="armor"]');
-    check(solarTitle.textContent === 'Armure solaire' && getComputedStyle(solarTitle).color === getComputedStyle(armorTitle).color,
+    check(solarTitle.textContent === 'Armure de l’aube' && getComputedStyle(solarTitle).color === getComputedStyle(armorTitle).color,
       'Solar armor keeps the existing armor color');
     check(host.querySelector('[data-helper-effect="robustness"].robustness')?.previousElementSibling.matches('.picto-stat.robustness'),
       'Solar armor identifies its Robustness source with the existing icon and color');
@@ -2108,8 +2108,8 @@ try {
   assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),
     "Après chaque visite d'une zone, une nouvelle journée commence. À chaque nouvelle journée, des actions se produisent. Les ennemis progressent, la vie devient plus chère, certaines entités pansent leurs blessures, d'autres non, etc.");
   await robustCard.locator('[data-helper-picto-stat="solarArmor"]').first().focus();
-  assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Statistique : Armure solaire');
-  assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(), 'Armure solaire', 'Unmapped calculation effects have a named fallback');
+  assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Statistique : Armure de l’aube');
+  assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(), 'Armure de l’aube', 'Unmapped calculation effects have a named fallback');
   await page.locator('body').dispatchEvent('click');
   assert.equal(await page.locator('[data-umbra-pinned], [data-umbra-detail]').count(), 0, 'Clicking outside closes the parent and third-party helper');
   await page.evaluate(() => window.__umbraLayerTest.root.remove());

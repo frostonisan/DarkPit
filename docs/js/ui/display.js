@@ -282,38 +282,45 @@ export function toggleScanEntityListener() {
 }
 export function createBattleLogUi(boardUI) {
     const GameUI = document.querySelector('.Game-UI');
-    if (!GameUI) return;
-
-    let viewControls = GameUI.querySelector(':scope > .view-controls');
-    if (!viewControls) {
-        viewControls = document.createElement('div');
-        viewControls.className = 'view-controls';
-        GameUI.appendChild(viewControls);
-    }
+    const scoring = GameUI?.querySelector(':scope > .scoring-ui');
+    if (!scoring) return;
 
     const existingBattleLogButton = document.querySelector('.battle-log-button');
     if (existingBattleLogButton) {
-        if (existingBattleLogButton.parentElement !== viewControls) {
-            viewControls.appendChild(existingBattleLogButton);
+        if (existingBattleLogButton.parentElement !== scoring) {
+            scoring.prepend(existingBattleLogButton);
         }
+        syncBattleLogButton();
         return;
     }
 
-    const battleLogButton = document.createElement('div');
+    const battleLogButton = document.createElement('button');
+    battleLogButton.type = 'button';
     battleLogButton.id = 'battle-log-button';
     battleLogButton.className = 'battle-log-button';
-    battleLogButton.alt = 'rapport de bataille';
+    battleLogButton.title = 'Rapport de bataille';
+    battleLogButton.setAttribute('aria-label', 'Rapport de bataille');
+    battleLogButton.setAttribute('aria-controls', 'battle-log-helper');
 
     const battleLogIcon = document.createElement('div');
     battleLogIcon.className = 'battleLogs picto-ui';
+    battleLogIcon.setAttribute('aria-hidden', 'true');
 
     battleLogButton.appendChild(battleLogIcon);
-    viewControls.appendChild(battleLogButton);
+    scoring.prepend(battleLogButton);
+    syncBattleLogButton();
 
     battleLogButton.addEventListener('click', () => {
         toggleBattleLogHelper();
-        battleLogButton.classList.toggle('active');
+        syncBattleLogButton();
     });
+}
+
+function syncBattleLogButton() {
+    const button = document.getElementById('battle-log-button');
+    const open = Boolean(document.getElementById('battle-log-helper'));
+    button?.classList.toggle('active', open);
+    button?.setAttribute('aria-expanded', String(open));
 }
 
 function toggleBattleLogHelper() {
@@ -352,10 +359,7 @@ battleLogHelper.innerHTML = `
 closeBattleLogButton.addEventListener('click', () => {
     battleLogHelper.remove();
 
-    const battleLogButton = document.getElementById('battle-log-button');
-    if (battleLogButton) {
-        battleLogButton.classList.remove('active');
-    }
+    syncBattleLogButton();
 });
 }
 let globalListingState = false;
@@ -886,10 +890,8 @@ export function LevelUi(){
     const seeHexControl = viewControls.querySelector('.seehex-button');
     const hideHexControl = viewControls.querySelector('.hidehex-button');
     const resetViewControl = viewControls.querySelector('.reset-view-button');
-    const battleLogControl = viewControls.querySelector('.battle-log-button');
     if (seeHexControl) viewControls.appendChild(seeHexControl);
     if (hideHexControl) viewControls.appendChild(hideHexControl);
-    if (battleLogControl) viewControls.appendChild(battleLogControl);
     if (resetViewControl) viewControls.appendChild(resetViewControl);
 
     // Une interface reconstruite doit retrouver exactement l'état normal

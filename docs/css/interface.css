@@ -7761,6 +7761,27 @@ font-family: "Garamond", "Times New Roman", serif;
   opacity: 1;
 }
 
+.scoring-ui:has(.battle-log-button) { z-index: 9999999; }
+
+.scoring-ui > .battle-log-button {
+  position: absolute;
+  right: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  opacity: .8;
+}
+
+.scoring-ui > .battle-log-button:is(:hover, .active) { opacity: 1; }
+.scoring-ui > .battle-log-button:focus-visible { outline: 1px solid #ffe8a2; outline-offset: 2px; }
+
 .battle-log-list {
   overflow-y: auto;
   height: 70%;
@@ -7769,9 +7790,9 @@ font-family: "Garamond", "Times New Roman", serif;
 }
 
 .picto-ui.battleLogs {
-    background-image: url('../media/assets/ui/picto-battle-logs.svg');
-	bottom: 103px;
-  left: 50px;
+  background-image: url('../media/assets/ui/picto-battle-rapport.svg');
+  background-size: contain;
+  margin: 0;
 }
 
 .admin-toggle-button {

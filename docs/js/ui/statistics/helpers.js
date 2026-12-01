@@ -629,7 +629,7 @@ function statDefinitionHelperTitle(definition, name, isUmbra = definition?.natur
   if (['astralReturn', 'astralBody'].includes(definition?.key)) return `Passive exclusive d’Astralité : ${escape(name)}`;
   if (definition?.umbraParameter) return `Paramètre d’Exécution · Fureur sanguinaire : ${escape(name)}`;
   if (definition?.exclusiveOrigin) return HELPER_TEXT.exclusivePassiveTitle(name, definition.exclusiveOrigin);
-  if (definition?.key === 'solarArmor') return HELPER_TEXT.exclusivePassiveTitle('Armure solaire', 'Robustesse');
+  if (definition?.key === 'solarArmor') return HELPER_TEXT.exclusivePassiveTitle(HELPER_PICTOGRAM_NAMES.solarArmor, 'Robustesse');
   if (definition?.uniquePassive) {
     const origin = STAT_SYSTEM_ORIGINS[normalizeStatKey(definition.key)];
     return HELPER_TEXT.exclusivePassiveTitle(definition.name, stats.find(stat => stat.key === origin)?.name);

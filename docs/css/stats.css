@@ -861,7 +861,7 @@ width: 95%;}
 
 .armor, .solarArmor{--stat-color: #4F70B3; color: var(--stat-color);}
 .imposingPresence { --stat-color: var(--color-robustness); color: var(--stat-color); --stat-x-from: var(--color-strength); --stat-x-to: var(--color-robustness); }
-.picto-stat.imposingPresence { background-image: url('../media/assets/ui/picto-aggro.svg'); }
+.picto-stat.imposingPresence { background-image: url('../media/assets/ui/picto-armor-aggro.svg'); }
 
 .equilibre, .equilibreAggroReduction{--stat-color: var(--color-equilibre); color: var(--stat-color);}
 

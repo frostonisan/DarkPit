@@ -144,7 +144,7 @@ try {
   const layers = await page.evaluate(() => {
     const veil = document.getElementById('combat-pause-fx');
     veil.style.pointerEvents = 'auto'; // Inspect paint order, even though the veil normally passes clicks.
-    const result = ['.view-controls', '.battle-satchel--combat', '.combat-attack-control-panel', '[data-order="runaway"]'].map(selector => {
+    const result = ['.view-controls', '.scoring-ui', '.battle-satchel--combat', '.combat-attack-control-panel', '[data-order="runaway"]'].map(selector => {
       const node = document.querySelector(selector), box = node?.getBoundingClientRect();
       if (!box || !box.width || !box.height) return { selector, missing: true };
       const stack = document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2);
@@ -157,9 +157,31 @@ try {
   await page.locator('#see-hex').click();
   assert.equal(await page.locator('#hide-hex').isVisible(), true);
   await page.locator('#hide-hex').click();
-  await page.locator('#battle-log-button').click();
+  const reportButton = page.locator('#battle-log-button');
+  assert.equal(await page.locator('#battle-log-helper').count(), 0, 'Battle report starts closed');
+  assert.equal(await reportButton.getAttribute('aria-expanded'), 'false');
+  const reportLayout = await reportButton.evaluate(button => {
+    const icon = button.querySelector('.battleLogs');
+    const xp = document.querySelector('.scoring-experience').getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    const game = document.getElementById('game-windows').getBoundingClientRect();
+    return { scoring: button.parentElement.classList.contains('scoring-ui'),
+      leftOfXP: box.right < xp.left, topRatio: (box.top - game.top) / game.height, icon: getComputedStyle(icon).backgroundImage };
+  });
+  assert.equal(reportLayout.scoring, true);
+  assert.equal(reportLayout.leftOfXP, true, 'Battle report sits to the left of XP');
+  assert.ok(reportLayout.topRatio >= 0 && reportLayout.topRatio < .12, 'Battle report is in the top HUD');
+  assert.match(reportLayout.icon, /picto-battle-rapport\.svg/);
+  await reportButton.click();
   assert.equal(await page.locator('#battle-log-helper').isVisible(), true);
+  assert.equal(await reportButton.getAttribute('aria-expanded'), 'true');
+  await reportButton.click();
+  assert.equal(await page.locator('#battle-log-helper').count(), 0, 'Second click closes the report');
+  await reportButton.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#battle-log-helper').isVisible(), true, 'Keyboard opens the report');
   await page.locator('#close-battlelog-button').click();
+  assert.equal(await reportButton.getAttribute('aria-expanded'), 'false', 'Close cross synchronizes the button');
   await page.screenshot({ path: resolve(output, 'controls-above-pause.png') });
   const time = await page.evaluate(() => Clock.clockNow());
   await page.locator('.combat-attack-control-toggle').first().click(); await ready(page);
@@ -175,6 +197,8 @@ try {
   assert.equal(await page.evaluate(() => JSON.stringify(E.entites[0]._phaseTimer)), before);
   assert.equal(await page.locator('[data-order="runaway"]').count(), 1, 'cancel simply restores the flee button');
   await page.reload(); await ready(page); await attachOrders(page);
+  assert.equal(await page.locator('#battle-log-helper').count(), 0, 'Reload keeps the report closed');
+  assert.equal(await page.locator('.scoring-ui > #battle-log-button').count(), 1, 'Report control is rebuilt once next to XP');
   assert.equal(await page.locator('#see-hex, #hide-hex').count(), 2, 'view controls rebuilt after F5');
   await page.locator('#see-hex').click();
   assert.equal(await page.locator('#hide-hex').isVisible(), true);

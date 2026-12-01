@@ -287,7 +287,7 @@ export const HELPER_PICTOGRAM_NAMES = {
   esoterismPiercingChance: 'Protection perçante',
   esoterismPiercingReduction: 'Réduction perçante',
   esoterismCooldown: 'Cooldown d’Ésotérisme',
-  solarArmor: 'Armure solaire',
+  solarArmor: 'Armure de l’aube',
   astralReturn: 'Retour astral',
   astralCooldown: 'Cooldown astral',
   transcendentalCooldown: 'Cooldown transcendantal',
@@ -787,7 +787,7 @@ function helperStatIntroduction(stat, { icon = false, value = null, flatValue = 
       ...(stat === 'astrality' ? [helperEffectTitle('astralCooldown', 'Cooldown astral'), helperEffectTitle('astralReturn', 'Retour astral'), helperEffectTitle('astralBody', 'Corps astral')] : []),
       ...(stat === 'bloodFury' ? [helperEffectTitle('bloodExecution', 'Exécution'), helperEffectTitle('bloodCrazy', 'Démence sanguinaire'), helperEffectTitle('bloodGlutony', 'Voracité sanguinaire')] : []),
       ...(stat === 'hypercognition' ? [helperEffectTitle('cognitiveGenerator', 'Générateur cognitif')] : []),
-      ...(stat === 'robustness' ? [helperEffectTitle('imposingPresence', 'Présence imposante', { state: 'X' }), helperEffectTitle('solarArmor', 'Armure solaire')] : []),
+      ...(stat === 'robustness' ? [helperEffectTitle('imposingPresence', 'Présence imposante', { state: 'X' }), helperEffectTitle('solarArmor', HELPER_PICTOGRAM_NAMES.solarArmor)] : []),
       ...(stat === 'vivacite' ? [helperEffectTitle('controlledSpeed', 'Vitesse contrôlée')] : []),
       ...(stat === 'vision' ? [helperEffectTitle('bullsEye', 'Bull’s Eye')] : []),
       ...(stat === 'criticalPower' ? [helperEffectTitle('criticalDamage', HELPER_TEXT.criticalDamageName(true))] : [])];
@@ -1449,7 +1449,7 @@ function structuredUmbraHelper() {
       description: STAT_HELPER_DESCRIPTIONS.bloodGlutony,
       sentence: 'Une exécution mortelle avec un overkill restaure tous les HP.' });
   }
-  if (key === 'robustness') entries.push({ id: 'solarArmor', stat: 'solarArmor', name: 'Armure solaire', exclusive: true, gradient: umbraRatioGradient(null, key),
+  if (key === 'robustness') entries.push({ id: 'solarArmor', stat: 'solarArmor', name: HELPER_PICTOGRAM_NAMES.solarArmor, exclusive: true, gradient: umbraRatioGradient(null, key),
     description: STAT_HELPER_DESCRIPTIONS.solarArmor, sentence: STAT_HELPER_DESCRIPTIONS.solarArmor });
   if (key === 'vivacite' && models.agileRetreat) entries.push({ id: 'agileRetreat', stat: 'agileRetreat', name: 'Retraite agile', grant: true,
     value: models.agileRetreat.value, unit: ' %', maximum: models.agileRetreat.maximum, total: models.agileRetreatTotal,

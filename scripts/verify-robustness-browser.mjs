@@ -111,7 +111,7 @@ try {
   assert.equal(await root.locator('[data-umbra-passive]').count(),1,'Solar armor remains the only passive');
   const presence=root.locator('[data-umbra-capacity="imposingPresenceUmbraGrant"]');
   assert.match(await presence.innerText(),/Présence imposante X/);
-  assert.match(await presence.locator('.picto-stat.imposingPresence').first().evaluate(n=>getComputedStyle(n).backgroundImage),/picto-aggro/);
+  assert.match(await presence.locator('.picto-stat.imposingPresence').first().evaluate(n=>getComputedStyle(n).backgroundImage),/picto-armor-aggro\.svg/);
   const expectedPresence=await page.evaluate(()=>{
     const entry=audit.UI.calculateStatsDisplay('robustness',audit.entity).umbraPresentation.entries.find(x=>x.stat==='imposingPresence');
     return {own:entry.value,total:entry.total.value};
@@ -131,7 +131,7 @@ try {
   assert.equal(await root.locator('[data-umbra-capacity="armorUmbraGrant"] [data-umbra-detail-toggle]').getAttribute('aria-expanded'),'false');
   assert.equal(await presence.locator('[data-umbra-inline-detail]').evaluate(n=>getComputedStyle(n).textAlign),'center');
   assert.match(await root.locator('.umbra-description').innerText(),/défense.*Force.*niveau 2/i);
-  assert.match(await root.innerText(),/Armure\s+X[\s\S]*Passive exclusive[\s\S]*Armure solaire/);
+  assert.match(await root.innerText(),/Armure\s+X[\s\S]*Passive exclusive[\s\S]*Armure de l’aube/);
   assert.match(await root.locator('[data-umbra-section="introduction"]').innerText(),/50[\s\S]*50/);
   const armorGrant=root.locator('[data-umbra-combined-total="armorUmbraGrant"] .helper-figure').first();
   assert.equal(asNumber(await armorGrant.innerText()),164);

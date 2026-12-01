@@ -20,7 +20,7 @@ import { hideCombatAttackControlPanel, createEntityAttackDisplay } from "./attac
 import { createSoundControls } from "../rendering/sound.js";
 import { generateArmyA } from "../entities/armies.js";
 import { clearItemDescriptions, setLastDraggedItemId } from '../items/itemManager.js';
-import { resetParallaxView, dismissGamePopups } from "./display.js";
+import { resetParallaxView, dismissGamePopups, createBattleLogUi } from "./display.js";
 import {
   getBattleLogsIndex,
   renderBattleBookList,
@@ -230,6 +230,7 @@ function GameUi() {
     scoringUiDiv.appendChild(scoringDiv);
     if (adminResetLevelButton) scoringUiDiv.appendChild(adminResetLevelButton);
     GameUI.appendChild(scoringUiDiv);
+    if (document.querySelector('.board-ui')) createBattleLogUi();
 	createDayCounter(GameUI);
 
     // Groupe unique des contrôles de vue : voir les hex, masquer les hex,
@@ -245,7 +246,7 @@ function GameUi() {
     document.querySelectorAll('.view-controls').forEach(other => {
         if (other === viewControls) return;
 
-        other.querySelectorAll('.seehex-button, .hidehex-button, .reset-view-button, .battle-log-button')
+        other.querySelectorAll('.seehex-button, .hidehex-button, .reset-view-button')
             .forEach(control => {
                 const className = control.classList[0];
                 if (!viewControls.querySelector(`.${className}`)) {
