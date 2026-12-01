@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.17.4-dev — 1er décembre 2026
+## Version actuelle : 0.93.18-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,22 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Collectionneur à la première ouverture — 0.93.18-dev — 1er décembre 2026
+
+La chance d’obtenir l’équipement d’un coffre ou d’un cadavre est désormais tirée
+à sa première ouverture, avec le meilleur bonus Collectionneur des membres vivants
+de l’armée à cet instant. Repérer un butin ne consomme plus ce bonus : le joueur
+peut attendre de l’améliorer, au risque de perdre un coffre encore fermé s’il est
+détruit. Le résultat, même négatif, reste fixé après fermeture et rechargement.
+Les coffres verrouillés ou détruits ne déclenchent pas ce tirage.
+
+Chaque récompense mémorise sa découverte. Les loots déjà vus se réaffichent
+immédiatement ; seuls ceux encore masqués reprennent la séquence à 300 ms.
+Le pop-in et l’explosion Collectionneur ne sont pas rejoués, même après rechargement.
+« Tout ramasser » révèle les récompenses restantes et les collecte sans attendre.
+Le halo rose permanent derrière le sprite est légèrement plus grand et lumineux.
+Le coffre Collec chest conserve son contenu de démonstration prédéfini.
 
 ### Survol des cartes de départ — 0.93.17.4-dev — 1er décembre 2026
 

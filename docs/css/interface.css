@@ -5795,13 +5795,13 @@ display: flex;
     position: absolute;
     top: 32px;
     left: 50%;
-    width: 62px;
-    height: 62px;
+    width: 68px;
+    height: 68px;
     transform: translate(-50%, -50%);
     border-radius: 50%;
-    background: var(--stat-color);
-    filter: blur(14px);
-    opacity: .9;
+    background: color-mix(in srgb, var(--stat-color) 78%, #ffb3da);
+    filter: blur(15px);
+    opacity: 1;
     z-index: -1;
 }
 

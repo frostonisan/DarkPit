@@ -2,8 +2,9 @@ import { glitterLoot } from '../biome/meteo.js';
 
 // Menu presentation uses UI time, including while the combat clock is paused.
 // One pending reveal, at most three short bursts, no permanent RAF or observers.
-export function revealLootRewards(mosaic, entries) {
-  const queue = [...entries.values()];
+export function revealLootRewards(mosaic, entries, onDiscover) {
+  const all = [...entries.values()];
+  const queue = all.filter(({ reward }) => reward.discovered !== true);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const timers = new Set(), animations = new Set(), bursts = new Map();
   let stopped = false;
@@ -16,6 +17,10 @@ export function revealLootRewards(mosaic, entries) {
     return timer;
   };
   const show = ({ wrapper, reward }, animate = true) => {
+    if (reward.discovered !== true) {
+      onDiscover?.([reward]);
+      reward.discovered = true;
+    }
     wrapper.dataset.lootReveal = 'ready';
     wrapper.style.removeProperty('visibility');
     wrapper.removeAttribute('aria-hidden');
@@ -57,7 +62,9 @@ export function revealLootRewards(mosaic, entries) {
     if (entry.reward.collectorLoot === true && !reducedMotion) burst(entry.wrapper);
     later(() => next(index + 1), 300);
   };
-  for (const { wrapper } of queue) {
+  for (const entry of all) {
+    if (entry.reward.discovered === true) { show(entry, false); continue; }
+    const { wrapper } = entry;
     wrapper.dataset.lootReveal = 'pending';
     wrapper.style.visibility = 'hidden';
     wrapper.setAttribute('aria-hidden', 'true');
@@ -81,6 +88,11 @@ export function revealLootRewards(mosaic, entries) {
         globalThis.clearTimeout(timer); timers.delete(timer); host.remove(); bursts.delete(host);
       }
     },
-    finish() { cancel(); for (const entry of queue) if (entry.wrapper.isConnected) show(entry, false); },
+    finish() {
+      cancel();
+      const remaining = queue.filter(({ wrapper, reward }) => wrapper.isConnected && reward.discovered !== true);
+      if (remaining.length) onDiscover?.(remaining.map(({ reward }) => reward));
+      for (const entry of remaining) { entry.reward.discovered = true; show(entry, false); }
+    },
   };
 }

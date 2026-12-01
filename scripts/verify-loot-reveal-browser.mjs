@@ -4,7 +4,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
 
-const root = resolve('docs'), output = resolve('outputs/loot-reveal-halo-20261201');
+const root = resolve('docs'), output = resolve('outputs/loot-discovery-20261201');
 await mkdir(output, { recursive: true });
 const server = createServer(async (req, res) => {
   const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
@@ -17,8 +17,9 @@ const server = createServer(async (req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true });
 const checks = [], errors = [];
+let page;
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, hasTouch: true });
+  page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, hasTouch: true });
   page.on('pageerror', error => errors.push(error.stack || error.message));
   page.on('console', async message => {
     if (message.type() !== 'error' || !message.text().startsWith('[LOOT TRACE]')) return;
@@ -65,6 +66,7 @@ try {
   const demo = await page.evaluate(() => {
     const chest = lootAudit.S.getChestStorage().chests.find(c => c.metadata?.collectorDemo);
     lootAudit.id = chest.id;
+    lootAudit.template = structuredClone(chest);
     return { id: chest.id, normal: chest.loot.stuff.filter(i => !i.collectorLoot).length,
       collector: chest.loot.stuff.filter(i => i.collectorLoot).length, entity: chest.loot.entities.length, consumable: chest.loot.consommables.length };
   });
@@ -83,7 +85,7 @@ try {
     })[0]?.id;
   });
   assert.ok(dropHex, 'An unobstructed drop target must exist');
-  await row.dragTo(page.locator(`#${dropHex} .socle`), { force: true });
+  await row.dragTo(page.locator(`#${dropHex}`), { targetPosition: { x: 50, y: 50 } });
   await page.waitForFunction(() => lootAudit.S.getChestStorage().chests.filter(c => c.metadata?.collectorDemo).length === 2);
   const dropped = await page.evaluate(() => lootAudit.S.getChestStorage().chests.find(c => c.metadata?.collectorDemo && c.id !== lootAudit.id));
   assert.equal(dropped.battlePosition, dropHex);
@@ -96,6 +98,15 @@ try {
     document.querySelector('.Game-UI').style.cssText = 'position:absolute;inset:0;z-index:20';
   });
 
+  const fresh = async () => page.evaluate(() => {
+    lootAudit.L.closeOpenLootInterfaces();
+    const chest = structuredClone(lootAudit.template);
+    chest.id = `reveal-case-${crypto.randomUUID()}`;
+    for (const rewards of Object.values(chest.loot)) for (const reward of rewards) reward.lootInstanceId = crypto.randomUUID();
+    const storage = lootAudit.S.getChestStorage();storage.chests.push(chest);
+    lootAudit.S.saveToLocalStorage('ChestLoot',storage);
+    lootAudit.id = chest.id;
+  });
   const open = async () => page.evaluate(() => {
     const { L, id } = lootAudit; L.closeOpenLootInterfaces();
     const ui = L.openChestLootInterface(id); lootAudit.ui = ui;
@@ -165,39 +176,70 @@ try {
   await page.screenshot({ path: resolve(output, 'desktop-revealed.png') });
   checks.push('All rewards appear at 300 ms intervals; 24 colored sparks explode together with the collector pop-in');
 
-  // Closing and replacing a menu cancels pending presentation, never the saved rewards.
+  const noReplay = async () => {
+    assert.ok((await open()).every(entry => entry.state === 'ready' && !entry.inert));
+    assert.equal(await page.evaluate(() => lootAudit.ui.querySelectorAll('.loot-collector-burst').length),0);
+    assert.equal(await page.evaluate(() => [...lootAudit.ui.querySelectorAll('[data-loot-reveal]')].flatMap(n=>n.getAnimations({subtree:true})).filter(a=>!(a instanceof CSSAnimation)).length),0);
+  };
+  await noReplay();
+  checks.push('Discovered rewards reappear immediately without replaying delay, pop-in or burst');
+
+  // Closing saves only what appeared, and cancels all remaining UI work.
+  await fresh();
   await open();
   await page.evaluate(() => { lootAudit.closed = lootAudit.ui; lootAudit.L.closeOpenLootInterfaces(); });
   await page.waitForTimeout(800);
   assert.equal(await page.evaluate(() => lootAudit.closed.querySelectorAll('[data-loot-reveal="ready"]').length), 1);
-  await open(); await page.waitForFunction(() => document.querySelector('.loot-collector-burst'));
+  assert.equal(await page.evaluate(()=>Object.values(lootAudit.S.getChestStorage().chests.find(c=>c.id===lootAudit.id).loot).flat().filter(r=>r.discovered).length),1);
+  assert.deepEqual(await open(), [{state:'ready',inert:false},{state:'ready',inert:false},{state:'pending',inert:true},{state:'pending',inert:true}]);
+  await ready();
+  await noReplay();
+  checks.push('An interrupted sequence resumes only undiscovered rewards and preserves earlier discoveries');
+  await fresh();await open(); await page.waitForFunction(() => document.querySelector('.loot-collector-burst'));
   await page.evaluate(() => { lootAudit.closed = lootAudit.ui; lootAudit.L.closeOpenLootInterfaces(); });
   assert.equal(await page.evaluate(() => lootAudit.closed.querySelectorAll('.loot-collector-burst').length), 0);
+  await noReplay();
   checks.push('Closing during the sequence or the burst cancels timers, animations and particles');
 
+  await fresh();await open();
+  await page.locator('.loot-item-wrapper[data-loot-reveal="ready"]').dblclick();
+  await ready();
+  const afterEarlyCollect=await page.evaluate(()=>lootAudit.S.getChestStorage().chests.find(c=>c.id===lootAudit.id).loot);
+  assert.ok(afterEarlyCollect.entities[0].collected,'Later discovery writes must preserve earlier collection');
+  assert.ok(Object.values(afterEarlyCollect).flat().every(reward=>reward.discovered));
+  checks.push('Collecting during the reveal cannot be undone by subsequent discovery saves');
+
+  await fresh();
   await page.evaluate(() => lootAudit.C.freezeCombatClock());
   await open(); await ready();
   await page.evaluate(() => lootAudit.C.resumeCombatClock());
   checks.push('Loot menu reveal remains responsive while combat time is paused');
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fresh();
   await open(); await ready();
   assert.equal(await page.evaluate(() => lootAudit.traces.some(t => t.state === 'burst')), false);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   checks.push('Reduced-motion preference suppresses the burst and scaling');
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await fresh();
   await open(); await ready();
   await page.waitForFunction(() => document.querySelector('#game-shell').dataset.rotated === 'true');
   await page.waitForFunction(() => [...lootAudit.ui.querySelectorAll('[data-loot-reveal]')].every(n => n.getAnimations({subtree:true}).every(a => a instanceof CSSAnimation)));
   await page.screenshot({ path: resolve(output, 'mobile-revealed.png') });
+  await fresh();
   await open();
   await page.locator('.collect-all').tap();
   const collected = await page.evaluate(() => lootAudit.S.getChestStorage().chests.find(c => c.id === lootAudit.id).loot);
   assert.ok(Object.values(collected).flat().every(reward => reward.collected === true), JSON.stringify({collected, errors}));
+  assert.ok(Object.values(collected).flat().every(reward=>reward.discovered===true));
   assert.equal(await page.locator('.loot-item-wrapper').count(), 0);
   assert.equal(await page.locator('.loot-collector-burst').count(), 0);
   checks.push('Mobile landscape: Tout ramasser skips the sequence and collects each reward once');
   assert.deepEqual(errors, []);
   await writeFile(resolve(output, 'report.json'), JSON.stringify({ checks, timing, spark, geometry }, null, 2));
   console.log(checks.join('\n'));
+} catch (error) {
+  await page?.screenshot({path:resolve(output,'failure.png')}).catch(()=>{});
+  throw error;
 } finally { await browser.close(); await new Promise(done => server.close(done)); }

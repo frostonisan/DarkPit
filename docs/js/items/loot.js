@@ -54,6 +54,7 @@ function compactCorpseReward(entry, category) {
     collected: entry.collected === true
   };
   if (entry.collectedAt) common.collectedAt = entry.collectedAt;
+  if (entry.discovered === true) common.discovered = true;
   if (category === "stuff" && entry.collectorLoot === true) common.collectorLoot = true;
   if (category === "entities") {
     return {
@@ -349,10 +350,21 @@ function inspectLootSource(sourceId, lootInstanceId) {
   return { success: false, reason: "loot_not_found", source };
 }
 function openLootSource(sourceId) {
-  const source = resolveLootSource(sourceId);
+  const requested = resolveLootSource(sourceId);
+  const source = requested?.id ? resolveLootSource(requested.id) || requested : null;
   if (!source || source.statut === "looted" || source.statut === "destroyed") return source;
   if (isChestSource(source) && source.statut === "locked") return null;
-  if (source.openedAt && source.statut === "opened") return source;
+  if (source.openedAt) return source;
+  ensureSimpleLootBundle(source);
+  // Candidates belong to this source; the living army only decides the equipment
+  // roll now. Save the outcome and first opening together, even on a failed roll.
+  if (!source.metadata?.collectorDemo && source.loot.stuff.length) {
+    const equipmentRoll = rollEquipmentLoot();
+    if (!equipmentRoll.won) source.loot.stuff = [];
+    else if (equipmentRoll.collector) {
+      for (const reward of source.loot.stuff) reward.collectorLoot = true;
+    }
+  }
   source.openedAt ??= (/* @__PURE__ */ new Date()).toISOString();
   source.statut = "opened";
   saveLootSource(source);
@@ -848,9 +860,9 @@ export function closeOpenLootInterfaces() {
 }
 
 function openLootSourceInterface(sourceOrId, options = {}) {
-  const source = prepareLootSource(sourceOrId);
+  let source = prepareLootSource(sourceOrId);
   if (!source) return null;
-  if (isChestSource(source) && source.durabilityState === "destroyed") return null;
+  if (isChestSource(source) && (source.durabilityState === "destroyed" || source.statut === "locked")) return null;
   const gameUI = document.querySelector(".Game-UI");
   if (!gameUI) return null;
   const activeInterfaces = [...document.querySelectorAll(".loot-interface")];
@@ -859,6 +871,8 @@ function openLootSourceInterface(sourceOrId, options = {}) {
   );
   activeInterfaces.forEach(requestLootInterfaceClose);
   if (togglingCurrentSource) return null;
+  source = openLootSource(source);
+  if (!source) return null;
   const interfaceElement = document.createElement("div");
   interfaceElement.className = "loot-interface";
   if (isCorpseSource(source)) interfaceElement.classList.add("corpse");
@@ -1053,7 +1067,21 @@ function displayLootRewards(source, mosaic, description, controls) {
     controls.collectSelectedButton.disabled = !selectedId;
     updateState("Tout le contenu a \xE9t\xE9 ramass\xE9.");
   });
-  const reveal = revealLootRewards(mosaic, entries);
+  const reveal = revealLootRewards(mosaic, entries, rewards => {
+    // Reload before writing: revealing the next reward must not restore an item
+    // already collected or overwrite another change to this source.
+    const current = resolveLootSource(source.id);
+    if (!current || current.statut === "destroyed") return;
+    const ids = new Set(rewards.map(reward => reward.lootInstanceId));
+    let changed = false;
+    for (const category of categories) for (const reward of current.loot[category]) {
+      if (ids.has(reward.lootInstanceId) && !reward.discovered && !reward.collected && !reward.lost) {
+        reward.discovered = true;
+        changed = true;
+      }
+    }
+    if (changed) saveLootSource(current);
+  });
   updateState();
   return reveal;
 }
@@ -1132,9 +1160,9 @@ function rollEquipmentLoot() {
   const won = roll < percent;
   return { won, collector: won && roll >= basePercent };
 }
-function generateSimpleLootBundle(sourceId) {
+function generateSimpleLootBundle(sourceId, { resolveEquipment = true } = {}) {
   const entity = createEntityReward(sourceId);
-  const equipmentRoll = rollEquipmentLoot();
+  const equipmentRoll = resolveEquipment ? rollEquipmentLoot() : { won: true, collector: false };
   const equipment = equipmentRoll.won ? createItemReward(sourceId, "stuff") : null;
   if (equipment && equipmentRoll.collector) equipment.collectorLoot = true;
   const consumable = createItemReward(sourceId, "consumable");
@@ -1160,22 +1188,14 @@ function ensureSimpleLootBundle(source) {
     (category) => Array.isArray(currentLoot[category]) && currentLoot[category].length > 0
   );
   if (!hasExistingLoot) {
-    source.loot = generateSimpleLootBundle(source.id);
+    // Reserve the candidates without reading Collectionneur or rolling its chance.
+    source.loot = generateSimpleLootBundle(source.id, { resolveEquipment: false });
   } else {
     source.loot = {
       entities: Array.isArray(currentLoot.entities) ? currentLoot.entities : [],
       stuff: Array.isArray(currentLoot.stuff) ? currentLoot.stuff : [],
       consommables: Array.isArray(currentLoot.consommables) ? currentLoot.consommables : []
     };
-    // Victory chests can already contain candidate rewards from storage.
-    // Apply the same equipment roll once, without touching other categories.
-    if (source.loot.stuff.length) {
-      const equipmentRoll = rollEquipmentLoot();
-      if (!equipmentRoll.won) source.loot.stuff = [];
-      else if (equipmentRoll.collector) {
-        for (const reward of source.loot.stuff) reward.collectorLoot = true;
-      }
-    }
   }
   source.lootGeneratedAt ??= (/* @__PURE__ */ new Date()).toISOString();
   return source;
@@ -2514,11 +2534,12 @@ function handleCorpseClick(event) {
   }
   document.querySelectorAll(".loot-interface").forEach(requestLootInterfaceClose);
   const firstExamination = !source.metadata?.examinedAt;
-  const openingTransition = source.statut !== "opened" && source.statut !== "looted";
-  source.metadata ||= {};
-  source.metadata.examinedAt ??= (/* @__PURE__ */ new Date()).toISOString();
   const opened = openLootSource(source) || source;
-  if (firstExamination && !openingTransition) saveLootSource(opened);
+  if (firstExamination) {
+    opened.metadata ||= {};
+    opened.metadata.examinedAt = (/* @__PURE__ */ new Date()).toISOString();
+    saveLootSource(opened);
+  }
   const openedInterface = openLootSourceInterface(sourceId, {
     onUpdated: (current) => syncCorpseState(current, entityBox),
     onLooted: (current) => {
