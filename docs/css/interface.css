@@ -5679,6 +5679,37 @@ display: flex;
             outline-offset: 3px;
         }
 
+.item-collector-mark {
+    position: absolute;
+    inset: 0;
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px var(--stat-color), 0 0 16px color-mix(in srgb, var(--stat-color) 70%, transparent);
+    pointer-events: none;
+}
+
+.item-collector-mark > .picto-stat.weaponCollector {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    background-size: 21px;
+    background-color: #10090e;
+    border: 1px solid var(--stat-color);
+    border-radius: 50%;
+    pointer-events: auto;
+}
+
+.item-description-card > .item-collector-mark > .picto-stat {
+    top: 8px;
+    right: 8px;
+}
+
+.item-description-card:has(> .item-collector-mark) > .item-name {
+    padding-inline: 28px;
+}
+
 .shop-content{
   overflow-x: visible;
   z-index: 2;

@@ -4,7 +4,7 @@ import { resolve, sep, extname } from 'node:path';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { dismissStarterForFixture } from './browser-test-fixture.mjs';
-const root = resolve('docs'), output = resolve('outputs/collector-loot-20261201');
+const root = resolve('docs'), output = resolve('outputs/collector-loot-mark-20261201');
 await mkdir(output, { recursive: true });
 const server = createServer(async (req, res) => {
   const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
@@ -79,15 +79,27 @@ try {
         equal(loot.stuff.length,expected,`60% boundary at ${roll}`);
         equal(loot.entities.length,1,'Entity reward unchanged');equal(loot.consommables.length,1,'Consumable reward unchanged');
       }
+      for(const [roll,collector] of [[.199999,false],[.2,true],[.599999,true]]){
+        const loot=at(roll,()=>L.rewardPlayerA('attribution'));
+        equal(loot.stuff[0].collectorLoot===true,collector,`Only the bonus interval is marked at ${roll}`);
+        check([...loot.entities,...loot.consommables].every(item=>!item.collectorLoot),'Other categories are never marked');
+      }
+      actor.isDEAD=other.isDEAD=true;
+      equal(at(.3,()=>L.rewardPlayerA('dead-collectors')).stuff.length,0,'Dead carriers cannot generate a collector reward');
+      equal(at(.1,()=>L.rewardPlayerA('base-with-dead-collectors')).stuff[0].collectorLoot===true,false,'Dead carriers cannot mark base loot');
+      actor.isDEAD=other.isDEAD=false;
       B.loot.equipmentBaseChancePercent=100;
       let calls=0;Math.random=()=>{calls++;return .99;};
       const guaranteed=L.rewardPlayerA('guaranteed');Math.random=random;
       equal(guaranteed.stuff.length,1,'100% development baseline still grants exactly one equipment');
+      equal(guaranteed.stuff[0].collectorLoot===true,false,'Development guarantee never claims a collector win');
       equal(calls,3,'Guaranteed baseline preserves existing RNG draws');
       const unreadable={side:'A',stats:{HP:{current:100}},get baseStats(){throw Error('Guaranteed loot must not evaluate army stats');}};
       setArmy(unreadable);equal(L.rewardPlayerA('guaranteed-no-stat-read').stuff.length,1,'100% baseline avoids all collector stat reads');setArmy(actor,other,enemy);
       B.loot.equipmentBaseChancePercent=80;equal(L.getEquipmentLootChance().percent,100,'Base plus stat capped at 100');
-      equal(at(.99999,()=>L.rewardPlayerA('capped')).stuff.length,1,'Over 100 never creates a second equipment');
+      const capped=at(.99999,()=>L.rewardPlayerA('capped'));
+      equal(capped.stuff.length,1,'Over 100 never creates a second equipment');
+      equal(capped.stuff[0].collectorLoot,true,'A capped total still identifies the collector interval');
       B.loot.equipmentBaseChancePercent=0;setArmy(make(991706));
       equal(at(0,()=>L.rewardPlayerA('zero')).stuff.length,0,'Zero chance never wins, even at random zero');
       setArmy(actor);equal(at(.3999,()=>L.rewardPlayerA('only-stat')).stuff.length,1,'Stat alone remains effective when base is zero');
@@ -100,9 +112,13 @@ try {
       }
       equal(rates[0],200,'Base 20% wins 200 of 1000 stratified rolls');equal(rates[1],600,'Base 20 + bonus 40 wins 600 of 1000 rolls');
       setArmy(actor);window.currentStageId='collector-other-stage';
-      const failed=chest('collector-failed'),stale=structuredClone(failed),success=chest('collector-success');
+      const failed=chest('collector-failed'),stale=structuredClone(failed),success=chest('collector-success'),bonus=chest('collector-bonus');
       at(.8,()=>L.createChestLoot(failed));at(.1,()=>L.createChestLoot(success));
+      at(.3,()=>L.createChestLoot(bonus));
       equal(stored(failed.id).loot.stuff.length,0,'New chest failure persisted');equal(stored(success.id).loot.stuff.length,1,'New chest success persisted');
+      equal(stored(bonus.id).loot.stuff[0].collectorLoot,true,'New chest collector attribution persisted');
+      const seededBonus=chest('collector-prefilled-bonus',structuredClone(guaranteed));save(seededBonus);at(.3,()=>L.createChestLoot(seededBonus.id));
+      equal(stored(seededBonus.id).loot.stuff[0].collectorLoot,true,'Prepopulated victory candidates retain collector attribution');
       const failureJSON=JSON.stringify(stored(failed.id)),successJSON=JSON.stringify(stored(success.id));
       B.loot.equipmentBaseChancePercent=100;
       at(0,()=>{L.createChestLoot(stale);L.createChestLoot(failed.id);});
@@ -121,10 +137,14 @@ try {
       setArmy(actor);B.loot.equipmentBaseChancePercent=20;
       const corpse={...enemy,id:991723,statut:['dead'],stats:{HP:{current:0,max:100}}};
       const deadLoot=at(.8,()=>L.createCorpseLoot(corpse));equal(deadLoot.loot.stuff.length,0,'Enemy corpse obeys failed roll');
+      const bonusCorpse={...corpse,id:991724};
+      const corpseLoot=at(.3,()=>L.createCorpseLoot(bonusCorpse));
+      equal(corpseLoot.loot.stuff[0].collectorLoot,true,'Corpse reward records collector attribution');
       B.loot.equipmentBaseChancePercent=100;
       equal(at(0,()=>L.createCorpseLoot(corpse)).loot.stuff.length,0,'Repeated corpse creation never rerolls');
-      window.collectorFixture={failedId:failed.id,successId:success.id,corpse,stale,failureJSON,successJSON};
-      return {checks:count,rates,failedId:failed.id,successId:success.id};
+      equal(L.createCorpseLoot(bonusCorpse).loot.stuff[0].collectorLoot,true,'Compact corpse storage preserves attribution');
+      window.collectorFixture={failedId:failed.id,successId:success.id,bonusId:bonus.id,corpseBonusId:corpseLoot.id,corpse,stale,failureJSON,successJSON};
+      return {checks:count,rates,failedId:failed.id,successId:success.id,bonusId:bonus.id,corpseBonusId:corpseLoot.id};
     }finally{B.loot.equipmentBaseChancePercent=originalBase;Math.random=random;}
   });
   // Reopening, collecting, and reloading exercise the persisted production sources.
@@ -133,39 +153,55 @@ try {
     const cards=await page.evaluate(async()=>{
       const L=await import('/js/items/loot.js'),S=await import('/js/storage/gameStorage.js');
       const find=id=>S.getChestStorage().chests.find(c=>c.id===id);
-      const ids=[collectorFixture.failedId,collectorFixture.successId],counts=[];
+      const ids=[collectorFixture.failedId,collectorFixture.successId,collectorFixture.bonusId],counts=[];
       for(const id of ids){
         L.closeOpenLootInterfaces();const ui=L.openChestLootInterface(id);if(!ui)throw Error('Missing loot interface');
-        counts.push(ui.querySelectorAll('.loot-item-wrapper').length);
+        const marks=ui.querySelectorAll('.item-collector-mark');
+        counts.push([ui.querySelectorAll('.loot-item-wrapper').length,marks.length]);
+        for(const mark of marks){
+          const css=getComputedStyle(mark),icon=mark.querySelector('.picto-stat.weaponCollector');
+          if(!css.boxShadow.includes(css.color))throw Error('Collector shadow must use the stat color');
+          if(!getComputedStyle(icon).backgroundImage.includes('picto-weapon-collector.svg'))throw Error('Missing collector pictogram');
+          if(!mark.parentElement.classList.contains('stuff'))throw Error('Only equipment may be marked');
+        }
         const source=find(id);if(source.loot.stuff.length>1)throw Error('Unexpected extra equipment');
       }
       return counts;
     });
-    assert.deepEqual(cards,[2,3]);
+    assert.deepEqual(cards,[[2,0],[3,0],[3,1]]);
     await page.locator('.loot-interface').waitFor({state:'visible'});
     assert.equal(await page.locator('#game-version').isVisible(),true);
     if(width===390)await page.waitForFunction(()=>document.querySelector('#game-shell')?.dataset.rotated==='true');
     await page.screenshot({path:resolve(output,`${width}-loot.png`)});
+    const marked=page.locator('.loot-item-wrapper:has(.item-collector-mark)');
+    await marked.tap();
+    const detail=page.locator('.item-description-card:has(.item-collector-mark)');
+    await detail.waitFor({state:'visible'});
+    assert.equal(await detail.locator('.item-collector-mark > .picto-stat').count(),1);
+    await detail.screenshot({path:resolve(output,`${width}-item-card.png`)});
+    await page.evaluate(()=>document.querySelectorAll('.item-description-card').forEach(n=>n.remove()));
   }
-  const rewardId=await page.evaluate(async()=>{
-    const S=await import('/js/storage/gameStorage.js');
-    const id=collectorFixture.successId,source=S.getChestStorage().chests.find(c=>c.id===id),reward=source.loot.stuff[0];
-    return reward.lootInstanceId;
-  });
-  await page.locator(`[data-loot-instance-id="${rewardId}"]`).tap();
+  // The marked reward was selected while checking its detail card.
   await page.locator('.collect-selected').tap();
   const collected=await page.evaluate(async()=>{
-    const S=await import('/js/storage/gameStorage.js');return S.getChestStorage().chests.find(c=>c.id==='collector-success').loot.stuff[0].collected;
+    const S=await import('/js/storage/gameStorage.js');return S.getChestStorage().chests.find(c=>c.id==='collector-bonus').loot.stuff[0].collected;
   });assert.equal(collected,true);
   await page.reload();await dismissStarterForFixture(page);
   await page.waitForFunction(version => document.querySelector('#game-version')?.textContent.includes(version), release.gameVersion);
   assert.equal(await page.locator('#game-version').isVisible(),true);
-  const reloaded=await page.evaluate(async()=>{
-    const L=await import('/js/items/loot.js'),S=await import('/js/storage/gameStorage.js');
+  const reloaded=await page.evaluate(async(corpseBonusId)=>{
+    const L=await import('/js/items/loot.js'),S=await import('/js/storage/gameStorage.js'),M=await import('/js/items/itemManager.js');
     window.currentStageId='collector-other-stage';L.createChestLoot('collector-failed');L.createChestLoot('collector-success');
     const find=id=>S.getChestStorage().chests.find(c=>c.id===id);
-    return {failed:find('collector-failed').loot.stuff.length,success:find('collector-success').loot.stuff.length,collected:find('collector-success').loot.stuff[0].collected};
-  });assert.deepEqual(reloaded,{failed:0,success:1,collected:true});
+    const inventory=S.loadFromLocalStorage('PlayerSave',{}).Playerinventory;
+    const owned=inventory.find(item=>item.collectorLoot===true);
+    const card=owned&&M.createItemDescription(owned,owned.itemId,document.querySelector('#game-version'));
+    L.closeOpenLootInterfaces();const corpseUI=L.openChestLootInterface(corpseBonusId);
+    return {failed:find('collector-failed').loot.stuff.length,success:find('collector-success').loot.stuff.length,
+      collected:find('collector-bonus').loot.stuff[0].collected,collector:find('collector-bonus').loot.stuff[0].collectorLoot,
+      inventory:!!owned,card:!!card?.querySelector('.item-collector-mark'),corpseMarks:corpseUI.querySelectorAll('.item-collector-mark').length};
+  },report.corpseBonusId);
+  assert.deepEqual(reloaded,{failed:0,success:1,collected:true,collector:true,inventory:true,card:true,corpseMarks:1});
   assert.deepEqual(errors,[]);
   await writeFile(resolve(output,'report.json'),JSON.stringify({...report,reloaded,viewports:[1440,390]},null,2));
   console.log(JSON.stringify({...report,reloaded}));

@@ -9,7 +9,7 @@ import {
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { ItemDetails } from '../data/itemList.js';
 import { summons } from '../data/summons.js';
-import { createIngameItem, calculateItemPower } from './items.js';
+import { createIngameItem, registerIngameItem, calculateItemPower } from './items.js';
 import { createUmbraCrystal } from './permanentItems.js';
 import { hexCoordonne } from "../board/controller.js";
 import {
@@ -1458,6 +1458,20 @@ export function clicSelectItem(itemWrapper) {
     if (sellerButton) sellerButton.classList.add('buy');
 }
 
+function appendCollectorLootMark(host, item) {
+    if (item?.collectorLoot !== true || !isStuffItemData(item)) return;
+    const mark = document.createElement('span');
+    mark.className = 'item-collector-mark weaponCollector';
+    const icon = document.createElement('span');
+    icon.className = 'picto-stat weaponCollector';
+    icon.title = 'Obtenu grâce à Collectionneur de guerre';
+    icon.setAttribute('role', 'img');
+    icon.setAttribute('aria-label', icon.title);
+    icon.tabIndex = 0;
+    mark.appendChild(icon);
+    host.appendChild(mark);
+}
+
 export function createAllItems(
     item,
     {
@@ -1530,6 +1544,7 @@ export function createAllItems(
     }
 
     itemWrapper.appendChild(image);
+    appendCollectorLootMark(itemWrapper, item);
 
     const caption = document.createElement('div');
     caption.className = 'item-admin-caption';
@@ -1741,7 +1756,9 @@ export function acquireItem(item, origin = 'unknown') {
         return { ...template, origin, appliedBattleSlots: template.battleSlotBonus };
     }
 
-    const createdItem = createIngameItem(item.serial, origin);
+    const createdItem = origin === 'loot' && item.collectorLoot === true && isStuffItemData(template)
+        ? registerIngameItem({ ...template, collectorLoot: true }, origin)
+        : createIngameItem(item.serial, origin);
 
     if (!createdItem?.itemId) {
         console.warn(
@@ -2528,6 +2545,7 @@ if (!item) {
     : { norm: '—', color: '#999' });
 
   const desc = appendItemHelperHeader({ color, item, types, norm, detailCard, isBattleConsumable });
+  appendCollectorLootMark(detailCard, item);
   const ownerEntity = types.includes('stuff')
     ? resolveStuffOwnerEntity(item, itemId, hoveredElement)
     : null;

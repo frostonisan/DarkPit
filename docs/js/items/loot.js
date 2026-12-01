@@ -53,6 +53,7 @@ function compactCorpseReward(entry, category) {
     collected: entry.collected === true
   };
   if (entry.collectedAt) common.collectedAt = entry.collectedAt;
+  if (category === "stuff" && entry.collectorLoot === true) common.collectorLoot = true;
   if (category === "entities") {
     return {
       ...common,
@@ -1115,17 +1116,21 @@ export function getEquipmentLootChance(army = null) {
 }
 function rollEquipmentLoot() {
   // With the development guarantee, neither army stats nor RNG need reading.
-  if (Number(balanceData.loot.equipmentBaseChancePercent) >= 100) return true;
-  const { percent } = getEquipmentLootChance();
-  // Preserve the current guaranteed roll and RNG sequence at the dev baseline.
-  return percent >= 100 || (percent > 0 && Math.random() * 100 < percent);
+  if (Number(balanceData.loot.equipmentBaseChancePercent) >= 100) return { won: true, collector: false };
+  const { basePercent, percent } = getEquipmentLootChance();
+  if (percent <= 0) return { won: false, collector: false };
+  // The same roll identifies wins that would have failed without Collectionneur.
+  const roll = Math.random() * 100;
+  const won = roll < percent;
+  return { won, collector: won && roll >= basePercent };
 }
 function generateSimpleLootBundle(sourceId) {
   const entity = createEntityReward(sourceId);
-  const equipmentWon = rollEquipmentLoot();
-  const equipment = equipmentWon ? createItemReward(sourceId, "stuff") : null;
+  const equipmentRoll = rollEquipmentLoot();
+  const equipment = equipmentRoll.won ? createItemReward(sourceId, "stuff") : null;
+  if (equipment && equipmentRoll.collector) equipment.collectorLoot = true;
   const consumable = createItemReward(sourceId, "consumable");
-  if (!entity || (equipmentWon && !equipment) || !consumable) {
+  if (!entity || (equipmentRoll.won && !equipment) || !consumable) {
     lootTrace("error", "G\xE9n\xE9ration incompl\xE8te : un pool de r\xE9compenses est vide", {
       sourceId,
       entityGenerated: Boolean(entity),
@@ -1156,7 +1161,13 @@ function ensureSimpleLootBundle(source) {
     };
     // Victory chests can already contain candidate rewards from storage.
     // Apply the same equipment roll once, without touching other categories.
-    if (source.loot.stuff.length && !rollEquipmentLoot()) source.loot.stuff = [];
+    if (source.loot.stuff.length) {
+      const equipmentRoll = rollEquipmentLoot();
+      if (!equipmentRoll.won) source.loot.stuff = [];
+      else if (equipmentRoll.collector) {
+        for (const reward of source.loot.stuff) reward.collectorLoot = true;
+      }
+    }
   }
   source.lootGeneratedAt ??= (/* @__PURE__ */ new Date()).toISOString();
   return source;
