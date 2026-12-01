@@ -1026,6 +1026,7 @@ position: relative;
 .picto-stat.execution-critical {background-image: url("../media/assets/ui/picto-critical-bloodFury%20.svg");}
 
 .picto-stat.shift{background-image: url('../media/assets/ui/picto-shift.svg');}
+.picto-stat.movementMastery { background-image: url('../media/assets/ui/picto-master-deplacement.svg'); }
 
 .picto-stat.shift-base{background-image: url('../media/assets/ui/picto-shift-base.svg');}
 
@@ -2059,7 +2060,7 @@ margin-right: 10px;
   margin-left: 2px;
   margin-right: 2px;}
 
-.Game-helper:has(> .stat-hover[data-umbra-pinned="true"])::before {
+.Game-helper:has(> .stat-hover[data-umbra-pinned="true"]:not([data-umbra-focus="leaving"]))::before {
     content: "";
     position: fixed;
     inset: 0;
@@ -3390,7 +3391,9 @@ width: 15px;
 .umbra-card-readable .umbra-unique-passive { margin-top: 8px; }
 .umbra-card-readable .umbra-passive-heading { margin-bottom: 2px; }
 .umbra-helper-card[data-stat="movement"] { width: 580px; }
-.umbra-helper-card[data-stat="movement"] .umbra-effect-row { padding-block: 6px; }
+.umbra-helper-card[data-stat="movement"] .umbra-effect-row { padding-block: 4px; }
+.umbra-helper-card[data-stat="movement"] .umbra-card-line { margin-block: 3px; }
+[data-umbra-capacity="movementReserve"] .umbra-effect-sentence { text-align: center; }
 .umbra-helper-card[data-stat="bloodFury"] { width: 640px; }
 .umbra-helper-card[data-stat="occultism"] { width: 680px; }
 .umbra-helper-card[data-stat="occultism"] .umbra-effect-sentence { text-align: center; }
@@ -3639,6 +3642,8 @@ width: 15px;
 .umbra-passive-value { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 5px; min-height: 34px; width: max-content; min-width: 100%; font-size: 15.4px; }
 
 .umbra-passive-value .helper-calculation { min-width: 0; overflow-wrap: anywhere; }
+.umbra-passive-summary { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; white-space: nowrap; }
+.stat-hover.umbra-helper-card .umbra-passive-summary > .picto-stat { width: 20px; height: 20px; margin: 0; background-size: contain; transform: none; }
 
 .umbra-passive-value .helper-figure { white-space: normal; }
 
