@@ -502,7 +502,7 @@ export const STAT_HELPER_DESCRIPTIONS = {
   "trailer": "Chance de générer une charge de déplacement supplémentaire lors de la récupération de mouvement.",
   "marathon": "Chance de ne pas consommer de charge de déplacement lors d'un mouvement.",
   "hpBattleRegen": "Restaure un pourcentage des HP maximum au début du tour de l’entité, à partir du deuxième tour, dans la limite des HP manquants.",
-  "dayHpRegen": "Régénération des points de vie hors combat.",
+  "dayHpRegen": "Restaure des HP au début de chaque nouvelle journée, si l’entité est vivante, dans la limite de ses HP maximum.",
   "shift": "Nombre de charges de déplacement disponibles.",
   "bloodFuryExecutionChance": "Chance de déclencher une exécution sur une cible vulnérable.",
   "bloodFuryExecutionDamage": "Dégâts supplémentaires infligés lors d'une exécution.",
@@ -579,7 +579,15 @@ export function buildPlayerStatHelper(stat, result, fallback = '', { includeDesc
     maximum: unit.trim() === '%' ? getStatEffectMaximum(({ dodge: 'dodgeChance', precision: 'precisionChance', physicalResistance: 'resistanceReduction', magicalResistance: 'resistanceReduction' })[key] || key) : result.statSystem?.maximum });
   const description = buildPlayerStatDescription(stat, fallback);
   let effect = '';
-  if (stat === 'astralReturn' && result.astralReturn) {
+  if (stat === 'speed' && result.umbraHelperCalculations?.speedTotal) {
+    effect = `L’entité met ${figure(stat, result.umbraHelperCalculations.speedTotal.value / 1000, ' s')} à charger son tour.`;
+  } else if (stat === 'weight') {
+    effect = `${escapeEssenceHTML(result.shiftWeightLabel)} : ${figure(stat, result.shiftWeightScore)}. Chaque déplacement coûte ${figure('shift', 1 + result.shiftWeightMalus, result.shiftWeightMalus ? ' charges' : ' charge')}.`;
+  } else if (stat === 'shift') {
+    effect = `Déplacements disponibles : ${figure(stat, result.shiftCurrent)}. Déplacements max : ${figure(stat, result.shiftMax)}.${result.shiftSupplementalCharges > 0 ? ` Déplacements sup. restants : ${figure(stat, result.shiftSupplementalCharges)}.` : ''} Réserve au début de la journée : ${figure(stat, result.shiftStartingCharges)}.`;
+  } else if (stat === 'hpBattleRegen') {
+    effect = `L’entité restaure ${figure(stat, result.hpBattleRegenPercent, ' %')} de ses HP maximum, soit ${figure('HP', result.hpBattleRegenAmount, ' HP')} par déclenchement.`;
+  } else if (stat === 'astralReturn' && result.astralReturn) {
     effect = `L’entité récupère ${figure(stat, result.astralReturn.percent, ' %')} de ses HP maximum en ${figure('astralCooldown', result.astralReturn.seconds, ' s')}.`;
   } else if (stat === 'astralCooldown' && result.astralCooldown) {
     effect = `Cet effet a ${figure(stat, result.astralCooldown.seconds, ' s')} de cooldown.`;
@@ -1593,6 +1601,8 @@ export function selectStatisticHelper(calculated, effectKey) {
   const model = calculated.umbraHelperCalculations?.[effectKey];
   return {
     ...calculated, helpContent: content, ambianceContent: '',
+    // A selected effect must never retain the complete source Umbra card.
+    umbraPresentation: null,
     umbraHelperCalculations: model ? { [effectKey]: model } : {},
   };
 }

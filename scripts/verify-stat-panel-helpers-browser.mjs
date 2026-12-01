@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { chromium } from 'playwright';
+import { dismissStarterForFixture } from './browser-test-fixture.mjs';
+
+const root = resolve('docs');
+const release = JSON.parse(await readFile('package.json', 'utf8'));
+const output = resolve(`outputs/stat-panel-helpers-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+await mkdir(output, { recursive: true });
+const server = createServer(async (req, res) => {
+  const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
+  if (!file.startsWith(root + sep)) return res.writeHead(403).end();
+  try {
+    res.setHeader('Content-Type', ({ '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml' })[extname(file)] || 'application/octet-stream');
+    res.end(await readFile(file));
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+let browser;
+const checks = [], errors = [];
+try {
+  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  let page;
+  const setup = async () => {
+  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
+  await dismissStarterForFixture(page);
+  await page.waitForFunction(version => document.querySelector('#game-version')?.textContent.includes(version), release.gameVersion);
+  assert.ok(await page.locator('#game-version').isVisible(), 'Current version is visible after loading');
+  await page.evaluate(async () => {
+    const E = await import('/js/entities/runtime.js'), G = await import('/js/storage/gameStorage.js');
+    const C = await import('/js/ui/codex/index.js'), H = await import('/js/ui/statistics/helpers.js');
+    const D = await import('/js/ui/statistics/details.js'), { stats } = await import('/js/data/statsData.js');
+    const F = await import('/js/data/helpers.js');
+    const umbras = stats.filter(stat => stat.nature === 'umbra');
+    const entity = { id: 996712, name: 'Statistiques', type: 'sbire', side: 'A', awakening: 3,
+      level: { current: 30, max: 250 }, attacks: ['autoAttack'], stuff: {},
+      baseStats: { HP: 1000, will: 30, strength: 50, intelligence: 50, agility: 25, physicalDamage: 30,
+        magicalDamage: 25, physicalDamagePlus: 10, armor: 20, criticalChance: 7,
+        ...Object.fromEntries(umbras.map(stat => [stat.key, 50])) } };
+    E.recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+    E.entites.splice(0, E.entites.length, entity);
+    G.saveToLocalStorage('equippedItems', []); G.saveToLocalStorage('selectedArmyA', [entity]);
+    window.levelRunning = 'worldmap';
+    const host = document.createElement('main');
+    host.style.cssText = 'position:fixed;inset:0;background:#240000;overflow:auto';
+    document.getElementById('game-shell').append(host);
+    window.statPanelAudit = { entity, G, H, D, F, host, umbraKeys: umbras.map(stat => stat.key), rebuild() {
+      H.closeOpenHelpers(); host.replaceChildren();
+      C.createCodexEntityScan(entity, host, `codex-entity_${entity.id}`);
+      host.querySelector('.codex-inner-menu:has(.codex-stat)').click();
+      host.querySelector('.section-content.stats [data-mode="stat"]').click();
+    } };
+    window.statPanelAudit.rebuild();
+  });
+  };
+  for (const [width, height] of [[1440, 1000], [390, 844]]) {
+    page = await browser.newPage({ viewport: { width, height }, hasTouch: width === 390, isMobile: width === 390 });
+    page.on('pageerror', error => errors.push(error.message));
+    await setup();
+    await page.waitForFunction(rotated => document.getElementById('game-shell')?.dataset.rotated === String(rotated), width === 390);
+    for (const admin of [false, true]) {
+      const results = await page.evaluate(admin => {
+        const { entity, G, H, D, F, host } = window.statPanelAudit;
+        G.setAdminMode(admin); window.statPanelAudit.rebuild();
+        const before = JSON.stringify(entity);
+        const results = [];
+        const rows = [...host.querySelectorAll('.codex-attack-stat-block .stat-container')];
+        for (const row of rows) {
+          if (row.dataset.statEffect) {
+            const original = D.calculateStatsDisplay(row.dataset.stat, H.getBoundHelperEntity(row));
+            const selected = F.selectStatisticHelper(original, row.dataset.statEffect);
+            if (selected.umbraPresentation !== null) throw Error(`${row.dataset.statEffect}: full Umbra presentation retained`);
+            if (window.statPanelAudit.umbraKeys.includes(row.dataset.stat) && !original.umbraPresentation) throw Error('Selection modified the original Umbra');
+          }
+          H.closeOpenHelpers();
+          row.scrollIntoView({ block: 'center' });
+          row.click();
+          const card = document.querySelector('.stat-hover[data-umbra-pinned="true"]');
+          const value = card?.querySelector('[data-autonomous-calculation]');
+          if (row.dataset.statEffect && value) value.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+          const detail = document.querySelector('[data-umbra-detail]');
+          results.push({ stat: row.dataset.stat, effect: row.dataset.statEffect,
+            label: H.readStatLabel(row), value: row.querySelector('.entite-stat')?.textContent,
+            header: card?.querySelector('.umbra-description')?.textContent,
+            body: card?.querySelector('.stat-hover-body')?.textContent,
+            umbra: Boolean(card?.matches('.umbra-helper-card') || card?.querySelector('[data-umbra-layout="card"]')),
+            models: Object.keys(card?._umbraCalculations || {}),
+            descriptions: card?.querySelectorAll('.helper-player-description').length,
+            detailHeader: detail?.querySelector('.umbra-description')?.textContent,
+            detailBody: detail?.querySelector('.stat-hover-body')?.textContent,
+            umbraLinks: [...(card?.querySelectorAll('[data-helper-picto-stat], [data-helper-stat-value]') || [])]
+              .filter(node => window.statPanelAudit.umbraKeys.includes(node.dataset.helperPictoStat || node.dataset.helperStatValue)).length,
+          });
+        }
+        if (JSON.stringify(entity) !== before) throw Error('Helpers modified the entity');
+        return results;
+      }, admin);
+      checks.push({ width, admin, results });
+      await writeFile(resolve(output, 'report.json'), JSON.stringify({ checks, errors }, null, 2));
+      if (process.argv.includes('--audit')) continue;
+      assert.ok(results.length >= 50, 'Exercise all populated attack, defence and utility rows');
+      for (const row of results) {
+        const label = `${width}/${admin ? 'admin' : 'player'}/${row.stat}/${row.effect || ''}`;
+        assert.ok(row.header && row.body, `${label}: a helper opens`);
+        assert.equal(row.umbra, false, `${label}: no Umbra card in the Stats panel`);
+        assert.equal(row.umbraLinks, 0, `${label}: no nested Umbra helper link`);
+        assert.doesNotMatch(row.header, /^Umbra\b/, label);
+        assert.ok(row.body.length > row.label.length + 15, `${label}: explains the statistic`);
+        assert.doesNotMatch(row.body, /undefined|NaN|\[object Object\]/, label);
+        if (row.effect) {
+          assert.match(row.header, /^Statistique :/, label);
+          assert.deepEqual(row.models, [row.effect], `${label}: only the selected effect`);
+          assert.ok(row.detailHeader && row.detailBody, `${label}: number detail is available`);
+          assert.doesNotMatch(row.detailHeader, /^Umbra\b/, `${label}: number detail stays statistical`);
+          if (!admin) assert.match(row.detailHeader, /^Statistique :/, label);
+        }
+      }
+      await page.evaluate(() => {
+        const { H, host } = window.statPanelAudit;
+        H.closeOpenHelpers();
+        host.querySelector('[data-stat-effect="ambidextryDamageBonus"]').scrollIntoView({ block: 'center' });
+      });
+      await page.locator('.stat-container[data-stat-effect="ambidextryDamageBonus"]').first().click();
+      const card = page.locator('.stat-hover[data-umbra-pinned="true"]');
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover[data-umbra-pinned="true"]')).opacity) > .99);
+      const bounds = await card.boundingBox();
+      assert.ok(bounds.x >= -1 && bounds.y >= -1 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1, 'Helper stays within the visible viewport');
+      await page.screenshot({ path: resolve(output, `statistics-${width}-${admin ? 'admin' : 'player'}.png`) });
+      const expected = await page.evaluate(() => {
+        const { H, D, host } = window.statPanelAudit;
+        const row = host.querySelector('[data-stat-effect="ambidextryDamageBonus"]');
+        const entity = H.getBoundHelperEntity(row);
+        window.statPanelAudit.previewEntity = entity;
+        window.statPanelAudit.savedPreview = entity.modifierStats.preview;
+        entity.modifierStats.preview = { total: { ...entity.stats, agility: 90 } };
+        const value = D.calculateStatsDisplay('ambidextry', entity).umbraHelperCalculations.ambidextryDamageBonus.value;
+        window.dispatchEvent(new Event('selectedArmyAUpdated'));
+        return value;
+      });
+      await page.waitForFunction(value => document.querySelector('.stat-hover[data-umbra-pinned="true"]')?._umbraCalculations?.ambidextryDamageBonus?.value === value, expected);
+      assert.equal(await card.locator('[data-umbra-layout="card"]').count(), 0, 'Live preview keeps the selected statistic helper');
+      await page.evaluate(() => {
+        const { H, host } = window.statPanelAudit;
+        window.statPanelAudit.previewEntity.modifierStats.preview = window.statPanelAudit.savedPreview;
+        H.closeOpenHelpers(); host.querySelector('.section-content.stats [data-mode="umbra"]').click();
+        host.querySelector('.codex-substat-panel--umbra [data-stat="ambidextry"]').click();
+      });
+      assert.equal(await page.locator('.umbra-helper-card [data-umbra-layout="card"]').count(), 1, 'Umbra tab retains its complete card');
+    }
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log(`PASS ${checks.reduce((sum, check) => sum + check.results.length, 0)} statistic helpers; desktop/mobile, player/admin, reconstructed views, read-only state. Reports: ${output}`);
+} catch (error) {
+  console.error('Browser errors:', errors);
+  throw error;
+} finally {
+  await browser?.close();
+  await new Promise(done => server.close(done));
+}

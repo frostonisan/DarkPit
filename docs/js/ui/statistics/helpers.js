@@ -592,7 +592,8 @@ function readStatHelperContent(host, statKey, entity) {
     calculated = compactAutonomousHelper(content, calculated, statName);
   }
   const generatedTotal = calculated.umbraHelperCalculations?.[`${calculated.generatedUmbraSource?.target}Total`];
-  if (stats.some(stat => stat.key === normalizeStatKey(statKey) && stat.nature === 'umbra')) {
+  if (host.dataset.autonomousHelper !== 'true' && !host.dataset.statEffect
+    && stats.some(stat => stat.key === normalizeStatKey(statKey) && stat.nature === 'umbra')) {
     if (calculated.umbraPresentation) calculated.helpContent = buildUmbraCard(calculated);
     const content = document.createElement('template');
     content.innerHTML = calculated.helpContent;
@@ -617,7 +618,7 @@ function readStatHelperContent(host, statKey, entity) {
   }
   const purityHelper = buildAttackPurityHelper(host.closest('[data-purity-level]')?.dataset.purityLevel);
   const definition = stats.find(stat => normalizeStatKey(stat.key) === normalizeStatKey(statKey));
-  if (!technicalHelpersEnabled() && !calculated.umbraPresentation && definition
+  if (!technicalHelpersEnabled() && !calculated.umbraPresentation && !host.dataset.statEffect && definition
     && !host.dataset.activeEffect && !host.matches('.stuff-stat-row') && !host.dataset.timingDetail) {
     calculated = { ...calculated, helpContent: buildPlayerStatHelper(getDisplayStatKey(statKey), calculated, definition.name), ambianceContent: '' };
   }
@@ -686,7 +687,8 @@ function statHelperHeader(host, statKey, calculated, entity) {
   if (host.matches('.stuff-stat-row') || host.dataset.autonomousHelper === 'true') {
     const label = readStatLabel(host, { base: !host.matches('.stuff-stat-row') });
     const name = statKey === 'criticalDamage' ? definition.name : label || definition?.name || HELPER_PICTOGRAM_NAMES[statKey] || statKey;
-    return statDefinitionHelperTitle(definition, host.matches('.stuff-stat-row') ? name : withComposition(name), false);
+    return host.dataset.statEffect ? HELPER_TEXT.statTitle(name)
+      : statDefinitionHelperTitle(definition, host.matches('.stuff-stat-row') ? name : withComposition(name), false);
   }
   return definition?.nature === 'umbra' && definition.attribut && definition.type
     ? umbraDescription(definition.nature, definition.attribut, definition.type, calculated?.umbraPresentation ? normalizeStatKey(statKey) : '')
@@ -954,12 +956,19 @@ function helperPictogramDefinition(icon) {
   return stats.find(stat => classes.some(key => key !== 'picto-stat' && normalizeStatKey(key) === normalizeStatKey(stat.key))) || null;
 }
 
+function isUmbraLinkInStatPanel(helper, statKey) {
+  return helper._helperHost?.dataset.autonomousHelper === 'true'
+    && helper._helperHost.closest('.codex-attack-stat-block')
+    && statsByKey[normalizeStatKey(statKey)]?.nature === 'umbra';
+}
+
 function activateHelperPictograms(helper) {
   for (const figure of helper.querySelectorAll('.stat-hover-body .helper-figure')) {
     if (figure.closest('[data-helper-source], [data-helper-value], [data-helper-ratio], [data-umbra-calculation], [data-autonomous-calculation], .stat-source-details')
       || (!figure.closest('[data-umbra-inline-detail]') && figure.closest('[data-helper-entry]'))) continue;
     const value = figure.lastElementChild;
-    if (!value || !helperPictogramDefinition(figure.querySelector('.picto-stat') || value)) continue;
+    if (!value || !helperPictogramDefinition(figure.querySelector('.picto-stat') || value)
+      || isUmbraLinkInStatPanel(helper, figure.dataset.helperStat)) continue;
     value.dataset.helperStatValue = figure.dataset.helperStat;
     value.tabIndex = 0;
   }
@@ -969,7 +978,7 @@ function activateHelperPictograms(helper) {
     if (icon.closest('[data-helper-source], .stat-source-details, .umbra-summary-stat')
       || (!icon.closest('[data-umbra-inline-detail]') && icon.closest('[data-helper-entry]'))) continue;
     const definition = helperPictogramDefinition(icon);
-    if (!definition) continue;
+    if (!definition || isUmbraLinkInStatPanel(helper, definition.key)) continue;
     icon.dataset.helperPictoStat = definition.key;
     icon.tabIndex = 0;
     icon.removeAttribute('aria-hidden');
@@ -1208,7 +1217,8 @@ function buildUmbraDetail(anchor, parent, entity) {
   } else {
     const valueKey = anchor.dataset.helperStatValue;
     definition = contextualStatDefinition(valueKey ? statsByKey[normalizeStatKey(valueKey)] || { key: valueKey, name: HELPER_PICTOGRAM_NAMES[valueKey] || valueKey } : helperPictogramDefinition(anchor), entity);
-    if (!definition || (valueKey && normalizeStatKey(definition.key) === normalizeStatKey(parent.dataset.stat) && !parent.classList.contains('umbra-helper-card'))) return;
+    if (!definition || isUmbraLinkInStatPanel(parent, definition.key)
+      || (valueKey && normalizeStatKey(definition.key) === normalizeStatKey(parent.dataset.stat) && !parent.classList.contains('umbra-helper-card'))) return;
     const calculated = calculateStatsDisplay(definition.key, entity, undefined, { nestedHelper: true });
     detailCalculated = calculated;
     header = statDefinitionHelperTitle(definition, definition.name);
@@ -1258,8 +1268,13 @@ function buildUmbraDetail(anchor, parent, entity) {
     const model = calculated.umbraHelperCalculations?.[anchor.dataset.umbraCalculation];
     const key = model?.stat || parent.dataset.stat;
     const name = statsByKey[normalizeStatKey(key)]?.name || HELPER_PICTOGRAM_NAMES[key] || key;
-    html = buildPlayerStatHelper(getDisplayStatKey(key), calculateStatsDisplay(key, entity, undefined, { nestedHelper: true }), name);
-    header = HELPER_TEXT.statTitle(name);
+    if (parent.dataset.statEffect && model) {
+      html = buildEntityStatTotal(model);
+      header = HELPER_TEXT.statTitle(readStatLabel(parent._helperHost, { base: true }));
+    } else {
+      html = buildPlayerStatHelper(getDisplayStatKey(key), calculateStatsDisplay(key, entity, undefined, { nestedHelper: true }), name);
+      header = HELPER_TEXT.statTitle(name);
+    }
     footer = '';
   }
   const detailClass = definition
