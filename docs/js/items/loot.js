@@ -8,7 +8,9 @@ import { createBattleElementInDOM, isHexOccupied, removeBattleElementFromDOM } f
 import { createAllItems } from "./itemManager.js";
 import { getEntityLoot as getEntityLoot2 } from "../storage/gameStorage.js";
 import { damageImpact } from "../rendering/animations.js";
-import { getChestStorage, saveToLocalStorage, CHESTS_STORAGE_KEY, getVisibleHexes } from "../storage/gameStorage.js";
+import { getChestStorage, saveToLocalStorage, loadFromLocalStorage, CHESTS_STORAGE_KEY, getVisibleHexes } from "../storage/gameStorage.js";
+import { balanceData } from "../data/balanceData.js";
+import { getFinalWeaponCollectorBonus } from "../combat/statistics.js";
 
 // modularized-loot/loot/trace.js
 var LOOT_TRACE_PREFIX = "[LOOT TRACE]";
@@ -844,7 +846,7 @@ export function closeOpenLootInterfaces() {
 }
 
 function openLootSourceInterface(sourceOrId, options = {}) {
-  const source = resolveLootSource(sourceOrId);
+  const source = prepareLootSource(sourceOrId);
   if (!source) return null;
   if (isChestSource(source) && source.durabilityState === "destroyed") return null;
   const gameUI = document.querySelector(".Game-UI");
@@ -1093,11 +1095,37 @@ function createItemReward(sourceId, itemType) {
     collected: false
   };
 }
+// Read once per new loot bundle, never while rendering or reopening it. The
+// live army wins over its stored copy, including when all live allies are dead.
+export function getEquipmentLootChance(army = null) {
+  if (!army) {
+    const liveArmy = entites.filter(entity => entity?.side === "A");
+    army = liveArmy.length ? liveArmy : loadFromLocalStorage("selectedArmyA", []);
+  }
+  let collectorPercent = 0;
+  for (const entity of Array.isArray(army) ? army : []) {
+    const hp = entity?.stats?.HP ?? entity?.baseStats?.HP;
+    if (entity?.side !== "A" || entity.isDEAD || entity.hasFled
+      || entity.statut?.includes?.("dead") || !(Number(hp?.current ?? hp) > 0)) continue;
+    const bonus = getFinalWeaponCollectorBonus(entity, { preview: false });
+    if (Number.isFinite(bonus)) collectorPercent = Math.max(collectorPercent, bonus);
+  }
+  const basePercent = Math.max(0, Math.min(100, Number(balanceData.loot.equipmentBaseChancePercent) || 0));
+  return { basePercent, collectorPercent, percent: Math.min(100, basePercent + collectorPercent) };
+}
+function rollEquipmentLoot() {
+  // With the development guarantee, neither army stats nor RNG need reading.
+  if (Number(balanceData.loot.equipmentBaseChancePercent) >= 100) return true;
+  const { percent } = getEquipmentLootChance();
+  // Preserve the current guaranteed roll and RNG sequence at the dev baseline.
+  return percent >= 100 || (percent > 0 && Math.random() * 100 < percent);
+}
 function generateSimpleLootBundle(sourceId) {
   const entity = createEntityReward(sourceId);
-  const equipment = createItemReward(sourceId, "stuff");
+  const equipmentWon = rollEquipmentLoot();
+  const equipment = equipmentWon ? createItemReward(sourceId, "stuff") : null;
   const consumable = createItemReward(sourceId, "consumable");
-  if (!entity || !equipment || !consumable) {
+  if (!entity || (equipmentWon && !equipment) || !consumable) {
     lootTrace("error", "G\xE9n\xE9ration incompl\xE8te : un pool de r\xE9compenses est vide", {
       sourceId,
       entityGenerated: Boolean(entity),
@@ -1113,6 +1141,7 @@ function generateSimpleLootBundle(sourceId) {
 }
 function ensureSimpleLootBundle(source) {
   if (!source) return null;
+  if (source.lootGeneratedAt) return source;
   const currentLoot = source.loot || {};
   const hasExistingLoot = ["entities", "stuff", "consommables"].some(
     (category) => Array.isArray(currentLoot[category]) && currentLoot[category].length > 0
@@ -1125,8 +1154,21 @@ function ensureSimpleLootBundle(source) {
       stuff: Array.isArray(currentLoot.stuff) ? currentLoot.stuff : [],
       consommables: Array.isArray(currentLoot.consommables) ? currentLoot.consommables : []
     };
+    // Victory chests can already contain candidate rewards from storage.
+    // Apply the same equipment roll once, without touching other categories.
+    if (source.loot.stuff.length && !rollEquipmentLoot()) source.loot.stuff = [];
   }
   source.lootGeneratedAt ??= (/* @__PURE__ */ new Date()).toISOString();
+  return source;
+}
+function prepareLootSource(sourceOrId) {
+  const requested = resolveLootSource(sourceOrId);
+  const persisted = typeof sourceOrId === "object" && requested?.id ? resolveLootSource(requested.id) : null;
+  const source = persisted?.lootGeneratedAt ? persisted : requested;
+  if (source && !source.lootGeneratedAt && source.statut !== "destroyed" && source.statut !== "looted") {
+    ensureSimpleLootBundle(source);
+    saveLootSource(source);
+  }
   return source;
 }
 
@@ -2046,13 +2088,8 @@ export function createChestLoot(sourceOrId, {
   spawnMode = "auto",
   stageId = null
 } = {}) {
-  const source = normalizeLootSource(resolveLootSource(sourceOrId), "chest");
+  const source = prepareLootSource(sourceOrId);
   if (!isChestSource(source)) return null;
-  const hadGenerationDate = Boolean(source.lootGeneratedAt);
-  if (source.statut !== "destroyed" && source.statut !== "looted") {
-    ensureSimpleLootBundle(source);
-  }
-  if (!hadGenerationDate) saveLootSource(source);
   const activeStageId = getActiveStageId();
   const requestedStageId = String(stageId ?? activeStageId);
   if (!activeStageId || requestedStageId !== activeStageId || String(source.stageId) !== activeStageId) return null;

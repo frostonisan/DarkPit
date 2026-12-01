@@ -2898,7 +2898,9 @@ export function getFinalWeaponOrfevreBonus(entite) {
   return Number(getSafe(entite, "weaponOrfevre", 0)) || 0;
 }
 
-export function getFinalWeaponCollectorBonus(entite) {
+export function getFinalWeaponCollectorBonus(entite, { preview = true } = {}) {
+  // Loot uses owned/combat sources, never an unconfirmed level-up preview.
+  if (!preview && entite?.baseStats) return calculateStatSources(getStatSystemInputs(entite, { preview: false }), 'weaponCollector').value;
   return Number(getSafe(entite, "weaponCollector", 0)) || 0;
 }
 export function calculateChargeEquipmentSlots(entity, value) {

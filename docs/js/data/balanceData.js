@@ -1,6 +1,10 @@
 import './umbraProgression.js';
 
 export const balanceData = {
+  loot: {
+    // Development baseline. Collectionneur adds percentage points to this roll.
+    equipmentBaseChancePercent: 100,
+  },
     effectRules: { burn: { tickSeconds: 1, maintenanceSeconds: 5, lossPercent: 60, extinctionPercent: 30 } },
   attackMastery: {
     maxLevel: 10,

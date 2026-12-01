@@ -59,6 +59,11 @@ eq(Object.keys(debt.stuff).length,18,'Protected malus equipment cannot bypass ha
 const e=fixture({weaponMastery:150,strength:150},150);
 e.modifierStats.preview={statLeveled:{strength:150}};
 const preview=S.getStatSystemResult(e,'weaponOrfevre').value;ok(preview>41,'Force preview increases effect');
+ok(D.getFinalWeaponCollectorBonus(e)>40,'Codex still previews the collector bonus');
+eq(D.getFinalWeaponCollectorBonus(e,{preview:false}),40,'Loot ignores unconfirmed Force preview');
+e.modifierStats.preview={statLeveled:{weaponCollector:50}};
+eq(D.getFinalWeaponCollectorBonus(e),90,'Codex still previews a direct collector bonus');
+eq(D.getFinalWeaponCollectorBonus(e,{preview:false}),40,'Loot ignores unconfirmed direct collector preview');
 e.modifierStats.preview={statLeveled:{weaponMastery:-150}};eq(S.getStatSystemResult(e,'weaponOrfevre').value,0,'Removing Umbra removes X');
 e.modifierStats={};
 const old=P.weaponMastery.charge.ratio;

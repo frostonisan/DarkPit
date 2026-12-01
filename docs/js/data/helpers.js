@@ -497,7 +497,7 @@ export const STAT_HELPER_DESCRIPTIONS = {
   "lifesteal": "Préléve une ponction de HP a chaque attaque.",
   "charge": "Augmente la capacité d'équipement.",
   "weaponOrfevre": "Augmente l'efficacité des équipements portés.",
-  "weaponCollector": "Augmente les chances de trouver des équipements dans les butins de guerre.",
+  "weaponCollector": "Augmente les chances de trouver de l’équipement dans les butins.",
   "bloodThirsty": "Les attaques qui le permettent rendent des HP à l’entité selon les dégâts réellement infligés.",
   "trailer": "Chance de générer une charge de déplacement supplémentaire lors de la récupération de mouvement.",
   "marathon": "Chance de ne pas consommer de charge de déplacement lors d'un mouvement.",
@@ -1190,7 +1190,7 @@ recoveryTimeDetail: recoveryTimeDetailHelper,
   trailer: `• Au début de son tour, l'entité a ${percent('trailer', result.trailerChance, sourceParts('trailer'))} de chance de récupérer ${figure('shift', movementTrailerRefillAmount)} déplacements au lieu de ${figure('shift', movementRefillBaseAmount)}.<br><br>${movementRefillRule}`,
 shift: shiftDetailHelper,
   weaponOrfevre: `• L'entité améliore l'efficacité de ses équipements de ${percent('weaponOrfevre', result.weaponOrfevreChance, sourceParts('weaponOrfevre'))}. Les bonus sont renforcés et les malus atténués.<br><br>Bonus appliqué aux équipements portés : ${figure('weaponOrfevre', result.weaponOrfevreStuffActiveBonus, ' %')}.`,
-  weaponCollector: `• Quand l'entité est victorieuse, elle augmente les chances de trouver des équipements dans les butins de guerre de ${percent('weaponCollector', result.weaponCollectorChance, sourceParts('weaponCollector'))}.`,
+  weaponCollector: `Augmente les chances de trouver de l’équipement dans les butins de ${percent('weaponCollector', result.weaponCollectorChance, sourceParts('weaponCollector'))}. Le meilleur bonus des entités vivantes de l’armée s’ajoute à la chance de base, dans la limite de 100 %.`,
   charge: `L'entité peut porter jusqu'à ${calculation('charge', result.chargeEquipmentSlots, '', [contribution('charge', chargeNaturalSlots), contribution('weaponMastery', result.weaponMasteryChargeBonus)])} équipements.`,
 ["orfevre-detail"]: buildOrfevreDetailHelper(result.orfevreDetail),
 stuffSlot: `Emplacement d'équipement vide.<br>Vous pouvez équiper un équipement dans cet emplacement en réalisant un <div class="picto-stat dragNdrop"></div><span class="dragNdrop">Drag&Drop</span> de l'équipement que vous souhaitez équiper, depuis l'inventaire vers l'emplacement d'équipement vide.<br>Faites un <div class="picto-stat doubleclic"></div><span class="doubleclic">Double clic</span> pour déséquiper.<br>`,
@@ -1286,7 +1286,7 @@ const umbraAbilities = {
   weaponMastery: [
     ['weaponMasteryChargeBonus', 'Charge', "Accorde des emplacements d’équipement supplémentaires, dans la limite de 18 emplacements au total.", 'charge', null, true],
     ['weaponOrfevreBonus', 'Orfèvre armurier', "Renforce les bonus des équipements portés et atténue leurs malus.", 'weaponOrfevre', null, true],
-    ['weaponMasteryTrophyChance', 'Collectionneur de guerre', "Augmente les chances de trouver des équipements dans les butins de guerre après une victoire.", 'weaponCollector', null, true],
+    ['weaponMasteryTrophyChance', 'Collectionneur de guerre', "Augmente les chances de trouver de l’équipement dans les butins. Le meilleur bonus des entités vivantes de l’armée s’applique, dans la limite de 100 % de chance totale.", 'weaponCollector', null, true],
   ],
 };
 

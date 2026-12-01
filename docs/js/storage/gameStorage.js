@@ -1334,6 +1334,7 @@ export function getOrCreateStageChest(stage, options = {}) {
 
 function populateStageVictoryChestLoot(chest, stage) {
     if (!chest || !stage) return chest;
+    if (chest.lootGeneratedAt) return chest;
     if (countChestLoot(chest) > 0) return chest;
 
     const defeated = getArmyBEntitiesForStage(stage).filter(entity =>

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.13-dev — 1er décembre 2026
+## Version actuelle : 0.93.14-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Collectionneur raccordé aux butins — 0.93.14-dev — 1er décembre 2026
+
+Collectionneur de guerre augmente désormais la probabilité d’obtenir l’équipement
+d’un coffre ou d’une dépouille. Le meilleur bonus des membres vivants de l’armée A
+s’ajoute au taux de base, avec un maximum de 100 %. Les morts, les fuyards et les
+aperçus de progression non validés ne contribuent pas. Les versions autonomes et
+la version X utilisent les calculs du système de statistiques commun.
+
+Le taux de base reste à 100 % pour le développement et devient configurable dans
+`balanceData.loot.equipmentBaseChancePercent`. Aucun équipement supplémentaire
+n’est créé : une future base de 20 % avec un bonus de 40 % donnera 60 % de chance.
+Le résultat est enregistré une seule fois ; rouvrir ou recharger un butin ne
+relance pas son tirage. Les autres catégories de récompenses restent inchangées.
 
 ### Maîtrise d’arme : Charge exclusive et statistiques X — 0.93.13-dev — 1er décembre 2026
 
