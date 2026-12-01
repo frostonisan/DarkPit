@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.17.2-dev — 1er décembre 2026
+## Version actuelle : 0.93.17.3-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Cartes de départ progressives — 0.93.17.3-dev — 1er décembre 2026
+
+Les portraits des starters passent de 96 à 136 pixels de haut. Le contenu apparaît
+progressivement : portrait, Stats, Attaque, puis Équipements lorsque l’entité dispose
+d’emplacements. Des titres et séparateurs distinguent les rubriques ; les emplacements
+disponibles ou les objets déjà équipés sont présentés après l’attaque.
+
+Les cartes sont légèrement élargies pour garder les informations de départ et le
+bouton Sélectionner visibles. Les fiches plus longues défilent à l’intérieur de la
+carte. L’apparition tient compte du fondu de démarrage et respecte la réduction des
+animations, sans modifier la sélection, la sauvegarde ni les règles de combat.
 
 ### Déplacements : passive exclusive de Mouvement — 0.93.17.2-dev — 1er décembre 2026
 

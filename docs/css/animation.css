@@ -2419,6 +2419,27 @@ opacity:1;
     z-index: 10000;
 }
 
+/* One finite entrance per starter view; removing the view cancels it naturally. */
+.entitylootContainer .entityLoot-img-container,
+.entitylootContainer .starter-section {
+  animation: starter-content-reveal 420ms ease-out backwards;
+  animation-delay: var(--starter-card-delay, 0ms);
+}
+
+.entitylootContainer .starter-section--stats { animation-delay: calc(var(--starter-card-delay, 0ms) + 180ms); }
+.entitylootContainer .starter-section--attack { animation-delay: calc(var(--starter-card-delay, 0ms) + 360ms); }
+.entitylootContainer .starter-section--equipment { animation-delay: calc(var(--starter-card-delay, 0ms) + 540ms); }
+
+@keyframes starter-content-reveal {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entitylootContainer .entityLoot-img-container,
+  .entitylootContainer .starter-section { animation: none; }
+}
+
 .attack-active-spark {
   animation: attackActiveSparkOrbit 3.6s linear infinite reverse;
   animation-delay: var(--attack-spark-phase, -500ms);

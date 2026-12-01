@@ -1306,7 +1306,7 @@ padding: 5%;
 .entitylootContainer {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 420px));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 460px));
   grid-auto-rows: minmax(0, 1fr);
   justify-content: center;
   align-items: stretch;
@@ -1321,8 +1321,8 @@ padding: 5%;
   box-sizing: border-box;
   position: relative;
   width: 100%;
-  flex: 0 0 150px;
-  height: 150px;
+  flex: 0 0 184px;
+  height: 184px;
   margin: 0;
   padding: 6px 12px;
   transform: none;
@@ -1335,7 +1335,7 @@ padding: 5%;
 
 .entitylootContainer .entityLoot-img-container { width: 100%; }
 
-.entitylootContainer .entity-loot .entityLoot-img-container .entite-loot-img { width: 100%; height: 96px; margin: auto; }
+.entitylootContainer .entity-loot .entityLoot-img-container .entite-loot-img { width: 100%; height: 136px; margin: auto; }
 
 .entitylootContainer .entite-loot-name { margin: 4px 0 0; font-size: 17px; line-height: 1.15; overflow-wrap: anywhere; }
 
@@ -1345,9 +1345,9 @@ padding: 5%;
   height: auto;
   flex: 1;
   min-height: 0;
-  padding: 10px 14px;
+  padding: 8px 14px;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 6px;
   transform: none;
   border: 1px solid #86703f;
   background: rgba(0, 0, 0, .9);
@@ -1372,6 +1372,8 @@ padding: 5%;
 /* The game uses the shared landscape shell; isolated narrow views can scroll. */
 @media (max-width: 600px) and (pointer: fine) {
   .entitylootContainer { grid-auto-rows: minmax(560px, auto); }
+  .entitylootContainer .entity-loot-detail { flex-shrink: 0; }
+  .entitylootContainer .starter-card-content { flex-shrink: 0; overflow: visible; }
 }
 
 .hud-ingame .attack-image{width: 23px;

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const root = resolve('docs');
-const output = resolve('outputs/starter-cards-2026-12-01');
+const output = resolve(`outputs/starter-cards-progressive-${new Date().toISOString().replace(/[:.]/g, '-')}`);
 const mime = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.gif': 'image/gif' };
 const server = createServer(async (req, res) => {
   const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
@@ -25,6 +25,7 @@ try {
     ['laptop', { viewport: { width: 1280, height: 720 } }],
     ['portrait', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }],
     ['landscape', { viewport: { width: 915, height: 412 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }],
+    ['reduced-motion', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }],
   ]) {
     const context = await browser.newContext(options);
     await context.addInitScript(() => {
@@ -36,9 +37,19 @@ try {
     page.on('console', message => { if (message.type() === 'error') console.error(name, message.text()); });
     await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#game-windows')).opacity) >= .99);
+    await page.waitForFunction(() => !document.querySelector('.entitylootContainer').getAnimations({ subtree: true })
+      .some(animation => animation.animationName === 'starter-content-reveal' && animation.playState === 'running'));
     await page.screenshot({ path: resolve(output, `${name}-initial.png`) });
-    await page.evaluate(async () => {
-      const { entitesNestUp } = await import('/js/entities/runtime.js');
+    assert.ok(await page.locator('.entity-loot-colomne').first().evaluate(node =>
+      parseFloat(node.style.getPropertyValue('--starter-card-delay')) >= 1000), 'Initial reveal accounts for the shared game-window fade');
+    await page.locator('.entity-loot').last().click();
+    const initialCards = await page.locator('.starter-card-content').evaluateAll(nodes => nodes.map(node => ({
+      height: node.clientHeight, contentHeight: node.scrollHeight,
+    })));
+    await page.screenshot({ path: resolve(output, `${name}-selected.png`) });
+    assert.ok(initialCards.every(card => card.contentHeight <= card.height + 1), `${name}: ordinary starters show stats, attack and equipment without scrolling: ${JSON.stringify(initialCards)}`);
+    const preview = await page.evaluate(async () => {
+      const { entitesNestUp, enrichEntityStats, getEquipmentSlotKeys } = await import('/js/entities/runtime.js');
       const { EntityNewGameStarter } = await import('/js/ui/application.js');
       const source = entitesNestUp.find(entity => entity.serial === 1);
       const before = JSON.stringify(source);
@@ -47,11 +58,44 @@ try {
       third.name = 'Gardien aux trois arcanes';
       third.attacks = ['autoAttack', 'soin', 'resurrection'];
       third.baseStats = { ...third.baseStats, armor: 25, extraLife: 20, movement: 5 };
-      entitesNestUp.push(third);
+      const first = structuredClone(entitesNestUp.find(entity => entity.serial === 11));
+      first.id = 980098;
+      first.baseStats = { ...first.baseStats, charge: 0, weaponMastery: 0 };
+      entitesNestUp.push(first, third);
       document.querySelector('.entitylootContainer').remove();
-      EntityNewGameStarter([entitesNestUp.find(entity => entity.serial === 11).id, source.id, third.id], 'game-container');
+      EntityNewGameStarter([first.id, source.id, third.id], 'game-container');
       if (JSON.stringify(source) !== before) throw Error('Starter inspection mutated the entity template');
+      const container = document.querySelector('.entitylootContainer');
+      const animations = container.getAnimations({ subtree: true }).filter(animation => animation.animationName === 'starter-content-reveal');
+      const frames = [120, 310, 500, 800].map(time => {
+        for (const animation of animations) { animation.pause(); animation.currentTime = time; }
+        const wrapper = container.querySelector('.entity-loot-colomne');
+        return ['.entityLoot-img-container', '.starter-section--stats', '.starter-section--attack'].map(selector =>
+          Number(getComputedStyle(wrapper.querySelector(selector)).opacity));
+      });
+      const equipmentAnimation = animations.find(animation => animation.effect.target.classList.contains('starter-section--equipment'));
+      let equipmentFrames = [];
+      if (equipmentAnimation) {
+        equipmentFrames = [500, 900].map(time => {
+          equipmentAnimation.currentTime = time;
+          return Number(getComputedStyle(equipmentAnimation.effect.target).opacity);
+        });
+      }
+      animations.forEach(animation => animation.finish());
+      return { animationCount: animations.length, frames, equipmentFrames,
+        slotCounts: [first, source, third].map(entity => getEquipmentSlotKeys(enrichEntityStats(structuredClone(entity))).length) };
     });
+    if (options.reducedMotion === 'reduce') assert.equal(preview.animationCount, 0, 'Reduced motion shows everything immediately');
+    else {
+      assert.ok(preview.animationCount > 0);
+      assert.ok(preview.frames[0][0] > 0 && preview.frames[0][1] === 0 && preview.frames[0][2] === 0, 'Portrait appears first');
+      assert.ok(preview.frames[1][1] > 0 && preview.frames[1][2] === 0, 'Stats appear before attacks');
+      assert.ok(preview.frames[2][2] > 0, 'Attacks appear next');
+      assert.deepEqual(preview.frames[3], [1, 1, 1]);
+      assert.ok(preview.equipmentFrames[0] === 0 && preview.equipmentFrames[1] > 0, 'Equipment appears last');
+    }
+    assert.equal(preview.slotCounts[0], 0);
+    assert.ok(preview.slotCounts[1] > 0);
     const card = page.locator('.entity-loot-colomne').last();
     if (options.hasTouch) await card.locator('.entity-loot').tap();
     else { await card.locator('.entity-loot').focus(); await page.keyboard.press('Enter'); }
@@ -85,6 +129,9 @@ try {
           overflow: container.scrollHeight > container.clientHeight + 1 || container.scrollWidth > container.clientWidth + 1,
           fits: [...container.querySelectorAll('.entity-loot-colomne, .attack-light-display, .starter-select-button:not([hidden])')].every(fits),
           cards: [...container.querySelectorAll('.entity-loot-colomne')].map(wrapper => ({
+            sections: [...wrapper.querySelectorAll('.starter-section-title')].map(node => node.textContent),
+            slots: wrapper.querySelectorAll('.starter-equipment-slot').length,
+            portraitHeight: wrapper.querySelector('.entite-loot-img').clientHeight,
             resources: [...wrapper.querySelectorAll('.starter-resources > [data-stat]')].map(node => node.dataset.stat),
             powers: [...wrapper.querySelectorAll('.starter-powers > [data-stat]')].map(node => node.dataset.stat),
             strengths: [...wrapper.querySelectorAll('.starter-strengths > [data-stat]')].map(node => ({ key: node.dataset.stat, value: node.querySelector('.entite-stat').textContent })),
@@ -106,7 +153,10 @@ try {
       assert.equal(state.backdrop, 'rgba(0, 0, 0, 0.86)');
       assert.equal(state.hiddenMenus, true, 'Map levels, inventory and Codex are hidden during selection');
       if (name === 'portrait') assert.equal(state.rotated, 'true');
-      for (const entry of state.cards) {
+      for (const [cardIndex, entry] of state.cards.entries()) {
+        assert.deepEqual(entry.sections, preview.slotCounts[cardIndex] ? ['Stats', 'Attaque', 'Équipements'] : ['Stats', 'Attaque']);
+        assert.equal(entry.slots, preview.slotCounts[cardIndex], 'Preview uses the entity’s actual equipment capacity');
+        assert.ok(entry.portraitHeight >= 130, 'Entity image is enlarged from 96px');
         assert.deepEqual(entry.powers, ['physicalDamage', 'magicalDamage', 'piercingDamage']);
         assert.deepEqual(entry.resources.filter(key => key !== 'extraLife'), ['HP', 'armor', 'shift']);
         assert.ok(entry.movement.includes('/'), 'Movement shows current/max');
@@ -142,7 +192,7 @@ try {
     await context.close();
   }
   await writeFile(resolve(output, 'report.json'), JSON.stringify(reports, null, 2));
-  console.log('PASS: starter resources, compact attacks, three strengths, four viewports, touch/keyboard selection and reload.');
+  console.log('PASS: progressive starter sections, larger portraits, conditional equipment, four viewports, reduced motion, touch/keyboard selection and reload.');
 } finally {
   await browser.close();
   await new Promise(done => server.close(done));

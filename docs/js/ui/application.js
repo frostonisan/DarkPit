@@ -11,11 +11,12 @@ import {
   purgeStatPreview,
   loadPlayerInfo,
   savePlayerInfo,
+  getEquippedItemById,
 } from "../storage/gameStorage.js";
 import { assertEntityType, isLord, getSafe, normalizeStatKey } from "../entities/rules.js";
 import { stats as statDefinitions } from '../data/statsData.js';
 import { getStatSystemResult, withStatReadSnapshot } from '../entities/statSystem.js';
-import { generateUniqueID, entitesNestUp, enrichEntityStats } from "../entities/runtime.js";
+import { generateUniqueID, entitesNestUp, enrichEntityStats, getEquipmentSlotKeys } from "../entities/runtime.js";
 import { hideCombatAttackControlPanel, createEntityAttackDisplay } from "./attacks.js";
 import { createSoundControls } from "../rendering/sound.js";
 import { generateArmyA } from "../entities/armies.js";
@@ -548,6 +549,43 @@ function createStarterStats(entity) {
     });
 }
 
+function createStarterSection(kind, label, content) {
+    const section = document.createElement('section');
+    section.className = `starter-section starter-section--${kind}`;
+    section.setAttribute('aria-label', label);
+    const title = document.createElement('h3');
+    title.className = 'starter-section-title';
+    title.textContent = label;
+    section.append(title, content);
+    return section;
+}
+
+function createStarterEquipment(entity) {
+    // Read the normalized slots; this preview never equips or saves an item.
+    // Slot count is bounded by the shared equipment rules, with no live updates.
+    const keys = getEquipmentSlotKeys(entity);
+    if (!keys.length) return null;
+    const list = document.createElement('ul');
+    list.className = 'starter-equipment';
+    for (const key of keys) {
+        const equippedId = entity.stuff[key]?.[0];
+        const item = equippedId ? getEquippedItemById(equippedId) : null;
+        const slot = document.createElement('li');
+        slot.className = 'starter-equipment-slot';
+        const label = item?.displayName || `Emplacement ${key.slice(4)} disponible`;
+        slot.title = label;
+        slot.setAttribute('aria-label', label);
+        const icon = document.createElement('img');
+        icon.src = cachedResourceUrl(item?.itemAsset || './media/assets/ui/picto-inventory.svg');
+        icon.alt = '';
+        icon.draggable = false;
+        slot.append(icon);
+        if (!item) slot.classList.add('is-available');
+        list.append(slot);
+    }
+    return createStarterSection('equipment', 'Équipements', list);
+}
+
 function EntityNewGameStarter(entityIds, containerId) {
     // Cacher .settings-menu s'il existe
 
@@ -581,6 +619,9 @@ function EntityNewGameStarter(entityIds, containerId) {
     paragraph.className = 'starter-selection-title';
     paragraph.textContent = 'Nouvelle partie : sélectionnez un starter';
     entitylootContainer.appendChild(paragraph);
+    // At startup the shared game window fades in for 3s: let it become visible
+    // before revealing the details. Later openings need no extra delay or timer.
+    const openingDelay = container.closest('#game-windows')?.classList.contains('fade-in') === false ? 1000 : 0;
 
     let selectedCard = null;
     let validated = false;
@@ -623,6 +664,7 @@ function EntityNewGameStarter(entityIds, containerId) {
         const entityLootWrapper = document.createElement('div');
         entityLootWrapper.id = `entity-loot-${index + 1}`;
 		entityLootWrapper.className = `entity-loot-colomne`;
+        entityLootWrapper.style.setProperty('--starter-card-delay', `${openingDelay + Math.min(index, 4) * 100}ms`);
 
         const entityDiv = document.createElement('div');
         entityDiv.className = 'entity-loot';
@@ -659,9 +701,15 @@ function EntityNewGameStarter(entityIds, containerId) {
         entityDetailDiv.id = `entity-detail_${entity.id}`;
         entityDetailDiv.className = 'entity-loot-detail';
 
-        entityDetailDiv.appendChild(createStarterStats(entity));
-
-        entityDetailDiv.appendChild(createEntityAttackDisplay(entity, { presentation: 'starter' }));
+        const content = document.createElement('div');
+        content.className = 'starter-card-content';
+        content.append(
+            createStarterSection('stats', 'Stats', createStarterStats(entity)),
+            createStarterSection('attack', 'Attaque', createEntityAttackDisplay(entity, { presentation: 'starter' })),
+        );
+        const equipment = createStarterEquipment(entity);
+        if (equipment) content.append(equipment);
+        entityDetailDiv.append(content);
 
         const selectButton = document.createElement('button');
         selectButton.type = 'button';

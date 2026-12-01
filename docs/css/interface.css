@@ -2748,11 +2748,35 @@ width: 100%;
 
 #game-windows:has(.entitylootContainer) > .LevelButton { visibility: hidden; }
 
-.starter-stats { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.starter-card-content { width: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #86703f transparent; }
+
+.starter-section { min-width: 0; text-align: left; }
+
+.starter-section + .starter-section { margin-top: 8px; padding-top: 6px; border-top: 1px solid #aa8a4c99; }
+
+.starter-section-title { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; color: #e7cd92; font-size: 12px; font-weight: normal; letter-spacing: .12em; text-transform: uppercase; }
+
+.starter-section-title::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #aa8a4c77, transparent); }
+
+.starter-section--attack .attack-light-display--starter { min-height: 96px; }
+
+.starter-section--attack .attack-light-detail { overflow: visible; }
+
+.starter-equipment { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+
+.starter-equipment-slot { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid #aa8a4c99; border-radius: 3px; background: #d3b4680d; }
+
+.starter-equipment-slot img { width: 28px; height: 28px; object-fit: contain; }
+
+.starter-equipment-slot.is-available { border-style: dashed; }
+
+.starter-equipment-slot.is-available img { opacity: .6; width: 22px; height: 22px; }
+
+.starter-stats { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
 
 .starter-stat-group { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 
-.starter-stat-group + .starter-stat-group { padding-top: 8px; border-top: 1px solid #6c573d66; }
+.starter-stat-group + .starter-stat-group { padding-top: 4px; border-top: 1px solid #6c573d66; }
 
 .starter-stat-group .stat-container { margin: 0; padding: 0; min-width: 0; width: auto; }
 
