@@ -2748,7 +2748,11 @@ width: 100%;
 
 #game-windows:has(.entitylootContainer) > .LevelButton { visibility: hidden; }
 
-.starter-card-content { width: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #86703f transparent; }
+.entitylootContainer .entity-loot-colomne > .entity-loot { flex-basis: auto; height: auto; padding-bottom: 14px; }
+
+.entitylootContainer .entity-loot-detail { position: relative; }
+
+.starter-card-content { box-sizing: border-box; width: 100%; min-height: 0; padding-top: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #86703f transparent; }
 
 .starter-section { min-width: 0; text-align: left; }
 
@@ -2786,10 +2790,31 @@ width: 100%;
 
 .starter-stat-group .movement-charge-display { font: inherit; }
 
+.starter-resource-meter .stat-name { display: none; }
+
+.starter-resource-meter .stat-picto-valeur { grid-template-columns: 20px minmax(0, 1fr); gap: 4px; }
+
+.starter-resource-meter .picto-stat { grid-row: 1; width: 20px; height: 20px; }
+
+.starter-resource-gauge { grid-area: 1 / 2; position: relative; height: 20px; overflow: hidden; border: 1px solid var(--stat-color); border-radius: 2px; background: #080a0d; }
+
+.starter-resource-gauge::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--resource-fill); background: linear-gradient(0deg, color-mix(in srgb, var(--stat-color) 45%, #000), var(--stat-color)); }
+
+.starter-resource-meter .entite-stat { grid-area: 1 / 2; z-index: 1; justify-self: center; justify-content: center; font-size: 13px; color: #fff; text-shadow: 0 1px 2px #000; }
+
+.starter-stats .starter-resource-meter.stat-container[data-stat] .entite-stat,
+.starter-stats .starter-resource-meter.stat-container[data-stat] .entite-stat span { color: #fff; background-image: none; -webkit-text-fill-color: currentColor; }
+
 .starter-strengths .stat-name { color: #d7c8aa; }
 
 .starter-select-button {
-  margin-top: auto;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  margin: 0;
+  white-space: nowrap;
   padding: 7px 20px;
   flex-shrink: 0;
   border: 1px solid #b39a61;
@@ -3051,6 +3076,24 @@ position: fixed;
 
 .codex-text-infos{width: 100%;
 display: flex;}
+
+.army-codex-list .codex-entite-infos { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 3px 6px; }
+
+.army-codex-list .codex-entite-infos > .codex-text-infos { flex: 1; min-width: 0; width: auto; }
+
+.army-codex-list .codex-entite-infos > .movement-counter.hu { display: flex; align-items: center; margin: 0; font-size: 10px; white-space: nowrap; }
+
+.army-codex-list .codex-entite-infos > .movement-counter.hu .picto-stat.shift { width: 11px; height: 11px; background-size: contain; margin: 0 3px 0 0; }
+
+.army-codex-list .codex-entite-infos > .movement-counter.hu .counter-shift { font-size: inherit; }
+
+.army-codex-list .codex-entite-infos > .headsup-HP-container { order: 2; flex: 0 0 100%; }
+
+.army-codex-list .codex-entite-infos > .life-bar-counter { order: 3; position: static; width: auto; margin: 0; }
+
+.army-codex-list .codex-entite-infos > .armor-counter.hu { order: 4; position: static; margin: 0; padding: 0; background: none; clip-path: none; }
+
+.army-codex-list .codex-entite-infos > .armor-counter.hu::before { content: none; }
 
 .codex-entity-title{margin-left: 25px;}
 

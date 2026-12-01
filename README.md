@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.21-dev — 2 décembre 2026
+## Version actuelle : 0.93.21.2-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Starter, compteurs du Codex et titres des helpers — 0.93.21.2-dev — 2 décembre 2026
+
+Le bouton « Sélectionner » est centré à cheval entre le portrait et le panneau de
+détails. Un espace réservé préserve la lisibilité du nom et des statistiques,
+sur ordinateur comme sur mobile.
+Les HP, l’armure et les déplacements du starter affichent une jauge avec leurs
+valeurs courantes et maximales. Dans « Vos Entités », les déplacements passent
+près du nom et l’armure sous la barre de vie. Les titres des sous-helpers des
+Umbras conservent le suffixe + ou X de la statistique décrite.
 
 ### Aides dédiées aux statistiques — 0.93.21-dev — 2 décembre 2026
 

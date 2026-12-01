@@ -1160,7 +1160,8 @@ function buildUmbraDetail(anchor, parent, entity) {
     definition = { ...(statsByKey[entry.stat] || {}), key: entry.stat, name: entry.name,
       nature: 'statistic', uniquePassive: entry.exclusive,
       exclusiveOrigin: entry.exclusive ? statsByKey[presentation.key]?.name : null };
-    header = statDefinitionHelperTitle(definition, entry.name);
+    const stateSuffix = !entry.exclusive && ['+', 'X'].includes(entry.state) ? ` ${entry.state}` : '';
+    header = statDefinitionHelperTitle(definition, entry.name + stateSuffix);
     html = anchor.hasAttribute('data-helper-value')
       ? buildUmbraEntryExplanation(entry, calculated, { admin: technicalHelpersEnabled() })
       : statEffectDescription(entry.stat, entry.name, entry.exclusive ? 'normal' : entry.state, entry.description);
@@ -1221,7 +1222,9 @@ function buildUmbraDetail(anchor, parent, entity) {
       || (valueKey && normalizeStatKey(definition.key) === normalizeStatKey(parent.dataset.stat) && !parent.classList.contains('umbra-helper-card'))) return;
     const calculated = calculateStatsDisplay(definition.key, entity, undefined, { nestedHelper: true });
     detailCalculated = calculated;
-    header = statDefinitionHelperTitle(definition, definition.name);
+    const state = anchor.dataset.helperStatState || anchor.dataset.statState;
+    const stateSuffix = definition.nature !== 'umbra' && ['+', 'X'].includes(state) ? ` ${state}` : '';
+    header = statDefinitionHelperTitle(definition, definition.name + stateSuffix);
     if (definition.nature === 'umbra') {
       const presentation = calculated.umbraPresentation;
       if (!valueKey && anchor.closest('[data-umbra-inline-detail], [data-helper-technical], [data-umbra-calculation], [data-autonomous-calculation]')) {

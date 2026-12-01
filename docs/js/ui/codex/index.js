@@ -347,7 +347,9 @@ requestAnimationFrame(() => {
     nameRow.append(nameP, createEntityPowerValue(entite));
     textInfos.appendChild(nameRow);
     entiteInfos.appendChild(textInfos);
-entiteInfos.appendChild(textInfos);
+
+const movementCounter = createMovementCounter(entite);
+if (movementCounter) entiteInfos.appendChild(movementCounter);
 
 const armorCounter = createArmorCounter(entite);
 if (armorCounter) {
@@ -370,9 +372,7 @@ if (lifeBarsHeadsup) {
 // 🧮 Ajout du compteur texte (optionnel)
 const lifeCounter = createLifeCounter(entite);
 if (lifeCounter) {
-  const movementCounter = createMovementCounter(entite);
-  if (movementCounter) lifeCounter.appendChild(movementCounter);
-  headsupHP.appendChild(lifeCounter);
+  entiteInfos.appendChild(lifeCounter);
 }
 entiteInfos.appendChild(headsupHP);
 

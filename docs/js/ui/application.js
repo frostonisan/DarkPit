@@ -514,9 +514,25 @@ function createStarterStats(entity) {
             const group = document.createElement('section');
             group.className = `starter-stat-group starter-${kind}`;
             group.setAttribute('aria-label', label);
-            for (const { key, name, value } of entries) {
+            for (const { key, name, value, current, max } of entries) {
                 const row = createFullStatDom({ stat: key, label: name, value, entite: entity, showZero: true });
                 row.tabIndex = 0;
+                if (kind === 'resources' && ['HP', 'armor', 'shift'].includes(key)) {
+                    const capacity = Math.max(0, Number(max) || 0);
+                    const available = Math.max(0, Number(current) || 0);
+                    row.classList.add('starter-resource-meter');
+                    row.setAttribute('aria-label', `${name} : ${value}`);
+                    const gauge = document.createElement('div');
+                    gauge.className = 'starter-resource-gauge';
+                    gauge.setAttribute('role', 'meter');
+                    gauge.setAttribute('aria-label', name);
+                    gauge.setAttribute('aria-valuemin', '0');
+                    gauge.setAttribute('aria-valuemax', String(capacity || 1));
+                    gauge.setAttribute('aria-valuenow', String(Math.min(available, capacity)));
+                    gauge.setAttribute('aria-valuetext', value);
+                    gauge.style.setProperty('--resource-fill', `${capacity > 0 ? Math.min(1, available / capacity) * 100 : 0}%`);
+                    row.querySelector('.stat-picto-valeur').append(gauge);
+                }
                 group.append(row);
             }
             root.append(group);
