@@ -1411,7 +1411,7 @@ try {
     }
     const E = await import("/js/entities/runtime.js");
     const completedCurves = [
-      ['vitality', 'vitalityBonus', 0, e => E.calculateVitalityBonus(e.stats.vitality)],
+      ['vitality', 'vitalityBonus', 0, e => E.calculateVitalityBonus(e.stats.vitality, e.stats.strength, e.seuilUmbra)],
       ['haste', 'hastePreparation', 0, e => E.calculateHastePercent(e.stats.haste)],
       ['haste', 'hasteProjectilSpeed', 0, D.calculateHasteProjectilSpeed],
       ['criticalPower', 'critTotalChance', 1, e => E.calculateCritChancePercent(e.stats.criticalPower)],

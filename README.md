@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.21.3-dev — 2 décembre 2026
+## Version actuelle : 0.93.23-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Vitalité : HP et régénération progressifs — 0.93.23-dev — 2 décembre 2026
+
+Vitalité fournit des HP maximum X et de la Régénération journalière X, renforcés
+par la Force. Les variantes autonomes normales restent fixes ; les variantes +
+utilisent le ratio fixe de Force, compté une seule fois avec les apports X.
+Les HP réunissent +1 par point, un ratio Vitalité de base 1 et un ratio Force de
+base 0,5 ; le minimum initial reste +10 HP, sans plafond à +400. La régénération
+conserve 5 % à 150 Vitalité / 150 Force et continue vers 99 % des HP maximum par
+jour, toutes sources comprises. Les HP sont arrondis en entiers ; le plafond du
+soin est arrondi à l’inférieur pour ne jamais dépasser 99 %. La régénération
+minimale du moteur reste séparée du bonus de l’Umbra. Limites, seuils, aperçus,
+helpers et laboratoire New partagent les mêmes calculs ; Old reste historique.
 
 ### Propriétés d’attaque : fiche par nature — 0.93.21.3-dev — 2 décembre 2026
 

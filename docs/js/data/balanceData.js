@@ -60,12 +60,7 @@ export const balanceData = {
 
     // Pilote calculateVitalityRegenPercent/calculateVitalityRegenAmount/calculateTotalRegenAmount :
     // conversion de la vitalité en régénération journalière additionnelle.
-    vitalityDayHp: {
-      maxVitality: 150,
-      maxPercent: 5,
-      decimals: 2,
-      minTotalBaseAmount: 1,
-    },
+    vitalityDayHp: globalThis.umbraProgression.vitality.regeneration,
 
     // Pilote calculateHpBattleRegen* :
     // Indestructibilité débloque une régénération de combat, renforcée par Force et Indestructibilité.
@@ -74,12 +69,7 @@ export const balanceData = {
 
   generatedStats: {
     // Pilote calculateVitalityBonus : transforme la vitalité en HP max bonus.
-    vitalityHp: {
-      firstPointBonus: 10,
-      minBonus: 10,
-      maxBonus: 400,
-      growthK: 0.02,
-    },
+    vitalityHp: globalThis.umbraProgression.vitality.hp,
 
     // Armure X + don direct ; mêmes réglages dans le jeu et Index 14 / Maj.
     robustnessArmor: globalThis.umbraProgression.sources.robustness,
@@ -131,6 +121,7 @@ export const balanceData = {
       { minAttribute: 90, maxAttribute: Infinity, multiplier: 4.5 },
     ],
     sources: {
+      vitality: globalThis.umbraProgression.sources.vitality,
       vigueur: globalThis.umbraProgression.sources.vigueur,
       robustness: globalThis.umbraProgression.sources.robustness,
       esprit: globalThis.umbraProgression.sources.esprit,
@@ -415,7 +406,6 @@ export function getStatEffectMaximum(key) {
     case 'attackCooldownReduc': case 'attackPreparationReduc': case 'attackExecutionReduc': case 'attackRecoveryReduc': return b.attackTime.reductionCapPercent;
     case 'attackProjectileSpeed': case 'projectileTime': case 'hasteProjectilSpeed': return p.hasteProjectileMaximum();
     case 'hastePreparation': case 'hasteCDReduc': case 'hasteExecutionReduc': case 'hasteRecupReduc': return b.attackTime.reductionCapPercent;
-    case 'vitalityBonus': return b.generatedStats.vitalityHp.maxBonus;
     default: return undefined;
   }
 }

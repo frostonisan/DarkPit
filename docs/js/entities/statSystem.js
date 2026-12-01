@@ -158,9 +158,7 @@ function makeRules() {
       sourceRatio: cfg.ratios.source, sharedFlat: true });
   }
   add('bullsEye', { directPercentage: true });
-  add('HP', { base: c => E.calculateVitalityBonus(c.umbra), finish: Math.ceil });
-  add('dayHpRegen', { fixed: B.regeneration.vitalityDayHp.minTotalBaseAmount,
-    bonus: c => [product(c, 'HP', D.calculateVitalityRegenPercent(c.umbra) / 100, Math.round)], finish: Math.floor });
+  add('dayHpRegen', { vitalityRegen: true });
   addProgressive('cognitiveExplosion', 'hypercognition', B.hypercognition.explosion);
   add('cognitiveGenerator', { base: c => calculateHypercognitionEssenceCount(c.umbra, c.limit), finish: Math.floor,
     finishTotal: Math.floor, max: B.hypercognition.essences.maxCount });
@@ -230,6 +228,18 @@ export function calculateStatSources(inputs, requestedKey = null, { effective = 
     const limit = inputs[STAT_POINT_INPUTS]?.[origin]?.limit ?? getUmbraThreshold({ seuilUmbra });
     const ctx = { key, normal, plus, umbra, limit, read: stat => evaluate(stat).value,
       view: { stats: inputs, _statSystemFormula: true, seuilUmbra: limit } };
+    if (rule.vitalityRegen) {
+      const d = globalThis.umbraProgression.vitalityRegenDetails(umbra, ctx.read('strength'),
+        Math.max(1, ctx.read('HP')), normal, plus, limit);
+      const row = { key, origin, normal, plus, umbra, uniquePassive: false, vitalityRegen: d,
+        value: d.value, unit: '', state: umbra > 0 ? 'X' : plus > 0 ? '+' : 'normal',
+        generated: d.generated, base: d.generated, fixed: d.native, enhanced: d.generated + d.plusApplied,
+        normalApplied: d.normalApplied, plusApplied: d.plusApplied, bonuses: [], umbraFlat: 0,
+        present: normal !== 0 || plus !== 0 || umbra > 0, maximum: d.maximum,
+        maximumReached: d.value >= d.maximum, rounded: true,
+        pointLimit: inputs[STAT_POINT_INPUTS]?.[origin] };
+      results.set(key, row); resolving.delete(key); return row;
+    }
     if (rule.bloodExecution) {
       const execution = globalThis.umbraProgression.bloodFuryExecutionDetails(umbra, ctx.read('strength'),
         key === 'bloodFuryExecutionDamage' ? ctx.read('physicalDamage') : 0, limit);
@@ -299,11 +309,13 @@ export function calculateStatSources(inputs, requestedKey = null, { effective = 
       results.set(key, row); resolving.delete(key); return row;
     }
     const base = improved && rule.base ? rule.base(ctx) : 0;
-    const fixed = improved ? rule.fixed || 0 : 0;
+    let fixed = improved ? rule.fixed || 0 : 0;
     const bonuses = improved && rule.bonus ? rule.bonus(ctx) : [];
     for (const part of bonuses) if (!part.compact && !part.curvePreview && !part.arithmetic) {
       part.curvePreview = { current: { points: ctx.read(part.stat), value: part.value } };
     }
+    if (umbra > 0 && rule.progressive?.minimumGenerated) fixed += Math.max(0,
+      rule.progressive.minimumGenerated - base - bonuses.reduce((sum, part) => sum + part.value, 0) - rule.flat(ctx));
     const generated = base + fixed + bonuses.reduce((sum, part) => sum + part.value, 0);
     const conversion = rule.convert ? rule.convert(generated) : generated;
     const plusApplied = plus;
@@ -311,17 +323,17 @@ export function calculateStatSources(inputs, requestedKey = null, { effective = 
     // Direct gains share the output unit; only the generated ratio contribution is rounded.
     const enhancedInput = rule.sharedFlat ? plusApplied + umbraFlat + (rule.finish || round)(conversion)
       : improved ? (rule.finish || round)(plusApplied + conversion) : 0;
-    const enhanced = key === 'armor' ? Math.round(enhancedInput) : rule.sharedFlat ? Math.min(enhancedInput, rule.max ?? Infinity)
+    const enhanced = key === 'armor' || rule.progressive?.integerPool ? Math.round(enhancedInput) : rule.sharedFlat ? Math.min(enhancedInput, rule.max ?? Infinity)
       : clamp(enhancedInput, rule.max);
-    const total = normal + (rule.sharedFlat && key !== 'armor' ? enhancedInput : enhanced);
-    const value = round(clamp(key === 'armor' ? Math.round(total) : rule.finishTotal ? rule.finishTotal(total) : total, rule.max, rule.min));
+    const total = normal + (rule.sharedFlat && key !== 'armor' && !rule.progressive?.integerPool ? enhancedInput : enhanced);
+    const value = round(clamp(key === 'armor' || rule.progressive?.integerPool ? Math.round(total) : rule.finishTotal ? rule.finishTotal(total) : total, rule.max, rule.min));
     // Composition labels never alter the pooled improvement or its ratios.
     const state = uniquePassive ? 'normal' : rule.sharedFlat ? umbra > 0 ? 'X' : plus > 0 ? '+' : 'normal' : umbra > 0
       ? plus > 0 ? normal !== 0 ? 'Ω' : '◆' : normal !== 0 ? '◇' : '+'
       : plus > 0 ? normal !== 0 ? 'X' : '+' : 'normal';
     const attributePoints = bonuses.reduce((sum, part) => sum + part.value, 0);
     const attributeConversion = rule.sharedFlat && plus > 0
-      ? (key === 'armor' ? Math.round : rule.finish || round)(rule.convert ? rule.convert(attributePoints) : attributePoints) : 0;
+      ? (key === 'armor' || rule.progressive?.integerPool ? Math.round : rule.finish || round)(rule.convert ? rule.convert(attributePoints) : attributePoints) : 0;
     const progression = rule.progressive ? {
       source: progressivePowerPart(origin, umbra, rule.progressive.ratios.source, true, limit),
       attribute: bonuses[0], sourcePoints: inputs[STAT_POINT_INPUTS]?.[origin],
@@ -370,7 +382,7 @@ export function getStatSystemResult(entity, key) {
   const row = calculateStatSources(cached?.inputs || E.getStatSystemInputs(entity), key);
   const preview = entity.modifierStats?.preview?.statLeveled;
   const changed = preview && [key, `${key}Plus`, row.origin].some(source => Object.hasOwn(preview, source));
-  const result = row.critical || row.ratioPercent || row.bloodExecution || row.present || (changed && key !== 'dayHpRegen') ? row : null;
+  const result = row.critical || row.ratioPercent || row.vitalityRegen || row.bloodExecution || row.present || (changed && key !== 'dayHpRegen') ? row : null;
   cached?.results.set(key, result);
   return result;
 }
@@ -383,7 +395,7 @@ export function applyStatSystemTotals(entity, totals, inputs) {
     // Regeneration is optional: keep absent sources absent in stored entities.
     // The live model still returns zero, including after removing the last source.
     if (row.key === 'hpBattleRegen' && !row.present) { delete totals[row.key]; continue; }
-    if (row.critical || row.ratioPercent || row.bloodExecution || ['resilienceTotal', 'equilibreBalancedAttackChance', 'controlledSpeed'].includes(row.key)) { totals[row.key] = row.value; continue; }
+    if (row.key !== 'shift' && (row.critical || row.ratioPercent || row.vitalityRegen || row.bloodExecution || ['resilienceTotal', 'equilibreBalancedAttackChance', 'controlledSpeed'].includes(row.key))) { totals[row.key] = row.value; continue; }
     if (!row.present) {
       const preview = entity.modifierStats?.preview?.statLeveled;
       if (preview && [row.key, `${row.key}Plus`, row.origin].some(key => Object.hasOwn(preview, key))) {
@@ -495,6 +507,28 @@ export function buildStatSystemModel(row, entity = null) {
     const contribution = { ...improvement, kind: 'umbra', input: row.origin, umbra: row.origin, state: 'normal' };
     return { ...improvement, system: row, improvement, contributions: [contribution] };
   }
+  if (row.vitalityRegen) {
+    const d = row.vitalityRegen, parts = d.parts.map(part => ({ ...part }));
+    const adjustment = d.generated - parts.reduce((sum, part) => sum + part.value, 0);
+    if (adjustment) parts.push({ stat: 'neutral', value: Math.abs(adjustment), operator: adjustment < 0 ? '−' : '+',
+      unit: '', fixed: true, rounded: true, roundingAdjustment: true });
+    const note = `Taux : ${d.percent} % = 99 × score / (98 + score). HP maximum : ${d.maxHP}. Soin arrondi en HP ; plafond total ${d.maximum} HP/jour (99 % des HP maximum). Limite : ${d.limit}.`;
+    const component = (kind, input, value, terms, state = 'normal') => ({ kind, input, stat, value,
+      parts: terms, state, unit: '', maximum: d.maximum, note,
+      ...(kind === 'umbra' ? { umbra: row.origin } : {}) });
+    const flat = value => [{ stat, value, unit: '', fixed: true }];
+    const contributions = [
+      component('umbra', row.origin, row.umbra > 0 ? d.generated : 0, row.umbra > 0 ? parts : [], 'X'),
+      component('plus', `${row.key}Plus`, d.plusApplied + (row.umbra > 0 ? 0 : d.generated),
+        [...flat(d.plusApplied), ...(row.umbra > 0 ? [] : parts)], '+'),
+      component('normal', row.key, d.normalApplied, flat(d.normalApplied)),
+      component('native', null, d.native, [{ stat: 'neutral', value: d.native, unit: '', fixed: true }]),
+    ];
+    return { stat, value: row.value, unit: '', system: row, contributions, note,
+      improvement: { stat, value: d.generated, unit: '', parts, note },
+      parts: contributions.filter(part => part.value !== 0).flatMap(part => part.parts),
+      maximum: d.maximum, maximumReached: row.maximumReached, rounded: true };
+  }
   if (row.critical || row.ratioPercent) {
     const sourceParts = row.criticalParts.filter(part => !row.weaponMasteryCurve || part.value !== 0).map(part => ({ ...part, unit: row.unit }));
     const c = row.ratioCurve;
@@ -603,7 +637,7 @@ export function buildStatSystemModel(row, entity = null) {
 export function getStatSystemSourceTotals(entity, key) {
   const inputs = statDisplayRead(entity)?.inputs || E.getStatSystemInputs(entity);
   const final = calculateStatSources(inputs, key);
-  if (B.generatedUmbraStats.sources[final.origin] || final.progression || final.critical || final.key === 'bloodThirsty' || final.bloodExecution) {
+  if (B.generatedUmbraStats.sources[final.origin] || final.progression || final.critical || final.vitalityRegen || final.key === 'bloodThirsty' || final.bloodExecution) {
     return buildStatSystemModel(final, entity).contributions.filter(part => part.value !== 0).map(part => ({
       category: ['normal', 'native'].includes(part.kind) ? 'fixed' : part.kind,
       stat: part.stat, unit: part.unit, value: part.value, exclusive: true,

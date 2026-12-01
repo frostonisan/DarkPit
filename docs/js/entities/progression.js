@@ -4,7 +4,7 @@ import {
   getStatSystemInputs, entites, recomputeEntityStats, updateExtraLifeRegenOrders,
   updateEternalLifeRegenOrders, rescaleHPCurrent, levelDetails, calculateVitalityBonus,
   calculateVelocityReduction, calculateRobustnessBonus, calculateTranscendenceExtraLife,
-  maxLevel as MAX_LEVEL, BaseDayHpRegen, calculateWeaponMasteryCharge,
+  maxLevel as MAX_LEVEL, calculateWeaponMasteryCharge,
   calculateGeneratedWeight, getWeaponOrfevrePreviewActivePercent,
   getWeaponOrfevreStuffPreviewDelta,
 } from "./runtime.js";
@@ -24,7 +24,7 @@ import {
 import { validateAndSetNickname } from "./names.js";
 import { refreshResetDom } from "../ui/statistics/components.js";
 import {
-  toNumber, calculateVitalityRegenPercent, calculateVitalityRegenAmount, calculateTotalRegenAmount,
+  toNumber,
   calculateHpBattleRegenStrengthRatio, calculateHpBattleRegenIndestructibilityRatio,
   weaponMasteryChargeStrenghtRatioBonus, calculateWeaponOrfevreWeaponMastery,
   calculateWeaponOrfevreStrength, calculateWeaponMasteryTrophyChance,
@@ -1070,10 +1070,13 @@ function syncPreviewHPFromVitality(entite) {
   delete preview.statLeveled.HP;
 
   const baseVit = getConfirmedStatValue(entite, "vitality", 0);       // baseline (sans preview)
-  const dv = Number(preview.statLeveled.vitality ?? 0);               // delta preview
-  const deltaHP = calculateVitalityBonus(baseVit + dv) - calculateVitalityBonus(baseVit);
+  const baseStrength = getConfirmedStatValue(entite, "strength", 0);
+  const inputs = getStatSystemInputs(entite);
+  const limit = globalThis.umbraProgression.getUmbraThreshold(entite);
+  const deltaHP = calculateVitalityBonus(Number(inputs.vitality) || 0, Number(inputs.strength) || 0, limit)
+    - calculateVitalityBonus(baseVit, baseStrength, limit);
 
-  if (!dv || deltaHP === 0) {
+  if (deltaHP === 0) {
     delete generated.HP;
     delete preview.meta?.derived?.hpFromVitality;
     return;
@@ -1236,7 +1239,10 @@ function syncPreviewCoreDerivedFromTotals(entite, total) {
 
   const baseVit = getConfirmedStatValue(entite, "vitality", 0);
   const nextVit = Math.max(0, Number(total.vitality ?? baseVit) || 0);
-  const deltaHP = calculateVitalityBonus(nextVit) - calculateVitalityBonus(baseVit);
+  const baseStrength = getConfirmedStatValue(entite, "strength", 0);
+  const limit = globalThis.umbraProgression.getUmbraThreshold(entite);
+  const deltaHP = calculateVitalityBonus(nextVit, Number(total.strength) || 0, limit)
+    - calculateVitalityBonus(baseVit, baseStrength, limit);
 
   syncPreviewGeneratedDeltaFromTotals(
     entite,
@@ -1253,7 +1259,6 @@ function syncPreviewCoreDerivedFromTotals(entite, total) {
 
   const baseRob = getConfirmedStatValue(entite, "robustness", 0);
   const nextRob = Math.max(0, Number(total.robustness ?? baseRob) || 0);
-  const baseStrength = getConfirmedStatValue(entite, "strength", 0);
   const nextStrength = Math.max(0, Number(total.strength ?? baseStrength) || 0);
   const deltaArmor = calculateRobustnessBonus(nextRob, nextStrength, globalThis.umbraProgression.getUmbraThreshold(entite)) - calculateRobustnessBonus(baseRob, baseStrength, globalThis.umbraProgression.getUmbraThreshold(entite));
 
@@ -1535,15 +1540,10 @@ function computeDayHpRegenFromTotals(entite, total, deltas) {
       ? toNumber(hp.max ?? 0, 0)
       : toNumber(hp ?? 0, 0);
 
-  // Base regen "hors bonus vitality" (ta fonction existante)
-  // IMPORTANT : si tu autorises une montée DIRECTE de dayHpRegen,
-  // elle doit impacter la base, donc on ajoute deltas.dayHpRegen.
-  const baseRegen = BaseDayHpRegen(entite) + toNumber(deltas?.dayHpRegen ?? 0, 0);
-
-  const regenPercent = calculateVitalityRegenPercent(vitality);
-  const bonus = calculateVitalityRegenAmount(maxHP, regenPercent);
-
-  return calculateTotalRegenAmount(baseRegen, bonus);
+  const inputs = getStatSystemInputs(entite);
+  return globalThis.umbraProgression.vitalityRegenDetails(vitality, Number(total.strength) || 0,
+    maxHP, Number(inputs.dayHpRegen) || 0, Number(inputs.dayHpRegenPlus) || 0,
+    globalThis.umbraProgression.getUmbraThreshold(entite)).value;
 }
 
 function computeHpBattleRegenFromTotals(entite, total, deltas) {

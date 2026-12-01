@@ -632,6 +632,20 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       [key,live.calculateStatPointLimit(number(value),0,0,limit).value]));
     const snapshot=calculateCurrent({...input,attributes,umbras});
     for(const spec of EFFECTS) {
+      if(spec.key==='dayHpRegen') {
+        const row=snapshot.results[spec.key],used=umbras.vitality||0,a=attributes.strength||0;
+        const d=live.vitalityRegenDetails(used,a,Math.max(1,snapshot.results.HP.total),row.fixed,row.plus,limit),cfg=live.vitality.regeneration;
+        Object.assign(row,{updated:true,vitalityRegen:d,attribute:'strength',umbraUsed:used,u:number(input.umbras?.vitality),
+          active:used>0||row.plus>0,attributeUsed:a,attributeValue:a,attributeBase:cfg.ratios.attribute,
+          attributeMultiplier:used>0?live.getProgressiveRatio(a,'strength',limit):1,attributeGain:d.parts[1].value,
+          umbraBase:cfg.ratios.source,multiplier:live.getProgressiveRatio(used,'vitality',limit),nativeGain:d.parts[0].value,
+          common:d.native,gift:0,giftRate:0,generated:d.generated,total:d.value,uncapped:d.generated+d.native+row.fixed+row.plus,
+          fixedApplied:d.normalApplied,plusApplied:d.plusApplied,cap:d.maximum,capped:d.value>=d.maximum,
+          capLoss:Math.max(0,d.generated+d.native+row.fixed+row.plus-d.value),state:used>0?'X':row.plus>0?'+':'normal',
+          pointLimit:live.calculateStatPointLimit(number(input.umbras?.vitality),0,0,limit),
+          attributePointLimit:live.calculateStatPointLimit(number(input.attributes?.strength),0,0,limit)});
+        continue;
+      }
       if(spec.source==='weaponMastery') {
         const row=snapshot.results[spec.key], used=umbras.weaponMastery||0, a=attributes.strength||0;
         const d=live.weaponMasteryDetails(spec.parameter,used,a,row.fixed,row.plus,limit),cfg=live.weaponMastery[spec.parameter];
@@ -746,14 +760,17 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       const active=used>0||row.plusApplied>0;
       const sourcePart=live.progressivePowerPart(spec.source,used,cfg.ratios.source,true,limit);
       const attributePart=live.progressivePowerPart(cfg.attribute,a,active?cfg.ratios.attribute:0,used>0,limit);
-      const gift=nearest(used*cfg.flatPerPoint,6),generated=nearest(sourcePart.value+attributePart.value,6);
-      const total=spec.key==='armor'?Math.round(row.fixedApplied+Math.round(row.plusApplied+gift+generated)):nearest(row.fixedApplied+row.plusApplied+gift+generated,6);
+      const gift=nearest(used*cfg.flatPerPoint,6);
+      const minimumBonus=used>0?Math.max(0,(cfg.minimumGenerated||0)-gift-sourcePart.value-attributePart.value):0;
+      const generated=nearest(sourcePart.value+attributePart.value+minimumBonus,6);
+      const total=spec.key==='armor'||cfg.integerPool?Math.round(row.fixedApplied+Math.round(row.plusApplied+gift+generated)):nearest(row.fixedApplied+row.plusApplied+gift+generated,6);
       Object.assign(row,{updated:true,u:number(input.umbras?.[spec.source]),umbraUsed:used,active,
         attribute:cfg.attribute,attributeValue:a,attributeUsed:a,attributeRaw:attributePart.raw,attributeGain:attributePart.value,
         attributeBase:cfg.ratios.attribute,attributeMultiplier:attributePart.multiplier,coefficient:attributePart.coefficient,
         umbraBase:cfg.ratios.source,umbraCoefficient:sourcePart.coefficient,multiplier:sourcePart.multiplier,
         native:sourcePart.raw,nativeGain:sourcePart.value,nativeBase:used*cfg.ratios.source,
-        giftRate:cfg.flatPerPoint,gift,generated,total,uncapped:total,roundingAdjustment:0,
+        giftRate:cfg.flatPerPoint,gift,generated,total,uncapped:total,roundingAdjustment:0,minimumBonus,
+        ...(spec.key==='HP'?{description:'HP maximum : Vitalité + ratio de Force ; minimum initial +10 HP, sans plafond.'}:{}),
         sourcePart,attributePart,pointLimit:live.calculateStatPointLimit(number(input.umbras?.[spec.source]),0,0,limit),
         attributePointLimit:live.calculateStatPointLimit(number(input.attributes?.[cfg.attribute]),0,0,limit),
         state:used>0?'X':row.plusApplied>0?'+':'normal'});
@@ -1193,6 +1210,10 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   }
   function withUmbra(key,value) { return {...state,umbras:{...state.umbras,[key]:value}}; }
   function formula(row,snapshot) {
+    if(row.vitalityRegen) {
+      const d=row.vitalityRegen;
+      return `Taux : ${fmt(d.percent,6)} % = 99 × score / (98 + score). ${fmt(d.maxHP)} HP max × taux / 100 → ${fmt(d.generated)} HP/jour ; plafond total ${fmt(d.maximum)} HP/jour.`;
+    }
     if(row.weaponDetails) {
       const d=row.weaponDetails,cfg=globalThis.umbraProgression.weaponMastery[d.key];
       return `Score : ${fmt(d.count)} × ${fmt(d.ratio,6)} = ${fmt(d.weight,6)} ; ${d.base} + (${cfg.max} − ${cfg.base}) × score / (${cfg.constant} + score) = ${fmt(d.raw,6)}${cfg.unit}${d.key==='charge'?' ; arrondi au plus proche, 18 emplacements au total au maximum.':''}`;
@@ -1209,7 +1230,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     }
     if(row.directPercentage)return `${names[row.source]} ${fmt(row.umbraUsed)} · ratio de ${names[row.attribute]} ${fmt(row.passiveCurve.ratio,4)} → ${fmt(row.generated,2)} %`;
     const f=value=>fmt(value,6), n=row.native;
-    if(row.updated)return `${majPart(row.sourcePart)} + ${majPart(row.attributePart)} = ${f(row.generated)}${row.unit}`;
+    if(row.updated)return `${majPart(row.sourcePart)} + ${majPart(row.attributePart)}${row.minimumBonus?` + ${f(row.minimumBonus)} (minimum initial)`:""} = ${f(row.generated)}${row.unit}`;
     if(snapshot.mode!=='concept') {
       if(!row.active)return 'Capacité inactive.';
       if(['power','resistance','dodge'].includes(row.type)) {
@@ -1474,6 +1495,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         $('#curve-attribute').textContent=row.uniquePassive?'Aucun ratio d’attribut':`${names[row.attribute]} : ${fmt(row.attributeUsed)} → ${fmt(row.attributeGain,4)} %`;
         $('#curve-native').textContent=`${names[row.source]} : ${fmt(row.umbraUsed)} → ${fmt(row.nativeGain,4)} % accordés${row.common?` ; base native ${fmt(row.common)} %`:''}`;
       }
+      if(row.vitalityRegen) { $('#curve-context').textContent='New · Vitalité et Force ; taux progressif converti en HP/jour.'; $('#curve-native').textContent=formula(row,snapshot); }
       if(row.returnDetails) { $('#curve-context').textContent='Retour astral : Force pour le budget de soin ; Agilité pour le cooldown astral. Intelligence et quantité d’Astralité ne changent ni le soin ni le délai.'; $('#curve-native').textContent=`${fmt(row.returnDetails.percent,2)} % des HP maximum sur ${fmt(row.returnDetails.seconds,2)} s ; Survie fatale indisponible pendant cette durée.`; }
       if(row.passiveDetails) {
         $('#curve-context').textContent=`${names[row.source]} · Une passive exclusive. ${names[row.source]} et ${names[row.attribute]} suivent chacun leur courbe progressive.`;
@@ -1503,6 +1525,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
   }
   function majSummary(row,snapshot) {
     const f=value=>fmt(value,6),p=row.pointLimit,a=row.attributePointLimit,parts=Lab.contributions(row,snapshot.mode);
+    if(row.vitalityRegen)return `<div class="ratio-breakdown umbra-breakdown"><b>${row.name} ${row.state==='normal'?'':row.state} · New</b><br>${formula(row,snapshot)}<br>Régénération minimale : ${fmt(row.common)} HP. Total : ${fmt(row.total)} HP/jour.</div>`;
     if(row.weaponDetails)return `<div class="ratio-breakdown umbra-breakdown" data-umbra-breakdown="${row.key}"><b>${row.name}${row.uniquePassive?' · Passive exclusive':row.state==='normal'?'':' '+row.state} · New</b><br>${formula(row,snapshot)}<br>Contribution de l’Umbra : ${f(parts.umbra)}${row.unit}<br>Total : ${f(row.total)}${row.unit}</div>`;
     if(row.passiveDetails) {
       const d=row.passiveDetails;
@@ -1533,7 +1556,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       ...(row.attribute?[`${names[row.attribute]} : ${majPart(row.attributePart)}`]:[]),
       `${names[row.source]} : ${majPart(row.sourcePart)}`,
       `Don fixe de l’Umbra : ${f(row.umbraUsed)} × ${f(row.giftRate)} = ${f(row.gift)}`,
-      `<strong>Contribution de l’Umbra : ${f(row.nativeGain)} + ${row.u>0?f(row.attributeGain):'0'} + ${f(row.gift)} = ${f(parts.umbra)}</strong>`,
+      `<strong>Contribution de l’Umbra : ${f(row.nativeGain)} + ${row.u>0?f(row.attributeGain):'0'} + ${f(row.gift)}${row.minimumBonus?` + ${f(row.minimumBonus)} (minimum initial)`:""} = ${f(parts.umbra)}</strong>`,
       `Total : ${f(parts.fixed)} fixe + ${f(parts.plus)} stat+ + ${f(parts.umbra)} Umbra = <strong>${f(row.total)}</strong>`];
     if(row.resistancePoints)lines.push(`Réduction ${row.key==='magicalResistance'?'magique':'physique'} : ${f(row.total)} / (${f(row.total)} + ${f(row.resistanceConstant)}) × 100 = <strong>${fmt(row.reductionPercent,2)} %</strong>`);
     if(row.precisionPoints)lines.push(`Réduction de l’esquive adverse : <strong>${fmt(row.chancePercent,2)} %</strong> pour ${f(row.total)} points de Précision.`);

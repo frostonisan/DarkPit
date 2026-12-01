@@ -5,6 +5,32 @@
   'use strict';
   if (globalThis.umbraProgression) return;
   const defaultUmbraThreshold = 150;
+  const vitalityRegenRatio = (98 * 5 / (99 - 5)) / (3 * 150 * 1.85);
+  const vitality = {
+    hp: { target: 'HP', attribute: 'strength', decimals: 0, progressive: true, integerPool: true,
+      ratios: { source: 1, attribute: 0.5 }, flatPerPoint: 1, minimumGenerated: 10 },
+    regeneration: { constant: 98, maxPercent: 99, minTotalBaseAmount: 1, ratioDecimals: 6,
+      ratios: { source: vitalityRegenRatio * 2, attribute: vitalityRegenRatio } },
+  };
+  function vitalityRegenDetails(points, strength = 0, maxHP = 0, normal = 0, plus = 0, limit = defaultUmbraThreshold) {
+    const cfg = vitality.regeneration;
+    points = Math.max(0, capacity(points)); maxHP = Math.max(0, capacity(maxHP));
+    normal = capacity(normal); plus = capacity(plus);
+    const curve = ratioPercentDetails('vitality', 'strength', points, strength, 0, plus, cfg, limit);
+    // Keep the percentage continuous; round only HP, without exceeding 99%.
+    const maximum = Math.floor(maxHP * cfg.maxPercent / 100);
+    const generated = Math.min(maximum, Math.round(maxHP * curve.generated / 100));
+    const parts = [curve.source, curve.attribute].map(part => ({ ...part, unit: '',
+      value: maxHP * part.value / 100,
+      compact: { source: part.compact.source, multiplier: { ...part.compact.multiplier,
+        value: part.compact.multiplier.value * maxHP / 100 } } }));
+    const native = Math.min(maximum - generated, normal > 0 ? 0 : cfg.minTotalBaseAmount);
+    const fixed = Math.max(0, Math.min(maximum, generated + native + normal));
+    const value = Math.max(0, Math.min(maximum, fixed + plus));
+    return { value, generated, native, normalApplied: fixed - generated - native,
+      plusApplied: value - fixed, maximum, maxHP, percent: curve.generated,
+      points, strength, limit, curve, parts };
+  }
   // Fixed calibration, independent of the entity threshold. Charge uses the
   // Umbra alone; the two autonomous improvements use Force. At 150 points:
   // 9 slots (rounded), 41% equipment efficiency and 40% collection bonus.
@@ -502,6 +528,7 @@
     return progressivePowerPart('criticalPower', Math.max(0, capacity(power)), critical.damage.sourceRatio, true, limit);
   }
   const sources = {
+      vitality: vitality.hp,
       vigueur: {
         target: "physicalDamage",
         attribute: "strength",
@@ -637,7 +664,9 @@
   function calculateProgressivePower(source, attribute, cfg, origin, limit = defaultUmbraThreshold) {
     const sourcePart = progressivePowerPart(origin, source, cfg.ratios.source, true, limit);
     const attributePart = progressivePowerPart(cfg.attribute, attribute, cfg.ratios.attribute, source > 0, limit);
-    return round(sourcePart.value + attributePart.value + source * cfg.flatPerPoint);
+    const value = Math.max(source > 0 ? cfg.minimumGenerated || 0 : 0,
+      sourcePart.value + attributePart.value + source * cfg.flatPerPoint);
+    return cfg.integerPool ? Math.round(value) : round(value);
   }
   function calculateStatPointLimit(natural, other = 0, crystal = 0, threshold = defaultUmbraThreshold) {
     const cfg = progression, limit = Math.max(0, capacity(threshold));
@@ -713,7 +742,7 @@
     blood, bloodThirstyDetails, bloodFuryExecutionDetails,
     esoterism, esoterismChanceDetails, esoterismReductionDetails, esoterismPiercingDetails, esoterismCooldownDetails,
     ambidextry, ambidextryChanceDetails, ambidextryDamageDetails, mysticism, mysticismDetails, occultism, occultismDetails,
-    haste, hasteDetails, hasteProjectileMaximum, weaponMastery, weaponMasteryDetails,
+    haste, hasteDetails, hasteProjectileMaximum, weaponMastery, weaponMasteryDetails, vitality, vitalityRegenDetails,
     vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming,
     equilibre, equilibreDetails, balancedAttackDetails, defaultUmbraThreshold, getUmbraThreshold,
     robustnessPresence, robustnessPresenceDetails,

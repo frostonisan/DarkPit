@@ -92,7 +92,8 @@ const high = entity({ criticalPower: 1e9, agility: 1e9, vitality: 1e9, astrality
 const chance = S.getStatSystemResult(high, 'criticalChance').value;
 ok(chance < 99 && H.statMaximumLabel(chance, 99) === 'MAX', 'MAX does not alter the real asymptotic chance');
 const vitality = UI.calculateStatsDisplay('vitality', high);
-ok(vitality.helpContent.includes('>MAX<'), 'Capped HP contribution displays MAX');
+const vitalityHp = vitality.umbraPresentation.entries.find(entry => entry.stat === 'HP');
+ok(vitalityHp.value > 400 && vitalityHp.maximum == null, 'Vitality HP contribution no longer has the old ceiling');
 ok(!UI.calculateStatsDisplay('HP', high).helpContent.includes('>MAX<'), 'The full HP reserve remains uncapped');
 ok(UI.calculateStatsDisplay('astrality', high).helpContent.includes('>MAX<'), 'Astral effect cards display their ceiling');
 console.log(`Entity limits: ${checks} checks passed.`);

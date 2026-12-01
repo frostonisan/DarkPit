@@ -44,8 +44,8 @@ import {
   calculateExtraLifeResurrect, astralityResult, calculateIntelAstralityRatio, calculateAstralityTotal,
   calculateAstralCooldown, calculateAstralReturn, calculateAstralBody, calculateHypercognitionRatio,
   calculateHypercognitionBonus, calculateHypercognitionEssences, calculateCognitiveExplosionTotal, calculateMagicalTotal,
-  calculateLvlMaxBaseEntite, calculateLvlMaxEntiteWithWill, calculatewillAwakeBonus, calculateVitalityRegenPercent,
-  calculateVitalityRegenAmount, calculateTotalRegenAmount, baseBrokenSpellChance, intelBrokenSpellChance,
+  calculateLvlMaxBaseEntite, calculateLvlMaxEntiteWithWill, calculatewillAwakeBonus,
+  baseBrokenSpellChance, intelBrokenSpellChance,
   calculateBrokenSpellChance, baseBrokenSpellDamage, intelBrokenSpellBaseDamage, magicalBrokenSpellDamage,
   calculateBrokenSpellDamage, calculateExecStrengthRatio, calculateMeleeExecBonus, totalMeleeExecReduction,
   calculatePiercingRecupBonus, calculateTranspiercingRecupBonus, calculatePiercingRecupAgiRatio, calculateTranspiercingRecupAgiRatio,
@@ -451,22 +451,20 @@ if (canonicalStatKey === "magicalPen") {
 if (statKey === "vitality") {
   const value = toNumber(statValue ?? safe("vitality", 0), 0);
   result.vitalityValue = value;
-  result.vitalityBonus = calculateVitalityBonus(value);
+  result.vitalityBonus = calculateVitalityBonus(value, safe('strength', 0), globalThis.umbraProgression.getUmbraThreshold(entite));
   const maxHP = getMaxHP();
   result.maxHPValue = maxHP;
-  result.HpRegenBonus = calculateVitalityRegenPercent(value);
-  result.HpRegenAmount = calculateVitalityRegenAmount(maxHP, result.HpRegenBonus);
+  const regen = getStatSystemResult(entite, 'dayHpRegen') || calculateStatSources(entite?.stats || {}, 'dayHpRegen', { effective: true, seuilUmbra: globalThis.umbraProgression.getUmbraThreshold(entite) });
+  result.HpRegenBonus = regen.vitalityRegen.percent;
+  result.HpRegenAmount = regen.generated;
 }
 // === dayHpRegen ===
 if (statKey === "dayHpRegen") {
   const base = BaseDayHpRegen(entite);
   result.dayHpRegenBase = base;
-  const vitality = toNumber(safe("vitality", 0), 0);
-  const maxHP = getMaxHP();
-  const regenPercent = calculateVitalityRegenPercent(vitality);
-  const bonus = calculateVitalityRegenAmount(maxHP, regenPercent);
-  result.dayHpRegenFromVitality = bonus;
-  result.dayHpRegenTotal = calculateTotalRegenAmount(base, bonus);
+  const regen = getStatSystemResult(entite, 'dayHpRegen') || calculateStatSources(entite?.stats || {}, 'dayHpRegen', { effective: true, seuilUmbra: globalThis.umbraProgression.getUmbraThreshold(entite) });
+  result.dayHpRegenFromVitality = regen.umbra > 0 ? regen.generated : 0;
+  result.dayHpRegenTotal = regen.value;
   result.displayValue = result.dayHpRegenTotal;
 }
 // === Robustesse ===
@@ -1965,6 +1963,12 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
     const ability = total.contributions.find(part => part.kind === 'umbra');
     calculations.generatedUmbraSource = explain(ability);
     calculations[`${detail.target}Total`] = explain(total);
+    if (statKey === 'vitality') {
+      const regen = buildStatSystemModel(getStatSystemResult(entite, 'dayHpRegen'), entite);
+      calculations.vitalityBonus = calculations.generatedUmbraSource;
+      calculations.dayHpRegenTotal = regen;
+      calculations.HpRegenAmount = regen.contributions.find(part => part.kind === 'umbra');
+    }
     if (statKey === 'robustness') {
       calculations.armorBonus = explain(total.contributions.find(part => part.kind === 'umbra'));
       const presence = buildStatSystemModel(imposingPresenceResult(entite), entite);
@@ -1976,12 +1980,13 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
 
   switch (statKey) {
     case 'vitality': {
-      const cfg = balanceData.generatedStats.vitalityHp;
-      add('vitalityBonus', 'HP', [withCurvePreview(part('vitality', result.vitalityBonus,
-        curve('vitality', cfg, value), '', value > 0), value, null, cfg.maxBonus)], '');
-      add('HpRegenAmount', 'dayHpRegen', [part('vitality', result.HpRegenAmount, [
-        input('HP', result.maxHPValue), '*', token('vitality', result.HpRegenBonus / 100),
-      ], '', value > 0)], '');
+      for (const [target, alias] of [['HP', 'vitalityBonus'], ['dayHpRegen', 'HpRegenAmount']]) {
+        const row = getStatSystemResult(entite, target) || calculateStatSources(entite?.stats || {}, target,
+          { effective: true, seuilUmbra: globalThis.umbraProgression.getUmbraThreshold(entite) });
+        const total = buildStatSystemModel(row, entite);
+        calculations[target + 'Total'] = total;
+        calculations[alias] = total.contributions.find(source => source.kind === 'umbra');
+      }
       break;
     }
     case 'haste': {

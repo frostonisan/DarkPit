@@ -1642,18 +1642,8 @@ function normalizeNumber(v) {
   }
   return 0;
 }
-// 0 → 150 vitalité => 0% → 5% (cap à 5% au-delà)
-export function calculateVitalityRegenPercent(vitality, config = {}) {
-  const { maxVitality, maxPercent, decimals } = {
-    ...balanceData.regeneration.vitalityDayHp,
-    ...config,
-  };
-
-  const v = Math.max(0, toNumber(vitality, 0));
-  const clamped = Math.min(v, maxVitality);
-
-  const percent = (clamped / maxVitality) * maxPercent; // linéaire
-  return parseFloat(percent.toFixed(decimals));
+export function calculateVitalityRegenPercent(vitality, strength = 0, limit = globalThis.umbraProgression.defaultUmbraThreshold) {
+  return globalThis.umbraProgression.vitalityRegenDetails(vitality, strength, 0, 0, 0, limit).percent;
 }
 
 export function calculateVitalityRegenAmount(maxHP, regenPercent) {

@@ -1617,8 +1617,7 @@ function refreshDerivedDurable(entite, baseStats, { stuffByIdOverride = null } =
 
   Object.assign(primary, filterRestrictedUmbras(entite, primary));
   applyDirectingPointLimits(entite, primary);
-  const vit = primary.vitality ?? 0;
-  const generatedUmbraStats = calculateGeneratedUmbraStats({ stats: primary });
+  const generatedUmbraStats = calculateGeneratedUmbraStats({ stats: primary, seuilUmbra: getUmbraThreshold(entite) });
 
   for (const key of GENERATED_UMBRA_TARGET_KEYS) {
     const value = Number(generatedUmbraStats[key] || 0);
@@ -1628,10 +1627,6 @@ function refreshDerivedDurable(entite, baseStats, { stuffByIdOverride = null } =
       delete entite.modifierStats.durable.derived[key];
     }
   }
-
-  const hpBonus = calculateVitalityBonus(vit);
-  if (hpBonus > 0) entite.modifierStats.durable.derived.HP = hpBonus;
-  else delete entite.modifierStats.durable.derived.HP;
 
   // transcendence → extraLife (flat)
   const transPts = getTranscendencePoints(primary);
@@ -1742,10 +1737,10 @@ function computeFinalStats(
   const dayHpRegenBase = Math.max(0, Math.round(toNumber(baseDayHpRegenSrc ?? 0, 0)));
 
   const vitality = Math.max(0, toNumber(basePlusMods.vitality ?? 0, 0)); // ✅ vitalité finale (mods inclus)
-  const regenPercent = calculateVitalityRegenPercent(vitality);          // ✅ %
+  const regenPercent = calculateVitalityRegenPercent(vitality, Number(out.strength) || 0);          // ✅ %
   const dayHpRegenFromVitality = calculateVitalityRegenAmount(out.HP.max, regenPercent); // ✅ bonus HP
 
-  out.dayHpRegen = calculateTotalRegenAmount(dayHpRegenBase, dayHpRegenFromVitality);   // ✅ total
+  out.dayHpRegen = Math.min(Math.floor(out.HP.max * balanceData.regeneration.vitalityDayHp.maxPercent / 100), calculateTotalRegenAmount(dayHpRegenBase, dayHpRegenFromVitality));   // ✅ total
   // ⚠️ on garde dayHpRegen même si 0 (pas de delete)
 
   // --- ARMOR ---
@@ -2458,17 +2453,9 @@ export function calculateCritChancePercent(critValue) {
 }
 
 
-export function calculateVitalityBonus(vitality) {
-  if (vitality <= 0) return 0;
-  const cfg = balanceData.generatedStats.vitalityHp;
-  if (vitality === 1) return cfg.firstPointBonus;
-
-  const min = cfg.minBonus;
-  const max = cfg.maxBonus;
-  const k = cfg.growthK;
-
-  const bonus = min + (max - min) * (1 - Math.exp(-k * (vitality - 1)));
-  return Math.min(Math.ceil(bonus), max);
+export function calculateVitalityBonus(vitality, strength = 0, limit = globalThis.umbraProgression.defaultUmbraThreshold) {
+  return globalThis.umbraProgression.calculateProgressivePower(Math.max(0, vitality), Math.max(0, strength),
+    balanceData.generatedStats.vitalityHp, 'vitality', limit);
 }
 
 // ⏱️ Réduction de vitesse par vélocité (ms ENTIERES)

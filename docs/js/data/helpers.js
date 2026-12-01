@@ -141,7 +141,7 @@ export function buildAutonomousCalculationHelper(model, resultHTML, statName = m
       const subtract = part.value < 0;
       const separator = model.contributions && (index || subtract)
         ? `<div class="helper-operator${subtract ? ' stat-malus-value' : ''}" data-autonomous-operator="${subtract ? '−' : '+'}">${subtract ? '−' : '+'}</div>` : '';
-      return `${separator}<div class="helper-calculation" data-autonomous-kind="${part.kind}" data-contribution-value="${part.value}">${helperStatisticLabel(model.stat, part.kind === 'native' ? 'Supplément critique de base' : statName, part.state, part.umbra)} : ${helperCalculation(model.stat, model.contributions ? Math.abs(part.value) : part.value, model.unit, [], { signed: !model.contributions, state: part.state, malus: subtract })}</div>`;
+      return `${separator}<div class="helper-calculation" data-autonomous-kind="${part.kind}" data-contribution-value="${part.value}">${helperStatisticLabel(model.stat, part.kind === 'native' ? (model.stat === 'dayHpRegen' ? 'Régénération minimale' : 'Supplément critique de base') : statName, part.state, part.umbra)} : ${helperCalculation(model.stat, model.contributions ? Math.abs(part.value) : part.value, model.unit, [], { signed: !model.contributions, state: part.state, malus: subtract })}</div>`;
     });
     return lines.join('');
   }
@@ -360,6 +360,7 @@ export const HELPER_TEXT = {
 // -----------------------------------------------------------------------------
 
 const GENERATED_STAT_HELPERS = Object.fromEntries([
+  ['HP', 'HP maximum', 'vitality', 'Vitalité', 'strength', 'Force'],
   ['physicalDamage', 'Puissance physique', 'vigueur', 'Vigueur', 'strength', 'Force'],
   ['magicalDamage', 'Puissance magique', 'esprit', 'Esprit', 'intelligence', 'Intelligence'],
   ['piercingDamage', 'Puissance perçante', 'finesse', 'Finesse', 'agility', 'Agilité'],
@@ -1310,6 +1311,7 @@ function structuredUmbraHelper() {
   const family = GENERATED_UMBRA_HELPERS[key];
   const abilities = family ? [
     ['generatedUmbraSource', family.name, buildPlayerStatDescription(family.target), family.target],
+    ...(key === 'vitality' ? [['HpRegenAmount', 'Régénération journalière', umbraAbilities.vitality[1][2], 'dayHpRegen', null, true]] : []),
     ...(key === 'robustness' ? [['imposingPresence', 'Présence imposante', STAT_HELPER_DESCRIPTIONS.imposingPresence, 'imposingPresence']] : []),
     ...(key === 'hypercognition' ? [['hypercognitionEssences', 'Générateur cognitif', 'Essences d’intelligence hypercognitive liées à l’entité, équipées et disponibles comprises. Aucun emplacement supplémentaire.', 'cognitiveGenerator', 'essence-hyperco', true]] : []),
     ...(key === 'resilience' ? [['resilienceAlteTotalBonus', 'Résistance aux altérations', '', 'alterationResistance'], ['resilienceHindranceBonus', 'Résistance aux entraves', '', 'hindranceResistance'], ['resilienceTotalCancelBonus', 'Résilience totale', '', 'resilienceTotal']] : []),
@@ -1335,6 +1337,7 @@ function structuredUmbraHelper() {
     // Keep existing calculation preference keys when an Umbra joins the shared family.
     const id = key === 'bloodFury' ? (target === 'bloodThirsty' ? 'bloodFuryBloodThirstyBonus' : modelKey)
       : key === 'hypercognition' ? (target === 'cognitiveExplosion' ? 'hypercognitionBonus' : 'hypercognitionEssences')
+      : key === 'vitality' ? (target === 'HP' ? 'vitalityBonus' : 'HpRegenAmount')
       : family ? target + (['fatalSurvival', 'criticalDamage'].includes(target) ? 'Total' : 'UmbraGrant') : modelKey;
     const explanationId = id === `${target}Total` ? modelKey : id;
     models[explanationId] = { ...model, name };
