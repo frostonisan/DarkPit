@@ -3209,6 +3209,20 @@ width: 15px;
   flex-direction: column;
 }
 
+.umbra-helper-card > .umbra-close-button {
+  top: var(--umbra-frame-top);
+  right: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  box-sizing: border-box;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.umbra-helper-card[data-umbra-focus="leaving"] > .umbra-close-button { visibility: hidden; }
+
 .umbra-helper-card:has(.umbra-resilience-grid) { width: 600px; }
 
 .umbra-helper-card > .stat-hover-header { flex-shrink: 0; }

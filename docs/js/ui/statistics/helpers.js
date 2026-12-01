@@ -244,6 +244,10 @@ function placeHelperInBounds(helperEl, anchorEl, { offset = 5, margin = 8, prese
   const centered = helperEl.dataset.umbraFocus === 'centered';
   const anchor = overlayRect(helperEl, anchorEl);
   const bounds = getVisibleHelperBounds(helperEl, anchorEl, anchor);
+  const column = centered && anchorEl.closest('.codex-colomn-3.umbra');
+  // Center on the source's Umbra column without shrinking the card to its height.
+  // Shared overlay coordinates preserve mobile rotation and viewport containment.
+  const focusBounds = column ? overlayRect(helperEl, column) : bounds;
   const nested = Boolean(helperEl._parentHelper?.isConnected);
   const naturalCard = helperEl.classList.contains('umbra-helper-card') && ['bloodFury', 'ambidextry', 'esoterism', 'mysticism', 'occultism', 'weaponMastery', 'movement'].includes(helperEl.dataset.stat);
   const width = Math.max(1, bounds.right - bounds.left - margin * 2);
@@ -315,8 +319,8 @@ function placeHelperInBounds(helperEl, anchorEl, { offset = 5, margin = 8, prese
     else if (parent.left - offset - size.width >= minLeft) left = parent.left - offset - size.width;
   }
   if (centered) {
-    left = (bounds.left + bounds.right - size.width) / 2;
-    top = (bounds.top + bounds.bottom - size.height) / 2;
+    left = (focusBounds.left + focusBounds.right - size.width) / 2;
+    top = (focusBounds.top + focusBounds.bottom - size.height) / 2;
   }
   helperEl.style.left = `${Math.min(Math.max(left, minLeft), maxLeft)}px`;
   helperEl.style.top = `${Math.min(Math.max(top, minTop), maxTop)}px`;
@@ -701,11 +705,14 @@ function refreshStatHelper(helper, host, entity, content = readStatHelperContent
   }
   helper._umbraCalculations = calculated?.umbraHelperCalculations;
   const umbraName = framed ? stats.find(stat => stat.key === normalizeStatKey(host.dataset.stat))?.name : '';
-  const html = buildStatHoverCard({
+  let html = buildStatHoverCard({
     umbraTitle: framed ? { key: normalizeStatKey(host.dataset.stat), name: umbraName } : null,
     umbraHTML: statHelperHeader(host, host.dataset.stat, calculated, entity),
     helperHTML, ambianceHTML: calculated?.ambianceContent || '',
   });
+  if (framed && helper.dataset.umbraPinned === 'true') {
+    html += '<button type="button" class="close-button umbra-close-button" data-umbra-close aria-label="Fermer la fiche Umbra">×</button>';
+  }
   updateHelperContent(helper, html);
   applyUmbraCalculationVisibility(helper);
   if (helper.isConnected && host.isConnected) placeHelperInBounds(helper, host);
@@ -1540,6 +1547,12 @@ export function initializeStatHelpers() {
 
   document.addEventListener('click', event => {
     if (!(event.target instanceof Element)) return;
+    const close = event.target.closest('[data-umbra-close]');
+    if (close) {
+      const helper = close.closest('.stat-hover[data-umbra-pinned="true"]');
+      if (helper) removePinnedUmbra(helper);
+      return;
+    }
     if (event.target.closest('[data-umbra-info-toggle], [data-umbra-detail-toggle]')) return;
     const parent = event.target.closest('.stat-hover[data-umbra-pinned="true"], .stat-hover[data-umbra-detail]');
     if (parent) {

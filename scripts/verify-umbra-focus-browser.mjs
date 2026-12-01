@@ -27,8 +27,12 @@ const settled = () => {
 async function assertCentered(card, label) {
   const state = await card.evaluate(async helper => {
     const { overlayRect, overlayBounds } = await import('/js/ui/viewport.js');
-    const rect = overlayRect(helper, helper), bounds = overlayBounds(helper);
-    return { rect, bounds, opacity: Number(getComputedStyle(helper).opacity) };
+    const rect = overlayRect(helper, helper), viewport = overlayBounds(helper);
+    const column = helper._helperHost.closest('.codex-colomn-3.umbra');
+    const target = column ? overlayRect(helper, column) : viewport;
+    const bounds = { left: Math.max(viewport.left, target.left), top: Math.max(viewport.top, target.top),
+      right: Math.min(viewport.right, target.right), bottom: Math.min(viewport.bottom, target.bottom) };
+    return { rect, bounds, inColumn: Boolean(column), opacity: Number(getComputedStyle(helper).opacity) };
   });
   assert.ok(Math.abs((state.rect.left + state.rect.right - state.bounds.left - state.bounds.right) / 2) < 1, `${label}: horizontally centered`);
   assert.ok(Math.abs((state.rect.top + state.rect.bottom - state.bounds.top - state.bounds.bottom) / 2) < 1, `${label}: vertically centered`);
@@ -59,14 +63,18 @@ try {
       host.id = 'umbra-focus-fixture'; host.className = 'codex-entity-scan codex-substat-panel--umbra';
       host.style.cssText = 'position:fixed;inset:0;background:#101319;overflow:auto';
       document.getElementById('game-shell').append(host);
+      const column = document.createElement('section');
+      column.className = 'codex-colomn-3 umbra';
+      column.style.cssText = 'position:absolute;left:27%;top:9%;right:3%;bottom:5%;height:auto;width:auto;box-sizing:border-box';
+      host.append(column);
       for (const [index, key] of ['resilience', 'ambidextry'].entries()) {
-        C.createUmbraBlock(host, key, () => entity.stats[key], entity, key);
+        C.createUmbraBlock(column, key, () => entity.stats[key], entity, key);
         const row = host.querySelector(`.stat-container[data-stat="${key}"]`);
         row.tabIndex = 0;
         row.style.cssText = `position:absolute;left:40px;top:${50 + index * 190}px;width:240px;height:160px;`;
         H.bindHelperEntity(row, entity);
       }
-      window.focusAudit = { E, H, entity, host };
+      window.focusAudit = { E, H, G, entity, host, column };
       await document.fonts.ready;
     });
     const source = page.locator('#umbra-focus-fixture .stat-container[data-stat="resilience"]');
@@ -75,6 +83,7 @@ try {
     else {
       await source.hover();
       await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover[data-stat="resilience"]')).opacity) >= .99);
+      assert.equal(await page.locator('[data-umbra-close]').count(), 0, 'Hover alone does not display a close button');
       const leaving = await source.evaluate(node => {
         const helper = document.querySelector('.stat-hover[data-stat="resilience"]');
         focusAudit.hover = helper;
@@ -106,7 +115,18 @@ try {
       assert.equal(await card.evaluate(node => node === focusAudit.hover), true, 'Focus reuses the same helper node');
     }
     await page.waitForFunction(settled);
-    reports.push({ name, ...await assertCentered(card, name) });
+    const centered = await assertCentered(card, name);
+    assert.equal(centered.inColumn, true, 'Focus uses the off-center Umbra column');
+    reports.push({ name, ...centered });
+    const closeButton = card.getByRole('button', { name: 'Fermer la fiche Umbra' });
+    assert.equal(await closeButton.isVisible(), true);
+    const closePosition = await closeButton.evaluate(async button => {
+      const { overlayRect } = await import('/js/ui/viewport.js');
+      const helper = button.closest('.stat-hover');
+      return { button: overlayRect(helper, button), card: overlayRect(helper, helper) };
+    });
+    assert.ok(Math.abs(closePosition.button.right - closePosition.card.right) < 2, 'Close button sits at the right edge');
+    assert.ok(closePosition.button.top >= closePosition.card.top && closePosition.button.top < closePosition.card.top + 20, 'Close button sits at the top');
     await page.screenshot({ path: resolve(output, `${name}-centered.png`) });
     await card.locator('[data-helper-value]').first().click();
     assert.ok(await page.locator('[data-umbra-detail]').count() > 0, 'Centered card keeps its nested details');
@@ -119,6 +139,7 @@ try {
     });
     await page.waitForFunction(settled);
     await assertCentered(card, `${name}: refresh`);
+    assert.equal(await closeButton.count(), 1, 'Live refresh preserves exactly one close button');
     await page.setViewportSize({ width: options.viewport.width + 30, height: options.viewport.height + 20 });
     await assertCentered(card, `${name}: resize`);
     await page.locator('#umbra-focus-fixture').click({ position: { x: 10, y: 10 } });
@@ -149,23 +170,52 @@ try {
     assert.equal(await card.count(), 1);
     assert.equal(await card.getAttribute('data-stat'), 'ambidextry');
     await assertCentered(card, `${name}: natural-height card`);
-    await page.locator('#umbra-focus-fixture').click({ position: { x: 10, y: 10 } });
+    await closeButton.click();
+    assert.equal(await card.count(), 0, 'The cross closes focus');
+    assert.equal(await page.locator('#umbra-focus-fixture').count(), 1, 'The cross keeps the Codex open');
     if (!options.hasTouch) {
       await source.focus(); await page.keyboard.press('Enter');
       await page.waitForFunction(settled);
       await assertCentered(card, `${name}: keyboard focus`);
-      await page.keyboard.press('Escape');
+      await closeButton.focus(); await page.keyboard.press('Enter');
       assert.equal(await card.count(), 0);
     }
+    await page.evaluate(() => { focusAudit.column.classList.remove('umbra'); });
+    await source.evaluate(node => node.click());
+    await page.waitForFunction(settled);
+    assert.equal((await assertCentered(card, `${name}: other view`)).inColumn, false, 'Other views preserve viewport focus');
+    await page.keyboard.press('Escape');
     await source.evaluate(node => { node.click(); focusAudit.host.remove(); });
     await page.waitForFunction(() => !document.querySelector('[data-umbra-pinned]'));
     await page.waitForTimeout(500);
     assert.equal(await card.count(), 0, 'Removed sources cannot reappear after animation completion');
+
+    await page.evaluate(async () => {
+      const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
+      const { refreshStageAccess } = await import('/js/app/state.js');
+      focusAudit.G.setAdminMode(true); refreshStageAccess();
+      const host = document.createElement('main');
+      host.id = 'umbra-focus-real'; host.style.cssText = 'position:fixed;inset:0;background:#101319;overflow:auto';
+      document.getElementById('game-shell').append(host);
+      createCodexEntityScan(focusAudit.entity, host, `codex-entity_${focusAudit.entity.id}`);
+      host.querySelector('.codex-inner-menu:has(.codex-stat)').click();
+      host.querySelector('.section-content.stats [data-mode="umbra"]').click();
+    });
+    await page.locator('#umbra-focus-real .codex-colomn-3.umbra .stat-container[data-stat="resilience"]').click();
+    await page.waitForFunction(settled);
+    assert.equal((await assertCentered(card, `${name}: real Codex`)).inColumn, true);
+    await page.screenshot({ path: resolve(output, `${name}-codex-centered.png`) });
+    await card.locator('[data-helper-value]').first().click();
+    assert.ok(await page.locator('[data-umbra-detail]').count() > 0);
+    await closeButton.click();
+    assert.equal(await card.count(), 0);
+    assert.equal(await page.locator('[data-umbra-detail]').count(), 0, 'Closing focus also closes its nested detail');
+    assert.equal(await page.locator('#umbra-focus-real .codex-colomn-3.umbra').count(), 1);
     assert.deepEqual(errors, [], `${name}: browser errors`);
     await context.close();
   }
   await writeFile(resolve(output, 'report.json'), JSON.stringify(reports, null, 2));
-  console.log('PASS: Umbra fade-out, centered fade-in, empty-space closing, nested details, live refresh, resize, cancellation, reduced motion and touch.');
+  console.log('PASS: Umbra column centering, fade-out/in, close cross, empty-space closing, nested details, live refresh, resize, cancellation, reduced motion and touch.');
 } finally {
   await browser.close(); await new Promise(done => server.close(done));
 }
