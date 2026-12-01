@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.18.1-dev — 1er décembre 2026
+## Version actuelle : 0.93.19-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,21 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Attributs propres à chaque effet de Hâte — 0.93.19-dev — 1er décembre 2026
+
+Hâte retrouve la répartition des attributs de son fonctionnement d’origine :
+Intelligence pour la préparation et le cooldown, Force pour l’exécution et la
+vitesse des projectiles, Agilité pour la récupération. Le moteur lit maintenant
+l’attribut correspondant à chaque effet ; les points, le ratio, le pictogramme
+et la couleur de sa contribution suivent cet attribut dans les cinq détails.
+Les statistiques autonomes + utilisent également l’attribut de leur effet.
+
+La répartition est définie une seule fois dans le catalogue commun et réutilisée
+par le moteur, le système de statistiques, les helpers et le laboratoire New.
+Les coefficients, courbes, limites et plafonds sont ceux du calcul rétabli en
+0.93.17. Les choix d’affichage des détails et les totaux d’entité dans les helpers
+sont conservés.
 
 ### Maîtrise du Déplacement — 0.93.18.1-dev — 1er décembre 2026
 

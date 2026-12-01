@@ -1988,7 +1988,8 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       const mapping = { hastePreparation: 'attackPreparationReduc', hasteCDReduc: 'attackCooldownReduc',
         hasteExecutionReduc: 'attackExecutionReduc', hasteRecupReduc: 'attackRecoveryReduc', hasteProjectilSpeed: 'attackProjectileSpeed' };
       for (const [id, target] of Object.entries(mapping)) {
-        const row = getStatSystemResult(entite, target) || calculateStatSources({ haste: value, intelligence: Number(getSafe(entite, 'intelligence', 0)) || 0 }, target,
+        const attribute = balanceData.attackTime.effects[target].attribute;
+        const row = getStatSystemResult(entite, target) || calculateStatSources({ haste: value, [attribute]: Number(getSafe(entite, attribute, 0)) || 0 }, target,
           { effective: true, seuilUmbra: globalThis.umbraProgression.getUmbraThreshold(entite) });
         const total = buildStatSystemModel(row, entite);
         calculations[target + 'Total'] = total;

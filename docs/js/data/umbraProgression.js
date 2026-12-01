@@ -62,30 +62,30 @@
   const precisionCurve = { firstPointPercent: 5, minPercent: 5, maxPercent: 80, growthK: 0.025, decimals: 1 };
   const vision = { bullsEyeCurve };
   // Fixed 150/150 calibration, independent of the owner's point limit.
-  // Haste contributes twice as much as Intelligence at equal curve settings.
-  const hasteEffect = (reference, firstPointPercent = 0) => {
+  // Each effect keeps its original supporting attribute and its own curve.
+  const hasteEffect = (reference, attribute, firstPointPercent = 0) => {
     const base = (98 * reference / (95 - reference)) / (150 * 1.85 * 3);
-    return { maxPercent: 95, constant: 98, firstPointPercent, ratioDecimals: 6,
+    return { attribute, maxPercent: 95, constant: 98, firstPointPercent, ratioDecimals: 6,
       ratios: { source: base * 2, attribute: base } };
   };
   const haste = {
     reductionCapPercent: 95,
     projectileSpeedBasePercent: 100,
     effects: {
-      attackPreparationReduc: hasteEffect(61.1, 1.5),
-      attackCooldownReduc: hasteEffect(25),
-      attackExecutionReduc: hasteEffect(25),
-      attackRecoveryReduc: hasteEffect(25),
-      attackProjectileSpeed: hasteEffect(25),
+      attackPreparationReduc: hasteEffect(61.1, 'intelligence', 1.5),
+      attackCooldownReduc: hasteEffect(25, 'intelligence'),
+      attackExecutionReduc: hasteEffect(25, 'strength'),
+      attackRecoveryReduc: hasteEffect(25, 'agility'),
+      attackProjectileSpeed: hasteEffect(25, 'strength'),
     },
   };
   function hasteProjectileMaximum() {
     const cap = haste.effects.attackProjectileSpeed.maxPercent;
     return haste.projectileSpeedBasePercent * cap / (100 - cap);
   }
-  function hasteDetails(key, points, intelligence = 0, normal = 0, plus = 0, limit = defaultUmbraThreshold) {
+  function hasteDetails(key, points, attributePoints = 0, normal = 0, plus = 0, limit = defaultUmbraThreshold) {
     const cfg = haste.effects[key];
-    const detail = ratioPercentDetails('haste', 'intelligence', points, intelligence, 0, plus, cfg, limit);
+    const detail = ratioPercentDetails('haste', cfg.attribute, points, attributePoints, 0, plus, cfg, limit);
     const minimum = points > 0 ? cfg.firstPointPercent : 0;
     if (detail.generated < minimum) {
       detail.source.value += minimum - detail.generated;
@@ -106,7 +106,8 @@
     detail.value = Math.max(0, Math.min(detail.max, detail.generated + capacity(normal) + capacity(plus)));
     detail.normalApplied = fixed - detail.generated;
     detail.plusApplied = detail.value - fixed;
-    return { ...detail, reduction, points: Math.max(0, capacity(points)), intelligence: Math.max(0, capacity(intelligence)), limit };
+    return { ...detail, reduction, points: Math.max(0, capacity(points)),
+      attributeKey: cfg.attribute, attributePoints: Math.max(0, capacity(attributePoints)), limit };
   }
   const critical = {
     chanceCurve: { constant: 98, maxPercent: 99, ratios: { source: 1, attribute: 0.5 } },

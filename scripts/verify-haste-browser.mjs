@@ -4,7 +4,7 @@ import { resolve, sep, extname } from 'node:path';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { dismissStarterForFixture } from './browser-test-fixture.mjs';
-const root = resolve('docs'), output = resolve('outputs/haste-restore-20261201/browser');
+const root = resolve('docs'), output = resolve('outputs/haste-attributes-20261201/browser');
 await mkdir(output, { recursive: true });
 const server = createServer(async (req, res) => {
   const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
@@ -33,7 +33,7 @@ try {
     await page.setViewportSize({ width, height: width === 1024 ? 550 : width === 390 ? 844 : 1000 });
     await page.evaluate(admin => {
       audit.G.setAdminMode(admin);
-      audit.e.baseStats = { HP: 1000, haste: 150, intelligence: 150, attackPreparationReduc: 3, attackProjectileSpeed: 10 };
+      audit.e.baseStats = { HP: 1000, haste: 150, intelligence: 150, strength: 150, agility: 150, attackPreparationReduc: 3, attackProjectileSpeed: 10 };
       audit.e.modifierStats = {}; audit.e.seuilUmbra = 150;
       audit.E.recomputeEntityStats(audit.e, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true }); audit.show('haste');
     }, admin);
@@ -68,27 +68,32 @@ try {
   await card.screenshot({ path: resolve(output, 'calculations.png') });
   checks.push('Calculation choice survives reopening independently');
   await page.evaluate(() => {
-    audit.e.baseStats = { HP: 1000, haste: 1, intelligence: 30 };
+    audit.e.baseStats = { HP: 1000, haste: 1, intelligence: 6, strength: 17, agility: 23 };
     audit.e.modifierStats = {}; audit.e.seuilUmbra = 150;
     audit.E.recomputeEntityStats(audit.e, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true }); audit.show('haste');
   });
+  const expectedSources = { hastePreparation: ['intelligence', 6], hasteCDReduc: ['intelligence', 6],
+    hasteExecutionReduc: ['strength', 17], hasteProjectilSpeed: ['strength', 17], hasteRecupReduc: ['agility', 23] };
   for (const id of ids) {
+    const [attribute, points] = expectedSources[id];
     const formula = card.locator(`[data-umbra-inline-detail="${id}"]`);
     if (!await formula.isVisible()) await card.locator(`[data-umbra-detail-toggle="${id}"]`).click();
     assert.ok(await formula.locator('.picto-stat.haste').count() > 0, `${id}: Haste pictogram`);
-    assert.ok(await formula.locator('.picto-stat.intelligence').count() > 0, `${id}: Intelligence pictogram`);
-    assert.match(await formula.innerText(), /30/, `${id}: actual Intelligence points`);
+    assert.ok(await formula.locator(`.picto-stat.${attribute}`).count() > 0, `${id}: ${attribute} pictogram`);
+    for (const other of ['intelligence', 'strength', 'agility'].filter(key => key !== attribute))
+      assert.equal(await formula.locator(`.picto-stat.${other}`).count(), 0, `${id}: no unrelated ${other} pictogram`);
+    assert.match(await formula.innerText(), new RegExp(String(points)), `${id}: actual ${attribute} points`);
   }
   await page.evaluate(() => document.activeElement?.blur()); await page.mouse.move(0, 0);
   await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned]')].every(n => Number(getComputedStyle(n).opacity) >= .99));
   await card.screenshot({ path: resolve(output, 'restored-identities.png') });
-  checks.push('All five calculations at 1 Haste / 30 Intelligence show both distinct pictograms and actual attribute points');
+  checks.push('All five calculations show their original attribute: Intelligence 6, Force 17 or Agility 23');
 
   const engine = await page.evaluate(async () => {
     const D = await import('/js/combat/statistics.js'), X = await import('/js/combat/attackExecution.js');
     const checks = [];
     for (const n of [0, 1, 150, 1500]) {
-      audit.e.baseStats = { HP: 1000, haste: n, intelligence: n }; audit.e.seuilUmbra = Math.max(150, n);
+      audit.e.baseStats = { HP: 1000, haste: n, intelligence: n, strength: n, agility: n }; audit.e.seuilUmbra = Math.max(150, n);
       audit.E.recomputeEntityStats(audit.e, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
       const attack = { attackRange: ['range'], attacknature: ['physicalDamage'], preparationTime: 1000, executionTime: 1600, cooldown: 1000, recoveryTime: 1000 };
       const preview = D.getEffectiveAttackTimings(attack, audit.e).effective;
@@ -111,7 +116,7 @@ try {
   await page.evaluate(async () => {
     window.X = await import('/js/combat/attackExecution.js');
     for (const [i, e] of E.entites.entries()) {
-      e.baseStats = { HP: 10000, haste: i ? 0 : 150, intelligence: i ? 0 : 150, physicalDamage: 40, speed: 60000 };
+      e.baseStats = { HP: 10000, haste: i ? 0 : 150, intelligence: i ? 0 : 150, strength: i ? 0 : 150, agility: i ? 0 : 150, physicalDamage: 40, speed: 60000 };
       e.modifierStats = {}; E.recomputeEntityStats(e, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
     }
     window.testAttack = { ...E.entites[0].attacks[0], functionName: 'haste-test', attackId: 'haste-test', displayName: 'Hâte test',
@@ -144,17 +149,18 @@ try {
   const settingsBefore = await page.evaluate(() => JSON.stringify(globalThis.umbraProgression));
   if (!await picker.evaluate(n => n.open)) await picker.locator('summary').click();
   await picker.locator('[data-add="umbra-haste"]').click();
-  for (const [points, expected] of [[150, [61.1, 25, 100 / 3]], [1500, [93.98453951321027, 90.0878418846077, 908.862034239677]]]) {
+  for (const [points, expected] of [[150, [61.1, 25, 25, 100 / 3, 25]], [1500, [93.98453951321027, 90.0878418846077, 90.0878418846077, 908.862034239677, 90.0878418846077]]]) {
     await lab.locator('[data-ui="limit"]').fill(String(points));
-    await lab.locator('input[data-group="attributes"][data-key="intelligence"]').fill(String(points));
+    for (const attribute of ['intelligence', 'strength', 'agility'])
+      await lab.locator(`input[data-group="attributes"][data-key="${attribute}"]`).fill(String(points));
     await lab.locator('input[data-group="umbras"][data-key="haste"]').fill(String(points));
-    for (const [i, id] of ['attackPreparationReduc', 'attackExecutionReduc', 'attackProjectileSpeed'].entries()) {
+    for (const [i, id] of ['attackPreparationReduc', 'attackCooldownReduc', 'attackExecutionReduc', 'attackProjectileSpeed', 'attackRecoveryReduc'].entries()) {
       const text = await lab.locator(`[data-stat-total="${id}"]`).innerText();
       const value = Number(text.replace(/[^0-9.,-]/g, '').replace(',', '.'));
       assert.ok(Math.abs(value - expected[i]) < .01, `${id} New at ${points}: ${value}`);
       await lab.locator('[data-ui="curve-effect"]').selectOption(id);
       await lab.locator('[data-ui="curve-view"]').selectOption('total');
-      assert.match(await lab.locator('[data-ui="curve-attribute"]').innerText(), /Intelligence/);
+      assert.match(await lab.locator('[data-ui="curve-attribute"]').innerText(), id === 'attackRecoveryReduc' ? /Agilité/ : ['attackExecutionReduc', 'attackProjectileSpeed'].includes(id) ? /Force/ : /Intelligence/);
       assert.doesNotMatch(await lab.locator('[data-ui="curve-native"]').innerText(), /undefined|NaN/);
       const chart = Number(await lab.locator('[data-ui="curve-chart"]').getAttribute('data-current'));
       assert.ok(Math.abs(chart - expected[i]) < 1e-8, `${id}: chart uses shared value`);
@@ -166,7 +172,7 @@ try {
   }
   assert.equal(await page.evaluate(() => JSON.stringify(globalThis.umbraProgression)), settingsBefore);
   await lab.screenshot({ path: resolve(output, 'laboratory.png') });
-  checks.push('Laboratory New: shared values at 150/1500, Intelligence-only inspector, matching chart; Old remains historical');
+  checks.push('Laboratory New: shared values at 150/1500, original supporting attributes, matching chart; Old remains historical');
   assert.deepEqual(errors, []);
   await writeFile(resolve(output, 'coverage.json'), JSON.stringify({ checks, engine, errors }, null, 2));
   console.log(`PASS Hâte browser: ${checks.length} groups`);

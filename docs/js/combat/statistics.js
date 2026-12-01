@@ -925,8 +925,9 @@ export function calculateAgility(entite) {
 }
 
 export function hasteResult(entite, key, hasteValue = null) {
+  const attribute = balanceData.attackTime.effects[key].attribute;
   return globalThis.umbraProgression.hasteDetails(key,
-    Number(hasteValue ?? getHastePoints(entite)) || 0, Number(getSafe(entite, 'intelligence', 0)) || 0,
+    Number(hasteValue ?? getHastePoints(entite)) || 0, Number(getSafe(entite, attribute, 0)) || 0,
     0, 0, globalThis.umbraProgression.getUmbraThreshold(entite));
 }
 export function calculateHasteIntelRatio(entite, hasteValue = null) {
