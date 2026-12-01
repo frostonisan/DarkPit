@@ -1,7 +1,5 @@
 import { ensureGameShell, layoutGameShell, scheduleGameLayout } from './viewport.js';
-import {
-  applyCombatProfileView, createMovementDisplay,
-} from "../rendering/hud.js";
+import { applyCombatProfileView } from "../rendering/hud.js";
 import { ensureMovementState } from "../board/deployment.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { cachedResourceUrl } from '../data/loaderList.js';
@@ -14,7 +12,9 @@ import {
   loadPlayerInfo,
   savePlayerInfo,
 } from "../storage/gameStorage.js";
-import { assertEntityType, isLord, getSafe } from "../entities/rules.js";
+import { assertEntityType, isLord, getSafe, normalizeStatKey } from "../entities/rules.js";
+import { stats as statDefinitions } from '../data/statsData.js';
+import { getStatSystemResult, withStatReadSnapshot } from '../entities/statSystem.js';
 import { generateUniqueID, entitesNestUp, enrichEntityStats } from "../entities/runtime.js";
 import { hideCombatAttackControlPanel, createEntityAttackDisplay } from "./attacks.js";
 import { createSoundControls } from "../rendering/sound.js";
@@ -32,7 +32,7 @@ import { closeAttackEssenceSocketPopups } from "../items/essences.js";
 import { getStageAccess, refreshStageAccess, requireSafeMenuAccess } from "../app/state.js";
 import { createBattleSatchelView, PlayerInventory, MapShop } from './inventory.js';
 import {
-  createEntityPowerValue, createUmbraBlock,
+  createEntityPowerValue, createFullStatDom,
 } from "./statistics/components.js";
 import { PlayerEssenceur } from "./essences.js";
 import { PlayerArmyCodex } from "./codex/index.js";
@@ -500,6 +500,53 @@ const updateNicknameInBrowser = (id, nickname) => {
     }
 };
 
+function createStarterStats(entity) {
+    ensureMovementState(entity);
+    return withStatReadSnapshot(() => {
+        const root = document.createElement('div');
+        root.className = 'entity-details starter-stats';
+        const numberFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+        const format = value => numberFormat.format(value);
+        const appendGroup = (kind, label, entries) => {
+            if (!entries.length) return;
+            const group = document.createElement('section');
+            group.className = `starter-stat-group starter-${kind}`;
+            group.setAttribute('aria-label', label);
+            for (const { key, name, value } of entries) {
+                const row = createFullStatDom({ stat: key, label: name, value, entite: entity, showZero: true });
+                row.tabIndex = 0;
+                group.append(row);
+            }
+            root.append(group);
+        };
+        const pool = (key, name) => {
+            const value = getSafe(entity, key, 0);
+            const current = typeof value === 'object' ? value.current ?? 0 : value;
+            const max = typeof value === 'object' ? getSafe(entity, `${key}.max`, value.max ?? 0) : value;
+            return { key, name, current, max, value: `${format(current)} / ${format(max)}` };
+        };
+        const extraLife = pool('extraLife', 'Vie bonus');
+        appendGroup('resources', 'Ressources', [pool('HP', 'PV'), pool('armor', 'Armure'),
+            ...(extraLife.current > 0 || extraLife.max > 0 ? [extraLife] : []), pool('shift', 'Mouvement')]);
+        const powers = ['physicalDamage', 'magicalDamage', 'piercingDamage'];
+        appendGroup('powers', 'Puissances d’attaque', powers.map((key, index) => ({
+            key, name: ['Physique', 'Magique', 'Perçant'][index], value: format(getSafe(entity, key, 0)),
+        })));
+        // Rank positive scores only: capacities are above; mass and milliseconds
+        // are not strengths. Catalogue order is the stable tie-breaker.
+        const excluded = new Set([...powers, 'HP', 'armor', 'extraLife', 'shift', 'movement',
+            'eternalLife', 'fadedLife', 'speed', 'weight']);
+        const best = statDefinitions.filter(stat => !excluded.has(stat.key))
+            .map(stat => ({ ...stat, value: getSafe(entity, stat.key, 0) }))
+            .filter(stat => typeof stat.value === 'number' && Number.isFinite(stat.value) && stat.value > 0)
+            .sort((a, b) => b.value - a.value).slice(0, 3);
+        appendGroup('strengths', 'Trois meilleures statistiques', best.map(stat => ({
+            ...stat, value: format(stat.value) + (getStatSystemResult(entity, normalizeStatKey(stat.key))?.unit || ''),
+        })));
+        return root;
+    });
+}
+
 function EntityNewGameStarter(entityIds, containerId) {
     // Cacher .settings-menu s'il existe
 
@@ -531,7 +578,7 @@ function EntityNewGameStarter(entityIds, containerId) {
     container.appendChild(entitylootContainer);
     const paragraph = document.createElement('p');
     paragraph.className = 'starter-selection-title';
-    paragraph.textContent = 'Choisissez une Entité';
+    paragraph.textContent = 'Nouvelle partie : sélectionnez un starter';
     entitylootContainer.appendChild(paragraph);
 
     let selectedCard = null;
@@ -611,84 +658,7 @@ function EntityNewGameStarter(entityIds, containerId) {
         entityDetailDiv.id = `entity-detail_${entity.id}`;
         entityDetailDiv.className = 'entity-loot-detail';
 
-        // Section de base de l'entité (description et stats)
-        const entityDetailsDiv = document.createElement('div');
-        entityDetailsDiv.className = 'entity-details';
-
-        const descriptionDiv = document.createElement('div');
-        descriptionDiv.textContent = entity.description;
-		descriptionDiv.className = 'entityLoot-description';
-        entityDetailsDiv.appendChild(descriptionDiv);
-
-        const entityStatsDiv = document.createElement('div');
-        entityStatsDiv.className = 'entity-details-stats';
-
-createUmbraBlock(entityStatsDiv, '', () => getSafe(entity, "physicalDamage", 0), entity, "physicalDamage");
-createUmbraBlock(entityStatsDiv, '', () => getSafe(entity, "magicalDamage", 0), entity, "magicalDamage");
-createUmbraBlock(entityStatsDiv, '', () => getSafe(entity, "piercingDamage", 0), entity, "piercingDamage");
-createUmbraBlock(entityStatsDiv, '', () => getSafe(entity, "physicalResistance", 0), entity, "physicalResistance");
-createUmbraBlock(entityStatsDiv, '', () => getSafe(entity, "magicalResistance", 0), entity, "magicalResistance");
-
-       // Création du bloc pour les HP
-// Affichage des HP
-const hpDiv = document.createElement('div');
-hpDiv.setAttribute('data-stat', 'HP');
-hpDiv.setAttribute('data-entity-id', entity.id);
-hpDiv.textContent = `HP : ${getSafe(entity, "HP.max", 0)}`;
-hpDiv.className = 'entite-stat HP-starter';
-entityStatsDiv.appendChild(hpDiv);
-
-const extraLifeData = entity.stats?.extraLife;
-
-if (extraLifeData && typeof extraLifeData === "object") {
-  createUmbraBlock(entityStatsDiv, "Vie Bonus :", () => {
-    const extraLife = entity.stats?.extraLife;
-
-    if (extraLife && typeof extraLife === "object") {
-      const current = extraLife.current;
-      const max = getSafe(entity, "extraLife.max", extraLife.max);
-
-      const hasCurrent = typeof current === "number" && current > 0;
-      const hasMax = typeof max === "number" && max > 0;
-
-      // si current et max => "current/max"
-      if (hasCurrent && hasMax) return `${current}/${max}`;
-
-      // si current existe mais max invalide (<=0, null, etc.) => "current"
-      if (hasCurrent) return `${current}`;
-
-      // sinon, si pas de current mais max valide => "max"
-      if (hasMax) return `${max}`;
-
-      return null;
-    }
-
-    return null;
-  }, entity, "extraLife");
-}
-
-// Création du bloc pour la vitesse
-const speedDiv = document.createElement('div');
-const speedValue = getSafe(entity, "speed", null);
-speedDiv.textContent = speedValue != null
-    ? `Vitesse : ${(speedValue / 1000).toFixed(2)}s`
-    : 'Vitesse : —';
-speedDiv.className = 'entite-stat';
-entityStatsDiv.appendChild(speedDiv);
-
-ensureMovementState(entity);
-
-const movementDiv = document.createElement('div');
-movementDiv.className = 'entite-stat movement-ingame-stat';
-movementDiv.innerHTML = `Déplacements : `;
-
-const movementValue = createMovementDisplay(entity);
-movementDiv.appendChild(movementValue);
-
-entityStatsDiv.appendChild(movementDiv);
-
-        entityDetailsDiv.appendChild(entityStatsDiv);
-        entityDetailDiv.appendChild(entityDetailsDiv);
+        entityDetailDiv.appendChild(createStarterStats(entity));
 
         entityDetailDiv.appendChild(createEntityAttackDisplay(entity, { presentation: 'starter' }));
 

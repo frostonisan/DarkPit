@@ -305,6 +305,11 @@ function renderAttackEffects(root, attack, entity) {
         }
         row.append(detail);
       }
+      if (root.dataset.compact === 'true') {
+        const html = row.innerHTML;
+        row.replaceChildren(heading);
+        bindAttackAttributeHelper(row, effect.effectName, html, entity, attack);
+      }
       root.append(row);
     }
   }
@@ -325,7 +330,7 @@ function refreshAttackEffectDescriptions(entity) {
   if (changed) layoutOpenStatHelpers();
 }
 
-function createAttackDescriptionContent(attack, entity, { descriptionOnly = false } = {}) {
+function createAttackDescriptionContent(attack, entity, { descriptionOnly = false, compact = false } = {}) {
   const attackTextContainer = document.createElement('div');
   attackTextContainer.className = 'attack-text-container';
   if (!descriptionOnly) {
@@ -382,7 +387,7 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
       description.innerHTML = generateAttackDescription(currentAttack, owner);
       bindHelperEntity(description.closest('.attack-details, .attack-light-description'), createAttackStatView(owner, currentAttack));
       if (description.closest('.attack-light-description')) {
-        const hiddenDetails = currentAttack.functionName === 'autoAttack'
+        const hiddenDetails = !compact && currentAttack.functionName === 'autoAttack'
           ? '.attack-damage-preview, .detail.total-damage'
           : '.attack-damage-preview, .detail.total-damage, .attack-power-calculation';
         description.querySelectorAll(hiddenDetails).forEach(node => node.remove());
@@ -393,6 +398,7 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
   attackTextContainer.append(description);
   const effectsList = document.createElement('div');
   effectsList.className = 'attack-effects-list';
+  if (compact) effectsList.dataset.compact = 'true';
   renderAttackEffects(effectsList, attack, entity);
   attackTextContainer.append(effectsList);
   return attackTextContainer;
@@ -414,13 +420,24 @@ function getAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel }) {
   return buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel }, { normArr, balanceData });
 }
 
-function createAttackLightDescription(attack, entity) {
+function createAttackLightDescription(attack, entity, { compact = false } = {}) {
   const view = createAttackStatView(entity, attack);
-  const description = createAttackDescriptionContent(attack, view);
-  const removedDetails = attack.functionName === 'autoAttack'
+  const description = createAttackDescriptionContent(attack, view, { compact });
+  const removedDetails = !compact && attack.functionName === 'autoAttack'
     ? '.attack-damage-preview, .detail.total-damage'
     : '.attack-damage-preview, .detail.total-damage, .attack-power-calculation';
   description.querySelectorAll(removedDetails).forEach(node => node.remove());
+  if (compact) {
+    const attributes = document.createElement('div');
+    attributes.className = 'starter-attack-attributes';
+    description.querySelectorAll('.attack-attribute-row').forEach(row => {
+      row.querySelectorAll('.attack-info-type').forEach(label => label.remove());
+      attributes.append(row);
+    });
+    description.prepend(attributes);
+    // Keep the full nature and effect explanations available through their helpers.
+    description.querySelector('.attack-nature-distribution')?.remove();
+  }
   const preview = !normArr(attack.attackTarget).includes('hexa') && !normArr(attack.deadTarget).includes('yes')
     && !description.querySelector('.attack-damage-summary') ? calculateAttackDamagePreview(view, attack) : null;
   const content = buildAttackLightDescription({
@@ -872,7 +889,7 @@ function createEntityAttackDisplay(entity, { presentation } = {}) {
     const attack = readAttackDefinitionsForEntity(entity, attackDetails)
       .find(candidate => attackSelectionKey(candidate) === key);
     if (!attack || !detail) return;
-    detail.replaceChildren(createAttackLightDescription(attack, entity));
+    detail.replaceChildren(createAttackLightDescription(attack, entity, { compact: true }));
     list.querySelectorAll('button').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.attackKey === key));
     });

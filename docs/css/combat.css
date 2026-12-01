@@ -1218,7 +1218,7 @@ opacity: 1;
   justify-content: center;
   text-align: center;
   margin: auto;
-  background-color: #0000008c;}
+  background-color: rgba(0, 0, 0, .86);}
 
 .loot-interface.corpse{background-image: url('../media/assets/misc/corpse-loot.png');}
 
@@ -1306,23 +1306,25 @@ padding: 5%;
 .entitylootContainer {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 360px));
-  align-content: start;
-  align-items: start;
-  gap: 24px;
-  padding: 48px 20px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 420px));
+  grid-auto-rows: minmax(0, 1fr);
+  justify-content: center;
+  align-items: stretch;
+  gap: 20px;
+  padding: 62px 24px 20px;
   overflow: auto;
 }
 
-.entitylootContainer .entity-loot-colomne { width: 100%; min-width: 0; margin: 0; gap: 10px; }
+.entitylootContainer .entity-loot-colomne { width: 100%; min-width: 0; min-height: 0; margin: 0; }
 
 .entitylootContainer .entity-loot {
   box-sizing: border-box;
   position: relative;
   width: 100%;
-  height: 240px;
+  flex: 0 0 150px;
+  height: 150px;
   margin: 0;
-  padding: 12px;
+  padding: 6px 12px;
   transform: none;
   transition: border-color .15s;
 }
@@ -1331,21 +1333,27 @@ padding: 5%;
 
 .entitylootContainer .is-selected .entity-loot { border-color: #ffe8a2; }
 
-.entitylootContainer .entite-loot-img { width: 100%; height: 160px; }
+.entitylootContainer .entityLoot-img-container { width: 100%; }
 
-.entitylootContainer .entite-loot-name { margin: 6px 0 0; overflow-wrap: anywhere; }
+.entitylootContainer .entity-loot .entityLoot-img-container .entite-loot-img { width: 100%; height: 96px; margin: auto; }
+
+.entitylootContainer .entite-loot-name { margin: 4px 0 0; font-size: 17px; line-height: 1.15; overflow-wrap: anywhere; }
 
 .entitylootContainer .entity-loot-detail {
   box-sizing: border-box;
   width: 100%;
   height: auto;
-  padding: 16px;
+  flex: 1;
+  min-height: 0;
+  padding: 10px 14px;
+  justify-content: flex-start;
+  gap: 10px;
   transform: none;
   border: 1px solid #86703f;
   background: rgba(0, 0, 0, .9);
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity .15s;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .entitylootContainer .is-previewed .entity-loot-detail,
@@ -1358,6 +1366,13 @@ padding: 5%;
 .entitylootContainer .entity-details { width: 100%; min-width: 0; }
 
 .entitylootContainer .entity-details-stats { display: flex; flex-wrap: wrap; justify-content: center; }
+
+.entitylootContainer .is-selected .entity-loot-detail { border-color: #ffe8a2; }
+
+/* The game uses the shared landscape shell; isolated narrow views can scroll. */
+@media (max-width: 600px) and (pointer: fine) {
+  .entitylootContainer { grid-auto-rows: minmax(560px, auto); }
+}
 
 .hud-ingame .attack-image{width: 23px;
   height: 23px;}

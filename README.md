@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.16.1-dev — 1er décembre 2026
+## Version actuelle : 0.93.16.2-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Sélection des starters compacte — 0.93.16.2-dev — 1er décembre 2026
+
+Les fiches de départ présentent les PV, l’armure, la vie bonus lorsqu’elle existe et
+le mouvement courant/maximal, puis les trois puissances d’attaque et les trois
+autres scores positifs les plus élevés (hors ressources, poids et durée du tour).
+Le portrait réduit et les descriptions d’attaque simplifiées tiennent dans le cadre
+du jeu, avec un sélecteur pour les entités possédant plusieurs attaques. Les détails
+des propriétés et effets restent consultables dans leurs helpers.
+
+Le titre « Nouvelle partie : sélectionnez un starter » est agrandi, le voile noir
+sur la carte est renforcé et les niveaux, l’inventaire et les menus restent masqués
+jusqu’à la validation du choix. La sélection conserve son fonctionnement au clic,
+au clavier et au toucher, ainsi que sa sauvegarde après rechargement.
 
 ### Présentation des butins Collectionneur — 0.93.16.1-dev — 1er décembre 2026
 
