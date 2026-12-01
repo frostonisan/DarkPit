@@ -624,7 +624,8 @@ function umbraEntryTextOptions(entry) {
 
 function umbraEntryValue(entry, { icon = null, result = null, scope = entry.id, collectCalculation = null } = {}) {
   const picto = icon ? `<span class="picto-stat ${escapeEssenceAttribute(icon)}" data-helper-picto-stat="${escapeEssenceAttribute(entry.stat)}" tabindex="0" aria-label="Décrire ${escapeEssenceAttribute(entry.name)}"></span>` : '';
-  const value = `<span data-helper-value="${escapeEssenceAttribute(entry.id)}" tabindex="0" aria-label="Détail du calcul de ${escapeEssenceAttribute(entry.name)}">${helperFigure(entry.stat, entry.value, entry.unit, { icon: null, signed: entry.grant || entry.signed, maximum: entry.maximum })}</span>`;
+  const capacity = entry.outOf == null ? '' : ` / ${helperFigure(entry.stat, entry.outOf, '', { icon: null })}`;
+  const value = `<span data-helper-value="${escapeEssenceAttribute(entry.id)}" tabindex="0" aria-label="Détail du calcul de ${escapeEssenceAttribute(entry.name)}">${helperFigure(entry.stat, entry.value, entry.unit, { icon: null, signed: entry.grant || entry.signed, maximum: entry.maximum })}${capacity}</span>`;
   const calculation = result && buildUmbraInlineCalculation(entry, result, scope);
   if (calculation && collectCalculation) collectCalculation(calculation.formula);
   return picto + (calculation ? `<span class="umbra-value-calculation"><span class="umbra-value-control">${value}${calculation.button}</span>${collectCalculation ? '' : calculation.formula}</span>` : value);
@@ -721,9 +722,17 @@ function buildUmbraInlineCalculation(entry, result, scope) {
   const calculationId = entry.calculationId || entry.id;
   const model = models[calculationId];
   if (!model?.parts) return '';
+  const ids = entry.calculationIds || [calculationId];
+  const formula = ids.map(id => {
+    const calculation = models[id];
+    if (!calculation?.parts) return '';
+    const parts = helperCalculationParts(calculation, { concise: true, ratioPath: ids.length > 1 ? `${scope}:${id}` : scope }) || helperFigure(entry.stat, 0);
+    const total = ids.length > 1 ? ` ${id === calculationId ? '→' : '='} ${helperFigure(calculation.stat, calculation.value, calculation.unit, { icon: null })}${id === calculationId && entry.calculationNote ? ` <small class="helper-calculation-note">(${escapeEssenceHTML(entry.calculationNote)})</small>` : ''}` : '';
+    return `<span data-umbra-section="calculation" data-umbra-calculation-details="${escapeEssenceAttribute(scope)}" data-umbra-inline-detail="${escapeEssenceAttribute(id)}" data-helper-technical hidden>${parts}${total}</span>`;
+  }).join('');
   return {
     button: `<button type="button" class="umbra-detail-toggle" data-umbra-detail-toggle="${escapeEssenceAttribute(scope)}" aria-expanded="false" title="Voir les ratios de la stat" aria-label="Voir les ratios de la stat : ${escapeEssenceAttribute(entry.name)}"><span class="umbra-detail-triangle" aria-hidden="true">▶</span></button>`,
-    formula: `<span data-umbra-section="calculation" data-umbra-calculation-details="${escapeEssenceAttribute(scope)}" data-umbra-inline-detail="${escapeEssenceAttribute(calculationId)}" data-helper-technical hidden>${helperCalculationParts(model, { concise: true, ratioPath: scope }) || helperFigure(entry.stat, 0)}</span>`,
+    formula,
   };
 }
 
@@ -1279,9 +1288,9 @@ const umbraAbilities = {
   movement: [
     ['movementMaxCharges', 'Déplacements max', "Capacité de la réserve de déplacements.", 'shift', null, true],
     ['movementStartingTotalCurrent', 'Réserve de départ', "Pourcentage de la réserve disponible au début du combat."],
-    ['movementStartingCharges', 'Charges de départ', "Nombre de charges de déplacement disponibles au début du combat."],
+    ['movementStartingCharges', 'Déplacements au départ', "Nombre de déplacements disponibles au début du combat, arrondi à l’entier supérieur."],
     ['movementMarathonChance', 'Marathonien', "Chance de ne pas consommer de charge lors d’un déplacement.", 'marathon', null, true],
-    ['movementTrailerChance', 'Traînard', `Chance de récupérer ${umbraContextLink('trailer-refill', helperFigure('shift', movementTrailerRefillAmount), 'Déplacements avec Traînard', `En cas de réussite, l’entité récupère ${movementTrailerRefillAmount} charges de déplacement au début de son tour, dans la limite de sa réserve.`)} déplacements au début du tour au lieu de ${umbraContextLink('base-refill', helperFigure('shift', movementRefillBaseAmount), 'Récupération habituelle de déplacements', `Sans déclenchement de Traînard, l’entité récupère ${movementRefillBaseAmount} charge de déplacement au début de son tour, dans la limite de sa réserve.`)}.<br>${movementRefillRule}`, 'trailer', null, true],
+    ['movementTrailerChance', 'Trailer', `Chance de récupérer ${umbraContextLink('trailer-refill', helperFigure('shift', movementTrailerRefillAmount), 'Déplacements avec Trailer', `En cas de réussite, l’entité récupère ${movementTrailerRefillAmount} charges de déplacement au début de son tour, dans la limite de sa réserve.`)} déplacements au début du tour au lieu de ${umbraContextLink('base-refill', helperFigure('shift', movementRefillBaseAmount), 'Récupération habituelle de déplacements', `Sans déclenchement de Trailer, l’entité récupère ${movementRefillBaseAmount} charge de déplacement au début de son tour, dans la limite de sa réserve.`)}.<br>${movementRefillRule}`, 'trailer', null, true],
   ],
   weaponMastery: [
     ['weaponMasteryChargeBonus', 'Charge', "Accorde des emplacements d’équipement supplémentaires, dans la limite de 18 emplacements au total.", 'charge', null, true],
@@ -1355,6 +1364,24 @@ function structuredUmbraHelper() {
     return [gift];
   });
   detailEntries.push(...directGrants);
+  if (key === 'movement') {
+    // The percentage explains the starting reserve; it is not a second ability.
+    const percentIndex = entries.findIndex(entry => entry.id === 'movementStartingTotalCurrent');
+    const [startingPercent] = entries.splice(percentIndex, 1);
+    detailEntries.push(startingPercent);
+    const starting = entries.find(entry => entry.id === 'movementStartingCharges');
+    starting.outOf = result.movementMaxCharges;
+    starting.calculationIds = [startingPercent.id, starting.id];
+    starting.calculationNote = 'arrondi au supérieur';
+    starting.sentence = '';
+    starting.description = `${helperFigure('shift', startingPercent.value, ' %')} de la réserve de déplacements est disponible au début du combat. Le nombre de déplacements est arrondi à l’entier supérieur.`;
+    const maximum = entries.find(entry => entry.id === 'movementMaxCharges');
+    maximum.sentence = '';
+    for (const entry of entries.filter(entry => ['marathon', 'trailer'].includes(entry.stat))) {
+      entry.state = 'X';
+      entry.sentence = entry.description.split('<br>')[0];
+    }
+  }
   if (key === 'mysticism') {
     for (const entry of entries) {
       // Four parameters belong to the same exclusive passive, not four stat grants.

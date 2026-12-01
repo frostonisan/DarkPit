@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.17-dev — 1er décembre 2026
+## Version actuelle : 0.93.17.1-dev — 1er décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Carte Mouvement et réserve de départ — 0.93.17.1-dev — 1er décembre 2026
+
+La carte Mouvement regroupe le pourcentage et les charges de départ dans une seule
+ligne « Déplacements au départ », affichée en disponible / maximum. Son détail
+conserve les deux étapes du calcul, avec le coefficient à deux décimales pour ne
+pas confondre 38 % avec 40 %. Le sous-helper rappelle l’arrondi au supérieur.
+Marathonien X et Trailer X restent deux capacités distinctes, présentées avec
+leurs chances et une courte explication. Le nom Trailer est conservé dans toute
+la carte. Les montants, courbes et règles de combat restent inchangés.
 
 ### Restauration du calcul précédent de Hâte — 0.93.17-dev — 1er décembre 2026
 

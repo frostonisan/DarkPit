@@ -2231,7 +2231,7 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       add('movementStartingCharges', 'shift', [part(statKey, result.movementStartingCharges, withSimpleProduct([
         'min(', input('shift', result.movementMaxCharges), ',', 'ceil(', input(statKey, result.movementValue), '*',
         token('shift', result.movementStartingTotalCurrent, percent), '/', constant(100), ')', ')',
-      ], input(statKey, result.movementValue), token('shift', result.movementStartingTotalCurrent / 100)), '', enabled)], '');
+      ], input(statKey, result.movementValue), { ...token('shift', result.movementStartingTotalCurrent / 100), decimals: 2 }), '', enabled)], '');
       add('movementMarathonChance', 'marathon', [
         fixedPart(cfg.marathonBasePercent, percent, enabled),
         part('agility', enabled ? result.movementMarathonChance - cfg.marathonBasePercent : 0,
