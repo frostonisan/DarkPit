@@ -185,11 +185,7 @@ function makeRules() {
   for (const [key, effect] of Object.entries(B.attackTime.effects)) {
     add(key, { ratioPercent: true, attribute: effect.attribute, haste: true });
   }
-  add('shift', { base: c => Math.floor(c.umbra), finish: Math.floor });
-  add('marathon', { fixed: B.movement.charges.marathonBasePercent,
-    bonus: c => [product(c, 'agility', B.movement.charges.marathonAgilityRatio, Math.floor)], max: B.movement.charges.chanceMaxPercent, finish: Math.floor });
-  add('trailer', { fixed: B.movement.charges.trailerBasePercent,
-    bonus: c => [product(c, 'movement', B.movement.charges.trailerMovementRatio, Math.floor)], max: B.movement.charges.chanceMaxPercent, finish: Math.floor });
+  for (const key of ['shift', 'marathon', 'trailer']) add(key, { ratioPercent: true, movement: true });
   for (const [key, effect] of [['charge', 'charge'], ['weaponOrfevre', 'orfevre'], ['weaponCollector', 'trophy']]) {
     add(key, { ratioPercent: true, weaponMastery: effect });
   }
@@ -257,7 +253,8 @@ export function calculateStatSources(inputs, requestedKey = null, { effective = 
     }
     if (rule.critical || rule.ratioPercent) {
       const chance = key !== 'criticalDamage';
-      const detail = rule.weaponMastery ? globalThis.umbraProgression.weaponMasteryDetails(rule.weaponMastery, umbra, ctx.read('strength'), normal, plus, limit)
+      const detail = rule.movement ? globalThis.umbraProgression.movementDetails(key, umbra, key === 'marathon' ? ctx.read('agility') : 0, normal, plus, limit)
+        : rule.weaponMastery ? globalThis.umbraProgression.weaponMasteryDetails(rule.weaponMastery, umbra, ctx.read('strength'), normal, plus, limit)
         : rule.astrality ? (key === 'astralBody'
         ? globalThis.umbraProgression.astralBodyDetails(umbra, ctx.read('intelligence'), undefined, limit)
         : globalThis.umbraProgression.astralityChanceDetails(umbra, ctx.read('intelligence'), normal, plus, undefined, limit))
@@ -275,14 +272,15 @@ export function calculateStatSources(inputs, requestedKey = null, { effective = 
       const row = { key, origin, normal, plus, umbra, uniquePassive, critical: !!rule.critical, ratioPercent: !!rule.ratioPercent,
         ...(rule.haste ? { hasteCurve: detail } : {}),
         ...(rule.weaponMastery ? { weaponMasteryCurve: detail } : {}),
+        ...(rule.movement ? { movementCurve: detail } : {}),
         ...(rule.bloodThirsty ? { ratioCurve: { ...detail, points: umbra, attributePoints: ctx.read('strength') } } : {}),
-        value, unit: key === 'charge' ? '' : ' %', state: uniquePassive ? 'normal' : umbra > 0 ? 'X' : plus > 0 ? '+' : 'normal',
+        value, unit: ['charge', 'shift'].includes(key) ? '' : ' %', state: uniquePassive ? 'normal' : umbra > 0 ? 'X' : plus > 0 ? '+' : 'normal',
         fixed, generated, conversion: generated, enhanced: chance ? value - detail.normalApplied : generated + fixed + plus,
         normalApplied: chance ? detail.normalApplied : value - fixed - generated - plus,
         plusApplied: chance ? detail.plusApplied : plus,
         base: parts[0].value, bonuses: chance ? [parts[1]] : [], criticalParts: parts,
         umbraFlat: 0, attributeConversion: 0, present: normal !== 0 || plus !== 0 || umbra > 0,
-        rounded: !chance || key === 'charge', maximum: chance ? detail.max : undefined, maximumReached: chance && value >= detail.max,
+        rounded: !chance || ['charge', 'shift'].includes(key), maximum: chance ? detail.max : undefined, maximumReached: chance && value >= detail.max,
         pointLimit: inputs[STAT_POINT_INPUTS]?.[origin] };
       results.set(key, row); resolving.delete(key); return row;
     }
@@ -397,6 +395,10 @@ export function applyStatSystemTotals(entity, totals, inputs) {
     if (row.key === 'hpBattleRegen' && !row.present) { delete totals[row.key]; continue; }
     if (row.key !== 'shift' && (row.critical || row.ratioPercent || row.vitalityRegen || row.bloodExecution || ['resilienceTotal', 'equilibreBalancedAttackChance', 'controlledSpeed'].includes(row.key))) { totals[row.key] = row.value; continue; }
     if (!row.present) {
+      if (row.key === 'shift') {
+        totals.shift = { current: Number(entity.stats?.shift?.current ?? totals.shift?.current) || 0, max: 1, baseDefault: true };
+        continue;
+      }
       const preview = entity.modifierStats?.preview?.statLeveled;
       if (preview && [row.key, `${row.key}Plus`, row.origin].some(key => Object.hasOwn(preview, key))) {
         if (row.key === 'dayHpRegen') totals[row.key] = B.regeneration.vitalityDayHp.minTotalBaseAmount;
@@ -419,8 +421,8 @@ export function applyStatSystemTotals(entity, totals, inputs) {
       // The preview has already applied the armor granted by the proposed level-up.
       const current = row.key === 'armor' && previous && typeof previous === 'object' ? previous.current
         : owned && typeof owned === 'object' ? owned.current
-        : initial && typeof initial === 'object' && initial.current != null ? initial.current
-        : row.key === 'shift' ? D.calculateMovementStartingCharges({ stats: { ...inputs, movement: max } }) : max;
+        : row.key === 'shift' ? D.calculateMovementInitialCharges(entity, inputs, row)
+        : initial && typeof initial === 'object' && initial.current != null ? initial.current : max;
       const remaining = row.key === 'shift' ? Number(current) || 0 : Math.min(capacity(current), max);
       totals[row.key] = previous && typeof previous === 'object'
         ? { ...previous, max, current: remaining }
@@ -530,11 +532,11 @@ export function buildStatSystemModel(row, entity = null) {
       maximum: d.maximum, maximumReached: row.maximumReached, rounded: true };
   }
   if (row.critical || row.ratioPercent) {
-    const sourceParts = row.criticalParts.filter(part => !row.weaponMasteryCurve || part.value !== 0).map(part => ({ ...part, unit: row.unit }));
+    const sourceParts = row.criticalParts.filter(part => !(row.weaponMasteryCurve || row.movementCurve) || part.value !== 0).map(part => ({ ...part, unit: row.unit }));
     const c = row.ratioCurve;
     const score = c ? c.points * c.sourceRatio + (row.umbra > 0 || row.plus > 0 ? c.attributePoints * c.attributeRatio : 0) : 0;
-    const h = row.hasteCurve, w = row.weaponMasteryCurve;
-    const note = w ? `Score : ${w.count} × ${w.ratio} = ${w.weight}. Apport : ${w.base} + (${w.generationMax} − ${B.weaponMastery[w.key].base}) × score / (${w.constant} + score). ${w.key === 'charge' ? 'Arrondi au plus proche ; 18 emplacements maximum, toutes sources comprises.' : 'La Force fournit le renforcement ; son ratio devient progressif avec l’Umbra.'} Seuil de l’entité : ${w.limit}.` : h ? `Hâte ${h.points} × ${h.sourceRatio} + ${STATS_DATA.find(stat => stat.key === h.attributeKey)?.name || h.attributeKey} ${h.attributePoints} × ${h.attributeRatio}. Réduction progressive : ${h.reduction} %.${row.key === 'attackProjectileSpeed' ? ` Vitesse : 100 × ${h.reduction} / (100 − ${h.reduction}) = ${h.generated} %.` : ''} Limite de l’entité : ${h.limit} points. Les bonus fixes s’ajoutent une seule fois.` : c ? `Score : ${c.points} Fureur × ${c.sourceRatio} + ${row.umbra > 0 || row.plus > 0 ? c.attributePoints : 0} Force × ${c.attributeRatio} = ${score}. Renforcement : ${c.max} × ${score} / (${c.constant} + ${score}) = ${c.generated} %. Les bonus fixes s’ajoutent une fois, dans la limite de ${c.max} %.` : '';
+    const h = row.hasteCurve, w = row.weaponMasteryCurve, m = row.movementCurve;
+    const note = m ? `Score : ${m.count} × ${m.ratio} = ${m.weight}. Apport : ${m.base} + (${m.generationMax} − ${m.base}) × score / (${m.constant} + score). ${m.key === 'shift' ? 'Arrondi au plus proche. Plafond de +100 pour l’Umbra seule ; les autres déplacements s’ajoutent.' : 'Probabilité conservée sans arrondi entier ; plafond total de 99 %.'} Seuil de l’entité : ${m.limit}.` : w ? `Score : ${w.count} × ${w.ratio} = ${w.weight}. Apport : ${w.base} + (${w.generationMax} − ${B.weaponMastery[w.key].base}) × score / (${w.constant} + score). ${w.key === 'charge' ? 'Arrondi au plus proche ; 18 emplacements maximum, toutes sources comprises.' : 'La Force fournit le renforcement ; son ratio devient progressif avec l’Umbra.'} Seuil de l’entité : ${w.limit}.` : h ? `Hâte ${h.points} × ${h.sourceRatio} + ${STATS_DATA.find(stat => stat.key === h.attributeKey)?.name || h.attributeKey} ${h.attributePoints} × ${h.attributeRatio}. Réduction progressive : ${h.reduction} %.${row.key === 'attackProjectileSpeed' ? ` Vitesse : 100 × ${h.reduction} / (100 − ${h.reduction}) = ${h.generated} %.` : ''} Limite de l’entité : ${h.limit} points. Les bonus fixes s’ajoutent une seule fois.` : c ? `Score : ${c.points} Fureur × ${c.sourceRatio} + ${row.umbra > 0 || row.plus > 0 ? c.attributePoints : 0} Force × ${c.attributeRatio} = ${score}. Renforcement : ${c.max} × ${score} / (${c.constant} + ${score}) = ${c.generated} %. Les bonus fixes s’ajoutent une fois, dans la limite de ${c.max} %.` : '';
     const component = (kind, input, value, parts, state = 'normal') => ({ kind, input, stat, value, parts, state, unit: row.unit, maximum: row.maximum,
       ...(note && (kind === 'umbra' || kind === 'plus') ? { note } : {}),
       ...(kind === 'umbra' ? { umbra: row.origin } : {}) });

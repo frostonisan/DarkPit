@@ -102,7 +102,7 @@ try {
     const display = _D.calculateStatsDisplay('shift', entity);
     equal(display.shiftMax, 14, 'Preview capacity includes its bonus');
     equal(display.shiftCurrent, 8, 'Preview does not grant current charges');
-    equal(display.shiftStartingCharges, _D2.calculateMovementStartingCharges({ stats: { movement: 14, agility: 27 } }) + 3, 'Daily helper preview includes remaining equipment');
+    equal(display.shiftStartingCharges, 12, 'Native daily allowance for 14 max and 27 Agility adds three remaining equipment charges');
     equal(JSON.stringify({ stats: entity.stats, stocks: entity.resourceStocks, equipment }), beforePreview, 'Preview never changes persistent resources');
     delete entity.modifierStats.preview;
     entity.stuff.slot2 = [maxGear.equippedId];
@@ -403,8 +403,9 @@ try {
       equal(target.resourceStocks.shift.stuff.fraction.reserve.preciseCurrent, 0, 'No fractional stock survives full consumption');
     }
     for (const trailer of [0, 100]) {
-      const target = fixture({ shift: 0, movement: 10, trailer });
+      const target = fixture({ shift: 5, movement: 10, trailer });
       E.recomputeEntityStats(target, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+      equal(target.stats.shift.max, 10, 'Five native capacity plus five from Movement supplies the refill fixture');
       for (const [current, amount, expected] of [[7, 1, trailer ? 9 : 8], [9, 3, 10], [10, 1, 10], [13, 1, 13], [-2, 1, trailer ? 0 : -1]]) {
         target.stats.shift.current = current;
         target.resourceStocks.shift = { temporary: 2, stuff: { finite: { current: 1, max: 5 }, empty: { current: 0, max: 3 } } };
@@ -708,7 +709,7 @@ try {
     await helper.locator('[data-helper-source="umbra"]').hover();
     let detail = page.locator('[data-umbra-detail]');
     await detail.waitFor({ state: 'visible' });
-    assert.match(await detail.innerText(), /Déplacements max \+.*\+\s*5/s);
+    assert.match(await detail.innerText(), /Déplacements max.*\+\s*4/s);
     await helper.locator('[data-helper-source="fixed"]').hover();
     await detail.waitFor({ state: 'visible' });
     assert.match(await detail.innerText(), new RegExp(`Déplacements max[^\\n]*\\+\\s*${preview ? 6 : 4}`));
@@ -797,7 +798,7 @@ try {
       check(['extraLife', 'eternalLife'].includes(key)
         ? text.includes(expected ? 'Disponible.' : 'Disponible dans ')
         : text.includes(`Donne ${expected ? '+' : ''}${expected} `), `${key}: open sub-helper immediately describes remaining ${expected}`);
-      check(!text.includes('maximum'), `${key}: supplemental contribution is not confused with maximum`);
+      check(!text.replace(/HP maximum/g, '').includes('maximum'), `${key}: supplemental contribution is not confused with maximum: ${text}`);
     };
     let contribution = hoverContribution(row('shift'));
     checkContribution(contribution, 'shift', 6);

@@ -2740,110 +2740,77 @@ export function applyOccultismExitCritBoost(entite) {
 }
 
 export function getMovementValue(entite) {
-  const movement = getSafe(entite, "movement", 0);
-
-  if (movement && typeof movement === "object") {
-    return Math.max(
-      0,
-      Math.round(Number(movement.max ?? movement.value ?? movement.current ?? 0) || 0)
-    );
-  }
-
-  return Math.max(0, Math.round(Number(movement) || 0));
+  const movement = getSafe(entite, 'movement', 0);
+  return Math.max(0, Number(movement?.max ?? movement?.value ?? movement?.current ?? movement) || 0);
 }
 
 export function getMovementAgilityValue(entite) {
-  return Math.max(0, Number(getSafe(entite, "agility", 0)) || 0);
+  return Math.max(0, Number(getSafe(entite, 'agility', 0)) || 0);
 }
 
-function calculateMovementAgilityPercent(entite) {
-  const movementValue = getMovementValue(entite);
-  const cfg = balanceData.movement.charges;
-
-  if (movementValue <= 0) return 0;
-
-  const agility = getMovementAgilityValue(entite);
-  const percent = (agility / cfg.marathonAgilityCap) * cfg.marathonMaxPercent;
-
-  return Math.max(0, Math.min(cfg.marathonMaxPercent, Math.round(percent)));
+function movementDetail(entite, key) {
+  return globalThis.umbraProgression.movementDetails(key, getMovementValue(entite),
+    key === 'shift' || key === 'trailer' ? 0 : getMovementAgilityValue(entite), 0, 0, getUmbraThreshold(entite));
 }
 
+// These calculations return only the Umbra contribution, never the entity total.
 export function calculateMovementMaxCharges(entite) {
-  return getMovementValue(entite);
+  return movementDetail(entite, 'shift').generated;
 }
 export function calculateMovementStartingChargeDetails(entite) {
-  const cfg = balanceData.movement.charges;
-  const maxCharges = calculateMovementMaxCharges(entite);
-
-  if (maxCharges <= 0) {
-    return {
-      totalCurrent: 0,
-      basePercent: 0,
-      agiRatioCurrent: 0,
-    };
-  }
-
-  const agility = getMovementAgilityValue(entite);
-
-  const basePercent = cfg.baseStartingPercent;
-  const maxAgilityBonusPercent = cfg.maxAgilityStartingBonusPercent;
-  const agilityHardCap = cfg.agilityCap;
-  const softCapDivider = cfg.startingSoftCapDivider;
-
-  const agiRatioCurrent =
-    agility >= agilityHardCap
-      ? maxAgilityBonusPercent
-      : maxAgilityBonusPercent * (1 - Math.exp(-agility / softCapDivider));
-
-  const totalCurrent = Math.min(cfg.maxStartingPercent, basePercent + agiRatioCurrent);
-
-  return {
-    totalCurrent: Math.round(totalCurrent),
-    basePercent,
-    agiRatioCurrent: Math.round(agiRatioCurrent),
-  };
+  const detail = movementDetail(entite, 'starting');
+  return { totalCurrent: detail.generated, basePercent: detail.base,
+    agiRatioCurrent: detail.generated - detail.base, curve: detail };
 }
-
 export function calculateMovementStartingChargePercent(entite) {
   return calculateMovementStartingChargeDetails(entite).totalCurrent;
 }
-
 export function calculateMovementStartingCharges(entite) {
-  const maxCharges = calculateMovementMaxCharges(entite);
-  const percent = calculateMovementStartingChargePercent(entite);
+  const maximum = calculateMovementMaxCharges(entite);
+  return Math.min(maximum, Math.ceil(maximum * calculateMovementStartingChargePercent(entite) / 100));
+}
 
-  if (maxCharges <= 0) return 0;
+// Native reserve keeps its existing daily allowance. The new Umbra grant is
+// calculated separately, so native and equipment capacities never get its cap.
+function nativeMovementStartingCharges(maximum, agility) {
+  const cfg = balanceData.movement.charges, native = cfg.nativeStarting;
+  const bonus = agility >= native.agilityCap ? native.maxAgilityBonusPercent
+    : native.maxAgilityBonusPercent * (1 - Math.exp(-agility / native.divider));
+  const percent = Math.round(Math.min(cfg.maxStartingPercent, cfg.baseStartingPercent + bonus));
+  return Math.max(0, Math.ceil(maximum * percent / 100));
+}
 
-  return Math.max(0, Math.min(maxCharges, Math.ceil(maxCharges * percent / 100)));
+export function calculateMovementInitialCharges(entity, inputs, row) {
+  const view = { stats: inputs, seuilUmbra: row.movementCurve?.limit ?? getUmbraThreshold(entity), _statSystemFormula: true };
+  const initial = entity?.baseStats?.shift;
+  const ownStart = initial && typeof initial === 'object' && initial.current != null
+    ? Number(initial.current) || 0
+    : nativeMovementStartingCharges(Math.max(0, row.value - row.generated), Math.max(0, Number(inputs.agility) || 0));
+  return ownStart + calculateMovementStartingCharges(view);
+}
+
+export function calculateShiftDailyStartingChargeDetails(entite) {
+  const inputs = entite?.baseStats ? getStatSystemInputs(entite) : entite?.stats || {};
+  const row = getStatSystemResult(entite, 'shift') || calculateStatSources(inputs, 'shift',
+    { effective: true, seuilUmbra: getUmbraThreshold(entite) });
+  const view = { stats: inputs, seuilUmbra: row.movementCurve?.limit ?? getUmbraThreshold(entite), _statSystemFormula: true };
+  const ownMaximum = Math.max(0, row.value - row.generated);
+  const native = nativeMovementStartingCharges(ownMaximum, Math.max(0, Number(inputs.agility) || 0));
+  const umbra = calculateMovementStartingCharges(view);
+  return { native, umbra, total: native + umbra, umbraMaximum: row.generated,
+    percent: calculateMovementStartingChargePercent(view) };
 }
 
 export function calculateShiftDailyStartingCharges(entite) {
-  const shift = entite?.stats?.shift;
-  if (!shift || shift.baseDefault) return 0;
-  return calculateMovementStartingCharges({ stats: {
-    movement: shift.max,
-    agility: entite.stats.agility,
-  } });
+  if (!entite?.stats?.shift || entite.stats.shift.baseDefault) return 0;
+  return calculateShiftDailyStartingChargeDetails(entite).total;
 }
 
 export function calculateMovementMarathonChance(entite) {
-  if (getMovementValue(entite) <= 0) return 0;
-  const cfg = balanceData.movement.charges;
-  return Math.min(cfg.chanceMaxPercent, Math.floor(cfg.marathonBasePercent
-    + Math.max(0, Number(getSafe(entite, 'agility', 0)) || 0) * cfg.marathonAgilityRatio));
+  return movementDetail(entite, 'marathon').generated;
 }
-
-// export function calculateMovementTrailerChance(entite) {
-  // const agility = Math.max(0, Number(getSafe(entite, "agility", 0)) || 0);
-
-  // return Math.min(100, Math.round((agility / 150) * 10));
-// }
 export function calculateMovementTrailerChance(entite) {
-  const movementValue = getMovementValue(entite);
-  if (movementValue <= 0) return 0;
-
-  const cfg = balanceData.movement.charges;
-  return Math.min(cfg.chanceMaxPercent, Math.floor(cfg.trailerBasePercent + movementValue * cfg.trailerMovementRatio));
+  return movementDetail(entite, 'trailer').generated;
 }
 
 export function getMarathonChance(entiteOrValue) {

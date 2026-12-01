@@ -37,7 +37,7 @@ for (const [points, normal, plus] of [[50, 0, 0], [50, 7, 0], [50, 0, 5], [50, 7
       }
       const row = S.getStatSystemResult(entity, normalizeStatKey(entry.stat));
       const contribution = row && S.buildStatSystemModel(row, entity).contributions?.find(source => source.kind === 'umbra');
-      if (!entry.component && row?.origin === key && contribution && entry.id !== 'astralBodyDuration' && entry.id !== 'astralBodyCheck') {
+      if (!entry.component && row?.origin === key && contribution && !['astralBodyDuration', 'astralBodyCheck', 'movementStartingCharges', 'movementStartingTotalCurrent'].includes(entry.id)) {
         near(entry.value, contribution.value, label + ': card uses only engine Umbra contribution');
         near(entry.total.value, row.value, label + ': hover retains all sources');
       }
@@ -50,6 +50,12 @@ for (const [points, normal, plus] of [[50, 0, 0], [50, 7, 0], [50, 0, 5], [50, 7
       const entry = p.entries.find(entry => entry.stat === gift.stat);
       const reinforcement = p.detailEntries.find(detail => detail.id === entry.calculationId);
       near(gift.value + reinforcement.value, entry.value, key + ': fixed gift plus reinforcement equals total supplied by Umbra');
+    }
+    if (key === 'movement') {
+      near(p.entries.find(entry => entry.id === 'movementStartingCharges').value, ui.movementStartingCharges,
+        'Starting charges show the Umbra starting grant, not its maximum capacity');
+      near(p.detailEntries.find(entry => entry.id === 'movementStartingTotalCurrent').value, ui.movementStartingTotalCurrent,
+        'Starting percentage remains separate from maximum capacity');
     }
   }
   assert.equal(JSON.stringify(entity), before, 'Reading every card and helper never changes entity state');

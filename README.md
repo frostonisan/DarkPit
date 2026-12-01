@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.23-dev — 2 décembre 2026
+## Version actuelle : 0.93.24-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,23 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Mouvement : déplacements supplémentaires progressifs — 0.93.24-dev — 2 décembre 2026
+
+Maîtrise du Déplacement accorde un socle de +3 déplacements maximum puis suit
+les courbes communes et le seuil de l’entité jusqu’à +100 pour l’Umbra seule.
+Les capacités natives et les apports directs s’ajoutent : le total peut dépasser
+100. L’Agilité détermine la fraction de ce bonus disponible au départ. Avec 10
+Mouvement / 10 Agilité, le bonus vaut +2 au départ et +5 au maximum ; avec 1 500
+dans chaque stat et un seuil de 1 500, il vaut +94 / +96. Marathonien et Trailer
+progressent vers 99 %, sans perdre leurs décimales de probabilité.
+
+La réserve propre conserve son allocation journalière ; le bonus de Mouvement
+s’ajoute une fois à l’initialisation et lors du renouvellement journalier.
+Recalcul, aperçu, équipement, entrée en combat et restauration ne rechargent pas
+les déplacements dépensés. Dettes, stocks supplémentaires et surplus sont
+préservés. Les helpers distinguent les apports « + » du total, avec le détail du
+départ sur une ligne et un seul sous-helper ouvert.
 
 ### Vitalité : HP et régénération progressifs — 0.93.23-dev — 2 décembre 2026
 

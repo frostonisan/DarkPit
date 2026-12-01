@@ -633,7 +633,7 @@ function umbraEntryTextOptions(entry) {
 
 function umbraEntryValue(entry, { icon = null, iconAfter = false, result = null, scope = entry.id, collectCalculation = null } = {}) {
   const picto = icon ? `<span class="picto-stat ${escapeEssenceAttribute(icon)}" data-helper-picto-stat="${escapeEssenceAttribute(entry.stat)}" tabindex="0" aria-label="Décrire ${escapeEssenceAttribute(entry.name)}"></span>` : '';
-  const capacity = entry.outOf == null ? '' : ` / ${helperFigure(entry.stat, entry.outOf, '', { icon: null })}`;
+  const capacity = entry.outOf == null ? '' : ` / ${helperFigure(entry.stat, entry.outOf, '', { icon: null, signed: entry.signedCapacity })}`;
   const value = `<span data-helper-value="${escapeEssenceAttribute(entry.id)}" tabindex="0" aria-label="Détail du calcul de ${escapeEssenceAttribute(entry.name)}">${helperFigure(entry.stat, entry.value, entry.unit, { icon: null, signed: entry.grant || entry.signed, maximum: entry.maximum })}${capacity}</span>`;
   const calculation = result && buildUmbraInlineCalculation(entry, result, scope);
   if (calculation && collectCalculation) collectCalculation(calculation.formula);
@@ -1292,7 +1292,7 @@ const umbraAbilities = {
     ['occultismShadowFragilityPercent', 'Fragilité des ombres', "Augmente les dégâts reçus pendant l’invisibilité : +100 % correspond à des dégâts doublés."],
   ],
   movement: [
-    ['movementMaxCharges', 'Déplacements max', "Capacité de la réserve de déplacements.", 'shift', null, true],
+    ['movementMaxCharges', 'Déplacements max', "Déplacements maximum supplémentaires. Mouvement accorde un socle de +3 et progresse jusqu’à +100 ; les déplacements déjà possédés s’ajoutent et le total peut dépasser 100.", 'shift', null, true],
     ['movementStartingTotalCurrent', 'Réserve de départ', "Pourcentage de la réserve disponible au début du combat."],
     ['movementStartingCharges', 'Déplacements au départ', "Nombre de déplacements disponibles au début du combat, arrondi à l’entier supérieur."],
     ['movementMarathonChance', 'Marathonien', "Chance de ne pas consommer de charge lors d’un déplacement.", 'marathon', null, true],
@@ -1378,10 +1378,12 @@ function structuredUmbraHelper() {
     const [startingPercent] = entries.splice(percentIndex, 1);
     detailEntries.push(startingPercent);
     const starting = entries.find(entry => entry.id === 'movementStartingCharges');
+    starting.signed = true;
+    starting.signedCapacity = true;
     starting.outOf = result.movementMaxCharges;
     starting.calculationSummary = `${helperFigure('shift', startingPercent.value, ' %', { icon: null })} du max (${helperFigure('shift', starting.value, starting.value === 1 ? ' déplacement' : ' déplacements', { icon: null })})`;
     starting.sentence = '';
-    starting.description = `${helperFigure('shift', startingPercent.value, ' %')} de la réserve de déplacements est disponible au début du combat. Le nombre de déplacements est arrondi à l’entier supérieur.`;
+    starting.description = `${helperFigure('shift', startingPercent.value, ' %')} des déplacements maximum accordés par Mouvement sont ajoutés au départ, en plus de la réserve propre de l’entité. Arrondi à l’entier supérieur. Un recalcul ne recharge pas les déplacements consommés.`;
     const maximum = entries.find(entry => entry.id === 'movementMaxCharges');
     maximum.sentence = '';
     maximum.passiveOf = 'shift';

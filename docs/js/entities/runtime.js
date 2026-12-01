@@ -28,7 +28,6 @@ import {
   calculateVitalityRegenPercent,
   calculateVitalityRegenAmount,
   calculateTotalRegenAmount,
-  calculateMovementStartingCharges,
   weaponMasteryChargeStrenghtRatioBonus,
   calculateMovementMarathonChance,
   calculateMovementTrailerChance,
@@ -1754,61 +1753,13 @@ function computeFinalStats(
   } else {
     if (out.armor && typeof out.armor === "object") delete out.armor;
   }
-// --- MOVEMENT / SHIFT ---
-const hasMovementStat =
-  basePlusMods.movement !== undefined &&
-  basePlusMods.movement !== null &&
-  Number(basePlusMods.movement) > 0;
-
-const movementValue = hasMovementStat
-  ? Math.max(0, Math.round(Number(basePlusMods.movement) || 0))
-  : 0;
-
-const baseShift = basePlusMods.shift;
-
-const hasShiftObject =
-  baseShift &&
-  typeof baseShift === "object";
-
-const baseShiftCurrent = hasShiftObject
-  ? Math.max(0, Math.round(Number(baseShift.current) || 0))
-  : null;
-
-const baseShiftMax = hasShiftObject
-  ? Math.max(0, Math.round(Number(baseShift.max) || 0))
-  : null;
-
-out.movement = movementValue;
-
-if (hasMovementStat && hasShiftObject) {
-  out.shift = {
-    current: baseShiftCurrent + movementValue,
-    max: baseShiftMax + movementValue,
-  };
-} else if (hasMovementStat && !hasShiftObject) {
-  const autoShift = calculateMovementStartingCharges({
-    stats: {
-      ...out,
-      movement: movementValue,
-    },
-  });
-
-  out.shift = {
-    current: Math.min(autoShift, movementValue),
-    max: movementValue,
-  };
-} else if (!hasMovementStat && hasShiftObject) {
-  out.shift = {
-    current: baseShiftCurrent,
-    max: baseShiftMax,
-  };
-} else {
-  out.shift = {
-    current: 0,
-    max: 1,
-    baseDefault: true,
-  };
-}
+  // Native reserve only. applyStatSystemTotals adds the shared Umbra grant and
+  // initializes its starting charges once, preserving an already owned pool.
+  out.movement = Math.max(0, Number(basePlusMods.movement) || 0);
+  const baseShift = basePlusMods.shift;
+  out.shift = baseShift && typeof baseShift === 'object'
+    ? { current: Number(baseShift.current) || 0, max: Math.max(0, Number(baseShift.max) || 0) }
+    : { current: 0, max: 1, baseDefault: true };
   // --- EXTRA LIFE ---
   const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
@@ -2116,7 +2067,7 @@ else delete basePlusMods.hpBattleRegen;
       const active = calculateStatSources(activeInputs, key);
       if (!active.present && key !== 'HP' && !entite.battleBoosts?.[key]) continue;
       const max = key === 'HP' ? Math.max(1, active.value) : Math.max(0, active.value);
-      computed[key] = { ...computed[key], max, current: Math.min(Number(computed[key]?.current) || 0, max) };
+      computed[key] = { ...computed[key], max, current: key === 'shift' ? Number(computed[key]?.current) || 0 : Math.min(Number(computed[key]?.current) || 0, max) };
     }
   }
   computed.HP.current = rescaleHPCurrent(hpBeforeRecompute, computed.HP.max);

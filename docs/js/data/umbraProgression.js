@@ -5,6 +5,47 @@
   'use strict';
   if (globalThis.umbraProgression) return;
   const defaultUmbraThreshold = 150;
+  const movement = {
+    charges: {
+      constant: 98, reserveBase: 3, reserveMax: 100, reserveRatio: 0.15,
+      baseStartingPercent: 30, maxStartingPercent: 99, startingAgilityRatio: 0.3,
+      chanceMaxPercent: 99, marathonBasePercent: 5, marathonAgilityRatio: 0.3,
+      trailerBasePercent: 3, trailerMovementRatio: 0.6,
+      refillBaseAmount: 1, trailerRefillAmount: 2,
+      // Existing daily allowance for the entity's own reserve, outside the Umbra.
+      nativeStarting: { agilityCap: 150, maxAgilityBonusPercent: 70, divider: 50 },
+    },
+  };
+  function movementDetails(key, points, agility = 0, normal = 0, plus = 0, limit = defaultUmbraThreshold) {
+    const cfg = movement.charges, reserve = key === 'shift', starting = key === 'starting';
+    points = Math.max(0, capacity(points)); agility = Math.max(0, capacity(agility));
+    normal = capacity(normal); plus = capacity(plus);
+    const active = points > 0, enabled = active || (!reserve && !starting && plus > 0);
+    const stat = reserve || key === 'trailer' ? 'movement' : 'agility';
+    const count = stat === 'movement' ? points : agility;
+    const coefficient = reserve ? cfg.reserveRatio : starting ? cfg.startingAgilityRatio
+      : key === 'marathon' ? cfg.marathonAgilityRatio : cfg.trailerMovementRatio;
+    const ratio = coefficient * (active ? getProgressiveRatio(count, stat, limit) : 1);
+    const weight = enabled ? Math.min(Number.MAX_VALUE, count * ratio) : 0;
+    const maximum = reserve ? cfg.reserveMax : starting ? cfg.maxStartingPercent : cfg.chanceMaxPercent;
+    const base = enabled ? reserve ? cfg.reserveBase : starting ? cfg.baseStartingPercent
+      : key === 'marathon' ? cfg.marathonBasePercent : cfg.trailerBasePercent : 0;
+    const raw = base + (weight > 0 ? (maximum - base) / (1 + cfg.constant / weight) : 0);
+    const generated = reserve || starting ? Math.round(raw) : Math.min(maximum - Number.EPSILON * maximum, raw);
+    // Only the Umbra reserve is capped at 100. Native and direct capacities add afterwards.
+    const max = reserve ? undefined : maximum;
+    const pool = value => reserve ? Math.max(0, Math.round(value)) : Math.max(0, Math.min(maximum, value));
+    const fixed = pool(generated + normal), value = pool(generated + normal + plus);
+    const unit = reserve ? '' : ' %';
+    const part = (sourceStat, value) => ({ stat: sourceStat, value, unit, rounded: false,
+      compact: { source: { stat: sourceStat, value: count }, multiplier: { stat: sourceStat,
+        value: count > 0 ? value / count : 0, decimals: 6 } } });
+    return { key, points, agility, limit, active, base, raw, generated, value, weight, ratio, count,
+      max, generationMax: maximum, constant: cfg.constant, unit,
+      normalApplied: fixed - generated, plusApplied: value - fixed,
+      source: reserve ? part('movement', generated) : { stat: 'neutral', value: base, unit, fixed: true },
+      attribute: part(stat, reserve ? 0 : generated - base) };
+  }
   const vitalityRegenRatio = (98 * 5 / (99 - 5)) / (3 * 150 * 1.85);
   const vitality = {
     hp: { target: 'HP', attribute: 'strength', decimals: 0, progressive: true, integerPool: true,
@@ -747,5 +788,5 @@
     equilibre, equilibreDetails, balancedAttackDetails, defaultUmbraThreshold, getUmbraThreshold,
     robustnessPresence, robustnessPresenceDetails,
     getProgressiveStatKeys, calculateProgressivePower, calculateStatPointLimit,
-    getProgressiveRatio, progressivePowerPart });
+    getProgressiveRatio, progressivePowerPart, movement, movementDetails });
 })();

@@ -60,7 +60,7 @@ import {
   calculateOccultismTargetableChance, calculateOccultismBaseDodgeBonus, calculateOccultismAgiDodgeBonus, calculateOccultismDodgeBonus,
   calculateOccultismBaseCritChanceBonus, calculateOccultismAgiCritChanceBonus, calculateOccultismCritChanceBonus, calculateOccultismShadowFragilityPercent,
   calculateOccultismPreparationSpeedDebuff, calculateOccultismTargetableChanceDisplay, getMovementValue, getMovementAgilityValue,
-  calculateMovementMaxCharges, calculateMovementStartingChargeDetails, calculateMovementStartingChargePercent, calculateMovementStartingCharges,
+  calculateMovementMaxCharges, calculateMovementStartingChargeDetails, calculateMovementStartingChargePercent, calculateMovementStartingCharges, calculateShiftDailyStartingChargeDetails,
   calculateMovementMarathonChance, calculateMovementTrailerChance, calculateWeaponOrfevreWeaponMastery, calculateWeaponOrfevreStrength,
   calculateWeaponOrfevreBonus, calculateWeaponMasteryTotalTrophyChance, calculateWeaponMasteryTrophyChance, calculateWeaponMasteryTrophyStrengthBonus,
   calculateChargeEquipmentSlots, weaponMasteryChargeStrenghtRatioBonus, calculateWeaponMasteryTotalChargeBonus
@@ -1067,14 +1067,15 @@ if (statKey === "shift") {
   result.shiftCurrent = Number(shift.current || 0);
   result.shiftMax = Number(shift.max || 0);
   const system = getStatSystemResult(entite, 'shift');
-  const startingView = { stats: { movement: result.shiftMax, agility: safe('agility', 0) } };
+  const starting = calculateShiftDailyStartingChargeDetails(entite);
   result.shiftStartingFixed = !system?.present;
-  result.shiftStartingPercent = calculateMovementStartingChargePercent(startingView);
+  result.shiftStartingPercent = starting.percent;
+  result.shiftNativeStartingCharges = starting.native;
   result.shiftEquipmentCharges = getEquipmentResourceCurrent(entite, 'shift', getWeaponOrfevrePreviewActivePercent(entite));
   result.shiftSupplementalCharges = result.shiftEquipmentCharges
     + Math.max(0, Number(entite.resourceStocks?.shift?.temporary) || 0)
     + Math.max(0, Number(entite.resourceStocks?.shift?.spell) || 0);
-  result.shiftNaturalStartingCharges = system?.present ? calculateMovementStartingCharges(startingView) : 0;
+  result.shiftNaturalStartingCharges = system?.present ? starting.total : 0;
   result.shiftStartingCharges = result.shiftNaturalStartingCharges + result.shiftEquipmentCharges;
   result.shiftHasDefaultBase = shift?.baseDefault === true;
   result.shiftBaseMax = result.shiftHasDefaultBase ? 1 : Number(baseShift?.max || 0);
@@ -1452,12 +1453,14 @@ if (canonicalStatKey === 'shift') {
   };
   result.umbraHelperCalculations.shiftStartingCharges = {
     stat: 'shift', value: result.shiftStartingCharges, unit: '',
-    parts: [{ stat: 'shift', value: result.shiftNaturalStartingCharges, unit: '',
-      ...(result.shiftStartingFixed ? { fixed: true } : { rounded: true, compact: {
-        source: { stat: 'shift', value: result.shiftMax },
-        multiplier: { stat: 'agility', value: result.shiftStartingPercent / 100 },
-      } }),
-    }, ...(result.shiftEquipmentCharges > 0 ? [{ stat: 'shift', value: result.shiftEquipmentCharges, unit: '', fixed: true }] : [])],
+    parts: [
+      { stat: 'shift', value: result.shiftNativeStartingCharges, unit: '', fixed: true },
+      { stat: 'shift', value: result.movementStartingCharges, unit: '', rounded: true, rounding: 'ceil', compact: {
+        source: { stat: 'shift', value: result.movementMaxCharges },
+        multiplier: { stat: 'agility', value: result.shiftStartingPercent / 100, decimals: 2 },
+      } },
+      ...(result.shiftEquipmentCharges > 0 ? [{ stat: 'shift', value: result.shiftEquipmentCharges, unit: '', fixed: true }] : []),
+    ],
   };
 }
 if (includeHelper) Object.assign(result, buildStatHelperContent({
@@ -2221,34 +2224,25 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       break;
     }
     case 'movement': {
-      const cfg = balanceData.movement.charges;
-      const enabled = result.movementValue > 0;
-      add('movementMaxCharges', 'shift', [part(statKey, result.movementMaxCharges, [input(statKey, result.movementValue)], '', enabled)], '');
-      const agility = getMovementAgilityValue(entite);
-      const startingFormula = agility >= cfg.agilityCap ? [constant(cfg.maxAgilityStartingBonusPercent)] : [
-        constant(cfg.maxAgilityStartingBonusPercent), '*', '(', constant(1), '-', 'exp(', '-', input('agility', agility), '/', constant(cfg.startingSoftCapDivider), ')', ')',
-      ];
-      const agilityPart = part('agility', result.movementStartingAgiRatioCurrent, startingFormula, percent, enabled);
-      agilityPart.curvePreview = { current: { points: agility, value: agilityPart.value } };
-      add('movementStartingTotalCurrent', 'shift', [
-        fixedPart(cfg.baseStartingPercent, percent, enabled),
-        agilityPart,
-      ], percent, result.movementStartingTotalCurrent, capNote(cfg.maxStartingPercent));
-      add('movementStartingCharges', 'shift', [part(statKey, result.movementStartingCharges, withSimpleProduct([
-        'min(', input('shift', result.movementMaxCharges), ',', 'ceil(', input(statKey, result.movementValue), '*',
-        token('shift', result.movementStartingTotalCurrent, percent), '/', constant(100), ')', ')',
-      ], input(statKey, result.movementValue), { ...token('shift', result.movementStartingTotalCurrent / 100), decimals: 2 }), '', enabled)], '');
-      add('movementMarathonChance', 'marathon', [
-        fixedPart(cfg.marathonBasePercent, percent, enabled),
-        part('agility', enabled ? result.movementMarathonChance - cfg.marathonBasePercent : 0,
-          cappedProduct('agility', cfg.marathonAgilityRatio, cfg.chanceMaxPercent - cfg.marathonBasePercent, agility), percent, enabled),
-      ]);
-      add('movementTrailerChance', 'trailer', [
-        fixedPart(cfg.trailerBasePercent, percent, enabled),
-        part('movement', enabled ? result.movementTrailerChance - cfg.trailerBasePercent : 0,
-          cappedProduct('movement', cfg.trailerMovementRatio, cfg.chanceMaxPercent - cfg.trailerBasePercent), percent, enabled),
-      ]);
-      calculations.movementTrailerChance.parts[1].rounded = true;
+      const inputs = entite?.baseStats ? getStatSystemInputs(entite) : entite?.stats || {};
+      const limit = globalThis.umbraProgression.getUmbraThreshold(entite);
+      for (const [target, id] of [['shift', 'movementMaxCharges'],
+        ['marathon', 'movementMarathonChance'], ['trailer', 'movementTrailerChance']]) {
+        const row = getStatSystemResult(entite, target) || calculateStatSources(inputs, target, { effective: true, seuilUmbra: limit });
+        const model = buildStatSystemModel(row, entite);
+        calculations[target + 'Total'] = model;
+        calculations[id] = { ...model.contributions.find(source => source.kind === 'umbra'),
+          ...(target === 'shift' ? { maximum: balanceData.movement.charges.reserveMax } : {}) };
+      }
+      const start = calculateMovementStartingChargeDetails(entite).curve;
+      calculations.movementStartingTotalCurrent = { stat: 'shift', value: start.generated, unit: percent,
+        parts: [start.source, start.attribute], maximum: start.generationMax,
+        note: 'Pourcentage appliqué uniquement aux déplacements maximum accordés par Mouvement.' };
+      calculations.movementStartingCharges = { stat: 'shift', value: result.movementStartingCharges, unit: '',
+        parts: [{ stat: 'shift', value: result.movementStartingCharges, rounded: true, rounding: 'ceil', compact: {
+          source: { stat: 'shift', value: result.movementMaxCharges },
+          multiplier: { stat: 'agility', value: result.movementStartingTotalCurrent / 100, decimals: 2 },
+        } }], note: 'Charges supplémentaires au départ, ajoutées à la réserve propre de l’entité.' };
       break;
     }
     case 'weaponMastery': {

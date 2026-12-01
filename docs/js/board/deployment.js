@@ -188,11 +188,9 @@ export function ensureMovementState(entite, { reset = false } = {}) {
   const rawShift = entite.stats.shift;
   const hasShiftObject = rawShift && typeof rawShift === "object";
 
-  const movementMax = Math.max(0, Math.round(calculateMovementMaxCharges(entite)));
-
   const max = hasShiftObject
     ? Math.max(0, Math.round(Number(rawShift.max) || 0))
-    : movementMax;
+    : Math.max(0, Math.round(calculateMovementMaxCharges(entite)));
 
   if (reset || !hasShiftObject) {
     entite.stats.shift = {

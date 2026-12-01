@@ -303,22 +303,7 @@ export const balanceData = {
   movement: {
     // Pilote calculateMovementStartingCharge* et calculateMovementMarathonChance :
     // charges de déplacement initiales et chances liées au mouvement.
-    charges: {
-      agilityCap: 150,
-      baseStartingPercent: 30,
-      maxAgilityStartingBonusPercent: 70,
-      maxStartingPercent: 99,
-      startingSoftCapDivider: 50,
-      chanceMaxPercent: 99,
-      marathonAgilityCap: 150,
-      marathonMaxPercent: 99,
-      trailerBasePercent: 3,
-      trailerMovementRatio: 0.6,
-      marathonBasePercent: 5,
-      marathonAgilityRatio: 0.3,
-      refillBaseAmount: 1,
-      trailerRefillAmount: 2,
-    },
+    charges: globalThis.umbraProgression.movement.charges,
 
     // Pilote calculateGeneratedWeight/getMovementWeightMalus :
     // poids généré, relais Force/Intelligence et malus de coût de déplacement.
@@ -403,6 +388,7 @@ export function getStatEffectMaximum(key) {
     case 'ambidextryTotalChance': return b.ambidextry.chance.maxPercent;
     case 'marathon': case 'trailer': case 'movementMarathonChance': case 'movementTrailerChance': return b.movement.charges.chanceMaxPercent;
     case 'movementStartingTotalCurrent': return b.movement.charges.maxStartingPercent;
+    case 'movementMaxCharges': return b.movement.charges.reserveMax;
     case 'attackCooldownReduc': case 'attackPreparationReduc': case 'attackExecutionReduc': case 'attackRecoveryReduc': return b.attackTime.reductionCapPercent;
     case 'attackProjectileSpeed': case 'projectileTime': case 'hasteProjectilSpeed': return p.hasteProjectileMaximum();
     case 'hastePreparation': case 'hasteCDReduc': case 'hasteExecutionReduc': case 'hasteRecupReduc': return b.attackTime.reductionCapPercent;
