@@ -2951,6 +2951,10 @@ position: fixed;
   bottom: 0px;
   right: 0px;}
 
+.Game-UI:has(> .menu-map-container > .codex-entity-scan) > .menu-player-icons {
+  display: none;
+}
+
 .player-inventory-icon-menu, .shop-picto, .essenceur-picto{  position: relative;cursor: inherit;
   width: 35px;
   margin-top: auto;
