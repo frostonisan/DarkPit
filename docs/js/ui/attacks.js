@@ -625,15 +625,7 @@ function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null
     attackMoreDetails.appendChild(attackTitleClone);
   }
 
-  const descriptionContent = createAttackDescriptionContent(attack, entity, { descriptionOnly });
-  if (codexLayout && !descriptionOnly) {
-    const identity = document.createElement('div');
-    identity.className = 'attack-identity-attributes';
-    // Keep the existing attribute nodes and their contextual helper bindings.
-    identity.append(...descriptionContent.querySelectorAll(':scope > .attack-attribute-row'));
-    descriptionContent.prepend(identity);
-  }
-  attackMoreDetails.appendChild(descriptionContent);
+  attackMoreDetails.appendChild(createAttackDescriptionContent(attack, entity, { descriptionOnly }));
   if (!descriptionOnly) attackMoreDetails.appendChild(createAdminAttackCardControls(owner, attack));
   if (codexLayout && !descriptionOnly) {
     const rate = createAttackRatePreview(attack, owner);
@@ -1869,13 +1861,25 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   return frag;
 }
 
-function createAttackPropertyHeader() {
+function createAttackPropertyHeader(owner, attack, nature) {
   const header = document.createElement('header');
   header.className = 'attack-property-header';
   const eyebrow = document.createElement('div');
   eyebrow.className = 'attack-property-eyebrow';
   eyebrow.textContent = 'Propriétés de l’attaque';
-  header.append(eyebrow);
+  const title = document.createElement('div');
+  title.className = 'attack-context-title';
+  const name = document.createElement('span');
+  name.className = 'attack-context-name';
+  name.textContent = attackDisplayName(attack);
+  title.append(name, createAttackPowerValue(attack, owner));
+  const identity = document.createElement('div');
+  identity.className = 'attack-property-nature';
+  const icon = document.createElement('span');
+  icon.className = `picto-stat ${nature.stat}`;
+  icon.setAttribute('aria-hidden', 'true');
+  identity.append(icon, nature.label);
+  header.append(eyebrow, title, identity);
   return header;
 }
 
@@ -2000,7 +2004,7 @@ function createAttackSubmenuInfos(entite, attackDetails, { compact = true, attac
       const nature = getAttackNatureRules(selected);
       root.className = `attack-submenu-infos attack-property-sheet ${nature.stat}`;
       root.dataset.attackNature = nature.key;
-      root.replaceChildren(createAttackPropertyHeader());
+      root.replaceChildren(createAttackPropertyHeader(owner, selected, nature));
     } else root.replaceChildren(header);
     if (frag.childNodes.length) {
       root.appendChild(grouped ? groupAttackPropertyRows(frag) : frag);
