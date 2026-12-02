@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.30-dev — 2 décembre 2026
+## Version actuelle : 0.93.30.1-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Attaques : présentation harmonisée — 0.93.30.1-dev — 2 décembre 2026
+
+La page Attaques adopte un fond charbon, des cadres bronze discrets et des titres
+blanc cassé. Les propriétés, la maîtrise, les réglages admin et les onglets
+Umbras/Stats partagent ces finitions. L’illustration est agrandie et les durées
+occupent une ligne commune sous l’illustration et la description, avec la commande
+d’activation. Les statistiques compactes et les couleurs des natures sont conservées.
 
 ### Briser les corps / Briser les esprits — 0.93.30-dev — 2 décembre 2026
 

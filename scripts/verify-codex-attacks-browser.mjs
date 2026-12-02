@@ -180,8 +180,8 @@ try {
       && attributeLabelColors.every(color => color === 'rgb(232, 227, 216)')
       && getComputedStyle(surface.querySelector('.attack-details .attack-target-value')).color === 'rgb(255, 232, 157)'
       && getComputedStyle(surface.querySelector('.attack-details .attack-range-type')).color === 'rgb(255, 232, 157)'
-      && getComputedStyle(surface.querySelector('.attack-details .attack-role-value')).color === getComputedStyle(detailTitle).color,
-    'Attribute labels stay neutral while target and range qualifications use gold');
+      && getComputedStyle(detailTitle).color === 'rgb(232, 227, 216)',
+    'Attack title and attribute labels stay neutral while target and range qualifications use gold');
     const renderedAttackDefinitions = readAttackDefinitionsForEntity(entity);
     check([...surface.querySelectorAll('.attack-details--codex, .attack-browser-thumb')].every(container => {
       const attack = renderedAttackDefinitions.find(candidate => candidate.attackKey === container.dataset.attackKey);
@@ -265,12 +265,18 @@ try {
       'Umbra rows omit repetitive essence summaries and obsolete compatibility helpers');
     check(focusedCard.querySelector('.attack-image-container > .attack-progression .attack-mastery-gauge')
       && focusedCard.querySelector('.attack-essence-socket')
-      && focusedCard.querySelector('.attack-more-details > .attack-timing-settings-row > .attack-more-details-reveal .timers-detail')
+      && focusedCard.querySelector('.attack-details-colomne > .attack-timing-settings-row > .attack-more-details-reveal .timers-detail')
       && focusedCard.querySelector('.attack-timing-settings-row > .attack-settings-panel > .attack-priority-field')
       && focusedCard.querySelector('.attack-timing-settings-row > .attack-settings-panel > .attack-enabled-control input[role="switch"]')
       && !focusedCard.querySelector('.attack-umbra-panel')
       && !surface.querySelector('.attack-submenu-infos'),
-      'Mastery stays below artwork while timings and settings share one structural row');
+      'Mastery stays below artwork while timings and settings share a row below both columns');
+    const timingRow = focusedCard.querySelector('.attack-timing-settings-row').getBoundingClientRect();
+    const detailColumns = focusedCard.querySelector('.attack-details-colomne').getBoundingClientRect();
+    check(Math.abs(timingRow.width - detailColumns.width) < 2
+      && ['.attack-image-container', '.attack-more-details'].every(selector =>
+        focusedCard.querySelector(selector).getBoundingClientRect().bottom <= timingRow.top + 1),
+    'Timing row spans the artwork and description without overlapping either');
     const detailActivationButton = focusedCard.querySelector('.attack-image-frame > button.attack-activation-indicator');
     check(detailActivationButton
       && !focusedCard.querySelector('.attack-active-spark, .attack-active-trail')
@@ -293,7 +299,7 @@ try {
     'Selected attack displays a diamond priority badge with upright text');
     const enabledControl = focusedCard.querySelector('.attack-enabled-control');
     check(enabledControl.querySelector('input').checked
-      && getComputedStyle(enabledControl.querySelector('span')).color === getComputedStyle(focusedCard.querySelector('.attack-loot-name')).color,
+      && getComputedStyle(enabledControl.querySelector('span')).color === getComputedStyle(focusedCard.querySelector('.attack-role-value')).color,
     'Enabled switch inherits the selected attack function color');
     check(enabledControl.dataset.helperText.includes('cible valide')
       && detailActivationButton.dataset.helperText.includes('cible valide'),
