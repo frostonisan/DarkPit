@@ -93,7 +93,7 @@
 
 .effect-source-table td { padding: 7px 5px; vertical-align: top; border-top: 1px solid #ffffff25; }
 
-.effect-source-table td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.effect-source-table :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .effect-source-name { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 
@@ -1546,9 +1546,10 @@ display: flex;
 .codex-profile-summary .codex-profile-umbra-stat .entite-stat {
   flex: 0 1 auto;
   min-width: 28px;
+  margin-left: auto;
   color: #fff3bf;
   font-size: 13px;
-  text-align: left;
+  text-align: right;
 }
 
 .codex-detailStats.codex-profile-summary .stat-container {
@@ -1651,6 +1652,13 @@ margin-left: 15px;
   justify-content: center;
 }
 
+/* Shared numeric cells: keep prose and standalone cards in their own layout. */
+.stat-picto-valeur > .entite-stat {
+  justify-content: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .attributs .stat-picto-valeur{display:flex;}
 
 .Game-helper .picto-stat.cooldownTime{   transform: translateY(6px);
@@ -1691,8 +1699,16 @@ margin-left: 15px;
 
 .stat-section-codex .stat-picto-valeur{justify-content: inherit;
   display: grid;
-  grid-template-columns: 40px 180px 70px;
+  grid-template-columns: 32px minmax(0, 1fr) minmax(70px, 30%);
+  gap: 6px;
   text-align: start;}
+
+.stat-section-codex .stat-container .stat-picto-valeur { width: 100%; margin: 0; }
+.stat-section-codex .stat-container .stat-picto-valeur > .stat-name { min-width: 0; width: auto; }
+.stat-section-codex .stat-container .stat-picto-valeur > .entite-stat {
+  width: auto; min-width: 0; margin: 0; padding: 0;
+  justify-content: flex-end; text-align: right;
+}
 
 .entity-stats-section.attributs{display: flex;line-height: 10px;}
 
@@ -1994,14 +2010,14 @@ width: 125px;
 margin: auto;
   font-size: 12px;
   padding: 1%;
-  text-align: center;
+  text-align: right;
   font-weight: bold;-webkit-text-stroke: 0px;}
 
 .entity-stats-section .stat-container .entite-stat{width: 35px;
 margin: auto;
   font-size: 12px;
   /*! padding: 1%; */
-  text-align: center;
+  text-align: right;
   font-weight: bold;-webkit-text-stroke: 0px;}
 
 .entity-stats-section .stat-container .stat-picto-valeur{margin-top:0px;margin: auto;width: 240px;}
@@ -3465,7 +3481,7 @@ width: 15px;
 .umbra-effect-name { display: inline-flex; align-items: center; gap: 5px; text-align: left; flex-shrink: 0; white-space: nowrap; }
 .umbra-summary-stat { display: inline; white-space: nowrap; }
 .stat-hover[data-umbra-detail] .umbra-summary-stat > .picto-stat { width: 20px; height: 20px; margin: 0 .2em 0 0; vertical-align: -.25em; transform: none; background-size: contain; }
-.umbra-effect-heading > [data-helper-value], .umbra-effect-heading > .umbra-value-calculation { margin-left: auto; font-size: 18px; color: var(--umbra-total); }
+.umbra-effect-heading > [data-helper-value], .umbra-effect-heading > .umbra-value-calculation { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; font-size: 18px; color: var(--umbra-total); }
 .umbra-effect-sentence { margin: 7px 0 2px; font-size: 14px; line-height: 1.5; text-align: left; color: var(--umbra-muted); }
 .umbra-effect-sentence .helper-figure { font-weight: bold; }
 
