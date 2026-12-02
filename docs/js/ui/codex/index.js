@@ -297,6 +297,31 @@ function openInventoryEntityCodexTarget({
     return true;
 }
 
+export function createEntityResourceSummary(entite, { header = null } = {}) {
+    const root = document.createElement('div');
+    root.className = 'codex-entite-infos entity-resource-summary';
+    if (header) root.append(header);
+
+    const movement = createMovementCounter(entite);
+    const armor = createArmorCounter(entite);
+    if (movement) root.append(movement);
+    if (armor) root.append(armor);
+
+    const hp = document.createElement('div');
+    hp.classList.add('headsup-HP-container', entite.side || 'A', entite.type);
+    hp.id = `headsup-HP-container_${entite.id}`;
+    const bars = createLifeBars(entite);
+    if (bars) {
+        bars.id = `HeadsupLifeBars_${entite.id}`;
+        bars.classList.add('headsup');
+        hp.append(bars);
+    }
+    root.append(hp);
+    const lives = createLifeCounter(entite);
+    if (lives) root.append(lives);
+    return root;
+}
+
 function createEntityCodex(entite, parentDiv) {
     const codexEntry = document.createElement('div');
     codexEntry.classList.add('codex-entity-list');
@@ -334,9 +359,6 @@ requestAnimationFrame(() => {
     spriteImgContainer.appendChild(spriteImg);
 
     // Bloc Infos
-    const entiteInfos = document.createElement('div');
-    entiteInfos.classList.add('codex-entite-infos');
-
     const textInfos = document.createElement('div');
     textInfos.classList.add('codex-text-infos');
     const nameP = document.createElement('p');
@@ -346,35 +368,7 @@ requestAnimationFrame(() => {
     nameRow.className = 'entity-power-name-row';
     nameRow.append(nameP, createEntityPowerValue(entite));
     textInfos.appendChild(nameRow);
-    entiteInfos.appendChild(textInfos);
-
-const movementCounter = createMovementCounter(entite);
-if (movementCounter) entiteInfos.appendChild(movementCounter);
-
-const armorCounter = createArmorCounter(entite);
-if (armorCounter) {
-  entiteInfos.appendChild(armorCounter);
-}
-    // HP
- // 🧩 HEADSUP — HP + Armor unifiés
-const headsupHP = document.createElement('div');
-headsupHP.classList.add('headsup-HP-container', entite.side || 'A', entite.type);
-headsupHP.id = `headsup-HP-container_${entite.id}`;
-
-// ✅ Création via la fonction unifiée
-const lifeBarsHeadsup = createLifeBars(entite);
-if (lifeBarsHeadsup) {
-  lifeBarsHeadsup.id = `HeadsupLifeBars_${entite.id}`;
-  lifeBarsHeadsup.classList.add('headsup');
-  headsupHP.appendChild(lifeBarsHeadsup);
-}
-
-// 🧮 Ajout du compteur texte (optionnel)
-const lifeCounter = createLifeCounter(entite);
-if (lifeCounter) {
-  entiteInfos.appendChild(lifeCounter);
-}
-entiteInfos.appendChild(headsupHP);
+    const entiteInfos = createEntityResourceSummary(entite, { header: textInfos });
 
     codexEntry.appendChild(spriteImgContainer);
 	codexEntry.appendChild(levelDiv);

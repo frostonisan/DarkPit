@@ -36,7 +36,7 @@ import {
   createEntityPowerValue, createFullStatDom,
 } from "./statistics/components.js";
 import { PlayerEssenceur } from "./essences.js";
-import { PlayerArmyCodex } from "./codex/index.js";
+import { PlayerArmyCodex, createEntityResourceSummary } from "./codex/index.js";
 import { updateExperienceDisplay } from "./codex/stats.js";
 
 // Application shell, starter selection, settings and stage menu lifecycle.
@@ -514,38 +514,17 @@ function createStarterStats(entity) {
             const group = document.createElement('section');
             group.className = `starter-stat-group starter-${kind}`;
             group.setAttribute('aria-label', label);
-            for (const { key, name, value, current, max } of entries) {
+            for (const { key, name, value } of entries) {
                 const row = createFullStatDom({ stat: key, label: name, value, entite: entity, showZero: true });
                 row.tabIndex = 0;
-                if (kind === 'resources' && ['HP', 'armor', 'shift'].includes(key)) {
-                    const capacity = Math.max(0, Number(max) || 0);
-                    const available = Math.max(0, Number(current) || 0);
-                    row.classList.add('starter-resource-meter');
-                    row.setAttribute('aria-label', `${name} : ${value}`);
-                    const gauge = document.createElement('div');
-                    gauge.className = 'starter-resource-gauge';
-                    gauge.setAttribute('role', 'meter');
-                    gauge.setAttribute('aria-label', name);
-                    gauge.setAttribute('aria-valuemin', '0');
-                    gauge.setAttribute('aria-valuemax', String(capacity || 1));
-                    gauge.setAttribute('aria-valuenow', String(Math.min(available, capacity)));
-                    gauge.setAttribute('aria-valuetext', value);
-                    gauge.style.setProperty('--resource-fill', `${capacity > 0 ? Math.min(1, available / capacity) * 100 : 0}%`);
-                    row.querySelector('.stat-picto-valeur').append(gauge);
-                }
                 group.append(row);
             }
             root.append(group);
         };
-        const pool = (key, name) => {
-            const value = getSafe(entity, key, 0);
-            const current = typeof value === 'object' ? value.current ?? 0 : value;
-            const max = typeof value === 'object' ? getSafe(entity, `${key}.max`, value.max ?? 0) : value;
-            return { key, name, current, max, value: `${format(current)} / ${format(max)}` };
-        };
-        const extraLife = pool('extraLife', 'Vie bonus');
-        appendGroup('resources', 'Ressources', [pool('HP', 'PV'), pool('armor', 'Armure'),
-            ...(extraLife.current > 0 || extraLife.max > 0 ? [extraLife] : []), pool('shift', 'Mouvement')]);
+        const resources = createEntityResourceSummary(entity);
+        resources.classList.add('starter-resources');
+        resources.setAttribute('aria-label', 'Ressources');
+        root.append(resources);
         const powers = ['physicalDamage', 'magicalDamage', 'piercingDamage'];
         appendGroup('powers', 'Puissances d’attaque', powers.map((key, index) => ({
             key, name: ['Physique', 'Magique', 'Perçant'][index], value: format(getSafe(entity, key, 0)),

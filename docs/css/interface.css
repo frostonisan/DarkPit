@@ -2790,20 +2790,9 @@ width: 100%;
 
 .starter-stat-group .movement-charge-display { font: inherit; }
 
-.starter-resource-meter .stat-name { display: none; }
+.starter-stats .starter-resources { box-sizing: border-box; width: 100%; padding: 0; }
 
-.starter-resource-meter .stat-picto-valeur { grid-template-columns: 20px minmax(0, 1fr); gap: 4px; }
-
-.starter-resource-meter .picto-stat { grid-row: 1; width: 20px; height: 20px; }
-
-.starter-resource-gauge { grid-area: 1 / 2; position: relative; height: 20px; overflow: hidden; border: 1px solid var(--stat-color); border-radius: 2px; background: #080a0d; }
-
-.starter-resource-gauge::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--resource-fill); background: linear-gradient(0deg, color-mix(in srgb, var(--stat-color) 45%, #000), var(--stat-color)); }
-
-.starter-resource-meter .entite-stat { grid-area: 1 / 2; z-index: 1; justify-self: center; justify-content: center; font-size: 13px; color: #fff; text-shadow: 0 1px 2px #000; }
-
-.starter-stats .starter-resource-meter.stat-container[data-stat] .entite-stat,
-.starter-stats .starter-resource-meter.stat-container[data-stat] .entite-stat span { color: #fff; background-image: none; -webkit-text-fill-color: currentColor; }
+.starter-resources + .starter-stat-group { padding-top: 4px; border-top: 1px solid #6c573d66; }
 
 .starter-strengths .stat-name { color: #d7c8aa; }
 
@@ -3077,23 +3066,44 @@ position: fixed;
 .codex-text-infos{width: 100%;
 display: flex;}
 
-.army-codex-list .codex-entite-infos { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 3px 6px; }
+.codex-entite-infos.entity-resource-summary { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 0 6px; }
 
-.army-codex-list .codex-entite-infos > .codex-text-infos { flex: 1; min-width: 0; width: auto; }
+.codex-entite-infos.entity-resource-summary > .codex-text-infos { flex: 1; min-width: 0; width: auto; }
 
-.army-codex-list .codex-entite-infos > .movement-counter.hu { display: flex; align-items: center; margin: 0; font-size: 10px; white-space: nowrap; }
+.codex-entite-infos.entity-resource-summary > .movement-counter.hu {
+  display: flex;
+  align-items: center;
+  position: relative;
+  margin: 0 0 0 auto;
+  padding: 1px 5px 1px 25px;
+  width: fit-content;
+  font-size: 10px;
+  white-space: nowrap;
+  background: #6a6a6a;
+  clip-path: polygon(25px 0, 100% 0, 100% 100%, 0 100%, 0 25px);
+  z-index: 1;
+}
 
-.army-codex-list .codex-entite-infos > .movement-counter.hu .picto-stat.shift { width: 11px; height: 11px; background-size: contain; margin: 0 3px 0 0; }
+.codex-entite-infos.entity-resource-summary > .movement-counter.hu::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  background: #141c2d;
+  z-index: -1;
+  clip-path: polygon(28px 3px, calc(100% - 3px) 3px, calc(100% - 3px) calc(100% - 2px), 3px calc(100% - 2px), 2px 28px);
+}
 
-.army-codex-list .codex-entite-infos > .movement-counter.hu .counter-shift { font-size: inherit; }
+.codex-entite-infos.entity-resource-summary > .movement-counter.hu .picto-stat.shift { width: 11px; height: 11px; background-size: contain; margin: 0 3px 0 0; }
 
-.army-codex-list .codex-entite-infos > .headsup-HP-container { order: 2; flex: 0 0 100%; }
+.codex-entite-infos.entity-resource-summary > .movement-counter.hu .counter-shift { font-size: inherit; }
 
-.army-codex-list .codex-entite-infos > .life-bar-counter { order: 3; position: static; width: auto; margin: 0; }
+.codex-entite-infos.entity-resource-summary > .headsup-HP-container { order: 2; flex: 0 0 100%; }
 
-.army-codex-list .codex-entite-infos > .armor-counter.hu { order: 4; position: static; margin: 0; padding: 0; background: none; clip-path: none; }
+.codex-entite-infos.entity-resource-summary > .life-bar-counter { order: 3; position: static; width: auto; margin: 0; }
 
-.army-codex-list .codex-entite-infos > .armor-counter.hu::before { content: none; }
+.codex-entite-infos.entity-resource-summary > .armor-counter.hu { order: 4; position: static; margin: 0; padding: 0; background: none; clip-path: none; }
+
+.codex-entite-infos.entity-resource-summary > .armor-counter.hu::before { content: none; }
 
 .codex-entity-title{margin-left: 25px;}
 

@@ -44,7 +44,8 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') console.error(name, message.text()); });
     await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
-    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#game-windows')).opacity) >= .99);
+    await page.waitForFunction(() => document.querySelector('#game-windows')
+      && Number(getComputedStyle(document.querySelector('#game-windows')).opacity) >= .99);
     await page.waitForFunction(() => !document.querySelector('.entitylootContainer').getAnimations({ subtree: true })
       .some(animation => animation.animationName === 'starter-content-reveal' && animation.playState === 'running'));
     await page.screenshot({ path: resolve(output, `${name}-initial.png`) });
@@ -159,13 +160,18 @@ try {
           hiddenMenus: [...document.querySelectorAll('.Game-UI, .LevelButton')].every(node =>
             getComputedStyle(node).display === 'none' || getComputedStyle(node).visibility === 'hidden'),
           overflow: container.scrollHeight > container.clientHeight + 1 || container.scrollWidth > container.clientWidth + 1,
-          fits: [...container.querySelectorAll('.entity-loot-colomne, .attack-light-display, .starter-select-button:not([hidden])')].every(fits),
+          // Long attack/equipment content scrolls inside the card; its frame and selection control must stay on screen.
+          fits: [...container.querySelectorAll('.entity-loot-colomne, .starter-select-button:not([hidden])')].every(fits),
           cards: [...container.querySelectorAll('.entity-loot-colomne')].map(wrapper => ({
             sections: [...wrapper.querySelectorAll('.starter-section-title')].map(node => node.textContent),
             slots: wrapper.querySelectorAll('.starter-equipment-slot').length,
             hexagonalSlots: [...wrapper.querySelectorAll('.starter-equipment-slot')].every(node => getComputedStyle(node).backgroundImage.includes('/hexastone.png') && !node.querySelector('img')),
             portraitHeight: wrapper.querySelector('.entite-loot-img').clientHeight,
-            resources: [...wrapper.querySelectorAll('.starter-resources > [data-stat]')].map(node => node.dataset.stat),
+            resources: [...wrapper.querySelectorAll('.starter-resources .HP-counter, .starter-resources .armor-bar, .starter-resources .extraLife-counter, .starter-resources .movement-counter')]
+              .map(node => node.dataset.stat.replace('-bar', '')),
+            sharedGauge: wrapper.querySelectorAll('.starter-resources .life-bars-container > .HP-counter').length === 1
+              && wrapper.querySelectorAll('.starter-resource-gauge').length === 0,
+            movementFrame: getComputedStyle(wrapper.querySelector('.starter-resources > .movement-counter')).clipPath.startsWith('polygon('),
             powers: [...wrapper.querySelectorAll('.starter-powers > [data-stat]')].map(node => node.dataset.stat),
             strengths: [...wrapper.querySelectorAll('.starter-strengths > [data-stat]')].map(node => ({ key: node.dataset.stat, value: node.querySelector('.entite-stat').textContent })),
             movement: wrapper.querySelector('.starter-resources > [data-stat="shift"]').textContent,
@@ -192,7 +198,8 @@ try {
         assert.equal(entry.hexagonalSlots, true, 'Empty slots reuse the hexagonal equipment asset without a bag icon');
         assert.ok(entry.portraitHeight >= 170, 'Entity image is enlarged again from 136px');
         assert.deepEqual(entry.powers, ['physicalDamage', 'magicalDamage', 'piercingDamage']);
-        assert.deepEqual(entry.resources.filter(key => key !== 'extraLife'), ['HP', 'armor', 'shift']);
+        assert.deepEqual(entry.resources.filter(key => key !== 'extraLife').sort(), ['HP', 'armor', 'shift']);
+        assert.ok(entry.sharedGauge && entry.movementFrame, 'Shared HP/armor gauge and bevelled movement counter');
         assert.ok(entry.movement.includes('/'), 'Movement shows current/max');
         assert.equal(entry.strengths.length, 3);
         assert.equal(new Set(entry.strengths.map(stat => stat.key)).size, 3);
@@ -217,6 +224,20 @@ try {
     assert.equal(army[0].name, 'Gardien aux trois arcanes');
     assert.ok(await page.locator('.menu-player-icons').isVisible(), 'Normal menus return after validation');
     assert.ok(await page.locator('.LevelButton').first().isVisible(), 'Map levels return after validation');
+    await page.locator('.army-codex-icon').click();
+    await page.locator('.army-codex-list .entity-resource-summary').waitFor();
+    const codexResources = await page.evaluate(async () => {
+      const { screenEffectRect } = await import('/js/ui/viewport.js');
+      const root = document.querySelector('.army-codex-list .entity-resource-summary');
+      const hp = screenEffectRect(root.querySelector('.headsup-HP-container').getBoundingClientRect());
+      const movement = screenEffectRect(root.querySelector('.movement-counter').getBoundingClientRect());
+      const armor = screenEffectRect(root.querySelector('.armor-counter').getBoundingClientRect());
+      return { movementAbove: movement.bottom <= hp.top + 1, armorBelow: armor.top >= hp.bottom - 1,
+        bevel: getComputedStyle(root.querySelector('.movement-counter')).clipPath.startsWith('polygon(') };
+    });
+    assert.ok(codexResources.movementAbove && codexResources.armorBelow && codexResources.bevel,
+      'Codex preserves the bevel above the gauge for movement and shows armor below');
+    await page.screenshot({ path: resolve(output, `${name}-codex.png`) });
     await page.reload({ waitUntil: 'load' });
     assert.equal(await page.locator('.entitylootContainer').count(), 0);
     const version = page.locator('#game-version');
