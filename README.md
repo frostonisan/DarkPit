@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.24-dev — 2 décembre 2026
+## Version actuelle : 0.93.24.1-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Critiques : résumé en une phrase — 0.93.24.1-dev — 2 décembre 2026
+
+Dans les propriétés de l’attaque, l’encart critique affiche une courte phrase
+propre à sa nature, par exemple « Applique la corruption prismatique. ».
+Le rappel du bonus chiffré disparaît de cet encart. Les explications complètes
+restent accessibles dans « Voir les détails » ; les statistiques sont conservées.
 
 ### Mouvement : déplacements supplémentaires progressifs — 0.93.24-dev — 2 décembre 2026
 

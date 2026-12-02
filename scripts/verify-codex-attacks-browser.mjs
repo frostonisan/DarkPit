@@ -602,6 +602,13 @@ try {
         && !panel.textContent.includes('NaN')
         && getComputedStyle(panel.querySelector('.criticalHit')).backgroundImage.includes(`picto-crit-${asset}.svg`),
         `${label}: live essence changes refresh the unique left critical panel and its icon`);
+      const shortCritical = panel.querySelector(':scope > ul');
+      check(!panel.querySelector('.attack-critical-bonus')
+        && shortCritical.children.length === 1
+        && shortCritical.firstElementChild.matches('.attack-critical-summary')
+        && shortCritical.textContent.length < 90
+        && panel.querySelector('.attack-critical-details').textContent.includes(expected),
+        `${label}: one short critical summary replaces the redundant bonus, with full explanations in details`);
       if (key === 'magical-piercing') {
         check(panel.textContent.includes('sur les ticks') && panel.textContent.includes('projectiles en vol sont inchangés')
           && panel.textContent.includes('La jauge devient verte pendant le temps ajouté')
@@ -609,7 +616,8 @@ try {
           'Spectral helper explains burn recoil, permanent delay, temporary green and excluded timings');
         window.__criticalHelperFixture = owner;
       }
-      if (key === 'prism') check(panel.textContent.includes('20 s') && panel.textContent.includes('sans soin'),
+      if (key === 'prism') check(shortCritical.textContent === 'Applique la corruption prismatique.'
+        && panel.textContent.includes('20 s') && panel.textContent.includes('sans soin'),
         'Prismatic helper keeps the alteration duration and capacity-only recovery');
       check(panel.scrollWidth <= panel.clientWidth + 1, `${label}: critical panel has no horizontal overflow`);
     }

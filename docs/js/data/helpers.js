@@ -2215,7 +2215,17 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
     none: ['Supplément de dégâts soumis à toutes les résistances, comme l’attaque de base.'],
   }[nature.key] || [];
   if (plan.burn > 0) lines.push('La brûlure est une altération d’état. Ses ticks ne critiquent pas ; une nouvelle brûlure reprend les dégâts restants.');
-  return { title, bonus: `Bonus critique : +${number(plan.bonus)} %`, lines,
+  const summary = {
+    red: 'Renforce l’impact, la précision et le vol de vie.',
+    blue: 'Provoque une brûlure et une explosion.',
+    yellow: 'Renforce les dégâts perçants.',
+    hybrid: 'Combine impact physique, brûlure et vol de vie.',
+    'physical-piercing': 'Applique Rupture et Exaust, avec vol de vie.',
+    'magical-piercing': 'Applique brûlure, Dissolution et Déphasage.',
+    prism: 'Applique la corruption prismatique.',
+    none: 'Renforce les dégâts soumis à toutes les résistances.',
+  }[nature.key] || lines[0] || '';
+  return { title, summary, bonus: `Bonus critique : +${number(plan.bonus)} %`, lines,
     note: 'Valeurs avant protections de la cible. La résistance critique réduit le bonus et ses propriétés ; dégâts, altérations et entraves conservent leurs protections.' };
 }
 

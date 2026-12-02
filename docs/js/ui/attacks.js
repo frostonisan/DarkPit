@@ -1941,8 +1941,15 @@ function groupAttackPropertyRows(fragment) {
   const critical = groups.get('criticals')[1];
   if (metrics.childElementCount) critical.prepend(metrics);
   const panel = critical.querySelector('.attack-critical-panel');
+  panel?.querySelector('.attack-critical-bonus')?.remove();
   const list = panel?.querySelector('ul');
   const note = panel?.querySelector('small');
+  if (list && panel.dataset.criticalSummary) {
+    const summary = document.createElement('li');
+    summary.className = 'attack-critical-summary';
+    summary.textContent = panel.dataset.criticalSummary;
+    list.prepend(summary);
+  }
   if (list && (list.children.length > 1 || note)) {
     const details = document.createElement('details');
     details.className = 'attack-critical-details';
@@ -2090,6 +2097,7 @@ function createAttackCriticalPanel(entity, attack) {
   const panel = document.createElement('section');
   panel.className = 'attack-critical-panel';
   panel.dataset.criticalNature = nature.key;
+  if (presentation.summary) panel.dataset.criticalSummary = presentation.summary;
   const title = document.createElement('strong');
   title.className = nature.stat;
   const icon = document.createElement('span');
