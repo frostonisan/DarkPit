@@ -15,7 +15,7 @@ import { stats } from "../../data/statsData.js";
 import {
   createEntityStatsTitleNode, createEntityPowerValue, createEntityRateSummary, tagUmbraStatContainer,
 } from "../statistics/components.js";
-import { buildDefenseHpHelper, buildRoleDurationHelper, HELPER_TEXT } from "../../data/helpers.js";
+import { buildDefenseHpHelper, buildRoleDurationHelper, formatStatText, HELPER_TEXT } from "../../data/helpers.js";
 import { attackDetails } from "../../data/attackList.js";
 import {
   getAttackResolutionFlags, getAttackNatureRules, resolveAttackDefinitionForEntity,
@@ -712,7 +712,7 @@ function createCodexProfileBattleRow(entite, statKey, label, value, {
   statValue.dataset.stat = statKey;
   statValue.dataset.hover = "true";
   if (entite?.id != null) statValue.dataset.entityId = entite.id;
-  statValue.textContent = String(displayValue ?? value);
+  statValue.textContent = formatStatText(displayValue ?? value);
 
   row.append(picto, name, statValue);
   return row;
@@ -1376,7 +1376,7 @@ function createCodexProfileUmbraRow(entite, entry) {
   value.dataset.stat = key;
   value.dataset.hover = "true";
   if (entite?.id != null) value.dataset.entityId = entite.id;
-  value.textContent = String(displayValue);
+  value.textContent = formatStatText(displayValue);
 
   row.append(picto, value);
   return row;
