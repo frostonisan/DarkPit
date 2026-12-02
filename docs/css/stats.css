@@ -1158,6 +1158,8 @@ position: relative;
 .picto-stat.physicalPen{background-image: url('../media/assets/ui/picto-physicalPen.svg');  background-size: 27px;}
 
 .picto-stat.magicalPen{background-image: url('../media/assets/ui/picto-magicalPen.svg');  background-size: 27px;}
+.picto-stat.breakMinds{background-image: url('../media/assets/ui/picto-broken-mind.svg');}
+.picto-stat.breakBodies{background-image: url('../media/assets/ui/picto-broken-body.svg');}
 
 .picto-stat.bloodFury, .picto-stat.bloodExecution{background-image: url('../media/assets/ui/picto-bloodFury.svg');background-size: 35px;}
 

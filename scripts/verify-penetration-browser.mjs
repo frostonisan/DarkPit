@@ -44,7 +44,14 @@ try {
     assert.equal(await card.locator('[data-umbra-combined-total]').count(), 0);
     assert.equal(await card.locator('.umbra-passive-icon').count(),1);
     const passive=card.locator('[data-umbra-capacity="resistanceBreak"]');
-    assert.match(await passive.innerText(), /Briser les (corps|esprits).*|−?100/s);
+    const passiveName = source === 'brutality' ? 'Brise-corps' : 'Brise-esprit';
+    const passiveIcon = source === 'brutality' ? 'breakBodies' : 'breakMinds';
+    const passiveAsset = source === 'brutality' ? 'picto-broken-body.svg' : 'picto-broken-mind.svg';
+    assert.ok((await passive.innerText()).includes(passiveName));
+    assert.doesNotMatch(await passive.innerText(), /Briser les (corps|esprits)/);
+    assert.ok((await passive.locator('.picto-stat.' + passiveIcon).first()
+      .evaluate(node => getComputedStyle(node).backgroundImage)).includes(passiveAsset));
+    assert.equal((await page.request.get(origin + '/media/assets/ui/' + passiveAsset)).status(), 200);
     assert.equal(await passive.locator('[data-stat-state="X"]').count(),0);
     const valueName=passive.locator('.umbra-effect-name > span').last();
     assert.equal(await valueName.evaluate(n=>getComputedStyle(n).backgroundImage),'none');
