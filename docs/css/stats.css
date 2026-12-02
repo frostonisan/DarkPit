@@ -3256,6 +3256,17 @@ width: 15px;
   flex-direction: column;
 }
 
+.stat-hover.umbra-helper-card[data-umbra-focus="centered"] {
+  min-width: 540px;
+  min-height: 300px;
+  padding: 27px 24px 12px;
+}
+
+.umbra-helper-card[data-stat="indestructibility"] { width: 620px; }
+.umbra-helper-card[data-stat="indestructibility"]:has([data-umbra-info-toggle][aria-expanded="true"]) { width: 800px; }
+.umbra-helper-card[data-stat="indestructibility"] .umbra-effect-row { padding-block: 5px; }
+.umbra-helper-card[data-stat="indestructibility"] .umbra-card-line { margin-block: 2px; }
+
 .umbra-helper-card > .umbra-close-button {
   top: var(--umbra-frame-top);
   right: 0;
@@ -3266,7 +3277,18 @@ width: 15px;
   line-height: 1;
   display: grid;
   place-items: center;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--umbra-muted);
+  font: 18px/1 Arial, sans-serif;
+  opacity: .6;
+  transition: opacity 150ms ease, background-color 150ms ease;
 }
+
+.umbra-helper-card > .umbra-close-button:is(:hover, :focus-visible) { opacity: 1; background: #ffffff0d; }
+.umbra-helper-card > .umbra-close-button:focus-visible { outline: 1px solid var(--umbra-muted); outline-offset: -3px; }
 
 .umbra-helper-card[data-umbra-focus="leaving"] > .umbra-close-button { visibility: hidden; }
 
