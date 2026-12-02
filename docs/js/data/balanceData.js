@@ -128,18 +128,8 @@ export const balanceData = {
       finesse: globalThis.umbraProgression.sources.finesse,
       adresse: globalThis.umbraProgression.sources.adresse,
       vision: globalThis.umbraProgression.sources.vision,
-      brutality: {
-        target: "physicalPen",
-        attribute: "strength",
-        decimals: 0,
-        ratios: { source: 1, attribute: 0.5 },
-      },
-      inflexion: {
-        target: "magicalPen",
-        attribute: "intelligence",
-        decimals: 0,
-        ratios: { source: 1, attribute: 0.5 },
-      },
+      brutality: globalThis.umbraProgression.penetration.effects.physicalPen,
+      inflexion: globalThis.umbraProgression.penetration.effects.magicalPen,
       vivacite: globalThis.umbraProgression.vivacite.velocity,
       constitution: globalThis.umbraProgression.sources.constitution,
       integrite: globalThis.umbraProgression.sources.integrite,
@@ -174,16 +164,7 @@ export const balanceData = {
     },
   },
 
-  penetration: {
-    // Pilote calculatePenetrationPercent : courbe logistique de pénétration physique/magique.
-    curve: {
-      exactOnePercent: 1,
-      maxStat: 150,
-      steepness: 0.045,
-      midpoint: 60,
-      maxPercent: 99,
-    },
-  },
+  penetration: globalThis.umbraProgression.penetration,
 
   critical: globalThis.umbraProgression.critical,
 

@@ -5,6 +5,20 @@
   'use strict';
   if (globalThis.umbraProgression) return;
   const defaultUmbraThreshold = 150;
+  const penetration = {
+    curve: { constant: 98, maxPercent: 99 },
+    effects: {
+      physicalPen: { origin: 'brutality', target: 'physicalPen', attribute: 'strength',
+        ratioPercent: true, ratioDecimals: 6, ratios: { source: 1, attribute: 0.5 } },
+      magicalPen: { origin: 'inflexion', target: 'magicalPen', attribute: 'intelligence',
+        ratioPercent: true, ratioDecimals: 6, ratios: { source: 1, attribute: 0.5 } },
+    },
+  };
+  function penetrationDetails(key, points, attributePoints = 0, normal = 0, plus = 0,
+    settings = penetration.effects[key], limit = defaultUmbraThreshold) {
+    return ratioPercentDetails(settings.origin, settings.attribute, points, attributePoints,
+      normal, plus, { ...penetration.curve, ...settings }, limit);
+  }
   const movement = {
     charges: {
       constant: 98, reserveBase: 3, reserveMax: 100, reserveRatio: 0.15,
@@ -784,7 +798,7 @@
     esoterism, esoterismChanceDetails, esoterismReductionDetails, esoterismPiercingDetails, esoterismCooldownDetails,
     ambidextry, ambidextryChanceDetails, ambidextryDamageDetails, mysticism, mysticismDetails, occultism, occultismDetails,
     haste, hasteDetails, hasteProjectileMaximum, weaponMastery, weaponMasteryDetails, vitality, vitalityRegenDetails,
-    vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming,
+    vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming, penetration, penetrationDetails,
     equilibre, equilibreDetails, balancedAttackDetails, defaultUmbraThreshold, getUmbraThreshold,
     robustnessPresence, robustnessPresenceDetails,
     getProgressiveStatKeys, calculateProgressivePower, calculateStatPointLimit,

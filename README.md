@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.26-dev — 2 décembre 2026
+## Version actuelle : 0.93.27-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,21 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Brutalité et Inflexion : pénétrations progressives — 0.93.27-dev — 2 décembre 2026
+
+La Pénétration physique X utilise Brutalité et Force ; la Pénétration magique X
+utilise Inflexion et Intelligence. Les ratios de base restent 1 et 0,5 et suivent
+les courbes communes, avec la limite propre à chaque entité. La conversion
+99 × score / (98 + score) remplace l’ancien barème qui atteignait 99 % à 150.
+Les variantes normales restent des pourcentages fixes ; les variantes + activent
+le ratio fixe de leur attribut, compté une seule fois avec les apports X.
+Les apports fixes s’ajoutent dans le plafond total de 99 %. Le combat consomme
+le pourcentage final, sans seconde conversion ni arrondi entier prématuré.
+Les cartes montrent uniquement le bonus de l’Umbra ; les helpers donnent le
+total de l’entité et les calculs centrés restent mémorisés séparément. Le
+laboratoire propose les deux Umbras, leurs anciennes formules et les nouveaux
+calculs, ainsi que les conversions réversibles avec leurs attributs respectifs.
 
 ### Statistiques classées et précision des helpers — 0.93.26-dev — 2 décembre 2026
 

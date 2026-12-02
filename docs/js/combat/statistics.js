@@ -2103,6 +2103,7 @@ export function getGeneratedUmbraStatConfigs() {
     const target = normalizeStatKey(sourceCfg?.target);
     const attribute = normalizeStatKey(sourceCfg?.attribute);
     if (!source || !target || !attribute) return acc;
+    const curve = balanceData.penetration.effects[target] ? balanceData.penetration.curve : sourceCfg;
 
     acc[source] = {
       source,
@@ -2110,8 +2111,8 @@ export function getGeneratedUmbraStatConfigs() {
       attribute,
       progressive: !!sourceCfg.progressive,
       ratioPercent: !!sourceCfg.ratioPercent,
-      maxPercent: Number(sourceCfg.maxPercent) || 0,
-      constant: Math.max(0, Number(sourceCfg.constant) || 0),
+      maxPercent: Number(sourceCfg.maxPercent ?? curve.maxPercent) || 0,
+      constant: Math.max(0, Number(sourceCfg.constant ?? curve.constant) || 0),
       flatPerPoint: Number(sourceCfg.flatPerPoint) || 0,
       decimals: Math.max(0, Number(sourceCfg.decimals ?? 0) || 0),
       tiers: Array.isArray(sourceCfg.tiers) ? sourceCfg.tiers : cfg.tiers,
@@ -2192,8 +2193,12 @@ export function calculateGeneratedUmbraStatBonus(
   );
   if (sourceValue <= 0) return 0;
 
-  if (cfg.ratioPercent) return globalThis.umbraProgression.vivaciteDetails(cfg.target, sourceValue,
-    Number(attributeOverride ?? getSafe(entite, cfg.attribute, 0)) || 0, 0, 0, undefined, getUmbraThreshold(entite)).generated;
+  if (cfg.ratioPercent) {
+    const progression = globalThis.umbraProgression;
+    const calculate = progression.penetration.effects[cfg.target] ? progression.penetrationDetails : progression.vivaciteDetails;
+    return calculate(cfg.target, sourceValue, Number(attributeOverride ?? getSafe(entite, cfg.attribute, 0)) || 0,
+      0, 0, undefined, getUmbraThreshold(entite)).generated;
+  }
   if (cfg.progressive) return calculateProgressivePower(sourceValue,
     Number(attributeOverride ?? getSafe(entite, cfg.attribute, 0)) || 0, cfg, cfg.source, getUmbraThreshold(entite));
 

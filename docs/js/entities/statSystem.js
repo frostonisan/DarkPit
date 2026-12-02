@@ -138,7 +138,11 @@ function makeRules() {
     flat: c => c.umbra * cfg.flatPerPoint, finish: round, sharedFlat: true, progressive: cfg,
   });
   for (const [origin, cfg] of Object.entries(B.generatedUmbraStats.sources)) {
-    if (cfg.ratioPercent) { add(cfg.target, { ratioPercent: true, attribute: cfg.attribute, vivacite: true }); continue; }
+    if (cfg.ratioPercent) {
+      add(cfg.target, { ratioPercent: true, attribute: cfg.attribute,
+        penetration: !!B.penetration.effects[cfg.target], vivacite: cfg.target === 'velocity' });
+      continue;
+    }
     if (cfg.progressive) {
       addProgressive(cfg.target, origin, cfg);
       continue;
@@ -262,6 +266,7 @@ export function calculateStatSources(inputs, requestedKey = null, { effective = 
         : rule.battleRegen ? globalThis.umbraProgression.indestructibilityRegenDetails(umbra, ctx.read('strength'), normal, plus, undefined, limit)
         : rule.haste ? globalThis.umbraProgression.hasteDetails(key, umbra, ctx.read(rule.attribute), normal, plus, limit)
         : rule.robustnessPresence ? globalThis.umbraProgression.robustnessPresenceDetails(umbra, ctx.read('strength'), normal, plus, undefined, limit)
+        : rule.penetration ? globalThis.umbraProgression.penetrationDetails(key, umbra, ctx.read(rule.attribute), normal, plus, undefined, limit)
         : rule.ratioPercent ? globalThis.umbraProgression[rule.vivacite ? 'vivaciteDetails' : rule.equilibre ? 'equilibreDetails' : 'resilienceDetails'](key, umbra, ctx.read(rule.attribute), normal, plus, undefined, limit)
         : chance ? globalThis.umbraProgression.criticalChanceDetails(umbra, ctx.read('agility'), normal, plus, undefined, limit)
         : globalThis.umbraProgression.criticalDamageDetails(umbra, limit);
@@ -273,6 +278,8 @@ export function calculateStatSources(inputs, requestedKey = null, { effective = 
         ...(rule.haste ? { hasteCurve: detail } : {}),
         ...(rule.weaponMastery ? { weaponMasteryCurve: detail } : {}),
         ...(rule.movement ? { movementCurve: detail } : {}),
+        ...(rule.penetration ? { penetrationCurve: { ...detail, points: umbra,
+          attributeKey: rule.attribute, attributePoints: ctx.read(rule.attribute), limit } } : {}),
         ...(rule.bloodThirsty ? { ratioCurve: { ...detail, points: umbra, attributePoints: ctx.read('strength') } } : {}),
         value, unit: ['charge', 'shift'].includes(key) ? '' : ' %', state: uniquePassive ? 'normal' : umbra > 0 ? 'X' : plus > 0 ? '+' : 'normal',
         fixed, generated, conversion: generated, enhanced: chance ? value - detail.normalApplied : generated + fixed + plus,
@@ -536,7 +543,14 @@ export function buildStatSystemModel(row, entity = null) {
     const c = row.ratioCurve;
     const score = c ? c.points * c.sourceRatio + (row.umbra > 0 || row.plus > 0 ? c.attributePoints * c.attributeRatio : 0) : 0;
     const h = row.hasteCurve, w = row.weaponMasteryCurve, m = row.movementCurve;
-    const note = m ? `Score : ${m.count} × ${m.ratio} = ${m.weight}. Apport : ${m.base} + (${m.generationMax} − ${m.base}) × score / (${m.constant} + score). ${m.key === 'shift' ? 'Arrondi au plus proche. Plafond de +100 pour l’Umbra seule ; les autres déplacements s’ajoutent.' : 'Probabilité conservée sans arrondi entier ; plafond total de 99 %.'} Seuil de l’entité : ${m.limit}.` : w ? `Score : ${w.count} × ${w.ratio} = ${w.weight}. Apport : ${w.base} + (${w.generationMax} − ${B.weaponMastery[w.key].base}) × score / (${w.constant} + score). ${w.key === 'charge' ? 'Arrondi au plus proche ; 18 emplacements maximum, toutes sources comprises.' : 'La Force fournit le renforcement ; son ratio devient progressif avec l’Umbra.'} Seuil de l’entité : ${w.limit}.` : h ? `Hâte ${h.points} × ${h.sourceRatio} + ${STATS_DATA.find(stat => stat.key === h.attributeKey)?.name || h.attributeKey} ${h.attributePoints} × ${h.attributeRatio}. Réduction progressive : ${h.reduction} %.${row.key === 'attackProjectileSpeed' ? ` Vitesse : 100 × ${h.reduction} / (100 − ${h.reduction}) = ${h.generated} %.` : ''} Limite de l’entité : ${h.limit} points. Les bonus fixes s’ajoutent une seule fois.` : c ? `Score : ${c.points} Fureur × ${c.sourceRatio} + ${row.umbra > 0 || row.plus > 0 ? c.attributePoints : 0} Force × ${c.attributeRatio} = ${score}. Renforcement : ${c.max} × ${score} / (${c.constant} + ${score}) = ${c.generated} %. Les bonus fixes s’ajoutent une fois, dans la limite de ${c.max} %.` : '';
+    let note = m ? `Score : ${m.count} × ${m.ratio} = ${m.weight}. Apport : ${m.base} + (${m.generationMax} − ${m.base}) × score / (${m.constant} + score). ${m.key === 'shift' ? 'Arrondi au plus proche. Plafond de +100 pour l’Umbra seule ; les autres déplacements s’ajoutent.' : 'Probabilité conservée sans arrondi entier ; plafond total de 99 %.'} Seuil de l’entité : ${m.limit}.` : w ? `Score : ${w.count} × ${w.ratio} = ${w.weight}. Apport : ${w.base} + (${w.generationMax} − ${B.weaponMastery[w.key].base}) × score / (${w.constant} + score). ${w.key === 'charge' ? 'Arrondi au plus proche ; 18 emplacements maximum, toutes sources comprises.' : 'La Force fournit le renforcement ; son ratio devient progressif avec l’Umbra.'} Seuil de l’entité : ${w.limit}.` : h ? `Hâte ${h.points} × ${h.sourceRatio} + ${STATS_DATA.find(stat => stat.key === h.attributeKey)?.name || h.attributeKey} ${h.attributePoints} × ${h.attributeRatio}. Réduction progressive : ${h.reduction} %.${row.key === 'attackProjectileSpeed' ? ` Vitesse : 100 × ${h.reduction} / (100 − ${h.reduction}) = ${h.generated} %.` : ''} Limite de l’entité : ${h.limit} points. Les bonus fixes s’ajoutent une seule fois.` : c ? `Score : ${c.points} Fureur × ${c.sourceRatio} + ${row.umbra > 0 || row.plus > 0 ? c.attributePoints : 0} Force × ${c.attributeRatio} = ${score}. Renforcement : ${c.max} × ${score} / (${c.constant} + ${score}) = ${c.generated} %. Les bonus fixes s’ajoutent une fois, dans la limite de ${c.max} %.` : '';
+    if (row.penetrationCurve) {
+      const p = row.penetrationCurve;
+      const sourceName = STATS_DATA.find(stat => stat.key === row.origin)?.name || row.origin;
+      const attributeName = STATS_DATA.find(stat => stat.key === p.attributeKey)?.name || p.attributeKey;
+      const score = p.points * p.sourceRatio + (row.umbra > 0 || row.plus > 0 ? p.attributePoints * p.attributeRatio : 0);
+      note = `${sourceName} ${p.points} × ${p.sourceRatio} + ${attributeName} ${row.umbra > 0 || row.plus > 0 ? p.attributePoints : 0} × ${p.attributeRatio} = ${score}. Pénétration : ${p.max} × score / (${p.constant} + score) = ${p.generated} %. Limite de l’entité : ${p.limit} points. Les apports fixes s’ajoutent une seule fois ; plafond total ${p.max} %.`;
+    }
     const component = (kind, input, value, parts, state = 'normal') => ({ kind, input, stat, value, parts, state, unit: row.unit, maximum: row.maximum,
       ...(note && (kind === 'umbra' || kind === 'plus') ? { note } : {}),
       ...(kind === 'umbra' ? { umbra: row.origin } : {}) });

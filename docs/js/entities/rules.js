@@ -446,14 +446,9 @@ export function calculatePenetrationPercent(entite, statKey, valueOverride = nul
   const cfg = balanceData.penetration.curve;
   const penValue = Number(valueOverride ?? getSafe(entite, statKey, 0)) || 0;
 
-  if (penValue === 1) return cfg.exactOnePercent;
-
-  const ratio = 1 / (1 + Math.exp(-cfg.steepness * (penValue - cfg.midpoint)));
-  const minVal = 1 / (1 + Math.exp(-cfg.steepness * (0 - cfg.midpoint)));
-  const maxVal = 1 / (1 + Math.exp(-cfg.steepness * (cfg.maxStat - cfg.midpoint)));
-  const normalized = (ratio - minVal) / (maxVal - minVal);
-
-  return Math.round(Math.max(0, Math.min(1, normalized)) * cfg.maxPercent);
+  // Normal penetration is already a percentage. Umbra/+ conversion belongs
+  // to the shared stat system and must not be applied a second time in combat.
+  return Math.max(0, Math.min(cfg.maxPercent, penValue));
 }
 
 export function calculatePhysicalPenPercent(entite) {

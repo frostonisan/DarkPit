@@ -303,6 +303,8 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     { key:'agility', name:'Agilité' }, { key:'will', name:'Volonté' },
   ];
   const UMBRAS = [
+    { key:'brutality', name:'Brutalité', axis:'strength', role:'Attaque · niveau 2' },
+    { key:'inflexion', name:'Inflexion', axis:'intelligence', role:'Attaque · niveau 2' },
     { key:'vigueur', name:'Vigueur', axis:'strength', role:'Attaque' },
     { key:'astrality', name:'Astralité', axis:'intelligence', role:'Défense · niveau 2' },
     { key:'robustness', name:'Robustesse', axis:'strength', role:'Défense · niveau 2' },
@@ -323,6 +325,8 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     { key:'vision', name:'Vision', axis:'agility', role:'Utilitaire' },
   ];
   const EFFECTS = [
+    { key:'physicalPen', name:'Pénétration physique', source:'brutality', type:'power', attribute:'strength', coefficient:.5, gift:0, unit:' %', cap:99, description:'Ignore une partie de la résistance physique. Normale : pourcentage fixe ; + : ratio fixe de Force ; X : courbes de Brutalité et de Force.' },
+    { key:'magicalPen', name:'Pénétration magique', source:'inflexion', type:'power', attribute:'intelligence', coefficient:.5, gift:0, unit:' %', cap:99, description:'Ignore une partie de la résistance magique. Normale : pourcentage fixe ; + : ratio fixe d’Intelligence ; X : courbes d’Inflexion et d’Intelligence.' },
     ...[
       ['charge','Charge','charge','',true,'Passive exclusive : augmente les emplacements, avec 18 au total au maximum.'],
       ['weaponOrfevre','Orfèvre armurier','orfevre',' %',false,'Renforce les équipements ; la Force apporte le renforcement de la version + ou X.'],
@@ -562,6 +566,12 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         if(spec.type==='resistance')generated=points>0?Math.ceil((points/(points+70))*100):0;
         if(spec.type==='dodge')generated=points<=0?0:points===1?5:Math.min(72,Number((5+67*(1-Math.exp(-.02*(points-1)))).toFixed(1)));
       }
+      if(spec.source==='brutality'||spec.source==='inflexion') {
+        // Historical conversion: fixed ratios, rounded score and 99% at 150.
+        points=Math.round(u+attributeGain);
+        const logistic=n=>1/(1+Math.exp(-.045*(n-60))),min=logistic(0),max=logistic(150);
+        generated=points===1?1:Math.round(Math.max(0,Math.min(1,(logistic(points)-min)/(max-min)))*99);
+      }
       if(spec.type==='hp') { native=u<=0?0:u===1?10:Math.min(400,Math.ceil(10+390*(1-Math.exp(-.02*(u-1))))); generated=native; }
       if(spec.type==='regen') {
         nativeRatio=Number(((Math.min(u,150)/150)*5).toFixed(2))/100;
@@ -706,14 +716,14 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
           cap:cfg.maxPercent,capped:false,capLoss:0,pointLimit:live.calculateStatPointLimit(number(input.umbras?.astrality),0,0,limit)});
         continue;
       }
-      if(['fatalSurvival','astralBody','criticalChance','criticalDamage','criticalResistance','alterationResistance','hindranceResistance','equilibreAggroReduction','equilibreInvisibleDetection','velocity','imposingPresence'].includes(spec.key)) {
+      if(['physicalPen','magicalPen','fatalSurvival','astralBody','criticalChance','criticalDamage','criticalResistance','alterationResistance','hindranceResistance','equilibreAggroReduction','equilibreInvisibleDetection','velocity','imposingPresence'].includes(spec.key)) {
         const row=snapshot.results[spec.key],used=umbras[spec.source]||0,a=attributes[spec.attribute]||0,chance=spec.key!=='criticalDamage';
-        const presence=spec.key==='imposingPresence',ratioPercent=presence||['astrality','resilience','equilibre','vivacite'].includes(spec.source),cfg=presence?live.robustnessPresence:ratioPercent?live[spec.source][spec.key]:live.critical.chanceCurve;
-        const fixed=presence?row.fixed:row.fixedApplied,plus=presence?row.plus:row.plusApplied;
-        const detail=presence?live.robustnessPresenceDetails(used,a,fixed,plus,undefined,limit):spec.source==='astrality'?(spec.key==='astralBody'?live.astralBodyDetails(used,a,undefined,limit):live.astralityChanceDetails(used,a,row.fixed,row.plus,undefined,limit)):ratioPercent?live[spec.source==='vivacite'?'vivaciteDetails':spec.source==='equilibre'?'equilibreDetails':'resilienceDetails'](spec.key,used,a,fixed,plus,undefined,limit):chance?live.criticalChanceDetails(used,a,row.fixedApplied,row.plusApplied,undefined,limit):live.criticalDamageDetails(used,limit);
+        const pen=live.penetration.effects[spec.key],presence=spec.key==='imposingPresence',ratioPercent=!!pen||presence||['astrality','resilience','equilibre','vivacite'].includes(spec.source),cfg=pen|| (presence?live.robustnessPresence:ratioPercent?live[spec.source][spec.key]:live.critical.chanceCurve);
+        const fixed=presence||pen?row.fixed:row.fixedApplied,plus=presence||pen?row.plus:row.plusApplied;
+        const detail=pen?live.penetrationDetails(spec.key,used,a,fixed,plus,undefined,limit):presence?live.robustnessPresenceDetails(used,a,fixed,plus,undefined,limit):spec.source==='astrality'?(spec.key==='astralBody'?live.astralBodyDetails(used,a,undefined,limit):live.astralityChanceDetails(used,a,row.fixed,row.plus,undefined,limit)):ratioPercent?live[spec.source==='vivacite'?'vivaciteDetails':spec.source==='equilibre'?'equilibreDetails':'resilienceDetails'](spec.key,used,a,fixed,plus,undefined,limit):chance?live.criticalChanceDetails(used,a,row.fixedApplied,row.plusApplied,undefined,limit):live.criticalDamageDetails(used,limit);
         const generated=chance?detail.generated:detail.value,common=chance?0:live.critical.damage.nativeBasePercent;
         const total=chance?detail.value:Math.max(0,common+generated+row.fixedApplied+row.plusApplied);
-        Object.assign(row,{updated:true,supportsDirect:presence|| (spec.source==='astrality'?!spec.derivedOnly:row.supportsDirect),critical:!ratioPercent,ratioPercent,uniquePassive:spec.uniquePassive||!chance&&used>0,unit:' %',name:!chance&&used>0?spec.passiveName:spec.name,
+        Object.assign(row,{updated:true,supportsDirect:!!pen||presence|| (spec.source==='astrality'?!spec.derivedOnly:row.supportsDirect),critical:!ratioPercent,ratioPercent,uniquePassive:spec.uniquePassive||!chance&&used>0,unit:' %',name:!chance&&used>0?spec.passiveName:spec.name,
           u:number(input.umbras?.[spec.source]),umbraUsed:used,active:used>0||chance&&plus>0,
           attribute:chance?spec.attribute:null,attributeUsed:a,attributeValue:a,
           attributeGain:chance?detail.attribute.value:0,attributeBase:chance?cfg.ratios.attribute:0,
@@ -806,12 +816,14 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
     {key:'equilibreAggroReduction',name:'Réduction d’aggro'}, {key:'equilibreInvisibleDetection',name:'Perception équilibrée'}, {key:'equilibreBalancedAttackChance',name:'Attaque équilibrée'},
     {key:'bullsEye',name:'Bull’s Eye'}, {key:'dodge',name:'Esquive'},
     {key:'physicalResistance',name:'Résistance physique'}, {key:'magicalResistance',name:'Résistance magique'},
+    {key:'physicalPen',name:'Pénétration physique'}, {key:'magicalPen',name:'Pénétration magique'},
     {key:'criticalResistance',name:'Résistance aux critiques'}, {key:'alterationResistance',name:'Résistance aux altérations'}, {key:'hindranceResistance',name:'Résistance aux entraves'}, {key:'resilienceTotal',name:'Résilience totale'},
     {key:'precision',name:'Précision'}, {key:'criticalChance',name:'Chance de critique'},
     {key:'fatalSurvival',name:'Survie fatale'}, {key:'astralReturn',name:'Retour astral'}, {key:'astralBody',name:'Corps astral'},
   ]);
   function conversionSettings(key) {
     const live=globalThis.umbraProgression;
+    if(live.penetration.effects[key])return {kind:'critical',penetrationKey:key,attribute:live.penetration.effects[key].attribute,limit:live.penetration.curve.maxPercent,shape:live.penetration.curve.constant,start:0,agility:0};
     if(live.astrality[key]) {
       const cfg=live.astrality[key],returning=key==='astralReturn';
       return {kind:'critical',astralityKey:key,attribute:returning?'agility':'intelligence',limit:cfg.maxPercent,
@@ -839,6 +851,10 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       const firstWeight=cfg.ratios.source*live.getProgressiveRatio(1,'astrality',seuilUmbra);
       cfg.firstPointPercent=limit/(1+shape/firstWeight);
       return live.astralityChanceDetails(points,settings.agility,0,0,cfg,seuilUmbra).value;
+    }
+    if(settings.penetrationKey) {
+      const live=globalThis.umbraProgression,key=settings.penetrationKey;
+      return live.penetrationDetails(key,points,settings.agility,0,0,{...live.penetration.effects[key],maxPercent:limit,constant:shape},seuilUmbra).value;
     }
     if(settings.vivaciteKey) {
       const live=globalThis.umbraProgression,key=settings.vivaciteKey,cfg={...live.vivacite[key],maxPercent:limit,constant:shape};
@@ -952,7 +968,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
       fields.points.placeholder=settings.points===Infinity?'∞':'';find('infinite').hidden=settings.points!==Infinity;
       if(Number.isFinite(settings.limit))fields.percent.max=String(settings.limit);else fields.percent.removeAttribute('max');
       fields.limit.disabled=!!settings.presence;fields.limit.closest('label').hidden=!!settings.presence;
-      find('seuilUmbra-field').hidden=!settings.presence;find('cap-legend').hidden=!!settings.presence;
+      find('seuilUmbra-field').hidden=!settings.presence&&!settings.penetrationKey;find('cap-legend').hidden=!!settings.presence;
       fields.limit.min=settings.kind==='exponential'||passive||settings.astralityKey==='astralReturn'?String(settings.start):'0';
       find('agility-field').firstChild.textContent=`${({strength:'Force',intelligence:'Intelligence'})[settings.attribute]||'Agilité'} (points retenus)`;
       find('agility-field').hidden=!passive&&settings.kind!=='critical';find('influence-field').hidden=!passive;
@@ -982,6 +998,12 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         find('result').textContent=`${fmt(settings.points)} Puissance critique · ${fmt(settings.agility)} Agilité → ${fmt(percent)} %`;
         find('formula').textContent='Puissance critique × son ratio + Agilité × son ratio ; rendement décroissant vers la limite. À 0 Puissance critique, la capacité est inactive.';
         find('origin').textContent=`Réglages du jeu : limite ${fmt(native.limit)} % ; étalement ${fmt(native.shape)}. Vos essais restent dans cet atelier.`;
+      }
+      if(settings.penetrationKey) {
+        const physical=settings.penetrationKey==='physicalPen',source=physical?'Brutalité':'Inflexion',attribute=physical?'Force':'Intelligence';
+        find('points-label').textContent=`${source} (points retenus)`;
+        find('result').textContent=`${fmt(settings.points)} ${source} · ${fmt(settings.agility)} ${attribute} → ${fmt(percent)} %`;
+        find('formula').textContent=`S = ${source} × son ratio progressif + ${attribute} × son ratio progressif. Pénétration = ${fmt(settings.limit)} × S / (${fmt(settings.shape)} + S). Sans l’Umbra : 0 % généré. Les points saisis sont déjà retenus après les seuils.`;
       }
       if(settings.resilienceKey) {
         const attribute=settings.attribute==='strength'?'Force':settings.attribute==='intelligence'?'Intelligence':'Agilité';
