@@ -1052,21 +1052,21 @@ position: relative;
 
 .picto-stat.danger{background-image: url('../media/assets/ui/picto-danger.svg');}
 
-.picto-stat.cooldownTime{background-image: url("../media/assets/ui/picto-cooldownTime.svg")}
+.picto-stat.cooldownTime{background-image: url("../media/assets/ui/picto-cooldownTime-colo.svg")}
 
-.picto-stat.preparationTime{background-image: url('../media/assets/ui/picto-preparationTime.svg');}
+.picto-stat.preparationTime{background-image: url('../media/assets/ui/picto-preparationTime-colo.svg');}
 
 .picto-stat.preparationTime.preparationTime-colo{background-image: url('../media/assets/ui/picto-preparationTime-colo.svg');}
 
-.picto-stat.executionTime{background-image: url('../media/assets/ui/picto-executionTime.svg');}
+.picto-stat.executionTime{background-image: url('../media/assets/ui/picto-executionTime-colo.svg');}
 
 .picto-stat.executionTime.executionTime-colo{background-image: url('../media/assets/ui/picto-executionTime-colo.svg');}
 
-.picto-stat.projectileTime{background-image: url('../media/assets/ui/picto-projectileTime.svg');}
+.picto-stat.projectileTime{background-image: url('../media/assets/ui/picto-projectileTime-colo.svg');}
 
 .picto-stat.projectileTime.projectileTime-colo{background-image: url('../media/assets/ui/picto-projectileTime-colo.svg');}
 
-.picto-stat.recuperationTime{background-image: url('../media/assets/ui/picto-recuperationTime.svg');}
+.picto-stat.recuperationTime{background-image: url('../media/assets/ui/picto-recuperationTime-colo.svg');}
 
 .picto-stat.recuperationTime.recuperationTime-colo{background-image: url('../media/assets/ui/picto-recuperationTime-colo.svg');}
 
