@@ -758,10 +758,9 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
 
   let progressionView = null;
   if (showProgression) progressionView = createAttackProgressionView(owner, attack);
-  let timingSettingsRow = null;
 
   if (codexLayout) {
-    timingSettingsRow = document.createElement('div');
+    const timingSettingsRow = document.createElement('div');
     timingSettingsRow.className = 'attack-timing-settings-row';
     const settings = document.createElement('section');
     settings.className = 'attack-settings-panel';
@@ -773,6 +772,7 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
     if (activationControl) settings.appendChild(activationControl);
     if (!descriptionOnly) timingSettingsRow.append(attackMoreDetailsReveal, settings);
     else timingSettingsRow.appendChild(settings);
+    attackMoreDetails.appendChild(timingSettingsRow);
     attackDetailsColumn.appendChild(attackImageContainer);
     if (progressionView) attackImageContainer.appendChild(progressionView);
   } else if (fromMulti) {
@@ -782,7 +782,6 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
   }
 
   attackDetailsColumn.appendChild(attackMoreDetails);
-  if (timingSettingsRow) attackDetailsColumn.appendChild(timingSettingsRow);
 
   attackDetailsDiv.appendChild(attackDetailsColumn);
   if (!descriptionOnly && !codexLayout) attackDetailsDiv.appendChild(attackMoreDetailsReveal);

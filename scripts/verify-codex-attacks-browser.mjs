@@ -265,18 +265,20 @@ try {
       'Umbra rows omit repetitive essence summaries and obsolete compatibility helpers');
     check(focusedCard.querySelector('.attack-image-container > .attack-progression .attack-mastery-gauge')
       && focusedCard.querySelector('.attack-essence-socket')
-      && focusedCard.querySelector('.attack-details-colomne > .attack-timing-settings-row > .attack-more-details-reveal .timers-detail')
+      && focusedCard.querySelector('.attack-more-details > .attack-timing-settings-row > .attack-more-details-reveal .timers-detail')
       && focusedCard.querySelector('.attack-timing-settings-row > .attack-settings-panel > .attack-priority-field')
       && focusedCard.querySelector('.attack-timing-settings-row > .attack-settings-panel > .attack-enabled-control input[role="switch"]')
       && !focusedCard.querySelector('.attack-umbra-panel')
       && !surface.querySelector('.attack-submenu-infos'),
-      'Mastery stays below artwork while timings and settings share a row below both columns');
+      'Mastery stays below artwork while timings and settings stay below the right-hand description');
     const timingRow = focusedCard.querySelector('.attack-timing-settings-row').getBoundingClientRect();
-    const detailColumns = focusedCard.querySelector('.attack-details-colomne').getBoundingClientRect();
-    check(Math.abs(timingRow.width - detailColumns.width) < 2
-      && ['.attack-image-container', '.attack-more-details'].every(selector =>
+    const descriptionColumn = focusedCard.querySelector('.attack-more-details').getBoundingClientRect();
+    check(Math.abs(timingRow.width - descriptionColumn.width) < 2
+      && Math.abs(timingRow.left - descriptionColumn.left) < 2
+      && ['.attack-text-container', '.attack-rate-preview'].every(selector =>
+        !focusedCard.querySelector(selector) ||
         focusedCard.querySelector(selector).getBoundingClientRect().bottom <= timingRow.top + 1),
-    'Timing row spans the artwork and description without overlapping either');
+    'Timing row stays aligned with the description and below the attack information');
     const detailActivationButton = focusedCard.querySelector('.attack-image-frame > button.attack-activation-indicator');
     check(detailActivationButton
       && !focusedCard.querySelector('.attack-active-spark, .attack-active-trail')

@@ -8960,7 +8960,7 @@ display: flex;
 
 .section-attaques > .codex-colomn-1 {
   width: 25%; min-width: 0; flex: 0 0 25%; margin-top: 40px; align-self: flex-start;
-  max-height: calc(100% - 40px); overflow-y: auto; scrollbar-gutter: stable;
+  max-height: calc(100% - 60px); overflow-y: auto; scrollbar-gutter: stable;
 }
 
 .section-attaques .codex-attack-context { width: 100%; min-width: 0; box-sizing: border-box; }
@@ -9061,12 +9061,12 @@ display: flex;
   --codex-attack-gold: #c9ab7a;
   --codex-attack-ink: #e8e3d8;
   --codex-attack-muted: #b4aea3;
-  --codex-attack-edge: #6d5b44;
-  --codex-attack-line: #d7c5a62b;
+  --codex-attack-edge: #716c65;
+  --codex-attack-line: #d2ccc433;
 }
 
 .codex-entity-scan.section-attaques {
-  background: radial-gradient(ellipse at 50% 0, #30282066, transparent 65%), #121211;
+  background: radial-gradient(ellipse at 50% 0, #302a2c55, transparent 65%), #121112;
   color: var(--codex-attack-ink);
 }
 
@@ -9432,13 +9432,13 @@ display: -webkit-box;
   max-width: none;
 
   height: auto;
-  align-self: center;
-  margin: 16px 0 0;
+  align-self: start;
+  margin: 28px 0 0;
 }
 
-.section-content.attaques .attack-image-frame { --attack-image-frame-size: 128px; }
+.section-content.attaques .attack-image-frame { --attack-image-frame-size: 112px; }
 
-.section-content.attaques .attack-details--codex .attack-img-complete.with-essence-sockets { grid-template-columns: repeat(2, 32px) 128px repeat(2, 32px); }
+.section-content.attaques .attack-details--codex .attack-img-complete.with-essence-sockets { grid-template-columns: repeat(2, 32px) 112px repeat(2, 32px); }
 
 .section-content.attaques .attack-details--codex .attack-details-colomne > .attack-more-details,
 .section-content.attaques .attack-details-multi > .attack-details--codex .attack-more-details {
@@ -9487,13 +9487,12 @@ display: -webkit-box;
 
 .section-content.attaques .attack-timing-settings-row {
   display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 1fr) 170px;
+  grid-template-columns: minmax(0, 1fr) 150px;
   align-items: center;
-  gap: 18px;
+  gap: 10px;
   width: 100%;
-  margin-top: 0;
-  padding-top: 20px;
+  margin-top: 16px;
+  padding-top: 14px;
   box-sizing: border-box;
   border-top: 1px solid var(--codex-attack-line);
   color: var(--codex-attack-ink);
@@ -9505,13 +9504,12 @@ display: -webkit-box;
   justify-content: start;
   align-content: start;
   gap: 6px;
-  width: fit-content;
   min-width: 0;
   max-width: 100%;
-  width: 170px;
+  width: 150px;
   justify-self: end;
   margin: 0;
-  padding: 10px;
+  padding: 8px;
   box-sizing: border-box;
   border: 1px solid var(--codex-attack-edge);
   border-radius: 5px;
@@ -9520,12 +9518,12 @@ display: -webkit-box;
 
 .section-content.attaques .attack-settings-title {
   color: var(--codex-attack-ink);
-  font-size: 11px;
+  font-size: 10px;
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
 
-.section-content.attaques .attack-settings-panel .attack-enabled-control { gap: 9px; }
+.section-content.attaques .attack-settings-panel .attack-enabled-control { gap: 7px; font-size: 12px; }
 
 .section-content.attaques .attack-settings-panel .attack-priority-auto {
   padding-inline: 7px;
@@ -9606,16 +9604,16 @@ display: -webkit-box;
   gap: 2px;
   min-width: 0;
   width: 100%;
-  height: 80px;
-  min-height: 80px;
+  height: 72px;
+  min-height: 72px;
   justify-self: stretch;
   padding: 6px 11px 6px 7px;
   box-sizing: border-box;
   border: 1px solid var(--codex-attack-edge);
   background: linear-gradient(180deg, #25221f, #141412);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
-  font-size: 13px;
-  line-height: 1.3;
+  font-size: 10px;
+  line-height: 1.25;
   text-align: left;
   overflow-wrap: anywhere;
   margin: 0;
@@ -9695,9 +9693,9 @@ display: -webkit-box;
 
 .section-content.attaques .attack-details--codex .attack-timing-icon {
   display: block;
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
   margin: 0 auto;
   background-position: center;
   background-size: contain;
@@ -9734,13 +9732,13 @@ display: -webkit-box;
 }
 
 .section-content.attaques .attack-details--codex .attack-mastery-label {
-  margin: 0 0 10px;
-  color: var(--codex-attack-ink);
-  font: 400 17px/1.4 Georgia, 'Times New Roman', serif;
+  margin: 24px 0 6px;
+  color: var(--codex-attack-gold);
+  font: 400 13px/1.4 Georgia, 'Times New Roman', serif;
 }
 
 .section-content.attaques .attack-mastery-gauge {
-  height: 14px;
+  height: 20px;
   border: 1px solid var(--codex-attack-edge);
   border-radius: 3px;
   background: #0e0e0d;
@@ -9749,12 +9747,12 @@ display: -webkit-box;
 .section-content.attaques .attack-mastery-fill { background: linear-gradient(90deg, #8c642c, #edc06b); }
 
 @container (min-width: 1050px) {
-.section-content.attaques .attack-details--codex .attack-image-frame { --attack-image-frame-size: 156px; }
+.section-content.attaques .attack-details--codex .attack-image-frame { --attack-image-frame-size: 136px; }
 }
 
 @container (min-width: 1050px) {
 .section-content.attaques .attack-details--codex .attack-img-complete.with-essence-sockets {
-    grid-template-columns: repeat(2, 32px) 156px repeat(2, 32px);
+    grid-template-columns: repeat(2, 32px) 136px repeat(2, 32px);
   }
 }
 
@@ -9766,13 +9764,13 @@ display: -webkit-box;
   }
 }
 
-@container (max-width: 760px) {
+@container (max-width: 850px) {
 .section-content.attaques .attack-timing-settings-row {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@container (max-width: 760px) {
+@container (max-width: 850px) {
 .section-content.attaques .attack-settings-panel {
     width: 100%;
   }
