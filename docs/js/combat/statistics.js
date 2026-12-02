@@ -207,6 +207,41 @@ export function createAttackStatView(entity, attack = entity?.currentAttack) {
   });
 }
 
+// Read-only list for an attack's statistic panel. Autonomous sources remain
+// available even when their corresponding Umbra is absent or incompatible.
+export function getAttackAppliedStats(entity, attack) {
+  return withStatReadSnapshot(() => {
+    const view = createAttackStatView(entity, attack);
+    const nature = getAttackNatureRules(attack), flags = getAttackResolutionFlags(attack);
+    const ratios = getAttackPowerRatios(attack), offensive = attack.combatFunction !== 'Support';
+    const keys = new Set(Object.entries({ physicalDamage: ratios.physical,
+      magicalDamage: ratios.magical, piercingDamage: ratios.piercing }).filter(([, ratio]) => ratio > 0).map(([key]) => key));
+    for (const key of ['attackCooldownReduc', 'attackPreparationReduc', 'attackExecutionReduc', 'attackRecoveryReduc']) keys.add(key);
+    if (flags.isRange) keys.add('attackProjectileSpeed');
+    if (offensive) {
+      if (nature.isInert || nature.profile.red || nature.profile.yellow) keys.add('physicalPen');
+      if (nature.isInert || nature.profile.blue || nature.profile.yellow) keys.add('magicalPen');
+      if (flags.canBeDodged) keys.add('precision');
+      if (flags.applyRangeRatio) keys.add('bullsEye');
+      if (!nature.isInert) keys.add('cognitiveExplosion');
+      if (flags.canCrit) {
+        keys.add('criticalChance');
+        if (getSafe(view, 'criticalChance', 0) > 0) keys.add('criticalDamage');
+      }
+      if (flags.canBloodThirsty) keys.add('bloodThirsty');
+      if (flags.canBloodFuryExec && getSafe(view, 'bloodFuryExecutionChance', 0) > 0) {
+        for (const key of ['bloodFuryExecutionChance', 'bloodFuryExecutionDamage', 'bloodFuryTargetThreshold']) keys.add(key);
+      }
+    }
+    return [...keys].map(key => {
+      const meta = statDefinitions.find(stat => normalizeStatKey(stat.key) === key);
+      const value = Number(getSafe(view, key, 0)) || 0;
+      return meta && value !== 0 ? { key, name: meta.name, value, view,
+        unit: getStatSystemResult(view, key)?.unit || '' } : null;
+    }).filter(Boolean);
+  });
+}
+
 // Combat stat adapters and runtime decisions; read-only stat helpers live in ui/statistics/details.js.
 export {
   calculateResistanceReductionPercent,
@@ -2110,6 +2145,8 @@ export function getGeneratedUmbraStatConfigs() {
       target,
       attribute,
       progressive: !!sourceCfg.progressive,
+      integerPool: !!sourceCfg.integerPool,
+      minimumGenerated: Math.max(0, Number(sourceCfg.minimumGenerated) || 0),
       ratioPercent: !!sourceCfg.ratioPercent,
       maxPercent: Number(sourceCfg.maxPercent ?? curve.maxPercent) || 0,
       constant: Math.max(0, Number(sourceCfg.constant ?? curve.constant) || 0),

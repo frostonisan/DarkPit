@@ -52,7 +52,7 @@ import {
   createAttackStatView, getAttackPurity, calculateAttackDamagePreview, calculateDirectAttackDps,
   calculateDirectAttackHps, calculateProfanationSummonLevel, getFinalAttackProjectileSpeed, getEffectiveAttackTimings,
   calculateCritTotalChance, calculateCritDamageBonus, getRangePenaltyDetails, totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi,
-  calculateMeleeExecBonus, getAttackUmbraAccess
+  calculateMeleeExecBonus, getAttackUmbraAccess, getAttackAppliedStats
 } from "../combat/statistics.js";
 import { calculateStatsDisplay } from "./statistics/details.js";
 import { saveEntityAttackSelection } from "../storage/entityStorage.js";
@@ -66,7 +66,7 @@ import {
 } from "./navigation.js";
 import {
   bindHelperEntity, getBoundHelperEntity, layoutOpenStatHelpers, cssEscape,
-  escape, statSourcesHelper
+  escape, statSourcesHelper, closeOpenHelpers
 } from "./statistics/helpers.js";
 import { resolvePowerOwner, createAttackPowerValue } from "./statistics/components.js";
 import { applyAttackEssenceSocketChoice, applyAdminAttackCardChange } from "./essences.js";
@@ -2163,9 +2163,60 @@ function createAttackNatureSignature(entity, attack) {
   return row;
 }
 
-function createAttackUmbraPanel(entity, attack, { availableOnly = false, showMissingRequirement = false } = {}) {
+let attackContributionMode = 'umbra';
+
+function createAttackUmbraPanel(entity, attack, options = {}) {
   const panel = document.createElement('div');
   panel.className = 'attack-umbra-panel';
+  const controls = document.createElement('div');
+  controls.className = 'attack-contribution-switch';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Afficher les Umbras ou les statistiques appliquées à cette attaque');
+  const umbras = createAttackUmbraList(entity, attack, options);
+  let statistics = null;
+  const buttons = [];
+  const select = mode => {
+    if (mode === 'stats' && !statistics) {
+      statistics = document.createElement('div');
+      statistics.className = 'attack-applied-stats codex-attack-stat-block';
+      for (const entry of getAttackAppliedStats(entity, attack)) {
+        const row = createFullStatDom({ stat: entry.key, label: entry.name, entite: entry.view,
+          value: entry.unit ? '${value}' + entry.unit : undefined });
+        row.dataset.autonomousHelper = 'true';
+        bindHelperEntity(row, entry.view);
+        statistics.append(row);
+      }
+      if (!statistics.childElementCount) {
+        const empty = document.createElement('small');
+        empty.className = 'attack-umbra-empty';
+        empty.textContent = 'Aucune statistique appliquée à cette attaque.';
+        statistics.append(empty);
+      }
+      panel.append(statistics);
+    }
+    panel.dataset.contributionView = mode;
+    umbras.hidden = mode !== 'umbra';
+    if (statistics) statistics.hidden = mode !== 'stats';
+    buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
+  };
+  for (const [mode, label] of [['umbra', 'Umbras'], ['stats', 'Stats']]) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.dataset.mode = mode; button.textContent = label;
+    button.addEventListener('click', () => {
+      attackContributionMode = mode;
+      closeOpenHelpers();
+      select(mode);
+    });
+    buttons.push(button); controls.append(button);
+  }
+  panel.append(controls, umbras);
+  select(attackContributionMode);
+  return panel;
+}
+
+function createAttackUmbraList(entity, attack, { availableOnly = false, showMissingRequirement = false } = {}) {
+  const panel = document.createElement('div');
+  panel.className = 'attack-umbra-content';
   const entries = getAttackUmbraAccess(entity, attack).filter(entry => entry.owned > 0);
   const attackView = createAttackStatView(entity, attack);
   const availableEntries = entries.filter(entry => entry.usable);

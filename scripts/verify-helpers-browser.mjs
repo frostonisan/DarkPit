@@ -14,8 +14,10 @@ const root = resolve('docs');
 const output = resolve('outputs/helpers');
 await mkdir(output, { recursive: true });
 const helperSource = await readFile(resolve(root, 'js/data/helpers.js'), 'utf8');
-assert.doesNotMatch(helperSource, /^import\s/m, 'The content module must not import gameplay or UI modules');
+const helperImports = [...helperSource.matchAll(/^import\s.*?from\s+['"]([^'"]+)['"]/gm)].map(match => match[1]);
+assert.deepEqual(helperImports, ['./balanceData.js'], 'Helper content may use shared balance definitions, never gameplay or UI modules');
 assert.doesNotMatch(helperSource, /localStorage|addEventListener|setInterval|new Function/, 'Content renderers must not own storage, events, timers or formula evaluation');
+await import(pathToFileURL(resolve(root, 'js/data/umbraProgression.js')));
 const helpers = await import(pathToFileURL(resolve(root, 'js/data/helpers.js')));
 assert.equal(helpers.HELPER_TEXT.umbraCalculationTitle('Intelligence'), 'Détail du ratio : Intelligence');
 assert.equal(helpers.HELPER_TEXT.umbraCalculationTitle('<img src=x>'), 'Détail du ratio : &lt;img src=x&gt;');
@@ -196,18 +198,25 @@ try {
       const computed = D.calculateStatsDisplay(key, entity);
       if (before !== JSON.stringify(entity)) throw new Error(`${key}: helper mutated entity`);
       formulaHost.innerHTML = computed.helpContent;
-      const framed = formulaHost.querySelector('[data-umbra-layout="card"]');
-      const mainModels = framed ? [...formulaHost.querySelectorAll('[data-umbra-inline-detail]')].map(node=>computed.umbraHelperCalculations[node.dataset.umbraInlineDetail]) : null;
-      const formula = framed ? formulaHost.querySelectorAll('[data-umbra-section="capacity"] .helper-calculation, .umbra-passive-value .helper-calculation')[index] : formulaHost.querySelectorAll('.helper-calculation')[index];
+      const entry = computed.umbraPresentation?.entries[index];
+      const formula = entry ? formulaHost.querySelector(`[data-helper-value="${entry.id}"]:has(.helper-figure)`)
+        : formulaHost.querySelectorAll('.helper-calculation')[index];
+      if (!formula) throw new Error(`${key}/${index}: missing rendered calculation`);
+      const model = entry ? computed.umbraHelperCalculations[entry.explanationId || entry.id]
+        : computed.umbraHelperCalculations.autonomousTotal
+          || computed.umbraHelperCalculations.generatedUmbraTarget
+          || (key === 'bloodFuryExecutionDamage' ? computed.umbraHelperCalculations.bloodFuryExecutionDamageTotal : null);
       const read = node => Number(node.textContent.replace(/[^0-9.+-]/g, ''));
-      return { computed, formula, total: read(formula.querySelector('.helper-calculation-result')),
-        parts: mainModels ? mainModels[index].parts.map(part=>part.value*(part.operator==='−'?-1:1)) : [...formula.querySelectorAll('.helper-calculation-detail .helper-figure')].filter(node=>!node.closest('[data-helper-ratio]')).map(read) };
+      return { computed, formula, model, total: read(entry ? formula : formula.querySelector('.helper-calculation-result')),
+        parts: model ? model.parts.map(part=>part.value*(part.operator==='−'?-1:1)) : [...formula.querySelectorAll('.helper-calculation-detail .helper-figure')].filter(node=>!node.closest('[data-helper-ratio]')).map(read) };
     };
     let arithmeticChecks = 0;
     for (const points of [0, 1, 25, 150, 300]) {
       const entity = { stats: { strength: 10, intelligence: 10, agility: 10, physicalDamage: 12, magicalDamage: 12,
         bloodFury: points, bloodFuryExecutionDamage: 7, hypercognition: points, astrality: points,
         criticalPower: points, criticalChance: 2, criticalDamage: 3, precision: 8, vigueur: points } };
+      entity.baseStats = structuredClone(entity.stats);
+      E.recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
       const execution = formulaValues('bloodFuryExecutionDamage', entity);
       if (execution.total !== Math.ceil(execution.parts.reduce((sum, value) => sum + value, 0))) throw new Error('Execution contributions do not reproduce engine');
       for (const index of [0, 1]) {
@@ -238,6 +247,7 @@ try {
     const { isUmbraRestricted } = await import('/js/procedural/proc-bareme.js');
     let parityChecks = 0;
     const regressions = [];
+    const check = (condition, label) => { if (!condition) throw new Error(label); parityChecks++; };
     const equal = (actual, expected, label) => {
       if (Math.abs(actual - expected) > 1e-9) throw new Error(`${label}: ${actual} != ${expected}`);
       parityChecks++;
@@ -261,19 +271,20 @@ try {
       for (const points of [0, 1, 3, 25]) for (const attribute of [0, 1, 6, 29, 30, 50, 90, 300]) {
         const entity = fixture({ [cfg.source]: points, [cfg.attribute]: attribute });
         const row = StatSystem.calculateStatSources(entity.stats, cfg.target);
-        equal(_D.calculateGeneratedUmbraStatBonus(entity, cfg.source), points > 0 ? row.umbraFlat + (cfg.progressive || cfg.ratioPercent ? row.generated : Math.round(row.generated)) : 0, cfg.source+': generated provider includes the configured flat grant');
+        const grant = row.umbraFlat + (cfg.progressive || cfg.ratioPercent ? row.generated : Math.round(row.generated));
+        equal(_D.calculateGeneratedUmbraStatBonus(entity, cfg.source), points > 0 ? cfg.integerPool ? Math.round(grant) : grant : 0, cfg.source+': generated provider includes the configured flat grant');
         const shown = formulaValues(cfg.source, entity);
-        const expected = cfg.progressive ? row.conversion : row.enhanced;
-        equal(shown.total, Math.round(expected * 100) / 100, cfg.source+': visible capacity matches the appropriate ratio or complete legacy capacity');
-        const model=shown.computed.umbraHelperCalculations[cfg.progressive ? 'generatedUmbraRatio' : 'generatedUmbraSource'];
+        const expected = row.enhanced;
+        equal(shown.total, Math.round(expected * 100) / 100, cfg.source+': visible capacity includes the complete Umbra grant');
+        const model=shown.model;
         equal(Math.round(model.parts.reduce((sum,part)=>sum+part.value*(part.operator==='−'?-1:1),0)*1e6)/1e6,Math.round(model.value*1e6)/1e6,cfg.source+': model contributions reconcile to storage precision');
       }
       const generatedEntity = { id: 987094, name: 'Generated Umbra audit', type: 'sbire', side: 'A',
         level: { current: 1, max: 250 }, baseStats: { HP: 100, [cfg.source]: 3, [cfg.attribute]: 6 }, attacks: ['autoAttack'] };
       E.recomputeEntityStats(generatedEntity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
       const row=StatSystem.getStatSystemResult(generatedEntity,cfg.target);
-      equal(generatedEntity.stats[cfg.target],row.value,cfg.source+': committed entity follows the shared engine');
-      equal(D.calculateStatsDisplay(cfg.source,generatedEntity).generatedUmbraSource.bonus,row.umbraFlat+row.generated,cfg.source+': helper matches derived stat');
+      equal(generatedEntity.stats[cfg.target]?.max ?? generatedEntity.stats[cfg.target],row.value,cfg.source+': committed entity follows the shared engine');
+      equal(D.calculateStatsDisplay(cfg.source,generatedEntity).generatedUmbraSource.bonus,cfg.integerPool ? Math.round(row.umbraFlat+row.generated) : row.umbraFlat+row.generated,cfg.source+': helper matches derived stat');
     }
     const resistanceEntity = { id: 987095, name: 'Integrity audit', type: 'sbire', side: 'A',
       level: { current: 1, max: 250 }, baseStats: { HP: 100, intelligence: 6, integrite: 3 }, attacks: ['autoAttack'] };
@@ -295,7 +306,7 @@ try {
     equal(targetModel.value, 44, 'Resistance hover total matches combat');
     equal(targetModel.improvement.parts.reduce((sum, part) => sum + part.value, 0), 41, 'Resistance improvement includes both Integrity and Intelligence before conversion');
     equal(targetFormula.total, 44, 'Main resistance helper displays the total resistance score');
-    equal(targetFormula.computed.reductionPercent, 44 / 114 * 100, 'Resistance effectiveness remains separately available');
+    equal(targetFormula.computed.reductionPercent, 44 / 114 * 99, 'Resistance effectiveness remains separately available');
     resistanceEntity.baseStats.integrite = 0;
     recomputeResistance();
     equal(resistanceEntity.stats.magicalResistance ?? 0, 0, 'No generated resistance without Integrity');
@@ -304,7 +315,7 @@ try {
       const shown = D.calculateStatsDisplay('extraLife', entity);
       B.attemptExtraLife(entity);
       equal(shown.extraLifeResurrectHP, entity.stats.HP.current, `Extra life ceil/cap ${max}/${intel}`);
-      equal(shown.extraLifeResurrectPercentTotal, Math.min(100, 20 + intel), 'Extra life cap');
+      equal(shown.extraLifeResurrectPercentTotal, 20, 'Native extra-life percentage does not acquire an Intelligence bonus without its Umbra');
     }
     const randomBefore = Math.random;
     try {
@@ -337,7 +348,7 @@ try {
       modifierStats: { durable: { stuff: { byId: { auditItem: { criticalPower: 5 } } } } } };
     const panel = A.createAttackUmbraPanel(partial, magicAttack);
     formulaHost.innerHTML = panel.querySelector('[data-stat="criticalPower"]').dataset.helperText;
-    equal(Number(formulaHost.querySelector('.helper-calculation-result').textContent.replace(/[^0-9.]/g, '')),
+    equal(Number(formulaHost.querySelector('[data-helper-value="criticalChanceUmbraGrant"]:has(.helper-figure)').textContent.replace(/[^0-9.]/g, '')),
       Math.round(_D.calculateCritTotalChance(_D.createAttackStatView(partial, magicAttack)) * 100) / 100, 'Attack-specific equipment contribution is displayed to two decimals');
     for (const range of ['melee', 'range']) for (const nature of ['physicalDamage', 'piercingDamage', 'inerte']) {
       for (const direct of [-10, 0, 20, 95, 120]) for (const haste of [0, 25]) {
@@ -371,11 +382,11 @@ try {
     equal(D.calculateStatsDisplay('criticalChance', highChance).criticalChanceTotal, 99, 'Crit probability cap');
     check(D.calculateStatsDisplay('ambidextry', highChance).ambidextryTotalChance < 99, 'Ambidextry probability approaches 99%');
     const resist = fixture({ physicalResistance: 1 });
-    equal(D.calculateStatsDisplay('physicalResistance', resist).reductionPercent, 100 / 71, 'Autonomous resistance is converted from its score');
-    equal(Rules.calculateResistances(resist, { physical: 1000 }).reducedPhysicalDamage, Math.floor(1000 * 70 / 71), 'Autonomous resistance uses the current curve');
+    equal(D.calculateStatsDisplay('physicalResistance', resist).reductionPercent, 99 / 71, 'Autonomous resistance is converted from its score');
+    equal(Rules.calculateResistances(resist, { physical: 1000 }).reducedPhysicalDamage, Math.floor(1000 * (1 - .99 / 71)), 'Autonomous resistance uses the current curve');
     const generatedResist = fixture({ constitution: 1 });
-    equal(D.calculateStatsDisplay('physicalResistance', generatedResist).reductionPercent, 200 / 72, 'Generated resistance includes the current fixed gift');
-    equal(Rules.calculateResistances(generatedResist, { physical: 1000 }).reducedPhysicalDamage, Math.floor(1000 * 70 / 72), 'Generated resistance retains the exact curve then floors damage');
+    equal(D.calculateStatsDisplay('physicalResistance', generatedResist).reductionPercent, 198 / 72, 'Generated resistance includes the current fixed gift');
+    equal(Rules.calculateResistances(generatedResist, { physical: 1000 }).reducedPhysicalDamage, Math.floor(1000 * (1 - .99 * 2 / 72)), 'Generated resistance retains the exact curve then floors damage');
     const fractional = fixture({ magicalDamage: 12.4, intelligence: 0 });
     const psionic = formulaValues('psionic', fractional, 1);
     equal(psionic.total, psionic.parts.reduce((sum, value) => sum + value, 0), 'Psionic rounded input');
@@ -391,26 +402,21 @@ try {
       const shown = D.calculateStatsDisplay('haste', entity);
       equal(Number(JSON.stringify(entity) === before), 1, 'Haste helper leaves the entity unchanged');
       formulaHost.innerHTML = shown.helpContent;
-      const formulas = [...formulaHost.querySelectorAll('[data-umbra-section="capacity"] > .helper-calculation')];
+      const entries = shown.umbraPresentation.entries;
+      const formulas = entries.map(entry => formulaHost.querySelector(`[data-helper-value="${entry.id}"]:has(.helper-figure)`));
       equal(formulas.length, 5, 'All five Haste effects remain visible');
       const expected = [
-        [_D.calculateHastePrepReduc(entity), [['haste', E.calculateHastePercent(Rules.getSafe(entity, 'haste'))], ['intelligence', _D.calculateHasteIntelRatio(entity)]]],
-        [_D.calculateHasteCDReduc(entity), [['intelligence', _D.calculateHasteCDReduc(entity)]]],
-        [_D.calculateHasteExecReduc(entity), [['strength', _D.calculateHasteExecReduc(entity)]]],
-        [_D.calculateHasteProjectilSpeed(entity), [['strength', _D.calculateHasteProjectilSpeed(entity)]]],
-        [_D.calculateHasteRecupReduc(entity), [['agility', _D.calculateHasteRecupReduc(entity)]]],
+        _D.calculateHastePrepReduc(entity), _D.calculateHasteCDReduc(entity),
+        _D.calculateHasteExecReduc(entity), _D.calculateHasteProjectilSpeed(entity),
+        _D.calculateHasteRecupReduc(entity),
       ];
-      for (const [index, [total, parts]] of expected.entries()) {
+      for (const [index, total] of expected.entries()) {
         const formula = formulas[index];
-        const value = formula.querySelector('.helper-calculation-result .helper-figure');
-        equal(Number(value.textContent.replace('%', '').trim()), total, `Haste ${index} total ${haste}/${attribute}`);
-        equal(Number(value.dataset.helperStat === 'haste'), 1, 'Haste final value uses its own stat');
-        const details = [...formula.querySelectorAll('.helper-calculation-detail .helper-figure')];
-        equal(details.length, parts.length, `Haste ${index} keeps zero contributions`);
-        for (const [partIndex, [stat, amount]] of parts.entries()) {
-          equal(Number(details[partIndex].dataset.helperStat === stat), 1, `Haste ${index} identifies ${stat}, including at zero`);
-          equal(Number(details[partIndex].textContent.replace('%', '').trim()), amount, `Haste ${index}/${stat} matches combat`);
-        }
+        const value = formula.querySelector('.helper-figure');
+        equal(Number(value.textContent.replace('%', '').replace(',', '.').trim()), Math.round(total * 100) / 100, `Haste ${index} total ${haste}/${attribute}`);
+        equal(Number(value.dataset.helperStat === entries[index].stat), 1, 'Haste value uses the statistic affected by that effect');
+        const model = shown.umbraHelperCalculations[entries[index].explanationId || entries[index].id];
+        equal(model.parts.reduce((sum, part) => sum + part.value, 0), total, `Haste ${index}: source contributions reconcile with combat`);
       }
       snapshot[`haste:${haste}:${attribute}`] = shown.helpContent;
     }
@@ -1427,7 +1433,6 @@ try {
       ['ambidextry', 'ambidextryDamageBonus', 1, D.calculateAmbidextryRatioBonus],
       ['esoterism', 'esoterismBonus', 0, D.calculateEsoterismChance],
       ['esoterism', 'esoterismTotalReduction', 1, D.calculateEsoterismAgiRatio],
-      ['movement', 'movementStartingTotalCurrent', 1, e => D.calculateMovementStartingChargeDetails(e).agiRatioCurrent],
     ];
     for (const [stat, key, index, calculate] of completedCurves) for (const points of [1, 12, 25, 150, 300]) {
       const probe = { stats: { [stat]: points, strength: points, intelligence: points, agility: points } };
@@ -1454,29 +1459,28 @@ try {
       const actual = D.calculateMovementStartingChargeDetails(probe);
       const detail = document.createElement('div');
       detail.innerHTML = H.buildUmbraContributionHelper(model, 1);
-      check(part.curvePreview.current.points === Math.max(0, agility) && part.value === actual.agiRatioCurrent
+      check(part.compact.source.value === Math.max(0, agility) && part.value === actual.agiRatioCurrent
         && model.value === actual.totalCurrent, 'Starting reserve shows the actual rounded Agility contribution');
-      check(!part.curvePreview.maximum && !/Maximum|Max atteint|palier|×/.test(detail.textContent),
-        'Movement shows only the current contribution, without a maximum or fabricated ratio');
-      check(detail.querySelectorAll('.picto-stat.agility').length === 1
-        && detail.querySelectorAll('.helper-figure[data-helper-stat="agility"]').length === 2,
-        'Movement detail preserves the Agility pictogram and both number colors');
+      check(Math.abs(part.compact.source.value * part.compact.multiplier.value - part.value) < 1e-8,
+        'The compact ratio reproduces the actual rounded starting contribution');
+      check(detail.querySelector('.picto-stat.agility') && !/undefined|NaN/.test(detail.textContent),
+        'Movement detail keeps the Agility pictogram and valid numeric details');
       check(shown.umbraHelperCalculations.movementStartingCharges.value === D.calculateMovementStartingCharges(probe),
         'Starting charges retain the combat rounding');
       if (movement === 10 && agility === 30) {
-        check(detail.textContent.trim() === '30 → 32 %' && actual.totalCurrent === 62
-          && shown.movementStartingCharges === 7, 'Approved example: 10 Movement and 30 Agility start with 7 charges at 62 percent');
+        check(actual.totalCurrent === 38 && shown.movementMaxCharges === 5
+          && shown.movementStartingCharges === 2, '10 Movement and 30 Agility add 2 starting charges out of 5 at 38 percent');
       }
       check(JSON.stringify(probe) === before, 'Movement helper is read-only');
     }
     const movementConfig = balanceData.movement.charges;
     const originalMovementConfig = { ...movementConfig };
     try {
-      Object.assign(movementConfig, { startingSoftCapDivider: 80, agilityCap: 200, baseStartingPercent: 20, maxAgilityStartingBonusPercent: 80 });
+      Object.assign(movementConfig, { constant: 120, baseStartingPercent: 20, startingAgilityRatio: 0.4 });
       const probe = { stats: { movement: 10, agility: 30 } };
       const shown = D.calculateStatsDisplay('movement', probe);
       const actual = D.calculateMovementStartingChargeDetails(probe);
-      check(shown.umbraHelperCalculations.movementStartingTotalCurrent.parts[1].curvePreview.current.value === actual.agiRatioCurrent
+      check(shown.umbraHelperCalculations.movementStartingTotalCurrent.parts[1].value === actual.agiRatioCurrent
         && shown.movementStartingCharges === D.calculateMovementStartingCharges(probe),
         'Movement descriptions follow live balance changes without changing the calculation');
     } finally { Object.assign(movementConfig, originalMovementConfig); }

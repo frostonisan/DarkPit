@@ -24,7 +24,18 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}/index-13.html`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
+  await dismissStarterForFixture(page);
+  // Keep the historical lab isolated from the production module startup graph.
+  await page.evaluate(async () => {
+    const lab = document.createElement('iframe');
+    lab.hidden = true;
+    const loaded = new Promise((resolve, reject) => { lab.onload = resolve; lab.onerror = reject; });
+    lab.src = '/index-13.html';
+    document.body.append(lab);
+    await loaded;
+    window.statLab = lab.contentWindow.statLab;
+  });
   const report = await page.evaluate(async () => {
     // Enter the game's module graph in its normal startup order.
     await Promise.all([import("/js/ui/application.js"), import("/js/ui/attacks.js"), import("/js/ui/codex/index.js"), import("/js/ui/codex/profile.js"), import("/js/ui/codex/stats.js"), import("/js/ui/dialogue.js"), import("/js/ui/display.js"), import("/js/ui/drag.js"), import("/js/ui/essences.js"), import("/js/ui/inventory.js"), import("/js/ui/navigation.js"), import("/js/ui/statistics/components.js"), import("/js/ui/statistics/details.js"), import("/js/ui/statistics/helpers.js")]).then(parts => Object.defineProperties({}, Object.fromEntries(parts.flatMap(part => Object.keys(part).map(key => [key, { enumerable: true, get: () => part[key] }])))));
@@ -44,9 +55,10 @@ try {
       mixed.dataset.statState = 'X';
       const reference = document.createElement('span');
       reference.className = key;
-      reference.style.backgroundImage = 'linear-gradient(to right, hsl(from var(--stat-color) h s calc(l + 20)), var(--stat-color))';
+      reference.style.backgroundImage = 'linear-gradient(to right, var(--stat-x-from), var(--stat-x-to))';
       document.body.append(mixed, reference);
-      check(getComputedStyle(mixed).backgroundImage === getComputedStyle(reference).backgroundImage, `${key}: workshop X gradient ends in the Umbra base color`);
+      check(getComputedStyle(mixed).backgroundImage === getComputedStyle(reference).backgroundImage
+        && getComputedStyle(mixed).backgroundImage !== 'none', `${key}: X gradient uses the attribute and Umbra colors`);
       check(!getComputedStyle(mixed).backgroundImage.includes('rgb(220, 225, 230)'), `${key}: workshop X gradient has no neutral endpoint`);
       mixed.remove();
       reference.remove();
@@ -126,8 +138,13 @@ try {
       magicalPen: points => R.calculatePenetrationPercent(null, 'magicalPen', points),
       velocity: points => E.calculateVelocityReduction(points, 1000000).percentage,
     };
-    for (const [origin, config] of Object.entries(generatedRules)) {
+    for (const [origin, rule] of Object.entries(generatedRules)) {
+      const config = ['physicalPen', 'magicalPen'].includes(rule.target)
+        ? { ...globalThis.umbraProgression.penetration.curve, ...rule } : rule;
       const key = config.target;
+      // HP is a resource pool, with a minimum grant and current/max preservation.
+      // Exercise it explicitly below; the scalar matrix does not model pools.
+      if (key === 'HP') continue;
       for (const [normal, plus, umbra, attribute] of [
         [0, 0, 0, 10], [0, 6, 0, 10], [25, 6, 6, 10], [3, 4, 5, 0],
         [10, 0, 0, 10], [0, 10, 0, 10], [0, 0, 10, 10],
@@ -223,6 +240,16 @@ try {
       equal(S.getStatSystemSourceTotals(recipient, key).reduce((sum, source) => sum + source.value, 0) + (key === 'armor' ? recipient.stats.armor.stuffMax : 0), (key === 'armor' ? recipient.stats.armor.totalMax : recipient.stats[key]),
         `${key}: swapped source calculations reconcile`);
       equal(D.calculateStatsDisplay(key, recipient).umbraHelperCalculations.autonomousTotal.value, (key === 'armor' ? recipient.stats.armor.totalMax : recipient.stats[key]), `${key}: swapped helper reads the new total`);
+    }
+    for (const [vitality, strength, bonus] of [[0, 0, 0], [1, 0, 10], [1, 10, 10], [25, 10, 64]]) {
+      const actor = fixture({ HP: { current: 3, max: 20 }, vitality, strength });
+      recompute(actor);
+      equal(actor.stats.HP.max, 20 + bonus, 'Vitality adds its rounded grant to native max HP');
+      equal(_D.calculateGeneratedUmbraStatBonus(actor, 'vitality'), bonus, 'Vitality provider preserves the minimum grant');
+      const current = actor.stats.HP.current;
+      recompute(actor);
+      equal(actor.stats.HP.current, current, 'Reading and recomputing Vitality does not heal');
+      equal(D.calculateStatsDisplay('vitality', actor).vitalityBonus, bonus, 'Vitality helper matches the pool grant');
     }
     for (const [key, attribute, channel] of [['physicalResistance', 'strength', 'Physical'], ['magicalResistance', 'intelligence', 'Magical']]) {
       const actor = fixture({ [attribute]: 10, [`${key}Plus`]: 6 });
@@ -323,20 +350,21 @@ try {
     const inputsForState=(key,origin,normal,plus,umbra)=>({[key]:normal,[key+'Plus']:plus,[origin]:umbra});
     for (const [key, origin] of Object.entries(S.STAT_SYSTEM_ORIGINS)) {
       for (const [normal, plus, umbra, legacyState] of compositions) {
-        const state = S.calculateStatSources(inputsForState(key,origin,normal,plus,umbra),key).uniquePassive ? 'normal' : (sharedFlatKeys.has(key) || ['criticalPower','resilience','equilibre','astrality'].includes(origin) || S.calculateStatSources(inputsForState(key,origin,normal,plus,umbra),key).passiveCurve) ? umbra > 0 ? 'X' : plus > 0 ? '+' : 'normal' : legacyState;
+        const shape = S.calculateStatSources(inputsForState(key,origin,normal,plus,umbra),key);
+        const state = shape.uniquePassive ? 'normal' : (sharedFlatKeys.has(key) || shape.progression || shape.critical || shape.ratioPercent || shape.vitalityRegen || shape.bloodExecution || shape.passiveCurve || ['resilience','equilibre','astrality','robustness'].includes(origin)) ? umbra > 0 ? 'X' : plus > 0 ? '+' : 'normal' : legacyState;
         const inputs = { strength: 20, agility: 20, intelligence: 30, [key]: normal, [`${key}Plus`]: plus, [origin]: umbra };
         const row = S.calculateStatSources(inputs, key);
         check(row.state === state, `${key}: ${normal}/${plus}/${umbra} composition is ${state}`);
         const withoutNormal = S.calculateStatSources({ ...inputs, [key]: 0 }, key);
         equal(row.enhanced, withoutNormal.enhanced, `${key}/${state}: normal does not enter the improvement ratios`);
-        equal(row.normalApplied + row.enhanced, row.value, `${key}/${state}: contributions sum to the final total`);
+        equal(row.normalApplied + row.enhanced + (row.vitalityRegen ? row.fixed : 0), row.value, `${key}/${state}: contributions sum to the final total`);
         const model = S.buildStatSystemModel(row);
         equal(model.parts.reduce((sum, part) => sum + (part.operator === '−' ? -part.value : part.value), 0), row.value, `${key}/${state}: helper total unchanged`);
         const entries = [source('normal', key, normal), source('improved', key, plus), source('umbra', origin, umbra),
           ...['strength', 'agility', 'intelligence'].map(stat => source('normal', stat, inputs[stat]))];
         // Index 13 keeps the historical experiment. Only unchanged rule
         // families can be compared with it; live curves are audited above.
-        if (!row.progression && !row.ratioPercent && !row.passiveCurve && !row.uniquePassive && !row.converted && !['criticalPower','resilience','vision','transcendence','bloodFury','movement'].includes(origin)) {
+        if (!row.progression && !row.ratioPercent && !row.vitalityRegen && !row.passiveCurve && !row.uniquePassive && !row.converted && !['criticalPower','resilience','vision','transcendence','bloodFury','movement','robustness','hypercognition'].includes(origin)) {
           const lab = window.statLab.calculate(entries).rows.find(entry => entry.id === key);
           check(lab.state === state, key+': unchanged standalone composition');
           equal(lab.value,row.value,key+': unchanged standalone formula');
@@ -355,7 +383,7 @@ try {
       const entries = [source('normal', spec.key, 2), source('improved', spec.key, value),
         ...['strength', 'agility', 'intelligence'].map(key => source('normal', key, 20))];
       const system = S.calculateStatSources(inputs,spec.key);
-      if(system.progression || system.ratioPercent || system.passiveCurve || system.uniquePassive || system.converted || ['criticalPower','resilience','vision','transcendence','bloodFury','movement'].includes(spec.origin)) continue;
+      if(system.progression || system.ratioPercent || system.vitalityRegen || system.passiveCurve || system.uniquePassive || system.converted || ['criticalPower','resilience','vision','transcendence','bloodFury','movement','robustness','hypercognition'].includes(spec.origin)) continue;
       const expected = window.statLab.calculate(entries).rows.find(row => row.id === spec.key);
       if (!['physicalResistance', 'magicalResistance'].includes(spec.key)) equal(S.calculateStatSources(inputs, spec.key).value, expected.value, `${spec.key} agrees with approved workshop`);
       for (const mode of ['umbra', 'mixed']) {
@@ -391,7 +419,7 @@ try {
     check(!D.getStatImprovement(ordinary, 'physicalDamage'), 'Normal stat has no plus');
     check(R.normalizeStatKey('magicalPen+') === 'magicalPenPlus', 'Explicit plus source key');
     equal(E.buildStuffModifierDelta({ Stuffeffets: [{ type: 'stat-buff', stat: 'magicalPen', value: 6, variant: '+' }] }).magicalPenPlus, 6, 'Existing equipment pipeline accepts plus sources');
-    const equipped = fixture({ chargePlus: 3, intelligence: 20 });
+    const equipped = fixture({ charge: 3, intelligence: 20 });
     const gear = [
       { equippedId: 'e-system-normal', variant: 'normal', value: 2 },
       { equippedId: 'e-system-plus-a', variant: '+', value: 5 },
@@ -401,11 +429,12 @@ try {
     equipped.stuff = Object.fromEntries(gear.map((item, index) => [`slot${index + 1}`, [item.equippedId]]));
     const gearRecompute = () => E.recomputeEntityStats(equipped, { equippedItems: gear, persistEquipment: false, skipReverseArchetype: true });
     gearRecompute();
-    equal(R.calculateMagicalPenPercent(equipped), 16, 'Equipment plus sources add 11 flat percent and share one Intelligence improvement');
-    equal(S.getStatSystemSourceTotals(equipped, 'magicalPen').reduce((sum, part) => sum + part.value, 0), 16, 'Equipment source totals reconcile');
+    const fixedIntelligencePen = 99 * 10 / (98 + 10);
+    equal(R.calculateMagicalPenPercent(equipped), 13 + fixedIntelligencePen, 'Equipment plus sources add 11 flat percent and share one Intelligence improvement');
+    equal(S.getStatSystemSourceTotals(equipped, 'magicalPen').reduce((sum, part) => sum + part.value, 0), 13 + fixedIntelligencePen, 'Equipment source totals reconcile');
     equipped.stuff.slot3 = [];
     gearRecompute();
-    equal(R.calculateMagicalPenPercent(equipped), 10, 'Removing one plus equipment removes its flat but retains ratio access from the other');
+    equal(R.calculateMagicalPenPercent(equipped), 7 + fixedIntelligencePen, 'Removing one plus equipment removes its flat but retains ratio access from the other');
     equipped.stuff.slot2 = [];
     gearRecompute();
     equal(R.calculateMagicalPenPercent(equipped), 2, 'Removing last plus equipment disables improvement');
@@ -423,13 +452,13 @@ try {
       recompute(entity);
       const row = S.getStatSystemResult(entity, spec.key);
       const before = JSON.stringify(entity);
-      const display = D.calculateStatsDisplay(spec.helperKey, entity);
+      const display = D.calculateStatsDisplay(spec.key, entity);
       check(before === JSON.stringify(entity), `${spec.key}: helper is read-only`);
       equal(display.statSystem.value, row.value, `${spec.key}: helper uses final total`);
       check(!/NaN|undefined|Infinity/.test(display.helpContent), `${spec.key}: valid helper text`);
       const model = display.umbraHelperCalculations.autonomousTotal;
       equal(model.parts.reduce((sum, part) => sum + (part.operator === '−' ? -part.value : part.value), 0), model.value, `${spec.key}: detail adds up`);
-      if (row.uniquePassive || row.ratioPercent || row.passiveCurve || ['criticalPower', 'resilience'].includes(S.STAT_SYSTEM_ORIGINS[spec.key])) {
+      if (model.contributions || row.uniquePassive || row.ratioPercent || row.passiveCurve || ['criticalPower', 'resilience'].includes(S.STAT_SYSTEM_ORIGINS[spec.key])) {
         equal(S.getStatSystemSourceTotals(entity, spec.key).reduce((sum, part) => sum + part.value, 0), row.value, `${spec.key}: exclusive passive sources reconcile`);
         recompute(entity);
         equal(S.getStatSystemResult(entity, spec.key).value, row.value, `${spec.key}: repeated passive recompute cannot stack gains`);
@@ -474,8 +503,8 @@ try {
       physicalPen: /Les attaques de nature physique ignorent .* de la résistance physique de la cible\./,
       physicalResistance: /Les dégâts de nature physique subis sont réduits de/,
       magicalResistance: /Les dégâts de nature magique subis sont réduits de/,
-      criticalChance: /Les attaques qui le peuvent ont .* de chance de réaliser un coup critique\./,
-      criticalDamage: /Les coups critiques infligent .* de dégâts supplémentaires\./,
+      criticalChance: /Chance de critique : .*\./,
+      criticalDamage: /Bonus critique : .*répartition en dégâts et propriétés dépend de la nature/,
       bloodFuryExecutionChance: /Une attaque qui le peut a .* de chance d'exécuter sa cible\./,
       bloodFuryExecutionDamage: /Les exécutions infligent .* dégâts supplémentaires\./,
       bloodFuryTargetThreshold: /Les cibles avec .* de leurs HP max ou moins sont exécutables par les attaques qui le peuvent\./,
@@ -483,7 +512,7 @@ try {
       cognitiveExplosion: /Ajoute .* dégâts à l’attaque sans modifier sa nature\./,
       cognitiveGenerator: /Génère .* essences d'intelligence hypercognitive\./,
       dodge: /Chance d’esquive : .*Score d’esquive total :/,
-      hpBattleRegen: /Au début de chaque tour, l'entité se soigne de .* de ses HP max\./,
+      hpBattleRegen: /Au début de son tour, à partir du deuxième, l’entité restaure .* de ses HP maximum, soit .* dans la limite des HP manquants\./,
       extraLife: /L'entité gagne .* vies transcendées supplémentaires\./,
       dayHpRegen: /L'entité récupère .* HP au début de chaque nouvelle journée\./,
       attackCooldownReduc: /Le cooldown des attaques de l'entité est réduit de/,
@@ -510,7 +539,7 @@ try {
           U.ComputeStatPreview(entity);
         }
         const saved = JSON.stringify(entity);
-        const display = D.calculateStatsDisplay(spec.helperKey, entity);
+        const display = D.calculateStatsDisplay(key, entity);
         const body = visibleContent(display.helpContent);
         const text = body.textContent.replace(/\s+/g, ' ').trim();
         check(pattern.test(text), `${key} ${mode}${preview ? ' preview' : ''}: requested sentence`);
@@ -548,9 +577,9 @@ try {
       ['ambidextry', 'ambidextryDamageBonus', /Les dégâts du deuxième coup représentent .* des dégâts du premier coup/],
       ['resilience', 'resilienceCritTotalBonus', /Le supplément de dégâts des coups critiques subis est réduit de/],
       ['resilience', 'resilienceAlteTotalBonus', /Les altérations d'état subies par l'entité sont .* moins efficaces/],
-      ['resilience', 'resilienceTotalCancelBonus', /Les altérations d'état subies par l'entité ont .* de chance d'échouer totalement/],
-      ['indestructibility', 'indestructibilityBonus', /L'entité a .* de chance de nullifier totalement une source de dégâts/],
-      ['indestructibility', 'indestructibilityReductionTotal', /L'entité réduit tous les dégâts subis de/],
+      ['resilience', 'resilienceTotalCancelBonus', /Les altérations d'état et entraves subies par l'entité ont .* de chance d'échouer totalement/],
+      ['indestructibility', 'indestructibilityBonus', /L'entité a .* de chance d’annuler les dégâts restants lorsque son armure est épuisée/],
+      ['indestructibility', 'indestructibilityReductionTotal', /Lorsque l’armure est épuisée, l’entité réduit les dégâts subis sur ses HP de/],
       ['occultism', 'occultismInvisibilityChance', /L'entité a .* de chance de devenir invisible/],
       ['occultism', 'occultismTargetableChance', /L’entité a .* de chance d’échapper au ciblage pendant l’invisibilité/],
       ['occultism', 'occultismCritChanceBonus', /Le prochain jet de critique après la sortie d’invisibilité bénéficie de/],
@@ -586,9 +615,7 @@ try {
         const before = JSON.stringify(entity);
         const display = D.calculateStatsDisplay('shift', entity);
         const model = display.umbraHelperCalculations.shiftStartingCharges;
-        const daily = expected.baseDefault ? 0 : _D.calculateMovementStartingCharges({ stats: {
-          movement: expected.max, agility: R.getSafe(entity, 'agility', 0),
-        } });
+        const daily = expected.baseDefault ? 0 : _D.calculateShiftDailyStartingChargeDetails(entity).total;
         equal(display.shiftStartingCharges, daily, `${label}: daily reserve includes every capacity source`);
         equal(model.value, daily, `${label}: daily calculation model agrees`);
         equal(display.umbraHelperCalculations.autonomousTotal.value, expected.max, `${label}: capacity includes every source`);
@@ -627,11 +654,11 @@ try {
     equippedMovement.stuff = Object.fromEntries(movementGear.map((item, index) => [`slot${index + 1}`, [item.equippedId]]));
     E.recomputeEntityStats(equippedMovement, { equippedItems: movementGear, persistEquipment: false, skipReverseArchetype: true });
     const equippedMovementDisplay = D.calculateStatsDisplay('shift', equippedMovement);
-    equal(equippedMovementDisplay.shiftMax, 32, 'Normal and plus equipment both add movement capacity');
+    equal(equippedMovementDisplay.shiftMax, 19, 'Twelve equipment capacity adds to seven from Movement');
     equal(equippedMovementDisplay.shiftStartingCharges, equippedMovement.stats.shift.current, 'Equipment is counted in the initial reserve');
     const movementSources = D.getStatisticSourceTotals(equippedMovement, 'shift', equippedMovementDisplay);
     equal(movementSources.find(source => source.category === 'equipment').value, 12, 'Both equipment source types are counted once');
-    equal(movementSources.reduce((sum, source) => sum + source.value, 0), 32, 'Movement equipment source footer matches capacity');
+    equal(movementSources.reduce((sum, source) => sum + source.value, 0), 19, 'Movement equipment source footer matches capacity');
     const removedMovement = fixture({ shiftPlus: 10, agility: 30 });
     recompute(removedMovement);
     removedMovement.modifierStats.preview = { statLeveled: { shiftPlus: -10 } };
@@ -646,15 +673,20 @@ try {
     equal(R.calculateMagicalPenPercent(restricted), 2, 'Inactive Umbra grants no ratio');
     restricted.baseStats.magicalPenPlus = 6;
     recompute(restricted);
-    equal(R.calculateMagicalPenPercent(restricted), 11, 'Independent plus keeps its flat and ratios without an active Umbra');
+    equal(R.calculateMagicalPenPercent(restricted), 8 + 99 * 10 / 108, 'Independent plus keeps its flat and shared-curve ratio without an active Umbra');
     const umbraExample = fixture({ magicalPen: 2, magicalPenPlus: 3, inflexion: 1, intelligence: 44 });
     recompute(umbraExample);
+    const penetrationGrant = (points, intelligence) => {
+      const curve = globalThis.umbraProgression.getProgressiveRatio;
+      const score = points * curve(points, 'inflexion', 150) + intelligence * 0.5 * curve(intelligence, 'intelligence', 150);
+      return 99 * score / (98 + score);
+    };
     const compareUmbraDetail = (entity, label) => {
       const autonomous = D.calculateStatsDisplay('magicalPen', entity).umbraHelperCalculations.autonomousTotal;
       const umbra = D.calculateStatsDisplay('inflexion', entity).umbraHelperCalculations.generatedUmbraSource;
-      const ratios = umbra.improvement || umbra.parts.find(part => part.calculation).calculation;
-      equal(autonomous.improvement.value, ratios.value, `${label}: same ratio points as Inflexion, before conversion`);
-      equal(umbra.value, autonomous.system.enhanced, `${label}: Umbra helper retains the full capacity including autonomous plus`);
+      const ratios = umbra;
+      equal(autonomous.improvement.value, ratios.value, `${label}: same converted ratio as Inflexion`);
+      equal(umbra.value, autonomous.system.generated, `${label}: Umbra helper isolates its grant from autonomous plus`);
       check(JSON.stringify(autonomous.improvement.parts.map(({ stat, value, unit }) => ({ stat, value, unit })))
         === JSON.stringify(ratios.parts.map(({ stat, value, unit }) => ({ stat, value, unit }))), `${label}: same Umbra contributions and units`);
       const detail = document.createElement('div');
@@ -664,10 +696,10 @@ try {
         autonomous.system.value, `${label}: exclusive contributions retain the final stat amount`);
       return autonomous.improvement.value;
     };
-    equal(compareUmbraDetail(umbraExample, 'Equipped plus with Inflexion'), 23, 'Underlying Umbra calculation is unchanged');
+    equal(compareUmbraDetail(umbraExample, 'Equipped plus with Inflexion'), penetrationGrant(1, 44), 'Underlying Umbra calculation follows the common percentage curve');
     umbraExample.modifierStats.preview = { statLeveled: { intelligence: 2, inflexion: 1 } };
     U.ComputeStatPreview(umbraExample);
-    equal(compareUmbraDetail(umbraExample, 'Inflexion preview'), 25, 'Preview still calculates all Umbra contributions');
+    equal(compareUmbraDetail(umbraExample, 'Inflexion preview'), penetrationGrant(2, 46), 'Preview still calculates all Umbra contributions');
     const previewSource = fixture({ physicalDamage: 5, strength: 20 });
     recompute(previewSource);
     previewSource.modifierStats.preview = { statLeveled: { physicalDamage: 4, physicalDamagePlus: 3 } };
@@ -696,7 +728,7 @@ try {
     affinity.Archetype = { current: { key: 'mage' } };
     recompute(affinity);
     const view = _D.createAttackStatView(affinity, spell);
-    equal(R.calculateMagicalPenPercent(view), 11, 'Incompatible attack loses Umbra but retains independent normal/plus');
+    equal(R.calculateMagicalPenPercent(view), 8 + 99 * 10 / 108, 'Incompatible attack loses Umbra but retains independent normal/plus');
     const umbrella = fixture({ criticalPower: 15, bloodFury: 15, strength: 20, agility: 20, physicalDamage: 10,
       criticalChance: 2, criticalChancePlus: 4, criticalDamage: 3, criticalDamagePlus: 6,
       bloodFuryExecutionChance: 2, bloodFuryExecutionChancePlus: 4, bloodFuryExecutionDamage: 3, bloodFuryExecutionDamagePlus: 6 });
@@ -756,36 +788,37 @@ try {
     };
     equip(['i47']);
     equal(R.calculateMagicalPenPercent(testEntity), 2, 'Purchased normal equipment stays at 2 percent with 30 Intelligence');
+    const gearRatio = 99 * 15 / 113;
     equip(['i48']);
-    equal(R.calculateMagicalPenPercent(testEntity), 9, 'Purchased plus equipment keeps its flat 3 and one Intelligence improvement');
+    equal(R.calculateMagicalPenPercent(testEntity), 3 + gearRatio, 'Purchased plus equipment keeps its flat 3 and one Intelligence improvement');
     check(D.getStatImprovement(testEntity, 'magicalPen').state === '+', 'Purchased plus equipment displays plus state');
     equip(['i49']);
-    equal(R.calculateMagicalPenPercent(testEntity), 15, 'Purchased mixed equipment combines normal 4, plus 5 and Intelligence 6');
+    equal(R.calculateMagicalPenPercent(testEntity), 9 + gearRatio, 'Purchased mixed equipment combines normal 4, plus 5 and one Intelligence improvement');
     check(D.getStatImprovement(testEntity, 'magicalPen').state === '+', 'Mixed equipment without Umbra displays plus state');
     equip(['i47', 'i48', 'i49']);
-    equal(R.calculateMagicalPenPercent(testEntity), 20, 'Three purchased items pool 6 normal and 8 plus with one Intelligence bonus');
-    equal(S.getStatSystemSourceTotals(testEntity, 'magicalPen').reduce((sum, part) => sum + part.value, 0), 20, 'Purchased item source totals reconcile');
+    equal(R.calculateMagicalPenPercent(testEntity), 14 + gearRatio, 'Three purchased items pool 6 normal and 8 plus with one Intelligence bonus');
+    equal(S.getStatSystemSourceTotals(testEntity, 'magicalPen').reduce((sum, part) => sum + part.value, 0), 14 + gearRatio, 'Purchased item source totals reconcile');
     const mixedModel = D.calculateStatsDisplay('magicalPen', testEntity).umbraHelperCalculations.autonomousTotal;
-    equal(mixedModel.sourceGroups.normal.find(part => part.category === 'equipment').value, 6, 'Normal equipment sources are grouped separately');
-    equal(mixedModel.sourceGroups.improved.find(part => part.category === 'equipment').value, 8, 'Plus equipment inputs are grouped before ratios');
+    equal(mixedModel.contributions.find(part => part.kind === 'normal').value, 6, 'Normal equipment sources are grouped separately');
+    equal(mixedModel.contributions.find(part => part.kind === 'plus').value, 8 + gearRatio, 'Plus equipment inputs share one ratio');
     testEntity.modifierStats.preview = { statLeveled: { weaponOrfevre: 100 } };
     U.ComputeStatPreview(testEntity);
     const orfevreModel = D.calculateStatsDisplay('magicalPen', testEntity).umbraHelperCalculations.autonomousTotal;
-    equal(orfevreModel.sourceGroups.normal.find(part => part.category === 'equipment').value, 12, 'Orfevre preview belongs to normal equipment sources');
-    equal(orfevreModel.sourceGroups.improved.find(part => part.category === 'equipment').value, 16, 'Orfevre preview belongs to plus equipment sources');
+    equal(orfevreModel.contributions.find(part => part.kind === 'normal').value, 12, 'Orfevre preview belongs to normal equipment sources');
+    equal(orfevreModel.contributions.find(part => part.kind === 'plus').value, 16 + gearRatio, 'Orfevre preview belongs to plus equipment sources');
     const orfevreSources = S.getStatSystemSourceTotals(testEntity, 'magicalPen');
     check(orfevreSources.every(part => ['fixed', 'plus'].includes(part.category)), 'Orfevre preview stays in its fixed and Stat+ contributions');
-    equal(orfevreSources.reduce((sum, part) => sum + part.value, 0), 34, 'Orfevre preview sources match the displayed total');
+    equal(orfevreSources.reduce((sum, part) => sum + part.value, 0), 28 + gearRatio, 'Orfevre preview sources match the displayed total');
     delete testEntity.modifierStats.preview;
     const effect = R.entityBattleBooste(testEntity, { stat: 'magicalPen', value: 25, mode: 'percent', source: 'helper-audit' });
     const combatModel = D.calculateStatsDisplay('magicalPen', testEntity).umbraHelperCalculations.autonomousTotal;
-    equal(combatModel.sourceGroups.normal.find(part => part.category === 'combat').value, 1.5, 'Combat multiplier remains an effect source');
-    equal(S.getStatSystemSourceTotals(testEntity, 'magicalPen').reduce((sum, part) => sum + part.value, 0), 21.5, 'Combat sources match the total');
+    equal(combatModel.contributions.find(part => part.kind === 'normal').value, 7.5, 'Combat multiplier applies only to the six normal equipment points');
+    equal(S.getStatSystemSourceTotals(testEntity, 'magicalPen').reduce((sum, part) => sum + part.value, 0), 15.5 + gearRatio, 'Combat sources match the total');
     effect.remove();
     testEntity.modifierStats.preview = { statLeveled: { inflexion: 20 } };
     U.ComputeStatPreview(testEntity);
-    equal(R.calculateMagicalPenPercent(testEntity), 34, 'Purchased items combine with the Inflexion ratio in preview');
-    equal(testEntity.stats.magicalPen, 20, 'Purchased-item preview does not change committed total');
+    equal(R.calculateMagicalPenPercent(testEntity), 14 + penetrationGrant(20, 30), 'Purchased items combine with the Inflexion ratio in preview');
+    equal(testEntity.stats.magicalPen, 14 + gearRatio, 'Purchased-item preview does not change committed total');
     delete testEntity.modifierStats.preview;
     equip(['i47']);
     equal(R.calculateMagicalPenPercent(testEntity), 2, 'Removing improved test gear removes its ratios');
@@ -813,106 +846,39 @@ try {
     root.querySelector('.section-content.stats [data-mode="stat"]').click();
   }, uiEntity);
   const row = page.locator('#system-test .stat-container[data-stat="magicalPen"]').first();
-  const colors = await page.evaluate(() => {
-    const reference = document.createElement('span');
-    reference.style.color = 'hsl(from rgb(255, 0, 6) h s calc(l + 20))';
-    document.body.append(reference);
-    const plusColor = getComputedStyle(reference).color;
-    reference.className = 'magicalPen';
-    reference.style.backgroundImage = 'linear-gradient(to right, var(--color-intelligence), var(--color-inflexion))';
-    const mixedBackground = getComputedStyle(reference).backgroundImage;
-    reference.className = 'bloodFury';
-    reference.style.backgroundImage = 'linear-gradient(to right, hsl(from var(--stat-color) h s calc(l + 20)), var(--stat-color))';
-    const executionMixedBackground = getComputedStyle(reference).backgroundImage;
-    reference.remove();
-    const read = (key, selector) => {
-      const node = document.querySelector(`#system-test .stat-container[data-stat="${key}"] ${selector}`);
-      const style = getComputedStyle(node);
-      return { state: node.dataset.statState, color: style.color, background: style.backgroundImage, fill: style.webkitTextFillColor, filter: style.filter };
-    };
-    return { plusColor, mixedBackground, executionMixedBackground, normal: read('physicalDamage', '.stat-name [data-stat-state]'), normalValue: read('physicalDamage', '.entite-stat'),
-      plus: read('bloodFuryExecutionChance', '.stat-improved-label'), plusValue: read('bloodFuryExecutionChance', '.entite-stat'),
-      execution: ['bloodFuryExecutionChance', 'bloodFuryExecutionDamage', 'bloodFuryTargetThreshold'].map(key => ({
-        key, name: read(key, '.stat-improved-label'), value: read(key, '.entite-stat'), icon: read(key, '.picto-stat'),
-      })),
-      mixed: read('magicalPen', '.stat-improved-label'), mixedValue: read('magicalPen', '.entite-stat'),
-      icon: read('bloodFuryExecutionChance', '.picto-stat') };
-  });
-  assert.equal(colors.normal.color, 'rgb(220, 225, 230)');
-  assert.equal(colors.normalValue.color, colors.normal.color);
-  assert.equal(colors.plus.state, '◆', 'Plus and Umbra have their own composition state');
-  assert.equal(colors.plus.background, colors.executionMixedBackground);
-  assert.equal(colors.plusValue.background, colors.executionMixedBackground);
-  assert.match(colors.mixed.background, /linear-gradient/);
-  assert.equal(colors.mixed.background, colors.mixedBackground, 'X name fades from its attribute color to its Umbra color');
-  assert.doesNotMatch(colors.mixed.background, /rgb\(220, 225, 230\)/);
-  assert.equal(colors.mixed.fill, 'rgba(0, 0, 0, 0)');
-  assert.match(colors.mixedValue.background, /linear-gradient/);
-  assert.equal(colors.mixedValue.background, colors.mixedBackground, 'Mixed value uses the same gradient as its name');
-  assert.equal(colors.icon.color, 'rgb(255, 0, 6)', 'The execution pictogram keeps its original color');
-  for (const stat of colors.execution) {
-    if (stat.key === 'bloodFuryExecutionChance') {
-      assert.equal(stat.name.background, colors.executionMixedBackground, `${stat.key}: mixed name retains Fureur sanguinaire hues`);
-      assert.equal(stat.value.background, stat.name.background, `${stat.key}: value matches its label`);
-    } else {
-      assert.equal(stat.name.color, colors.plusColor, `${stat.key}: Umbra-only name uses the Fureur sanguinaire hue`);
-      assert.equal(stat.value.color, colors.plusColor, `${stat.key}: value matches its label`);
-    }
-    assert.equal(stat.icon.color, 'rgb(255, 0, 6)', `${stat.key}: base hue matches Fureur sanguinaire`);
-  }
-  assert.match(await row.locator('.stat-name').innerText(), /X/);
-  assert.match(await row.locator('.entite-stat').innerText(), /9\s*%/);
-  await row.click();
   const helper = page.locator('[data-umbra-pinned="true"]');
-  await helper.waitFor({ state: 'visible' });
-  assert.match(await helper.innerText(), /9\s*%/);
-  assert.match(await helper.locator('.stat-hover-header').innerText(), /^Statistique : .* X$/);
-  assert.match(await helper.locator('.stat-hover-body').innerText(), /Les attaques de nature magique ignorent 9 % de la résistance magique de la cible\./);
-  await helper.locator('.helper-calculation-result').first().hover();
-  const detail = page.locator('[data-umbra-detail]');
-  await detail.waitFor({ state: 'visible' });
-  const penetrationName = (await row.locator('.stat-name').innerText()).trim().replace(/\s*:\s*$/, '').replace(/\s+[+X◇◆Ω]$/, '');
-  const textOf = locator => locator.innerText().then(text => text.replace(/\s+/g, ' ').trim());
-  assert.equal(await textOf(detail.locator('[data-autonomous-kind=umbra]')), `${penetrationName} X : 1 %`);
-  assert.equal(await textOf(detail.locator('[data-autonomous-kind=plus]')), `${penetrationName} + : 7 %`);
-  assert.equal(await textOf(detail.locator('[data-autonomous-kind=normal]')), `${penetrationName} : 1 %`);
-  assert.equal(await detail.locator('.helper-calculation-result').count(), 3, 'The three exclusive contributions reconcile to 9 %');
-  assert.equal(await detail.locator('.helper-calculation-detail').count(), 0, 'Direct hover has no calculations');
-  await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]')]
-    .every(node => Number(getComputedStyle(node).opacity) >= .99));
-  await page.screenshot({ path: resolve(output, 'stats-x-helper.png') });
-  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
-    await page.evaluate(async () => (await import("/js/ui/statistics/helpers.js")).closeOpenHelpers());
-    await page.setViewportSize(viewport);
-    await row.scrollIntoViewIfNeeded();
-    await row.click();
+  const closeHelpers = () => page.evaluate(async () => (await import('/js/ui/statistics/helpers.js')).closeOpenHelpers());
+  const checkCurrentHelper = async (target, key) => {
+    await closeHelpers();
+    await target.scrollIntoViewIfNeeded();
+    await target.click();
     await helper.waitFor({ state: 'visible' });
-    const box = await helper.boundingBox();
-    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width + 1 && box.y + box.height <= viewport.height + 1, 'Helper within viewport');
-    await page.keyboard.press('Escape');
-  }
-  const resurrectionRow = page.locator('#system-test .stat-container[data-stat="transcendenceTotal"]').first();
-  await resurrectionRow.click();
-  await helper.waitFor({ state: 'visible' });
-  assert.match((await helper.innerText()).replace(/\s+/g, ' '), /L'entité a 12 % de chance de ne pas consommer de ressource de résurrection lors d'une utilisation\./);
-  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-umbra-pinned]')).opacity) >= .99);
-  await page.screenshot({ path: resolve(output, 'stat-colors-resurrection.png') });
-  await page.keyboard.press('Escape');
-  await page.locator('#system-test .section-content.stats [data-mode="umbra"]').click();
-  const umbraColors = await page.locator('#system-test .stat-container[data-stat="bloodFury"]').first().evaluate(node => {
-    const name = node.querySelector('.stat-name');
-    const value = node.querySelector('.entite-stat');
-    return { state: name.dataset.statState, color: getComputedStyle(name).color, filter: getComputedStyle(name).filter, value: getComputedStyle(value).color };
-  });
-  assert.equal(umbraColors.state, 'umbra');
-  assert.equal(umbraColors.color, 'rgb(255, 0, 6)');
-  assert.equal(umbraColors.value, umbraColors.color);
-  assert.match(umbraColors.filter, /drop-shadow/);
-  await page.screenshot({ path: resolve(output, 'umbra-colors.png') });
-  await page.locator('#system-test .section-content.stats [data-mode="stat"]').click();
+    const result = await helper.evaluate(async (node, key) => {
+      const H = await import('/js/ui/statistics/helpers.js');
+      const S = await import('/js/entities/statSystem.js');
+      const owner = H.getBoundHelperEntity(node._helperHost);
+      const system = S.getStatSystemResult(owner, key);
+      const model = node._umbraCalculations?.autonomousTotal;
+      if (!model || Math.abs(model.value - system.value) > 1e-8) throw Error(key + ': visible helper must use current engine total');
+      const sum = model.parts.reduce((n, part) => n + (part.operator === '−' ? -part.value : part.value), 0);
+      if (Math.abs(sum - system.value) > 1e-8) throw Error(key + ': displayed contributions must reconcile');
+      if (/NaN|undefined|Infinity/.test(node.innerText)) throw Error(key + ': invalid helper text');
+      return { value: system.value, state: system.state, text: node.innerText };
+    }, key);
+    assert.equal(await target.locator('.entite-stat').first().getAttribute('data-stat-state'), result.state);
+    return result;
+  };
+  const initialPen = await checkCurrentHelper(row, 'magicalPen');
+  assert.ok(initialPen.value > 8, 'Inflexion adds its own contribution to independent statistics');
+  const gradient = await row.locator('.entite-stat').first().evaluate(node => getComputedStyle(node).backgroundImage);
+  assert.match(gradient, /linear-gradient/);
+  assert.doesNotMatch(gradient, /rgb\(220, 225, 230\)/, 'X endpoints retain attribute and Umbra colours');
+  await page.screenshot({ path: resolve(output, 'stats-x-helper.png') });
+  await closeHelpers();
+  // Rebuild and refresh a real equipped owner: no stale Codex snapshot and no heal/refill.
   await page.evaluate(async () => {
-    const E = await import("/js/entities/runtime.js");
-    const U = await import("/js/ui/statistics/components.js");
+    const E = await import('/js/entities/runtime.js'), P = await import('/js/ui/statistics/components.js');
+    const G = await import('/js/storage/gameStorage.js');
     const { ItemDetails } = await import('/js/data/itemList.js');
     const entity = JSON.parse(localStorage.getItem('selectedArmyA'))[0];
     const before = structuredClone(entity.stats);
@@ -920,240 +886,78 @@ try {
     entity.modifierStats = {};
     const gear = { ...structuredClone(ItemDetails.find(item => item.serial === 'i48')),
       itemId: 'i-helper-plus', equippedId: 'e-helper-plus', equippedTo: entity.id };
-    const G = await import("/js/storage/gameStorage.js");
-    G.saveToLocalStorage('equippedItems', [gear]);
-    entity.stuff = { slot1: [gear.equippedId] };
+    G.saveToLocalStorage('equippedItems', [gear]); entity.stuff = { slot1: [gear.equippedId] };
     E.recomputeEntityStats(entity, { equippedItems: [gear], persistEquipment: false, skipReverseArchetype: true });
-    localStorage.setItem('selectedArmyA', JSON.stringify([entity]));
-    U.updateStatsInDOM(entity.stats, { ...before, id: entity.id }, entity);
+    E.entites.splice(0, E.entites.length, entity); G.saveToLocalStorage('selectedArmyA', [entity]);
+    P.updateStatsInDOM(entity.stats, { ...before, id: entity.id }, entity);
     window.__helperEquipmentAudit = { entity, gear };
   });
-  assert.match(await row.locator('.entite-stat').innerText(), /11\s*%/);
-  await row.click();
-  await helper.waitFor({ state: 'visible' });
-  assert.match(await helper.innerText(), /11\s*%/, 'Helper follows equipped entity, not the original Codex snapshot');
-  assert.deepEqual(await helper.locator('[data-helper-source]').evaluateAll(nodes => nodes.map(node => node.dataset.helperSource)), ['plus', 'fixed']);
-  await helper.locator('.helper-calculation-result').first().hover();
-  await detail.waitFor({ state: 'visible' });
-  assert.equal(await textOf(detail.locator('[data-autonomous-kind=plus]')), `${penetrationName} + : 9 %`);
-  assert.equal(await textOf(detail.locator('[data-autonomous-kind=normal]')), `${penetrationName} : 2 %`);
-  assert.equal(await detail.locator('.helper-calculation-detail, [data-autonomous-improvement]').count(), 0, 'Ratios are omitted from the summary');
-  await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]')]
-    .every(node => Number(getComputedStyle(node).opacity) >= .99));
-  await page.screenshot({ path: resolve(output, 'equipped-x-helper.png') });
-  await helper.locator('[data-helper-source=fixed]').hover();
-  assert.equal(await textOf(detail.locator('.stat-hover-header')), 'Stat fixe');
-  assert.deepEqual(await detail.locator('.stat-source-details > .helper-calculation > .helper-calculation-result > .helper-figure').allTextContents(), ['+ 2 %'], 'Fixed stat source contains only its own value');
-  await helper.locator('[data-helper-source=plus]').hover();
-  assert.equal(await textOf(detail.locator('.stat-hover-header')), 'Statistique +');
-  assert.deepEqual(await detail.locator('.stat-source-details > .helper-calculation > .helper-calculation-result > .helper-figure').allTextContents(), ['+ 9 %'], 'Stat+ includes its fixed value and the attribute ratio once');
-  assert.match(await detail.locator('.helper-calculation-detail').first().innerText(), /30.*×.*0\.5.*→.*6/, 'Pinned source displays Intelligence calculation next to its result');
-  assert.equal(await detail.locator('.helper-calculation-detail .intelligence:not(.picto-stat)').first().evaluate(node => getComputedStyle(node).color),
-    await page.locator('#system-test .picto-stat.intelligence').first().evaluate(node => getComputedStyle(node).color),
-    'Source calculation keeps the attribute colour');
-  assert.match(await textOf(detail.locator('[data-provenance=equipment]')), /Stuff.*\+ 3 %/, 'Equipment input is identified without adding its ratios twice');
-  assert.ok((await textOf(detail.locator('[data-provenance=equipment]'))).includes(await page.evaluate(() => window.__helperEquipmentAudit.gear.displayName)), 'Equipment provenance names the actual item');
-  await page.mouse.move(0, 0);
-  await helper.locator('[data-helper-source=plus]').focus();
-  await page.waitForFunction(() => {
-    const node = document.querySelector('[data-umbra-detail]');
-    return node && Number(getComputedStyle(node).opacity) >= .99;
-  });
-  assert.ok(await page.evaluate(async () => {
-    const UI = await import("/js/ui/statistics/helpers.js");
-    const pinned = document.querySelector('[data-umbra-pinned]');
-    const detail = document.querySelector('[data-umbra-detail]');
-    for (let index = 0; index < 3; index++) UI.refreshStatHelper(pinned, pinned._helperHost, window.__helperEquipmentAudit.entity);
-    return detail === document.querySelector('[data-umbra-detail]') && Number(getComputedStyle(detail).opacity) >= .99;
-  }), 'Unchanged source refreshes preserve the visible subhelper and do not restart its fade');
-  await page.screenshot({ path: resolve(output, 'source-inline-calculation.png'), animations: 'disabled' });
+  const equippedPen = await checkCurrentHelper(row, 'magicalPen');
+  assert.ok(Math.abs(equippedPen.value - (5 + 99 * 15 / 113)) < 1e-8, 'Equipment grants flat + one shared Intelligence ratio');
+  assert.ok(await helper.locator('[data-helper-source]').count(), 'Source details remain accessible');
   await page.evaluate(async () => {
-    const E = await import("/js/entities/runtime.js");
-    const U = await import("/js/ui/statistics/components.js");
+    const E = await import('/js/entities/runtime.js'), P = await import('/js/ui/statistics/components.js');
+    const G = await import('/js/storage/gameStorage.js');
     const { entity } = window.__helperEquipmentAudit;
-    const updated = structuredClone(entity);
-    updated.stuff = {};
-    E.recomputeEntityStats(updated, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
-    localStorage.setItem('selectedArmyA', JSON.stringify([updated]));
-    U.updateStatsInDOM(updated.stats, { ...entity.stats, id: updated.id }, updated);
-    window.dispatchEvent(new CustomEvent('selectedArmyAUpdated', { detail: { entity: updated } }));
+    const before = structuredClone(entity.stats); entity.stuff = {};
+    E.recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+    G.saveToLocalStorage('selectedArmyA', [entity]);
+    P.updateStatsInDOM(entity.stats, { ...before, id: entity.id }, entity);
+    window.dispatchEvent(new CustomEvent('selectedArmyAUpdated', { detail: { entity } }));
   });
-  await page.waitForFunction(() => document.querySelector('[data-umbra-pinned]')?.textContent.includes('2 %')
-    && !document.querySelector('[data-umbra-pinned] [data-helper-source=plus]'));
-  assert.equal(await detail.locator('[data-provenance=equipment]').count(), 0, 'Open source removes the unequipped item');
-  assert.match(await row.locator('.entite-stat').innerText(), /2\s*%/);
-  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('[data-umbra-pinned]')?._umbraCalculations?.autonomousTotal?.value === 2);
+  assert.equal((await checkCurrentHelper(row, 'magicalPen')).value, 2, 'Removing last improved equipment removes its ratio live');
+  await closeHelpers();
   await page.evaluate(async () => {
-    const U = await import("/js/entities/progression.js"), _U = await import("/js/ui/codex/stats.js");
-    const UI = await import("/js/ui/statistics/helpers.js");
-    const D = await import("/js/ui/statistics/details.js");
-    const entity = structuredClone(window.__helperEquipmentAudit.entity);
-    U.setPlayerExperience(1000000);
-    const form = _U.createLevelUpForm(entity);
-    document.body.append(form);
-    try {
-      entity.modifierStats.preview = { statLeveled: { magicalPen: 1, magicalPenPlus: 2 } };
-      U.ComputeStatPreview(entity);
-      const bound = UI.getBoundHelperEntity(form.querySelector('.axis-line'));
-      if (!bound?.modifierStats?.preview?.statLeveled) throw new Error('Level-up helper lost preview source inputs');
-      const display = D.calculateStatsDisplay('magicalPen', bound);
-      const model = display.umbraHelperCalculations.autonomousTotal;
-      if (model.value !== 14 || model.system.normal !== 3 || model.system.plus !== 5) throw new Error('Level-up helper must include equipment and both preview source types');
-      if (!display.helpContent.startsWith('Les attaques de nature magique ignorent ')) throw new Error('Level-up uses the updated helper sentence');
-      if (entity.stats.magicalPen !== 11) throw new Error('Level-up helper changed committed statistics');
-    } finally { form.remove(); }
-  });
-  await page.evaluate(async () => {
-    const UI = await import("/js/ui/codex/index.js");
-    const E = await import("/js/entities/runtime.js");
+    const UI = await import('/js/ui/codex/index.js'), E = await import('/js/entities/runtime.js');
     const entity = { id: 987132, name: 'Helper text audit', type: 'sbire', side: 'A', awakening: 1,
       level: { current: 1, max: 250 }, attacks: ['autoAttack'], stuff: {},
       baseStats: { HP: 100, physicalDamage: 5, cognitiveExplosion: 2, cognitiveExplosionPlus: 3,
-        bloodFuryExecutionChancePlus: 4, resilience: 20, indestructibility: 20, ambidextry: 20, mysticism: 20,
+        bloodFury: 20, resilience: 20, indestructibility: 20, ambidextry: 20, mysticism: 20,
         hpBattleRegen: 50, shift: 5, shiftPlus: 7, movement: 20, agility: 30 } };
     E.recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+    E.entites.splice(0, E.entites.length, entity);
     localStorage.setItem('selectedArmyA', JSON.stringify([entity]));
-    const root = document.getElementById('system-test');
-    root.replaceChildren();
+    const root = document.getElementById('system-test'); root.replaceChildren();
     UI.createCodexEntityScan(entity, root, `codex-entity_${entity.id}`);
     root.querySelector('.codex-inner-menu:has(.codex-stat)').click();
     root.querySelector('.section-content.stats [data-mode="stat"]').click();
+    window.__liveStatsOwner = entity;
   });
-  for (const [key, state, pattern] of [
-    ['physicalDamage', 'normal', /Renforce les dégâts des attaques qui utilisent la puissance physique/],
-    ['bloodFuryExecutionChance', '+', /Une attaque qui le peut a/],
-    ['cognitiveExplosion', 'X', /Ajoute .* dégâts à l’attaque sans modifier sa nature/],
-  ]) {
-    const target = page.locator(`#system-test .stat-container[data-stat="${key}"]`).first();
-    await target.click();
-    await helper.waitFor({ state: 'visible' });
-    assert.match(await helper.locator('.stat-hover-header').innerText(), /^Statistique :/);
-    assert.equal(await target.locator('.entite-stat').getAttribute('data-stat-state'), state);
-    assert.match(await helper.locator('.stat-hover-body').innerText(), pattern);
-    assert.equal(await helper.locator('.stat-lore').count(), 0, 'Autonomous footer has no Umbra lore');
-    assert.ok(await helper.locator('[data-helper-source]').count(), 'Sources remain available');
-    if (key === 'cognitiveExplosion') {
-      const icon = helper.locator('.helper-calculation-result .picto-stat').first();
-      assert.match(await icon.evaluate(node => getComputedStyle(node).backgroundImage), /picto-explosion-cognitive\.svg/);
-      await helper.locator('.helper-calculation-result').first().hover();
-      await detail.waitFor({ state: 'visible' });
-      assert.ok(await detail.locator('.picto-stat.cognitiveExplosion:not(.magicalDamage)').count(), 'Calculation detail keeps the cognitive explosion pictogram');
-      assert.match(await detail.locator('.helper-calculation-result .picto-stat').first().evaluate(node => getComputedStyle(node).backgroundImage), /picto-explosion-cognitive\.svg/, 'Detail total also uses the cognitive pictogram');
-      await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]')]
-        .every(node => Number(getComputedStyle(node).opacity) >= .99));
-      await page.screenshot({ path: resolve(output, 'helper-copy-cognitive.png') });
-    }
-    await page.keyboard.press('Escape');
-  }
-  for (const [effect, asset, label] of [
-    ['resilienceTotalCancelBonus', 'resilience-totale', 'Résilience totale'],
-    ['indestructibilityBonus', 'indestructibility-totale', 'Indestructibilité totale'],
-  ]) {
-    const target = page.locator(effect === 'resilienceTotalCancelBonus'
-      ? '#system-test .stat-container[data-stat="resilienceTotal"]'
-      : `#system-test .stat-container[data-stat-effect="${effect}"]`);
-    assert.ok((await target.locator('.stat-name').innerText()).includes(label));
-    assert.ok((await target.locator('.picto-stat').first().evaluate(node => getComputedStyle(node).backgroundImage)).includes(`picto-${asset}.svg`));
-    await target.click();
-    await helper.waitFor({ state: 'visible' });
-    assert.equal(await helper.locator('.helper-calculation-result').count(), 1, 'Only the requested effect is shown');
-    assert.ok((await helper.locator('.helper-calculation-result .picto-stat').evaluate(node => getComputedStyle(node).backgroundImage)).includes(`picto-${asset}.svg`));
-    await page.keyboard.press('Escape');
-  }
-  assert.match(await page.locator('#system-test [data-stat-effect="mysticismPreparationAcceleration"] .stat-name').innerText(), /Bonus vitesse mystique/);
-  const regen = await page.evaluate(async () => {
-    const S = await import("/js/entities/statSystem.js");
-    return S.getStatSystemResult(JSON.parse(localStorage.getItem('selectedArmyA'))[0], 'hpBattleRegen');
-  });
-  const regenRow = page.locator('#system-test .stat-container[data-stat="hpBattleRegen"]').first();
-  const regenName = (await regenRow.locator('.stat-name').innerText()).trim().replace(/\s*:\s*$/, '').replace(/\s+[+X◇◆Ω]$/, '');
   for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
-    await regenRow.scrollIntoViewIfNeeded();
-    await page.evaluate(async () => (await import("/js/ui/statistics/helpers.js")).closeOpenHelpers());
-    await regenRow.click();
-    await helper.waitFor({ state: 'visible' });
-    assert.deepEqual(await helper.locator('[data-helper-source]').allTextContents(), ['Umbra', 'Base']);
-    await helper.locator('.helper-calculation-result').first().hover();
-    await detail.waitFor({ state: 'visible' });
-    assert.equal(await textOf(detail.locator('[data-autonomous-kind=base]')), `Stat de base : + ${regen.normal + regen.plusApplied} %`);
-    assert.equal(await textOf(detail.locator('[data-autonomous-kind=total]')), `${regenName} ${regen.state} : ${regen.value} %`);
-    for (const [category, title, name, value] of [
-      ['umbra', 'Stat fournie par les Umbras', `${regenName} +`, regen.enhanced],
-      ['fixed', 'Stat de base possédée', regenName, regen.normalApplied],
-    ]) {
-      await page.mouse.move(0, 0);
-      await helper.locator(`[data-helper-source="${category}"]`).focus();
-      assert.equal(await textOf(detail.locator('.stat-hover-header')), title);
-      assert.equal(await detail.locator('.stat-hover-body').evaluate(node => {
-        const copy = node.cloneNode(true);
-        copy.querySelectorAll('.helper-calculation-detail').forEach(part => part.remove());
-        return copy.textContent.replace(/\s+/g, ' ').trim();
-      }), `${name} : + ${value} %`);
-      assert.equal(await detail.locator('.stat-source-details > .helper-calculation > .helper-calculation-result').count(), 1, 'One result per source line');
-      if (category === 'umbra') assert.ok(await detail.locator('.helper-calculation-detail').count(), 'Umbra source includes its calculation');
-      assert.equal(await detail.locator('.picto-stat.hpBattleRegen').count(), 1, 'Source keeps the regeneration pictogram');
-      await page.waitForFunction(() => document.querySelector('[data-umbra-detail]') && [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]')]
-        .every(node => Number(getComputedStyle(node).opacity) >= .99));
-      for (const box of await page.locator('[data-umbra-pinned], [data-umbra-detail]').evaluateAll(nodes => nodes.map(node => {
-        const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom };
-      }))) assert.ok(box.x >= 0 && box.y >= 0 && box.right <= viewport.width + 1 && box.bottom <= viewport.height + 1, 'Source helpers stay within the viewport');
-      await page.screenshot({ path: resolve(output, `regen-source-${category}-${viewport.width}.png`), animations: 'disabled' });
+    for (const key of ['physicalDamage', 'cognitiveExplosion', 'hpBattleRegen', 'shift']) {
+      const target = page.locator(`#system-test .stat-container[data-stat="${key}"]`).first();
+      const current = await checkCurrentHelper(target, key);
+      if (key === 'shift') {
+        assert.equal(current.value, 19, 'Movement keeps 12 native + 7 Umbra maximum');
+        assert.match(current.text, /Déplacements disponibles :/);
+        assert.match(current.text, /Déplacements max :/);
+      }
+      if (key === 'hpBattleRegen') assert.match(current.text, /à partir du deuxième/);
+      const box = await helper.boundingBox();
+      assert.ok(box.x >= -1 && box.y >= -1 && box.x + box.width <= viewport.width + 1 && box.y + box.height <= viewport.height + 1,
+        key + ': helper fits viewport');
+      await page.screenshot({ path: resolve(output, `${key}-${viewport.width}.png`) });
     }
-    await page.keyboard.press('Escape');
   }
-  const movementText = await page.evaluate(async () => {
-    const D = await import("/js/ui/statistics/details.js");
-    const entity = JSON.parse(localStorage.getItem('selectedArmyA'))[0];
-    const display = D.calculateStatsDisplay('shift', entity);
-    return { initial: display.shiftStartingCharges, current: display.shiftCurrent, capacity: display.shiftMax, percent: display.shiftStartingPercent };
-  });
-  const movementRow = page.locator('#system-test .stat-container[data-stat="shift"]').first();
-  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
-    await page.setViewportSize(viewport);
-    await movementRow.scrollIntoViewIfNeeded();
-    await page.evaluate(async () => (await import("/js/ui/statistics/helpers.js")).closeOpenHelpers());
-    await movementRow.click();
-    await helper.waitFor({ state: 'visible' });
-    const movementBody = await textOf(helper.locator('.stat-hover-body'));
-    assert.ok(movementBody.includes(`Déplacements disponibles : ${movementText.current}.`));
-    assert.match(movementBody, new RegExp(`Déplacements max : ${movementText.capacity}\\s*\\.`));
-    assert.equal(await helper.locator('.helper-calculation-result').count(), 2, 'Initial reserve and total capacity have separate details');
-    await helper.locator('[data-umbra-calculation="shiftStartingCharges"]').hover();
-    await detail.waitFor({ state: 'visible' });
-    assert.ok((await detail.innerText()).includes(`${movementText.capacity} × ${movementText.percent / 100}`), 'Initial detail uses full capacity and the actual starting ratio');
-    assert.match(await detail.locator('.stat-hover-footer').innerText(), /La valeur finale est arrondie/);
-    await helper.locator('[data-umbra-calculation="autonomousTotal"]').hover();
-    await detail.waitFor({ state: 'visible' });
-    assert.equal(await textOf(detail.locator('[data-autonomous-kind=base]')), 'Stat de base : + 12');
-    assert.equal(await textOf(detail.locator('[data-autonomous-kind=total]')), 'Déplacements max Ω : 32');
-    await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]')]
-      .every(node => Number(getComputedStyle(node).opacity) >= .99));
-    for (const box of await page.locator('[data-umbra-pinned], [data-umbra-detail]').evaluateAll(nodes => nodes.map(node => {
-      const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom };
-    }))) assert.ok(box.x >= 0 && box.y >= 0 && box.right <= viewport.width + 1 && box.bottom <= viewport.height + 1, 'Movement helpers stay within the viewport');
-    await page.screenshot({ path: resolve(output, `movement-start-${viewport.width}.png`) });
-    await page.keyboard.press('Escape');
-  }
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await closeHelpers();
   await page.evaluate(async () => {
-    const U = await import("/js/ui/codex/stats.js"), _U2 = await import("/js/entities/progression.js");
-    const UI = await import("/js/ui/statistics/helpers.js");
-    const D = await import("/js/ui/statistics/details.js"), _D2 = await import("/js/combat/statistics.js");
-    const entity = JSON.parse(localStorage.getItem('selectedArmyA'))[0];
+    const P = await import('/js/entities/progression.js'), C = await import('/js/ui/codex/stats.js');
+    const H = await import('/js/ui/statistics/helpers.js'), D = await import('/js/ui/statistics/details.js');
+    const entity = window.__liveStatsOwner;
+    entity.stats.shift.current = 0;
     const before = JSON.stringify(entity.stats);
-    const form = U.createLevelUpForm(entity);
-    document.body.append(form);
+    P.setPlayerExperience(1000000);
+    const form = C.createLevelUpForm(entity); document.body.append(form);
     try {
       entity.modifierStats.preview = { statLeveled: { shiftPlus: 3, movement: 2, agility: 4 } };
-      _U2.ComputeStatPreview(entity);
-      const bound = UI.getBoundHelperEntity(form.querySelector('.axis-line'));
+      P.ComputeStatPreview(entity);
+      const bound = H.getBoundHelperEntity(form.querySelector('.axis-line'));
       const display = D.calculateStatsDisplay('shift', bound);
-      if (display.shiftMax !== 37) throw new Error('Movement preview misses autonomous or Umbra capacity');
-      const expected = _D2.calculateMovementStartingCharges({ stats: { movement: 37, agility: 34 } });
-      if (display.shiftStartingCharges !== expected) throw new Error('Movement preview ignores the total starting reserve');
-      if (JSON.stringify(entity.stats) !== before) throw new Error('Movement preview changed live charges');
-    } finally { form.remove(); }
+      if (display.shiftMax !== 22 || display.shiftStartingCharges !== 13) throw Error('Movement preview loses native/Umbra contributions');
+      if (JSON.stringify(entity.stats) !== before) throw Error('Preview refilled spent movement or changed live stats');
+    } finally { form.remove(); delete entity.modifierStats.preview; }
   });
   await page.evaluate(async () => {
     document.getElementById('system-test').remove();

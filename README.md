@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.27-dev — 2 décembre 2026
+## Version actuelle : 0.93.28-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,17 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Attaques : sélecteur Umbras / Stats — 0.93.28-dev — 2 décembre 2026
+
+La zone des Umbras d’une attaque propose deux vues : Umbras et Stats. Les
+statistiques affichées respectent les composantes et propriétés de l’attaque,
+avec leurs aides propres ; les apports autonomes restent visibles sans Umbra.
+Le choix est conservé pendant la navigation entre attaques. Les deux listes
+s’excluent, sur ordinateur comme sur mobile avec paysage automatique.
+Le fournisseur de bonus Vitalité transmet aussi le minimum et l’arrondi en HP
+entiers, conformément au moteur. Les suites des helpers et du système de
+statistiques suivent les courbes et présentations actuelles.
 
 ### Brutalité et Inflexion : pénétrations progressives — 0.93.27-dev — 2 décembre 2026
 
