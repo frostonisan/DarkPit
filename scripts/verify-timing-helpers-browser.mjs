@@ -30,17 +30,21 @@ try {
     const UI = await Promise.all([import("/js/ui/application.js"), import("/js/ui/attacks.js"), import("/js/ui/codex/index.js"), import("/js/ui/codex/profile.js"), import("/js/ui/codex/stats.js"), import("/js/ui/dialogue.js"), import("/js/ui/display.js"), import("/js/ui/drag.js"), import("/js/ui/essences.js"), import("/js/ui/inventory.js"), import("/js/ui/navigation.js"), import("/js/ui/statistics/components.js"), import("/js/ui/statistics/details.js"), import("/js/ui/statistics/helpers.js")]).then(parts => Object.defineProperties({}, Object.fromEntries(parts.flatMap(part => Object.keys(part).map(key => [key, { enumerable: true, get: () => part[key] }])))));
     const D = await Promise.all([import("/js/combat/statistics.js"), import("/js/board/deployment.js"), import("/js/rendering/hud.js"), import("/js/ui/statistics/details.js"), import("/js/rendering/damageFeedback.js"), import("/js/combat/damageRules.js")]).then(parts => Object.defineProperties({}, Object.fromEntries(parts.flatMap(part => Object.keys(part).map(key => [key, { enumerable: true, get: () => part[key] }])))));
     const E = await import("/js/entities/runtime.js");
+    const G = await import('/js/storage/gameStorage.js');
+    G.setAdminMode(true);
     const U = await Promise.all([import("/js/entities/progression.js"), import("/js/rendering/vitalFeedback.js"), import("/js/ui/codex/stats.js"), import("/js/ui/statistics/components.js")]).then(parts => Object.defineProperties({}, Object.fromEntries(parts.flatMap(part => Object.keys(part).map(key => [key, { enumerable: true, get: () => part[key] }])))));
     const R = await import("/js/entities/rules.js");
     const keys = ['attackCooldownReduc', 'attackPreparationReduc', 'attackExecutionReduc', 'attackRecoveryReduc', 'attackProjectileSpeed'];
     const fixture = (amount = 2, haste = 25) => {
       const entity = { id: 987150, name: 'Timing audit', type: 'sbire', side: 'A', awakening: 1,
         level: { current: 30, max: 250 }, attacks: ['autoAttack'], stuff: {},
-        baseStats: { HP: 100, chargePlus: 3, physicalDamage: 20, strength: 20, agility: 20, intelligence: 30, haste,
+        baseStats: { HP: 100, charge: 3, physicalDamage: 20, strength: 20, agility: 20, intelligence: 30, haste,
           ...Object.fromEntries(keys.map(key => [key, amount])) } };
       const gear = { equippedId: 'e-timing-gear', equippedTo: entity.id, itemId: 'e-timing-gear', serial: 'i42', itemType: ['stuff'],
         Stuffeffets: keys.flatMap(stat => [{ type: 'stat-buff', stat, value: 3 }, { type: 'stat-buff', stat, variant: '+', value: 4 }]) };
       entity.stuff.slot1 = [gear.equippedId];
+      // Preview recomputation reads the equipped inventory through storage.
+      G.saveToLocalStorage('equippedItems', [gear]);
       E.recomputeEntityStats(entity, { equippedItems: [gear], persistEquipment: false, skipReverseArchetype: true });
       return entity;
     };
@@ -133,14 +137,14 @@ try {
       assert.equal(await helper.locator('.helper-calculation-detail').count(), 0, 'No expanded formula in the main helper');
       const results = helper.locator('.stat-hover-body > .helper-calculation > .helper-calculation-result');
       assert.equal(parseFloat(await results.nth(0).innerText()), timing.effectiveMs / 1000);
-      assert.equal(parseFloat(await results.nth(1).innerText()), timing.bonus);
+      assert.equal(parseFloat(await results.nth(1).innerText()), Math.round(timing.bonus * 100) / 100, 'Only the displayed percentage is rounded');
       assert.deepEqual(await helper.locator('[data-helper-source]').evaluateAll(nodes => nodes.map(node => node.dataset.helperSource)),
         ['umbra', 'fixed', 'stat', 'combat'].filter(category => timing.sources.some(source => (source.family || source.category) === category)));
-      await results.nth(0).hover();
+      await results.nth(0).focus();
       await detail.waitFor({ state: 'visible' });
       assert.match(await detail.innerText(), /\u00d7/);
       await inBounds(detail);
-      await results.nth(1).hover();
+      await results.nth(1).focus();
       await detail.waitFor({ state: 'visible' });
       assert.doesNotMatch(await detail.innerText(), /undefined|NaN/);
       await inBounds(detail);
@@ -192,12 +196,18 @@ try {
     window.dispatchEvent(new CustomEvent('entityCombatStatsChanged', { detail: { entity } }));
     const view = UI.getBoundHelperEntity(document.querySelector('#timing-audit [data-stat="executionRangeTimeDetail"]'));
     if (view.currentAttack?.attackRange?.[0] !== 'range') throw new Error('Live refresh lost the inspected attack');
-    return D.getEffectiveAttackTimings(view.currentAttack, view).impactExecutionTime / 1000;
+    const timing = D.calculateStatsDisplay('executionRangeTimeDetail', view, { attack: view.currentAttack }).helperDetails.timing;
+    return {
+      seconds: D.getEffectiveAttackTimings(view.currentAttack, view).impactExecutionTime / 1000,
+      progression: timing.sources.filter(source => (source.family || source.category) === 'stat').reduce((sum, source) => sum + source.value, 0),
+    };
   });
-  await page.waitForFunction(value => parseFloat(document.querySelector('[data-umbra-pinned] .helper-calculation-result')?.textContent) === value, refreshed);
+  await page.waitForFunction(value => parseFloat(document.querySelector('[data-umbra-pinned] .helper-calculation-result')?.textContent) === value, refreshed.seconds);
   await helper.locator('[data-helper-source="stat"]').hover();
   await detail.waitFor({ state: 'visible' });
-  assert.match(await detail.innerText(), /9\s*%/);
+  assert.ok(refreshed.progression > 0, 'Live preview contributes to the projectile timing');
+  assert.equal(parseFloat((await detail.locator('.helper-calculation-result > .helper-figure').innerText()).replace(/^\+\s*/, '')),
+    Math.round(refreshed.progression * 100) / 100, 'Live source displays its applied contribution after the combined reduction');
   await page.keyboard.press('Escape');
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
@@ -211,7 +221,7 @@ try {
       const first = await helper.boundingBox();
       await page.waitForTimeout(150);
       assert.deepEqual(await helper.boundingBox(), first, 'Helper does not jump after appearing');
-      await helper.locator('.helper-calculation-result').first().hover();
+      await helper.locator('.helper-calculation-result').first().focus();
       await detail.waitFor({ state: 'visible' });
       await inBounds(detail);
       await page.mouse.click(viewport.width / 2, viewport.height / 2);
@@ -224,7 +234,7 @@ try {
   await helper.waitFor({ state: 'visible' });
   assert.doesNotMatch(await helper.innerText(), /Max atteint/);
   assert.doesNotMatch(await helper.innerText(), /Maximum\s*:/);
-  await helper.locator('.helper-calculation-result').first().hover();
+  await helper.locator('.helper-calculation-result').first().focus();
   await detail.waitFor({ state: 'visible' });
   assert.match(await detail.innerText(), /Minimum appliqu.*0.2 s/);
   assert.deepEqual(errors, []);

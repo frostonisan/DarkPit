@@ -1388,7 +1388,8 @@ if (timingDisplayConfigs[statKey]) {
       const applied = value => {
         const before = clampPercent(rawReduction);
         rawReduction += Number(value) || 0;
-        return Math.round((clampPercent(rawReduction) - before) * 100) / 100;
+        // Keep the applied contributions exact; helperFigure owns display rounding.
+        return clampPercent(rawReduction) - before;
       };
       if (source.normalValue != null || source.improvedValue != null) {
         const normalValue = applied(source.normalValue);

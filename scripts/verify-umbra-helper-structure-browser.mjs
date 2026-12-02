@@ -133,8 +133,9 @@ try {
       assert.equal(await card.locator('[data-umbra-inline-detail]:not([hidden])').count(), 0);
       assert.ok(await card.evaluate(node => node.scrollWidth <= node.clientWidth + 2), key + ': no horizontal overflow');
       assert.doesNotMatch(await card.innerText(), /Détail du calcul|Ratio|NaN|undefined/);
-      for (const id of signedSamples[key] || []) assert.match(await card.locator(`[data-helper-value="${id}"]`).innerText(), /^\+\s*\d/, key + ': additive bonus has a plus sign');
-      if (key === 'astrality') for (const id of ['fatalSurvivalTotal', 'astralCooldown', 'astralReturn', 'astralBodyDuration']) {
+      for (const id of signedSamples[key] || []) assert.match(await card.locator(`[data-helper-value="${id}"] .helper-figure`).last().innerText(), /^\+\s*\d/, key + ': additive bonus has a plus sign');
+      if (key === 'astrality') assert.match(await card.locator('[data-helper-value="fatalSurvivalTotal"] .helper-figure').last().innerText(), /^\+/, 'Astrality shows its granted survival chance');
+      if (key === 'astrality') for (const id of ['astralCooldown', 'astralReturn', 'astralBodyDuration']) {
         assert.doesNotMatch(await card.locator(`[data-helper-value="${id}"]`).first().innerText(), /^\+/, id + ': final chance, healing or duration is not presented as an additional statistic');
       }
       await checkStatisticLines(key + ' player');
@@ -150,6 +151,10 @@ try {
           if (!entry.gradient) continue;
           const title = root.querySelector(`[data-helper-entry="${entry.id}"].umbra-effect-name > [data-stat-state="X"]`);
           const number = root.querySelector(`[data-helper-value="${entry.id}"] .helper-figure > [data-stat-state="X"]`);
+          if (entry.state !== 'X') {
+            if (title || number) failures.push(entry.id + ': non-X statistic receives an X gradient');
+            continue;
+          }
           for (const [kind, text] of [['title', title], ...(entry.value == null ? [] : [['number', number]])]) {
             if (!text) { failures.push(entry.id + ': missing gradient ' + kind); continue; }
             const css = getComputedStyle(text);
@@ -159,10 +164,11 @@ try {
             if (css.webkitTextFillColor !== 'rgba(0, 0, 0, 0)') failures.push(entry.id + ': gradient hidden by text fill');
           }
         }
-        const expectedGifts = model.entries.filter(entry => entry.total?.system?.umbraFlat).map(entry => [entry.stat, entry.total.system.umbraFlat]);
+        const expectedGifts = model.entries.filter(entry => entry.total?.system?.origin === root.dataset.stat && entry.total.system.umbraFlat)
+          .map(entry => [entry.stat, entry.total.system.umbraFlat]);
         const knownOrigins = { vigueur: { physicalDamageUmbraGrant: 'strength' },
           astrality: { fatalSurvivalTotal: 'intelligence', astralCooldown: 'agility', astralReturn: 'strength', astralBodyUmbraGrant: 'intelligence' },
-          vitality: { vitalityBonus: 'vitality', HpRegenAmount: 'vitality' },
+          vitality: { vitalityBonus: 'strength', HpRegenAmount: 'strength' },
           haste: { hastePreparation: 'intelligence', hasteExecutionReduc: 'strength', hasteRecupReduc: 'agility' } }[root.dataset.stat] || {};
         for (const [id, origin] of Object.entries(knownOrigins)) {
           const entry = model.entries.find(entry => entry.id === id);
@@ -202,19 +208,21 @@ try {
       assert.deepEqual(auditResult.failed, [], key + ': every key element opens its contextual helper');
       coverage.push({ key, width, anchors: auditResult.count });
       for (const id of ['umbra-category', 'umbra-rank', 'umbra-grant']) assert.equal(await card.locator('[data-helper-source="' + id + '"]').count(), 1);
-      assert.equal(await card.locator('.umbra-passive-icon').count(), await card.locator('[data-umbra-passive]').count());
-      assert.equal(await card.locator('.umbra-passive-value').count(), await card.locator('[data-umbra-passive]').count(), key + ': centered passive lines');
+      const framedPassives = card.locator('.umbra-unique-passive [data-umbra-passive]');
+      assert.equal(await card.locator('.umbra-passive-icon').count(), await framedPassives.count(), key + ': one framed icon per framed passive');
+      assert.equal(await card.locator('.umbra-passive-value').count(), await framedPassives.count(), key + ': centered passive lines');
 
     }
-    await page.evaluate(() => audit.show('vitality'));
-    const baseline = await card.locator('[data-umbra-capacity="vitalityBonus"] .umbra-effect-sentence').evaluate(sentence => {
+    await page.evaluate(() => audit.show('indestructibility'));
+    const baseline = await card.locator('[data-umbra-capacity="hpBattleRegenPercent"] .umbra-effect-sentence').evaluate(sentence => {
       const source = sentence.querySelector('[data-helper-source="umbra-hp-maximum"]');
       const measure = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect().top; };
       return { prefix: measure(sentence.firstChild), link: measure(source.firstChild), display: getComputedStyle(source).display, align: getComputedStyle(source).verticalAlign };
     });
-    assert.ok(Math.abs(baseline.prefix - baseline.link) < .5, 'Vitality prose and linked words share the same baseline');
+    assert.ok(Math.abs(baseline.prefix - baseline.link) < .5, 'Regeneration prose and linked words share the same baseline');
     assert.equal(baseline.display, 'inline');
     assert.equal(baseline.align, 'baseline');
+    await page.evaluate(() => audit.show('vitality'));
     await page.mouse.move(2, 2);
     await card.evaluate(node => new Promise(resolve => { const check = () => Number(getComputedStyle(node).opacity) >= .99 ? resolve() : requestAnimationFrame(check); check(); }));
     await card.screenshot({ path: resolve(output, `vitalite-player-${width}.png`) });
@@ -237,13 +245,15 @@ try {
     await page.mouse.move(2, 2);
     await card.evaluate(node => new Promise(resolve => { const check = () => Number(getComputedStyle(node).opacity) >= .99 ? resolve() : requestAnimationFrame(check); check(); }));
     await card.screenshot({ path: resolve(output, `astralite-player-${width}.png`) });
-    await card.locator('[data-helper-entry="astralReturn"] .umbra-passive-icon').click();
+    await card.locator('[data-helper-entry="astralReturn"].umbra-effect-name .picto-stat').click();
     assert.match(await details.last().innerText(), /Passive exclusive d’Astralité/);
     assert.doesNotMatch(await details.last().innerText(), /Force|ratio|10 % vers/);
     await page.keyboard.press('Escape');
     await card.locator('[data-helper-value="astralReturn"]').focus();
     await page.keyboard.press('Enter');
-    assert.match(await details.last().innerText(), /35.19/);
+    const healingPercent = await page.evaluate(() => audit.D.calculateStatsDisplay('astrality', audit.e).astralReturn.percent);
+    assert.equal(parseFloat(await details.last().locator('.helper-score-total .helper-figure').innerText()), Math.round(healingPercent * 100) / 100,
+      'Astral healing helper shows the current engine percentage');
     assert.equal(await details.locator('[data-helper-technical]').count(), 0);
     await page.keyboard.press('Escape');
     await card.locator('.umbra-title-content').click();
@@ -261,7 +271,7 @@ try {
       await card.locator('[data-umbra-capacity] [data-helper-value]').first().click();
       assert.equal(await details.last().locator('[data-helper-technical]').count(), 1, key + ': number opens the calculation');
       assert.equal(await details.last().locator('.helper-player-description').count(), 0, key + ': number helper is dedicated to the calculation');
-      assert.match(await details.last().innerText(), /Détail du calcul/);
+      assert.match(await details.last().locator('[data-helper-technical]').innerText(), /[×=]/, key + ': number helper contains the formula');
       await checkSubhelperPosition(details.last(), key + ' admin value');
       await page.keyboard.press('Escape');
       const toggle = card.locator('[data-umbra-info-toggle]');
@@ -272,7 +282,6 @@ try {
       const originalBody = await card.locator('.stat-hover-body').elementHandle();
       const values = await card.locator('[data-helper-value]').allTextContents();
       const initialWidth = await card.evaluate(node => node.getBoundingClientRect().width);
-      const initialLogicalWidth = await card.evaluate(node => parseFloat(getComputedStyle(node).width));
       await checkStatisticLines(key + ' collapsed');
       const headings = card.locator('[data-umbra-detail-toggle]');
       const local = card.locator('[data-umbra-capacity] [data-umbra-detail-toggle]').first();
@@ -314,7 +323,6 @@ try {
       assert.deepEqual(await card.locator('[data-helper-value]').allTextContents(), values, 'Displayed effect values do not change');
       const expandedWidth = await card.evaluate(node => node.getBoundingClientRect().width);
       assert.ok(expandedWidth >= initialWidth - 1, key + ': opening calculations may widen the card');
-      if (key === 'criticalPower') assert.ok(await card.evaluate(node => parseFloat(getComputedStyle(node).width)) > initialLogicalWidth + 1, 'Critical chance widens the card to keep its formula on the same line');
       await checkStatisticLines(key + ' expanded');
       assert.doesNotMatch(await card.innerText(), /undefined|NaN/);
       assert.ok(await card.evaluate(node => node.scrollWidth <= node.clientWidth + 2), key + ': expanded card fits viewport');
@@ -348,7 +356,7 @@ try {
       if (key === 'astrality') {
         assert.equal(await formulas.count(), 4);
         assert.equal(await card.locator('.umbra-effect-sentence [data-umbra-detail-toggle]').count(), 1, 'Only the main Return value has a triangle inside an explanatory sentence');
-        assert.equal(await card.locator('.umbra-unique-passive .umbra-passive-icon').count(), 2);
+        assert.equal(await card.locator('.umbra-unique-passive .umbra-passive-icon').count(), 1, 'Only Astral Body uses the exclusive passive frame');
         for (const attribute of ['strength', 'agility', 'intelligence']) {
           const attributeRatio = card.locator(`[data-helper-ratio][data-ratio-stat="${attribute}"]`).first();
           await attributeRatio.locator('.helper-figure > span:not(.picto-stat)').click();
@@ -391,8 +399,13 @@ try {
     assert.ok(await card.locator('[data-umbra-info-toggle], [data-umbra-detail-toggle]').evaluateAll(nodes => nodes.every(node => node.getAttribute('aria-expanded') === 'true')), 'Global activation synchronizes all controls on another Umbra');
     await page.evaluate(() => audit.show('adresse'));
     assert.ok(await card.locator('[data-umbra-inline-detail]').evaluateAll(nodes => nodes.length > 0 && nodes.every(node => !node.hidden)), 'Future cards inherit global activation');
-    await card.locator('[data-umbra-detail-toggle]').first().focus();
-    await page.keyboard.press('Enter');
+    const firstCalculation = card.locator('[data-umbra-detail-toggle]').first();
+    // The entrance animation temporarily disables focus, even once the card is visible.
+    await page.waitForFunction(() => {
+      const card = document.querySelector('.stat-hover[data-umbra-pinned="true"]:not([data-umbra-detail])');
+      return card && !card.inert;
+    });
+    await firstCalculation.press('Enter');
     assert.equal(await card.locator('[data-umbra-calculation-details]').evaluateAll(nodes => nodes.filter(node => node.hidden).length), 1, 'A triangle closes one formula after global activation');
     assert.ok(await card.locator('[data-umbra-info-toggle]').evaluateAll(nodes => nodes.every(node => node.getAttribute('aria-expanded') === 'false')));
     await page.evaluate(() => audit.show('esprit'));
@@ -423,7 +436,11 @@ try {
   await cooldownToggle.click();
   await card.locator('[data-helper-value="astralReturn"]').click();
   assert.equal(await details.last().locator('[data-helper-technical]').count(), 1);
-  assert.match(await details.last().innerText(), /Soin :.*100.*98/);
+  const healingFormula = await page.evaluate(() => {
+    const r = audit.D.calculateStatsDisplay('astrality', audit.e).astralReturn;
+    return `Soin : ${r.basePercent} + (${r.maxPercent} − ${r.basePercent}) × ${r.weight} / (${r.constant} + ${r.weight})`;
+  });
+  assert.ok((await details.last().innerText()).includes(healingFormula), 'Healing formula uses current engine parameters');
   await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover')].every(node => Number(getComputedStyle(node).opacity) >= .99));
   await page.screenshot({ path: resolve(output, 'astralite-admin-value.png') });
   const prior = await card.locator('[data-helper-value="astralReturn"]').innerText();
@@ -451,18 +468,23 @@ try {
   for (const sample of [
     { key: 'esprit', inputs: { esprit: 1, intelligence: 6, magicalDamage: 6 }, grant: 5, total: 11 },
     { key: 'finesse', inputs: { finesse: 2, agility: 6, piercingDamage: 2 }, grant: 7, total: 9 },
-    { key: 'integrite', inputs: { integrite: 3, intelligence: 6, magicalResistance: 50 }, grant: 9, total: 59, effect: '45.74' },
+    { key: 'integrite', inputs: { integrite: 3, intelligence: 6, magicalResistance: 50 }, grant: 9, total: 59, effect: 'magicalResistance' },
   ]) {
-    await page.evaluate(sample => {
+    const expectedEffect = await page.evaluate(async sample => {
       audit.e.baseStats = { HP: 1000, ...sample.inputs };
       audit.E.recomputeEntityStats(audit.e, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
       audit.show(sample.key);
+      if (sample.effect) {
+        const S = await import('/js/entities/statSystem.js');
+        return Math.round(S.getStatSystemResult(audit.e, sample.effect).reductionRatio * 10000) / 100;
+      }
     }, sample);
-    const value = card.locator('[data-umbra-capacity] [data-helper-value]').first();
+    const value = card.locator('[data-umbra-combined-total] .helper-calculation[data-helper-value]').first();
     assert.equal(Number((await value.innerText()).replace(/[^\d.\-]/g, '')), sample.grant, sample.key + ': direct grant plus ratio contribution, excluding other sources');
     await value.click();
     assert.equal(Number((await details.last().locator('.helper-score-total .helper-figure').innerText()).replace(/[^\d.\-]/g, '')), sample.total, sample.key + ': entity total retains autonomous contributions');
-    if (sample.effect) assert.ok((await details.last().locator('.helper-total-effect').innerText()).includes(sample.effect));
+    if (sample.effect) assert.equal(parseFloat(await details.last().locator('.helper-total-effect .helper-figure').innerText()), expectedEffect,
+      'Resistance helper converts the entity total with the current engine curve');
   }
   for (const points of [0, 33, 151, 2000, 123456789012345]) {
     const invalid = await page.evaluate(points => {

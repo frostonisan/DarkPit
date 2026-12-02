@@ -46,7 +46,7 @@ try {
     const host = document.createElement('main');
     host.style.cssText = 'position:fixed;inset:0;background:#240000;overflow:auto';
     document.getElementById('game-shell').append(host);
-    window.statPanelAudit = { entity, G, H, D, F, host, umbraKeys: umbras.map(stat => stat.key), rebuild() {
+    window.statPanelAudit = { entity, E, C, G, H, D, F, host, umbraKeys: umbras.map(stat => stat.key), rebuild() {
       H.closeOpenHelpers(); host.replaceChildren();
       C.createCodexEntityScan(entity, host, `codex-entity_${entity.id}`);
       host.querySelector('.codex-inner-menu:has(.codex-stat)').click();
@@ -66,6 +66,23 @@ try {
         G.setAdminMode(admin); window.statPanelAudit.rebuild();
         const before = JSON.stringify(entity);
         const results = [];
+        for (const section of host.querySelectorAll('.stat-section-codex')) {
+          let group;
+          for (const child of section.children) {
+            if (child.classList.contains('titre')) {
+              group = child.dataset.statGroup;
+              if (!group || child.nextElementSibling?.dataset.statGroup !== group
+                || !child.nextElementSibling?.classList.contains('stat-container')) throw Error('Empty or missing category');
+            } else if (child.classList.contains('stat-container') && (!group || child.dataset.statGroup !== group || group === 'other')) {
+              throw Error('Unclassified statistic: ' + child.dataset.stat);
+            }
+          }
+        }
+        const attackTitles = [...host.querySelectorAll('.stat-section-codex.attack > .titre')].slice(0, 3).map(node => node.textContent);
+        if (attackTitles.join('|') !== 'Attaques physiques :|Attaques perçantes :|Attaques magiques :') throw Error('Attack categories are missing or out of order');
+        for (const label of ['Défense physique :', 'Défense magique :']) {
+          if (![...host.querySelectorAll('.stat-section-codex.defence > .titre')].some(node => node.textContent === label)) throw Error('Missing ' + label);
+        }
         const rows = [...host.querySelectorAll('.codex-attack-stat-block .stat-container')];
         for (const row of rows) {
           if (row.dataset.statEffect) {
@@ -120,6 +137,12 @@ try {
       await page.evaluate(() => {
         const { H, host } = window.statPanelAudit;
         H.closeOpenHelpers();
+        host.querySelector('.stat-section-codex.attack > .titre').scrollIntoView({ block: 'start' });
+      });
+      await page.screenshot({ path: resolve(output, `categories-${width}-${admin ? 'admin' : 'player'}.png`) });
+      await page.evaluate(() => {
+        const { H, host } = window.statPanelAudit;
+        H.closeOpenHelpers();
         host.querySelector('[data-stat-effect="ambidextryDamageBonus"]').scrollIntoView({ block: 'center' });
       });
       await page.locator('.stat-container[data-stat-effect="ambidextryDamageBonus"]').first().click();
@@ -149,6 +172,32 @@ try {
       });
       assert.equal(await page.locator('.umbra-helper-card [data-umbra-layout="card"]').count(), 1, 'Umbra tab retains its complete card');
     }
+    await page.evaluate(async () => {
+      const { entity, E, C, H, host } = window.statPanelAudit;
+      const P = await import('/js/ui/statistics/components.js');
+      const probe = { id: 996713, name: 'Catégories dynamiques', type: 'sbire', side: 'A', awakening: 1,
+        level: { current: 1, max: 50 }, attacks: ['autoAttack'], stuff: {}, baseStats: { HP: 100, physicalDamage: 10 } };
+      const recompute = () => E.recomputeEntityStats(probe, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+      recompute(); H.closeOpenHelpers(); host.replaceChildren();
+      E.entites.splice(0, E.entites.length, probe);
+      C.createCodexEntityScan(probe, host, `codex-entity_${probe.id}`);
+      host.querySelector('.codex-inner-menu:has(.codex-stat)').click();
+      host.querySelector('.section-content.stats [data-mode="stat"]').click();
+      const attack = host.querySelector('.stat-section-codex.attack');
+      const physical = attack.querySelector('.stat-container[data-stat="physicalDamage"]');
+      if (attack.querySelector('.titre[data-stat-group="piercing"]')) throw Error('Empty piercing category');
+      for (const amount of [12, 0, 8]) {
+        const old = structuredClone(probe.stats);
+        probe.baseStats.piercingDamage = amount; recompute();
+        P.syncDOMWithStats(old, probe.stats, probe.id, probe);
+        const heading = attack.querySelector('.titre[data-stat-group="piercing"]');
+        const row = attack.querySelector('.stat-container[data-stat="piercingDamage"]');
+        if (Boolean(heading) !== Boolean(amount) || Boolean(row) !== Boolean(amount)) throw Error('Category does not follow acquired/removed statistic');
+        if (row && (row.dataset.statGroup !== 'piercing' || row.previousElementSibling !== heading)) throw Error('New statistic placed in wrong category');
+        if (physical !== attack.querySelector('.stat-container[data-stat="physicalDamage"]')) throw Error('Unchanged rows rebuilt');
+      }
+      E.entites.splice(0, E.entites.length, entity);
+    });
     await page.close();
   }
   assert.deepEqual(errors, []);

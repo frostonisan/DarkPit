@@ -633,8 +633,9 @@ function umbraEntryTextOptions(entry) {
 
 function umbraEntryValue(entry, { icon = null, iconAfter = false, result = null, scope = entry.id, collectCalculation = null } = {}) {
   const picto = icon ? `<span class="picto-stat ${escapeEssenceAttribute(icon)}" data-helper-picto-stat="${escapeEssenceAttribute(entry.stat)}" tabindex="0" aria-label="Décrire ${escapeEssenceAttribute(entry.name)}"></span>` : '';
-  const capacity = entry.outOf == null ? '' : ` / ${helperFigure(entry.stat, entry.outOf, '', { icon: null, signed: entry.signedCapacity })}`;
-  const value = `<span data-helper-value="${escapeEssenceAttribute(entry.id)}" tabindex="0" aria-label="Détail du calcul de ${escapeEssenceAttribute(entry.name)}">${helperFigure(entry.stat, entry.value, entry.unit, { icon: null, signed: entry.grant || entry.signed, maximum: entry.maximum })}${capacity}</span>`;
+  const appearance = { icon: null, ...umbraEntryTextOptions(entry) };
+  const capacity = entry.outOf == null ? '' : ` / ${helperFigure(entry.stat, entry.outOf, '', { ...appearance, signed: entry.signedCapacity })}`;
+  const value = `<span data-helper-value="${escapeEssenceAttribute(entry.id)}" tabindex="0" aria-label="Détail du calcul de ${escapeEssenceAttribute(entry.name)}">${helperFigure(entry.stat, entry.value, entry.unit, { ...appearance, signed: entry.grant || entry.signed, maximum: entry.maximum })}${capacity}</span>`;
   const calculation = result && buildUmbraInlineCalculation(entry, result, scope);
   if (calculation && collectCalculation) collectCalculation(calculation.formula);
   const content = calculation ? `<span class="umbra-value-calculation"><span class="umbra-value-control">${value}${calculation.button}</span>${collectCalculation ? '' : calculation.formula}</span>` : value;
@@ -752,8 +753,8 @@ function buildUmbraPresentationCard(presentation, { result } = {}) {
     // individual values, then reuse the engine's complete Umbra contribution.
     const reinforcement = entry.grant && !entry.exclusive && entry.total?.system?.umbraFlat
       ? presentation.detailEntries.find(detail => detail.id === entry.calculationId && detail.value !== 0) : null;
-    const displayedEntry = reinforcement ? { ...reinforcement, state: entry.state } : entry;
-    const total = reinforcement ? `<div class="umbra-card-totals" data-umbra-combined-total="${entry.id}"><span class="umbra-card-total-label" data-helper-value="${entry.id}" tabindex="0">Total fourni par l’Umbra :</span><div class="umbra-card-total" data-umbra-section="total"><div class="umbra-card-total-content"><span class="helper-calculation" data-helper-value="${entry.id}" tabindex="0" aria-label="Total de ${escapeEssenceAttribute(entry.name)} fourni par l’Umbra">${helperFigure(entry.stat, entry.value, entry.unit, { icon: entry.icon || entry.stat, signed: true, maximum: entry.maximum })}</span></div></div></div>` : '';
+    const displayedEntry = reinforcement ? { ...reinforcement, state: entry.state, gradient: entry.gradient } : entry;
+    const total = reinforcement ? `<div class="umbra-card-totals" data-umbra-combined-total="${entry.id}"><span class="umbra-card-total-label" data-helper-value="${entry.id}" tabindex="0">Total fourni par l’Umbra :</span><div class="umbra-card-total" data-umbra-section="total"><div class="umbra-card-total-content"><span class="helper-calculation" data-helper-value="${entry.id}" tabindex="0" aria-label="Total de ${escapeEssenceAttribute(entry.name)} fourni par l’Umbra">${helperFigure(entry.stat, entry.value, entry.unit, { icon: entry.icon || entry.stat, signed: true, maximum: entry.maximum, ...umbraEntryTextOptions(entry) })}</span></div></div></div>` : '';
     const sentence = entry.sentenceParts ? entry.sentenceParts.map(part => typeof part === 'string' ? part
       : rowValue([...presentation.entries, ...presentation.detailEntries].find(candidate => candidate.id === part.value), { scope: `${entry.id}:${part.value}`, calculation: part.value === entry.id })).join('') : entry.sentence;
     const summary = entry.summaryId && presentation.entries.find(detail => detail.id === entry.summaryId);

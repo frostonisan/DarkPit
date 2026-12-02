@@ -527,13 +527,87 @@ function createStatSection({ sectionClass, titleText, titleClass = "" }) {
   return section;
 }
 
-function finalizeCodexStatSection(section, emptyText) {
-  if (!section.querySelector('.stat-container')) {
+// Presentation groups only: the existing rows still own values, helpers and updates.
+const CODEX_STAT_GROUPS = {
+  attack: [
+    ['physical', 'Attaques physiques', 'physicalDamage', ['physicalDamage', 'physicalPen']],
+    ['piercing', 'Attaques perçantes', 'piercingDamage', ['piercingDamage', 'transpiercingDamage']],
+    ['magical', 'Attaques magiques', 'magicalDamage', ['magicalDamage', 'magicalPen']],
+    ['precision', 'Précision et portée', 'precision', ['precision', 'bullsEye']],
+    ['critical', 'Coups critiques', 'criticalChance', ['criticalChance', 'criticalDamage']],
+    ['extra-hits', 'Coups supplémentaires', 'ambidextry', ['ambidextry']],
+    ['execution', 'Exécution et vol de vie', 'bloodThirsty', ['bloodFuryExecutionChance', 'bloodFuryExecutionDamage', 'bloodFuryTargetThreshold', 'bloodThirsty']],
+    ['attack-bonuses', 'Bonus offensifs', 'cognitiveExplosion', ['cognitiveExplosion', 'cognitiveGenerator']],
+  ],
+  defence: [
+    ['physical-defence', 'Défense physique', 'physicalResistance', ['physicalResistance']],
+    ['magical-defence', 'Défense magique', 'magicalResistance', ['magicalResistance', 'esoterism']],
+    ['avoidance', 'Esquive et invisibilité', 'dodge', ['dodge', 'occultism']],
+    ['protection', 'Protection contre les dégâts', 'armor', ['armor', 'indestructibility', 'criticalResistance']],
+    ['resistances', 'Résistance aux effets', 'resilienceTotal', ['alterationResistance', 'hindranceResistance', 'resilienceTotal']],
+    ['survival', 'Survie et régénération', 'HP', ['hpBattleRegen', 'fatalSurvival', 'transcendenceTotal', 'extraLife', 'fadedLife', 'eternalLife']],
+  ],
+  utilitaire: [
+    ['health', 'Vie et récupération', 'HP', ['HP', 'dayHpRegen']],
+    ['movement', 'Déplacements', 'shift', ['weight', 'shift', 'agileRetreat', 'marathon', 'trailer']],
+    ['speed', 'Vitesse de tour', 'velocity', ['speed', 'velocity', 'controlledSpeed']],
+    ['attack-times', 'Durées des attaques', 'preparationTime', ['attackCooldownReduc', 'attackPreparationReduc', 'attackExecutionReduc', 'attackRecoveryReduc', 'attackProjectileSpeed']],
+    ['aggro', 'Aggro et détection', 'imposingPresence', ['equilibreAggroReduction', 'imposingPresence', 'equilibreInvisibleDetection', 'equilibreBalancedAttackChance']],
+    ['trance', 'Transe mystique', 'mysticism', ['mysticism']],
+    ['equipment', 'Équipement', 'charge', ['weaponOrfevre', 'weaponCollector', 'charge']],
+    ['progression', 'Progression', 'will', ['will']],
+  ],
+};
+
+function syncCodexStatGroups(section) {
+  const groups = Object.entries(CODEX_STAT_GROUPS).find(([key]) => section.classList.contains(key))?.[1];
+  if (!groups) return;
+  const rows = Array.from(section.children).filter(node => node.classList.contains('stat-container'));
+  const titles = new Map(Array.from(section.children).filter(node => node.classList.contains('titre'))
+    .map(node => [node.dataset.statGroup || node.className, node]));
+  const remaining = new Set(rows);
+  const ordered = [];
+  const appendGroup = (id, label, statClass, members) => {
+    if (!members.length) return;
+    const title = titles.get(id) || statTitle({ statClass, title: label + ' :' });
+    titles.delete(id);
+    title.dataset.statGroup = id;
+    ordered.push(title, ...members);
+    for (const row of members) {
+      row.dataset.statGroup = id;
+      remaining.delete(row);
+    }
+  };
+  for (const [id, label, statClass, keys] of groups) {
+    const members = keys.flatMap(key => rows.filter(row => remaining.has(row) && normalizeStatKey(row.dataset.stat) === key));
+    appendGroup(id, label, statClass, members);
+  }
+  appendGroup('other', 'Autres statistiques', '', [...remaining]);
+  for (const title of titles.values()) title.remove();
+  section.querySelector('.codex-stat-section-empty')?.remove();
+  // Only called on structural changes; preserve nodes and their helper bindings.
+  let next = section.querySelector('.stat-title-type')?.nextSibling || section.firstChild;
+  for (const node of ordered) {
+    if (node !== next) section.insertBefore(node, next);
+    next = node.nextSibling;
+  }
+  if (!rows.length && section.dataset.emptyText) {
     const empty = document.createElement('p');
     empty.className = 'codex-stat-section-empty no-stats';
-    empty.textContent = emptyText;
+    empty.textContent = section.dataset.emptyText;
     section.appendChild(empty);
   }
+}
+
+function finalizeCodexStatSection(section, emptyText) {
+  section.dataset.emptyText = emptyText;
+  syncCodexStatGroups(section);
+}
+
+function removeStatContainer(container) {
+  const section = container?.parentElement;
+  container?.remove();
+  if (section?.matches('.stat-section-codex')) syncCodexStatGroups(section);
 }
 
 function removeEmptyCodexStatGroup(section, statClass) {
@@ -2070,6 +2144,9 @@ function findStatsPanelInsertionAnchor(section, beforeStats = []) {
 
 
 function getStatsDataSectionClass(def) {
+  const grouped = Object.entries(CODEX_STAT_GROUPS).find(([, groups]) =>
+    groups.some(([, , , keys]) => keys.includes(normalizeStatKey(def?.key))));
+  if (grouped) return grouped[0];
   const type = String(def?.type || "").toLowerCase();
   if (type.startsWith("attaque")) return "attack";
   if (type.startsWith("defense") || type.startsWith("défense") || type.startsWith("defence")) return "defence";
@@ -2134,6 +2211,7 @@ function createMissingStatsPanelStatRow({
     null,
     { forceNew: nextComparable > 0, newLineContext: "sync" }
   );
+  syncCodexStatGroups(section);
 
   return Array.from(section.children).find(child =>
     normalizeStatKey(child?.dataset?.stat) === statKey &&
@@ -2236,6 +2314,7 @@ function createStatsPanelDynamicRow({
 
   const anchor = findStatsPanelInsertionAnchor(section, config.beforeStats);
   section.insertBefore(root, anchor);
+  syncCodexStatGroups(section);
   return root;
 }
 
@@ -2283,7 +2362,7 @@ function updateStatsPanelDynamicRow(row, {
 
   const comparison = getPayloadStatDeltaComparison(payload, value, beforeValue);
   if (shouldRemoveFinalZeroStatContainer(row, displayStatKey, comparison.next, comparison.before)) {
-    row.remove();
+    removeStatContainer(row);
     return;
   }
 
@@ -2321,7 +2400,7 @@ function syncStatsPanelDynamicRows(entityId, oldStats = {}, newStats = {}, entit
 
     if (existing) syncStatCurseMarker(existing, afterEntity, statKey);
     if (nextComparable <= 0 && !getStatMalusSources(afterEntity, statKey).length) {
-      if (existing) existing.remove();
+      if (existing) removeStatContainer(existing);
       continue;
     }
 
@@ -2401,7 +2480,7 @@ export function clearEntityStatDeltaClasses(entityId, root = document) {
         ) || 0;
 
         if (currentValue <= 0 && container.dataset.statCursed !== 'true') {
-          container.remove();
+          removeStatContainer(container);
           return;
         }
       }
@@ -2496,7 +2575,7 @@ if (stat === "vitality") {
     if (!vitC) return;
 
     if (shouldRemoveFinalZeroStatContainer(vitC, stat, value, baseStats.vitality)) {
-      vitC.remove();
+      removeStatContainer(vitC);
       return;
     }
 
@@ -2659,7 +2738,7 @@ if (
         if (!velC) return;
 
         if (shouldRemoveFinalZeroStatContainer(velC, stat, value, baseStats.velocity)) {
-          velC.remove();
+          removeStatContainer(velC);
           return;
         }
 
@@ -2752,7 +2831,7 @@ if (
       if (!c) return;
 
       if (shouldRemoveFinalZeroStatContainer(c, stat, nextForClass, beforeForClass)) {
-        c.remove();
+        removeStatContainer(c);
         return;
       }
 
@@ -3012,7 +3091,7 @@ if (key === "armor" || key === "extraLife" || key === "charge") {
     document.querySelector(`.stat-container[data-stat="${key}"][data-entity-id="${entite.id}"]`);
 
   if (!showPrev && isZero(permVal) && !getStatMalusSources(entite, key).length) {
-    if (container) container.remove();
+    if (container) removeStatContainer(container);
     return;
   }
 }
