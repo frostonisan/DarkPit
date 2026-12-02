@@ -823,7 +823,7 @@ function helperStatIntroduction(stat, { icon = false, value = null, flatValue = 
       ...(stat === 'bloodFury' ? [helperEffectTitle('bloodExecution', 'Exécution'), helperEffectTitle('bloodCrazy', 'Démence sanguinaire'), helperEffectTitle('bloodGlutony', 'Voracité sanguinaire')] : []),
       ...(stat === 'hypercognition' ? [helperEffectTitle('cognitiveGenerator', 'Générateur cognitif')] : []),
       ...(stat === 'robustness' ? [helperEffectTitle('imposingPresence', 'Présence imposante', { state: 'X' }), helperEffectTitle('solarArmor', HELPER_PICTOGRAM_NAMES.solarArmor)] : []),
-      ...(stat === 'brutality' ? [helperEffectTitle('breakBodies', HELPER_PICTOGRAM_NAMES.breakBodies, { icon: 'physicalPen' })] : []),
+      ...(stat === 'brutality' ? [helperEffectTitle('breakBodies', HELPER_PICTOGRAM_NAMES.breakBodies)] : []),
       ...(stat === 'inflexion' ? [helperEffectTitle('breakMinds', HELPER_PICTOGRAM_NAMES.breakMinds, { icon: 'magicalPen' })] : []),
       ...(stat === 'vivacite' ? [helperEffectTitle('controlledSpeed', 'Vitesse contrôlée')] : []),
       ...(stat === 'vision' ? [helperEffectTitle('bullsEye', 'Bull’s Eye')] : []),
@@ -1399,7 +1399,7 @@ function structuredUmbraHelper() {
     const nature = key === 'brutality' ? 'physique' : 'magique';
     const next = b.nextFloor == null ? '' : ` Prochain palier : ${formatStatNumber(b.nextFloor)} points, à un score de ${formatStatNumber(-b.nextFloor)}.`;
     entries.push({ id: 'resistanceBreak', stat, name: HELPER_PICTOGRAM_NAMES[stat],
-      icon: key === 'brutality' ? 'physicalPen' : 'magicalPen', exclusive: true, value: b.floor, unit: ' points',
+      icon: key === 'brutality' ? 'breakBodies' : 'magicalPen', exclusive: true, value: b.floor, unit: ' points',
       sentence: `Résistance ${nature} adverse minimum autorisée.`,
       calculationSummary: `${helperCalculationParts(models.resistanceBreak, { concise: true, ratioPath: 'resistanceBreak' })} = ${helperFigure(key, b.score, '', { icon: null })} → ${helperFigure(stat, b.floor, '', { icon: null })}`,
       description: `${STAT_HELPER_DESCRIPTIONS[stat]}<br>${b.floor < 0 ? 'La pénétration suit directement les ratios et peut dépasser 100 %.' : 'Le plafond de pénétration reste à 99 % tant que le premier palier n’est pas débloqué.'} Le palier ne retire aucun point à lui seul : il borne la résistance obtenue après pénétration. Une résistance négative augmente les dégâts selon la même courbe que la résistance positive, en miroir.<br>Score actuel : ${formatStatNumber(b.score)}.${next}<br>Paliers : 0, −10, −50, −100, −250, −500, −1 000, −2 500… sans dernier palier.` });
