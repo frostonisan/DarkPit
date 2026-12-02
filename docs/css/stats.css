@@ -4287,16 +4287,22 @@ width: 22px;
   margin: 14px 10px; color: #aaa08c; font-size: 13px; text-align: center;
 }
 
-.attack-readonly-overview--stats .attack-stats-choices {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
-  width: 100%; margin-bottom: 18px; padding: 10px 0;
-  border-block: 1px solid #796134;
+.codex-colomn-5:has(.attack-readonly-overview--stats) {
+  display: block; min-height: 0; padding: 12px; overflow-y: auto;
 }
 
-.attack-readonly-overview--stats .attack-stats-choice {
-  display: flex; flex-direction: column; align-items: center; gap: 5px;
-  width: 94px; min-height: 100px; padding: 8px 5px;
-  border: 1px solid transparent; background: #0d0c0d;
+.attack-readonly-overview--stats { width: 100%; min-width: 0; text-align: left; }
+.attack-readonly-overview--stats .attack-stats-selected { min-width: 0; }
+
+.attack-readonly-overview--stats .attack-stats-choices {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 6px;
+  width: 100%; margin: 0 0 12px; padding: 0; border: 0; overflow: visible;
+}
+
+.attack-readonly-overview--stats .attack-stats-choices > .attack-stats-choice {
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+  width: 100%; min-width: 0; min-height: 56px; padding: 7px;
+  border: 1px solid #79613455; background: #0d0c0d;
   color: inherit; font: inherit; cursor: pointer;
 }
 
@@ -4305,11 +4311,11 @@ width: 22px;
 }
 
 .attack-readonly-overview--stats .attack-stats-choice .attack-image-frame {
-  display: block; position: relative; width: 58px; height: 58px;
+  display: block; position: relative; flex: 0 0 38px; width: 38px; height: 38px;
 }
 
 .attack-readonly-overview--stats .attack-stats-choice .attack-loot-name {
-  margin: 0; font-size: 12px; text-align: center; line-height: 1.15;
+  min-width: 0; margin: 0; font-size: 12px; text-align: left; line-height: 1.25; overflow-wrap: anywhere;
 }
 
 .attack-readonly-overview--stats .attack-stats-choice.is-attack-disabled .attack-loot-name {
@@ -4317,8 +4323,46 @@ width: 22px;
 }
 
 .attack-readonly-overview--stats .attack-stats-detail {
-  padding: 8px 12px 14px; border-bottom: 1px solid #796134;
+  padding: 0; border: 0; min-width: 0;
 }
+
+.attack-readonly-overview--stats .attack-stats-detail > .attack-loot-name {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;
+  margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid #79613470;
+  font-size: 18px; line-height: 1.25; text-align: left; overflow-wrap: anywhere;
+}
+.attack-readonly-overview--stats .attack-loot-name.Attaquant { color: #ff7770; }
+.attack-readonly-overview--stats .attack-loot-name.Support { color: #71cfff; }
+.attack-readonly-overview--stats .attack-text-container {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px;
+  font-size: 13px; line-height: 1.4; text-align: left;
+}
+.attack-readonly-overview--stats .attack-attribute-row { min-width: 0; flex-wrap: wrap; margin: 0; }
+.attack-readonly-overview--stats .attack-info-type { font-size: 11px; color: #aaa395; }
+.attack-readonly-overview--stats .attack-attribute-picto,
+.attack-readonly-overview--stats .attack-attribute-row .picto-stat {
+  width: 17px; height: 17px; flex-basis: 17px; background-size: contain;
+}
+.attack-readonly-overview--stats :is(.attack-nature-distribution, .attack-description-wrapper, .attack-effects-list) { grid-column: 1 / -1; min-width: 0; }
+.attack-readonly-overview--stats .attack-nature-distribution { margin: 3px 0; color: #b6afa4; font-size: 11px; line-height: 1.4; }
+.attack-readonly-overview--stats .attack-description-wrapper { margin-top: 5px; font-size: 13px; line-height: 1.45; }
+.attack-readonly-overview--stats .attack-submenu-infos { margin-top: 12px; padding: 12px 0 0; border: 0; border-top: 1px solid #79613470; }
+.attack-readonly-overview--stats .attack-context-section-title { margin-bottom: 8px; color: #bcb3a2; font-size: 12px; text-align: left; }
+.attack-readonly-overview--stats .attack-submenu-infos > .stat-container { margin: 0; padding: 3px 0; }
+.attack-readonly-overview--stats .stat-picto-valeur { display: flex; align-items: center; justify-content: flex-start; gap: 6px; width: 100%; }
+.attack-readonly-overview--stats .stat-picto-valeur > .picto-stat { flex: 0 0 20px; width: 20px; height: 20px; margin: 0; background-size: contain; }
+.attack-readonly-overview--stats .stat-name { flex: 1; min-width: 0; padding: 0; font-size: 12px; text-align: left; }
+.attack-readonly-overview--stats .entite-stat { margin: 0; padding: 0; font-size: 13px; line-height: 1.25; white-space: nowrap; }
+.attack-readonly-overview--stats .entite-stat .picto-stat { width: 16px; height: 16px; margin: 0; transform: none; background-size: contain; }
+.attack-readonly-overview--stats .attack-nature-signature { margin-top: 10px; padding: 9px 10px; border: 0; border-left: 2px solid currentColor; background: #ffffff06; }
+.attack-readonly-overview--stats .attack-nature-signature strong { font-size: 14px; }
+.attack-readonly-overview--stats .attack-nature-signature p { margin: 5px 0 0; font-size: 12px; line-height: 1.4; text-align: left; }
+.attack-readonly-overview--stats .attack-critical-panel { margin-top: 10px; padding: 10px; }
+.attack-readonly-overview--stats .attack-critical-panel > strong { font-size: 14px; }
+.attack-readonly-overview--stats .attack-critical-panel > strong .picto-stat { flex-basis: 22px; width: 22px; height: 22px; }
+.attack-readonly-overview--stats .attack-critical-panel[data-critical-summary] > :is(ul, .attack-critical-bonus, small) { display: none; }
+.attack-readonly-overview--stats .attack-critical-panel[data-critical-summary]::after { content: attr(data-critical-summary); display: block; margin-top: 6px; color: #ded8ce; font-size: 12px; line-height: 1.4; }
+.attack-readonly-overview--stats .codex-attack-detail-link { display: block; width: 100%; margin: 12px 0 0; padding: 8px 10px; font-size: 13px; }
 
 .attack-readonly-overview--stats .attack-stats-detail.is-attack-disabled .attack-text-container {
   opacity: .56; filter: grayscale(.8);
