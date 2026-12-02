@@ -136,7 +136,7 @@ try {
       assert.equal(await helper.locator('.stat-hover-body > .helper-calculation').count(), 2, 'Only duration and reduction remain in the main helper');
       assert.equal(await helper.locator('.helper-calculation-detail').count(), 0, 'No expanded formula in the main helper');
       const results = helper.locator('.stat-hover-body > .helper-calculation > .helper-calculation-result');
-      assert.equal(parseFloat(await results.nth(0).innerText()), timing.effectiveMs / 1000);
+      assert.equal(parseFloat(await results.nth(0).innerText()), Math.round(timing.effectiveMs / 10) / 100);
       assert.equal(parseFloat(await results.nth(1).innerText()), Math.round(timing.bonus * 100) / 100, 'Only the displayed percentage is rounded');
       assert.deepEqual(await helper.locator('[data-helper-source]').evaluateAll(nodes => nodes.map(node => node.dataset.helperSource)),
         ['umbra', 'fixed', 'stat', 'combat'].filter(category => timing.sources.some(source => (source.family || source.category) === category)));
@@ -171,7 +171,7 @@ try {
         }
         const amounts = [...groups.values()].flatMap(source => {
           const variants = [source.normalValue, source.improvedValue].filter(value => value);
-          return (variants.length ? variants : [source.value]).map(value => source.duration ? value : Math.round(value * 100) / 100);
+          return (variants.length ? variants : [source.value]).map(value => Math.round(value * 100) / 100);
         });
         assert.deepEqual(figures.map(text => Number(text.replace(/[^0-9.\-]/g, ''))), amounts);
         await inBounds(detail);
@@ -202,7 +202,7 @@ try {
       progression: timing.sources.filter(source => (source.family || source.category) === 'stat').reduce((sum, source) => sum + source.value, 0),
     };
   });
-  await page.waitForFunction(value => parseFloat(document.querySelector('[data-umbra-pinned] .helper-calculation-result')?.textContent) === value, refreshed.seconds);
+  await page.waitForFunction(value => parseFloat(document.querySelector('[data-umbra-pinned] .helper-calculation-result')?.textContent) === value, Math.round(refreshed.seconds * 100) / 100);
   await helper.locator('[data-helper-source="stat"]').hover();
   await detail.waitFor({ state: 'visible' });
   assert.ok(refreshed.progression > 0, 'Live preview contributes to the projectile timing');

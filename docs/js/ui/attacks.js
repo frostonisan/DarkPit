@@ -7,6 +7,7 @@ import { previewAttackEffects } from "../combat/effectParameters.js";
 import { clockNow, requestAnimationFrame, cancelAnimationFrame } from "../combat/clock.js";
 import {
   buildAttackLightDescription,
+  formatStatNumber, formatStatText,
   renderAttackDescription,
   buildAttackAttributeHelpers,
   buildAttackRateHelper,
@@ -143,7 +144,7 @@ function createAttackPriorityBadge(value = 1, title = '') {
   if (title) badge.title = title;
   const text = document.createElement('span');
   text.className = 'attack-priority-badge-value';
-  text.textContent = String(value);
+  text.textContent = formatStatNumber(value);
   badge.appendChild(text);
   return { badge, text };
 }
@@ -296,12 +297,12 @@ function renderAttackEffects(root, attack, entity) {
       row.append(heading, document.createTextNode(categories ? ` — ${categories}` : ''));
       if (effect.effectDescription) {
         const detail = document.createElement('div');
-        detail.textContent = describeAttackEffect(effect);
+        detail.textContent = formatStatText(describeAttackEffect(effect));
         if (effect.effectName === 'poison') {
           // Same per-source rounding as poison(), before the target's defenses.
           const total = effect.effectDot + Math.ceil(Math.max(0, Number(getSafe(source, 'physicalDamage', 0)) || 0) * effect.effectPhysicalRatio)
             + Math.ceil(Math.max(0, Number(getSafe(source, 'magicalDamage', 0)) || 0) * effect.effectMagicalRatio);
-          detail.textContent += ` Dégâts sur la durée : ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(total)}.`;
+          detail.textContent += ` Dégâts sur la durée : ${formatStatNumber(total)}.`;
         }
         row.append(detail);
       }
@@ -1106,7 +1107,7 @@ function MultiAttackDisplay(entite, { selectedAttackKey = null, onSelect = null,
             node.rank.title = `${isAuto ? 'Priorité automatique' : 'Priorité manuelle'} ${choice.priority}`;
             const detailRank = topBlock.querySelector(`.attack-priority-badge--detail[data-attack-key="${cssEscape(choice.key)}"]`);
             if (detailRank) {
-                detailRank.querySelector('.attack-priority-badge-value').textContent = String(choice.priority);
+                detailRank.querySelector('.attack-priority-badge-value').textContent = formatStatNumber(choice.priority);
                 detailRank.title = node.rank.title;
             }
             const remaining = getAttackRuntime(owner, choice.attack).readyAt - now;

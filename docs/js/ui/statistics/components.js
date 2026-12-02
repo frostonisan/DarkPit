@@ -5,7 +5,7 @@ import { clockNow, setInterval, clearInterval, isCombatPaused } from "../../comb
 import { EFFECT_TYPES, getAttackEffectDefinition } from '../../data/attackEffects.js';
 import { getStatSystemResult } from "../../entities/statSystem.js";
 import { getStatEffectMaximum } from '../../data/balanceData.js';
-import { statMaximumLabel, STAT_EFFECT_HELPERS, buildStatCurseHelper, buildEntityRateHelper } from "../../data/helpers.js";
+import { formatStatNumber, formatStatText, statMaximumLabel, STAT_EFFECT_HELPERS, buildStatCurseHelper, buildEntityRateHelper } from "../../data/helpers.js";
 import { cachedResourceUrl } from "../../data/loaderList.js";
 import { getSafe, getDisplayStatKey, normalizeStatKey } from "../../entities/rules.js";
 import {
@@ -234,6 +234,7 @@ function createUmbraBlock(
     const safe = Number.isFinite(ms) ? ms : 0;
     displayValue = `${(safe / 1000).toFixed(2)} s`;
   }
+  displayValue = formatStatText(displayValue);
 
   // ✅ Opt-in hover helper (absent => false)
   const enableHover = (el) => {
@@ -648,7 +649,7 @@ function createCodexStatLine({ statClass, entite, calculatorName, content }) {
   line.classList.add("codex-stat-line", statClass);
 
   // content = string libre contenant "${valeur}" (littéral), on remplace
-  line.textContent = String(content).replaceAll("${valeur}", String(valeur));
+  line.textContent = String(content).replaceAll("${valeur}", formatStatText(valeur));
 
   return line;
 }
@@ -830,11 +831,11 @@ const hasValue =
 
   // ✅ Rendu : value manuel = affichage direct ; template = remplace ${value} ; sinon rawValue
   const maximum = statDisplayMaximum(normalizeStatKey(stat), calculatorKey || calculatorName, valueTemplate);
-  const formattedValue = Number.isFinite(maximum) && typeof rawValue === 'number' ? formatDynamicStatValue(rawValue) : String(rawValue);
+  const formattedValue = formatStatText(rawValue);
   const renderedValue = appendStatMaximum(hasValue
     ? (isTemplate
         ? valueTemplate.replaceAll("${value}", formattedValue)
-        : String(valueTemplate))
+        : String(valueTemplate).includes('<') ? String(valueTemplate) : formatStatText(valueTemplate))
     : formattedValue, isManualValue ? null : rawValue, maximum);
 
   const root = document.createElement("div");
@@ -1318,7 +1319,7 @@ export function initializePowerViews() {
 
 const entries = new Map(), columns = new Map();
 let pulse = null;
-const fmt = value => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(value);
+const fmt = formatStatNumber;
 const seconds = deadline => Math.max(0, deadline - clockNow()) / 1000;
 const duration = value => `${value.toFixed(1).replace('.', ',')} s`;
 const actualTick = tick => tick ? `${fmt(tick.hp)} HP · ${fmt(tick.armor)} armure` : '—';
@@ -1753,9 +1754,7 @@ function getSnapshotComparableValue(stats, key, fallback = 0) {
 
 function formatDynamicStatValue(value) {
   const n = getStatComparableValue(value, 0);
-  if (!Number.isFinite(n)) return "0";
-  if (Number.isInteger(n)) return String(n);
-  return String(Math.round(n * 100) / 100).replace(/\.0+$/, "");
+  return formatStatNumber(n);
 }
 
 
@@ -2579,7 +2578,7 @@ if (stat === "vitality") {
       return;
     }
 
-    vitEl.textContent = value;
+    vitEl.textContent = formatStatText(value);
     const direction = applyStatDeltaClass(
       vitC,
       value,
@@ -2610,7 +2609,7 @@ if (stat === 'HP' && typeof value === 'object') {
 
   // 1) Texte permanent
   els.forEach((el) => {
-    el.textContent = `${value.current} / ${value.max}`;
+    el.textContent = `${formatStatNumber(value.current)} / ${formatStatNumber(value.max)}`;
 
     const c = containerOf(el);
     if (!c) return;
@@ -2644,7 +2643,7 @@ if (stat === "armor" && value && typeof value === "object") {
   const baseArmorMax = getSnapshotComparableValue(baseStats, "armor", 0);
 
   els.forEach((armorEl) => {
-    armorEl.textContent = String(armorMax);
+    armorEl.textContent = formatStatNumber(armorMax);
 
     const armorContainer = containerOf(armorEl);
     if (!armorContainer) return;
@@ -2676,7 +2675,7 @@ if (
 
   els.forEach((el) => {
     if (stat === 'shift') renderMovementCounter(el, { ...afterEntity, stats: { ...afterEntity.stats, shift: value } });
-    else el.textContent = max > 0 ? `${current} / ${max}` : String(current);
+    else el.textContent = max > 0 ? `${formatStatNumber(current)} / ${formatStatNumber(max)}` : formatStatNumber(current);
     const c = containerOf(el);
     const direction = applyStatDeltaClass(c, value, baseStats[stat], {
       isNew: shouldMarkNew(c, isNew),
@@ -2742,7 +2741,7 @@ if (
           return;
         }
 
-        velEl.textContent = value;
+        velEl.textContent = formatStatText(value);
         const direction = applyStatDeltaClass(
           velC,
           value,
@@ -2825,7 +2824,7 @@ if (
       } else if (dynamicRowConfig && el.closest(".stat-section-codex")) {
         el.innerHTML = formatStatsPanelDynamicValue(dynamicRowConfig, value);
       } else {
-        el.textContent = value;
+        el.textContent = formatStatText(value);
       }
 
       if (!c) return;
@@ -2967,8 +2966,8 @@ function ensureStatNodes(entiteId, key, rootEl) {
 
 
 function formatProgressionStatValue(v) {
-  if (isObjStat(v)) return `${Number(v.current ?? 0)} / ${Number(v.max ?? 0)}`;
-  return String(v ?? "");
+  if (isObjStat(v)) return `${formatStatNumber(v.current ?? 0)} / ${formatStatNumber(v.max ?? 0)}`;
+  return formatStatText(v);
 }
 
 

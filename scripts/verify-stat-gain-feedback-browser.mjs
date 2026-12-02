@@ -34,11 +34,7 @@ try {
     const checks = [], check = (ok, label) => { if (!ok) throw Error(label); checks.push(label); };
     const clear = () => document.querySelectorAll('.stat-gain-feedback').forEach(node => node.remove());
     const rows = () => [...document.querySelectorAll('[data-stat-gain]')];
-    const create = (key, amount) => {
-      const choices = P.getPermanentStatChoices();
-      const random = [(choices.findIndex(row => row.key === key) + .5) / choices.length, (amount - .5) / 3];
-      return P.createUmbraCrystal({ random: () => random.shift() });
-    };
+    const create = (statKey, amount) => P.createUmbraCrystal({ statKey, amount });
     const actor = id => ({ id, name: `Entite ${id}`, side: 'A', type: 'sbire', awakening: 1,
       level: { current: 1, max: 250 }, attacks: ['autoAttack'], stuff: {}, stats: {},
       baseStats: { HP: 30, intelligence: 30, strength: 10, agility: 17, shift: 10, charge: 4, speed: 1000 } });
@@ -52,17 +48,24 @@ try {
     S.saveToLocalStorage('selectedArmyA', [target]);
     check(!rows().length, 'Initial recomputation stays silent');
     await I.itemApplyEffect(target, 'itemPermanentStat', create('magicalPenPlus', 3));
-    check(rows().length === 1 && rows()[0].dataset.statGain === 'magicalPen'
+    check(rows().length === 1 && rows()[0].dataset.statGain === 'magicalPenPlus'
       && rows()[0].textContent === '+3 %', `Crystal announces its confirmed plus-stat gain once: ${JSON.stringify(rows().map(row => [row.dataset.statGain, row.textContent]))}`);
     check(rows()[0].querySelector('.picto-stat.magicalPen') && rows()[0].querySelector('.magicalPen.stat-gain-value'),
       'Message uses the stat pictogram and the stat-colored value');
-    check(!rows()[0].querySelector('.stat-gain-value').dataset.statState, 'The acquired direct gain uses the canonical stat color');
+    check(rows()[0].querySelector('.stat-gain-value').dataset.statState === '+', 'The acquired plus-stat retains its variant');
     check(rows()[0].closest('.BattleText') && !rows()[0].closest('.game-popup-layer')
       && !document.querySelector('.stat-gain-host'), 'Consumption uses the existing floating message, without notification panel or extra host');
     E.recomputeEntityStats(target); E.recomputeEntityStats(target); U.ComputeStatPreview(target);
     check(rows().length === 1, 'Recomputation and preview never repeat the acquired gain');
     clear();
     const dead = { ...target, stats: { ...target.stats, HP: { current: 0, max: 30 } }, isDEAD: true };
+    const beforeFormatting = JSON.stringify(target);
+    UI.showStatGainFeedback(target, [{ stat: 'agility', amount: 2.34567 }]);
+    check(rows().length === 1 && rows()[0].textContent === '+2.35'
+      && rows()[0].getAttribute('aria-label').endsWith('+2.35'), 'Visible and accessible gains use at most two decimals');
+    check(rows()[0].dataset.amount === '2.3457' && JSON.stringify(target) === beforeFormatting,
+      'Formatting preserves the existing source amount and entity');
+    clear();
     check(!(await I.itemApplyEffect(dead, 'itemPermanentStat', create('strength', 1))).ok && !rows().length,
       'Rejected consumption emits no stat gain');
     await I.itemApplyEffect(target, 'itemMovement', { effets: ['itemMovement'], MovementAmount: 5 });

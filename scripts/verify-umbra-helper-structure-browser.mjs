@@ -82,6 +82,7 @@ try {
     assert.equal(new Set(colors.separators).size, 1, label + ': header and footer have the same gradient');
   };
   const checkSubhelperPosition = async (detail, label) => {
+    assert.doesNotMatch(await detail.innerText(), /\d+[.,]\d{3,}/, label + ': subhelper has at most two decimals');
     await checkSubhelperColor(detail, label);
     assert.equal(await detail.locator('[data-helper-close], .helper-close-button').count(), 0, label + ': no close cross');
     const placement = await detail.evaluate(async node => {
@@ -104,6 +105,7 @@ try {
     return placement;
   };
   const checkStatisticLines = async label => {
+    assert.doesNotMatch(await card.innerText(), /\d+[.,]\d{3,}/, label + ': card has at most two decimals');
     const invalid = await card.locator('.umbra-effect-heading, .umbra-passive-value:has([data-helper-value])').evaluateAll(rows => rows.flatMap(row => {
       const elements = [row.querySelector('.umbra-effect-name'), row.querySelector('.umbra-value-control, [data-helper-value]'), row.querySelector('[data-umbra-inline-detail]:not([hidden])')].filter(Boolean);
       if (elements.length < 2) return [];
@@ -438,7 +440,8 @@ try {
   assert.equal(await details.last().locator('[data-helper-technical]').count(), 1);
   const healingFormula = await page.evaluate(() => {
     const r = audit.D.calculateStatsDisplay('astrality', audit.e).astralReturn;
-    return `Soin : ${r.basePercent} + (${r.maxPercent} − ${r.basePercent}) × ${r.weight} / (${r.constant} + ${r.weight})`;
+    const f = value => String(Math.round(value * 100) / 100);
+    return `Soin : ${f(r.basePercent)} + (${f(r.maxPercent)} − ${f(r.basePercent)}) × ${f(r.weight)} / (${f(r.constant)} + ${f(r.weight)})`;
   });
   assert.ok((await details.last().innerText()).includes(healingFormula), 'Healing formula uses current engine parameters');
   await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover')].every(node => Number(getComputedStyle(node).opacity) >= .99));

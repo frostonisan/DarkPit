@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.28.1-dev — 2 décembre 2026
+## Version actuelle : 0.93.28.2-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Statistiques : deux décimales maximum — 0.93.28.2-dev — 2 décembre 2026
+
+Les valeurs affichées dans les statistiques, leurs aperçus et les helpers
+partagent un format limité à deux décimales, sans zéros superflus. Cette limite
+inclut les pourcentages, durées, ratios, calculs détaillés et gains de statistiques.
+Les valeurs du moteur, les sources et les entrées des formules gardent leur précision.
 
 ### Starter et Codex : jauge partagée — 0.93.28.1-dev — 2 décembre 2026
 

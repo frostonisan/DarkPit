@@ -1,6 +1,6 @@
 import { removeCombatVisualAfter } from "../combat/clock.js";
 import { showDamagePopup, showEffectPopup, formatEffectPopup } from "../rendering/popups.js";
-import { HelpText, HELPER_PICTOGRAM_NAMES } from "../data/helpers.js";
+import { HelpText, HELPER_PICTOGRAM_NAMES, formatStatNumber } from "../data/helpers.js";
 import { getDisplayStatKey, normalizeStatKey } from "../entities/rules.js";
 import { calculateStatSources } from "../entities/statSystem.js";
 import { stats as STATS_DATA } from "../data/statsData.js";
@@ -2014,15 +2014,16 @@ export function showStatGainFeedback(entity, gains = []) {
     row.className = 'stat-gain-line';
     row.dataset.statGain = key;
     row.dataset.amount = String(value);
+    const displayedValue = formatStatNumber(value);
     row.title = `${name}${key.endsWith('Plus') ? ' +' : ''}`;
-    row.setAttribute('aria-label', `${row.title} : +${value}${suffix}`);
+    row.setAttribute('aria-label', `${row.title} : +${displayedValue}${suffix}`);
     const icon = document.createElement('span');
     icon.className = `picto-stat ${visual}`;
     icon.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span');
     text.className = `${visual} stat-gain-value`;
     if (key.endsWith('Plus')) text.dataset.statState = '+';
-    text.textContent = `+${value}${suffix}`;
+    text.textContent = `+${displayedValue}${suffix}`;
     row.append(icon, text);
     lines.appendChild(row);
   }

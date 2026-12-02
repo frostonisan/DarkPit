@@ -33,6 +33,17 @@ try {
     const C = await import('/js/ui/codex/index.js'), H = await import('/js/ui/statistics/helpers.js');
     const D = await import('/js/ui/statistics/details.js'), { stats } = await import('/js/data/statsData.js');
     const F = await import('/js/data/helpers.js');
+    for (const [value, expected] of [[12, '12'], [12.3, '12.3'], [12.345, '12.35'], [1.005, '1.01'],
+      [-12.345, '-12.35'], [-0.0001, '0'], [1e-7, '0'], [1e22, '10000000000000000000000'], [NaN, '0'], [Infinity, '0']]) {
+      if (F.formatStatNumber(value) !== expected) throw Error(`Invalid display rounding: ${value}`);
+    }
+    if (F.formatStatText('+ 1,23456 % / 3.98765 HP') !== '+ 1,23 % / 3.99 HP') throw Error('Units or localized values changed');
+    const description = F.renderAttackDescription({ attackDescription: '[{physicalRatio}*1000] {physicalRatio}' },
+      { totalDamage: 0, details: { ratios: { physicalRatio: 1.23456789 }, powers: { physical: 1 }, powerSources: {} } }, {}, {}, expression => {
+        if (expression !== '1.23456789*1000') throw Error('Display rounding changed formula inputs');
+        return 1234.56789;
+      });
+    if (!description.includes('1234.57 1.23')) throw Error('Attack descriptions are not rounded after calculation');
     const umbras = stats.filter(stat => stat.nature === 'umbra');
     const entity = { id: 996712, name: 'Statistiques', type: 'sbire', side: 'A', awakening: 3,
       level: { current: 30, max: 250 }, attacks: ['autoAttack'], stuff: {},
@@ -126,6 +137,7 @@ try {
         assert.doesNotMatch(row.header, /^Umbra\b/, label);
         assert.ok(row.body.length > row.label.length + 15, `${label}: explains the statistic`);
         assert.doesNotMatch(row.body, /undefined|NaN|\[object Object\]/, label);
+        for (const text of [row.value, row.body, row.detailBody]) assert.doesNotMatch(text || '', /\d+[.,]\d{3,}/, `${label}: at most two displayed decimals`);
         if (row.effect) {
           assert.match(row.header, /^Statistique :/, label);
           assert.deepEqual(row.models, [row.effect], `${label}: only the selected effect`);
@@ -195,6 +207,15 @@ try {
         if (Boolean(heading) !== Boolean(amount) || Boolean(row) !== Boolean(amount)) throw Error('Category does not follow acquired/removed statistic');
         if (row && (row.dataset.statGroup !== 'piercing' || row.previousElementSibling !== heading)) throw Error('New statistic placed in wrong category');
         if (physical !== attack.querySelector('.stat-container[data-stat="physicalDamage"]')) throw Error('Unchanged rows rebuilt');
+      }
+      for (const amount of [12.34567, 45.67891]) {
+        const old = structuredClone(probe.stats);
+        probe.baseStats.physicalDamage = amount; recompute();
+        const beforeDisplay = JSON.stringify(probe);
+        P.syncDOMWithStats(old, probe.stats, probe.id, probe);
+        const visible = physical.querySelector('.entite-stat').textContent;
+        if (/\d+[.,]\d{3,}/.test(visible) || !visible.includes(String(Math.round(amount * 100) / 100))) throw Error('Live stat update lost display precision');
+        if (JSON.stringify(probe) !== beforeDisplay) throw Error('Display rounding changed entity stats');
       }
       E.entites.splice(0, E.entites.length, entity);
     });

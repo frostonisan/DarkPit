@@ -24,6 +24,24 @@ function escapeEssenceAttribute(value = "") {
 }
 
 // Presentation only: values and contributions come from the calculation engine.
+const statNumberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: false });
+export function formatStatNumber(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '0';
+  const formatted = statNumberFormat.format(number);
+  return formatted === '-0' ? '0' : formatted;
+}
+
+// For display values with units, signs, capacities or a French decimal separator.
+// Never apply this to HTML, identifiers, data attributes or calculation inputs.
+export function formatStatText(value) {
+  return String(value ?? '').replace(/[+-]?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:e[+-]?\d+)?/gi, token => {
+    const number = Number(token.replace(/[ \u00a0\u202f]/g, '').replace(',', '.'));
+    const formatted = formatStatNumber(number);
+    return (token.startsWith('+') ? '+' : '') + (token.includes(',') ? formatted.replace('.', ',') : formatted);
+  });
+}
+
 export function statMaximumLabel(value, maximum, decimals = 2) {
   if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isFinite(maximum)) return '';
   const factor = 10 ** decimals;
@@ -32,14 +50,12 @@ export function statMaximumLabel(value, maximum, decimals = 2) {
 function maximumMarkup(value, maximum) {
   return statMaximumLabel(value, maximum) ? ' <small class="stat-maximum" aria-label="Maximum atteint">MAX</small>' : '';
 }
-function helperFigure(stat, value, unit = '', { signed = false, icon = stat, state = null, textStyle = '', malus = false, precise = false, maximum } = {}) {
+function helperFigure(stat, value, unit = '', { signed = false, icon = stat, state = null, textStyle = '', malus = false, maximum } = {}) {
   const numeric = typeof value === 'number';
-  const formatted = numeric
-    ? (Number.isFinite(value) ? String(precise ? value : Math.round(value * 100) / 100) : '0')
-    : String(value ?? 0);
+  const formatted = numeric ? formatStatNumber(value) : formatStatText(value ?? 0);
   const prefix = signed && Number(value) > 0 ? '+ ' : '';
   const key = escapeEssenceAttribute(stat);
-  return `<span class="helper-figure" data-helper-stat="${key}"${precise ? ' style="overflow-wrap:anywhere"' : ''}>${icon ? `<span class="picto-stat ${key}${icon !== stat ? ` ${escapeEssenceAttribute(icon)}` : ''}" aria-hidden="true"></span>` : ''}<span class="${key}${malus ? ' stat-malus-value' : ''}"${state ? ` data-stat-state="${escapeEssenceAttribute(state)}"` : ''}${textStyle ? ` style="${escapeEssenceAttribute(textStyle)}"` : ''}>${prefix}${escapeEssenceHTML(formatted)}${escapeEssenceHTML(unit)}${maximumMarkup(value, maximum)}</span></span>`;
+  return `<span class="helper-figure" data-helper-stat="${key}">${icon ? `<span class="picto-stat ${key}${icon !== stat ? ` ${escapeEssenceAttribute(icon)}` : ''}" aria-hidden="true"></span>` : ''}<span class="${key}${malus ? ' stat-malus-value' : ''}"${state ? ` data-stat-state="${escapeEssenceAttribute(state)}"` : ''}${textStyle ? ` style="${escapeEssenceAttribute(textStyle)}"` : ''}>${prefix}${escapeEssenceHTML(formatted)}${escapeEssenceHTML(unit)}${maximumMarkup(value, maximum)}</span></span>`;
 }
 
 function helperContribution(stat, value, unit = '', options = {}) {
@@ -57,7 +73,7 @@ function helperProduct(parts) {
 function helperRatioFigure(stat, value, unit = '', id = stat, rounding = '', { icon = null, sourcePoints = null, decimals = 1 } = {}) {
   const ratio = Number(value);
   if (!Number.isFinite(ratio)) return helperFigure(stat, 0, unit, { icon: null });
-  const displayed = ratio.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: decimals });
+  const displayed = ratio.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: Math.min(2, decimals) });
   return `<span class="helper-ratio" data-helper-ratio="${escapeEssenceAttribute(id)}" data-ratio-stat="${escapeEssenceAttribute(stat)}" data-ratio-value="${ratio}" data-ratio-unit="${escapeEssenceAttribute(unit)}"${rounding ? ` data-ratio-rounding="${escapeEssenceAttribute(rounding)}"` : ''}${sourcePoints != null ? ` data-ratio-source-points="${escapeEssenceAttribute(sourcePoints)}"` : ''} tabindex="0" aria-label="Afficher le détail du ratio">${helperFigure(stat, displayed, unit, { icon })}</span>`;
 }
 
@@ -69,14 +85,11 @@ export function buildRatioValueHelper(stat, value, unit = '', rounding = '', sou
     // Equivalent coefficient for this entity's current ratio, for display only.
     // The native ratio still includes its base of 1 when the attribute is zero.
     const rawCoefficient = points > 0 ? ratio / points : ratio;
-    const coefficient = Math.abs(rawCoefficient) > 0 && Math.abs(rawCoefficient) < .001
-      ? rawCoefficient.toLocaleString('fr-FR', { maximumSignificantDigits: 4, useGrouping: false })
-      : rawCoefficient.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false });
+    const coefficient = formatStatNumber(rawCoefficient);
     return points > 0 ? helperProduct([helperFigure(stat, points), helperFigure(stat, coefficient, unit, { icon: null })])
       : `Ratio de base : ${helperFigure(stat, coefficient, unit)}`;
   }
-  const precise = ratio.toLocaleString('fr-FR', { maximumFractionDigits: 4, useGrouping: false });
-  return `${helperFigure(stat, precise, unit, { icon: null })}<br><span class="helper-calculation-note">Ratio réel avant arrondi${rounding === 'nearest' ? ' au plus proche' : ''}.</span>`;
+  return `${helperFigure(stat, ratio, unit, { icon: null })}<br><span class="helper-calculation-note">Ratio du calcul, affiché avec deux décimales maximum.${rounding === 'nearest' ? ' Le résultat est arrondi au plus proche.' : ''}</span>`;
 }
 
 function helperCalculation(stat, value, unit = '', contributions = [], { signed = false, icon = stat, state = null, rounded = false, malus = false, maximum } = {}) {
@@ -201,11 +214,11 @@ export function buildUmbraContributionHelper(model, index) {
   const part = model?.parts?.[index];
   if (!part) return '';
   const compact = part.compact;
-  // Show the actual engine coefficient and product before integer rounding.
+  // Read engine coefficients and products; only their displayed text is rounded.
   const progressiveRatio = Number.isFinite(part.coefficient);
   let detail;
   if (progressiveRatio) {
-    const exact = (value, icon = null) => helperFigure(part.stat, value, '', { icon, precise: true });
+    const exact = (value, icon = null) => helperFigure(part.stat, value, '', { icon });
     detail = `( ${helperProduct([exact(part.points, part.stat), exact(part.coefficient)])} = ${exact(part.raw)} avant arrondi`;
     detail += part.points > part.normalPoints
       ? ` ; retenu : ${exact(part.value)} )`
@@ -229,7 +242,7 @@ export function buildUmbraContributionHelper(model, index) {
       ? ` <span class="helper-operator">${escapeEssenceHTML(term)}</span> `
       : helperFigure(term.stat, term.value, term.unit, { icon: term.icon === undefined ? term.stat : term.icon })).join('');
     if (part.arithmetic.minimum != null) {
-      detail += ` <span class="neutral">· Minimum : ${escapeEssenceHTML(part.arithmetic.minimum)}${escapeEssenceHTML(part.unit || '')}</span>`;
+      detail += ` <span class="neutral">· Minimum : ${formatStatNumber(part.arithmetic.minimum)}${escapeEssenceHTML(part.unit || '')}</span>`;
     }
   } else {
     if (!compact?.source) return '';
@@ -243,7 +256,7 @@ export function buildUmbraContributionHelper(model, index) {
     }
   }
   return `<span class="helper-calculation"><span class="helper-calculation-detail">${detail}</span></span>`
-    + (part.note && !progressiveRatio ? `<br>${escapeEssenceHTML(part.note)}` : '')
+    + (part.note && !progressiveRatio ? `<br>${escapeEssenceHTML(formatStatText(part.note))}` : '')
     + buildCalculationSources({ parts: [part] });
 }
 
@@ -674,6 +687,7 @@ export function buildEntityStatTotal(model) {
 }
 
 export function buildUmbraEntryExplanation(entry, result, { admin = false } = {}) {
+  const f = formatStatNumber;
   const model = result.umbraHelperCalculations?.[entry.explanationId || entry.id];
   const appearance = { icon: null, maximum: entry.maximum };
   const value = entry.value == null ? '' : entry.stat === 'astralReturn'
@@ -691,13 +705,13 @@ export function buildUmbraEntryExplanation(entry, result, { admin = false } = {}
     technical = model ? buildTechnicalStatCalculation(entry.stat === 'improvedResurrection' ? { ...model, note: '' } : model) : '';
     if (entry.stat === 'astralReturn') {
       const r = result.astralReturn;
-      technical += `<p>Soin : ${r.points > 0 ? `${r.basePercent} + (${r.maxPercent} − ${r.basePercent}) × ${r.weight} / (${r.constant} + ${r.weight})` : '0 (Astralité inactive)'} = ${helperFigure(entry.stat, r.percent, ' %', { icon: null })}.</p><p>${r.maxHP} HP × ${r.percent} / 100 → ${r.amount} HP, par versements de ${r.tickAmount} HP pendant ${r.seconds} s.</p>`;
+      technical += `<p>Soin : ${r.points > 0 ? `${f(r.basePercent)} + (${f(r.maxPercent)} − ${f(r.basePercent)}) × ${f(r.weight)} / (${f(r.constant)} + ${f(r.weight)})` : '0 (Astralité inactive)'} = ${helperFigure(entry.stat, r.percent, ' %', { icon: null })}.</p><p>${f(r.maxHP)} HP × ${f(r.percent)} / 100 → ${f(r.amount)} HP, par versements de ${f(r.tickAmount)} HP pendant ${f(r.seconds)} s.</p>`;
     } else if (entry.stat === 'transcendenceTotal' && model?.passiveCurve) {
       const c = model.passiveCurve, weight = c.points * c.curveRatio;
-      technical += `<p>Intelligence : ${c.attributePoints} points ; ratio progressif ×${c.curveRatio}. Score : ${c.points} Transcendance × ${c.curveRatio} = ${weight}.</p><p>Chance : ${c.max} × ${weight} / (${c.constant} + ${weight}) = ${helperFigure(entry.stat, c.percent, ' %', { icon: null, maximum: c.max })}.</p>`;
+      technical += `<p>Intelligence : ${f(c.attributePoints)} points ; ratio progressif ×${f(c.curveRatio)}. Score : ${f(c.points)} Transcendance × ${f(c.curveRatio)} = ${f(weight)}.</p><p>Chance : ${f(c.max)} × ${f(weight)} / (${f(c.constant)} + ${f(weight)}) = ${helperFigure(entry.stat, c.percent, ' %', { icon: null, maximum: c.max })}.</p>`;
     } else if (['astralCooldown', 'transcendentalCooldown', 'indestructibilityCooldown', 'esoterismCooldown'].includes(entry.stat)) {
       const r = result[entry.stat];
-      technical += `<p>Durée : ${r.baseSeconds} − (${r.baseSeconds} − ${r.minSeconds}) × ${r.weight} / (${r.constant} + ${r.weight}) = ${helperFigure(entry.stat, r.seconds, ' s', { icon: null })}.</p>`;
+      technical += `<p>Durée : ${f(r.baseSeconds)} − (${f(r.baseSeconds)} − ${f(r.minSeconds)}) × ${f(r.weight)} / (${f(r.constant)} + ${f(r.weight)}) = ${helperFigure(entry.stat, r.seconds, ' s', { icon: null })}.</p>`;
     }
   }
   const technicalSection = technical ? `<section class="helper-technical" data-helper-technical>${technical}</section>` : '';
@@ -718,7 +732,7 @@ export function buildUmbraEntryExplanation(entry, result, { admin = false } = {}
 export function buildTechnicalStatCalculation(model) {
   if (!model) return '';
   const parts = helperCalculationParts(model);
-  return `<div class="helper-technical-formula">${parts}${parts ? ' = ' : ''}${helperFigure(model.stat, model.value, model.unit || '', { icon: null, maximum: model.maximum })}</div>${model.note ? `<p>${escapeEssenceHTML(model.note)}</p>` : ''}${buildCalculationSources(model)}`;
+  return `<div class="helper-technical-formula">${parts}${parts ? ' = ' : ''}${helperFigure(model.stat, model.value, model.unit || '', { icon: null, maximum: model.maximum })}</div>${model.note ? `<p>${escapeEssenceHTML(formatStatText(model.note))}</p>` : ''}${buildCalculationSources(model)}`;
 }
 
 export function buildUmbraCard(result) {
@@ -926,7 +940,7 @@ const ratioProduct = (key, value, ratioKey, ratio) => {
   if (!Number(value) || !Number(ratio)) return '';
   return product([figure(key, value), Number(ratio) === 1 ? '' : figure(ratioKey, ratio)]);
 };
-const seconds = value => String(Number((Number(value || 0) / 1000).toFixed(3)));
+const seconds = value => formatStatNumber(Number(value || 0) / 1000);
 const turnSeconds = seconds(result.umbraHelperCalculations?.speedTotal?.value ?? safe('speed', 0));
 const percentPart = (key, value, options = {}) => contribution(key, value, ' %', options);
 const detail = result.helperDetails || {};
@@ -1572,7 +1586,7 @@ export function buildStatSourcesHelper({ sources, escape, statClass }) {
     ).join('<br>') + '</div>';
   }
   return '<div class="stat-source-details"><div class="separation-line golden"></div>Augmenté par :<br>' + sources.map(source =>
-    `${escape(source.source)}${source.id ? ` (${escape(source.id)})` : ''} : <span class="${escape(statClass)}">${source.value > 0 ? '+' : ''}${source.value}${source.mode === 'percent' ? ' %' : ''}</span>`
+    `${escape(source.source)}${source.id ? ` (${escape(source.id)})` : ''} : <span class="${escape(statClass)}">${source.value > 0 ? '+' : ''}${formatStatNumber(source.value)}${source.mode === 'percent' ? ' %' : ''}</span>`
   ).join('<br>') + '</div>';
 }
 
@@ -1834,7 +1848,7 @@ export function buildStatCurseHelper(sources, { compact = false } = {}) {
     return [...groups.values()].map(({ value, unit, state }) =>
       `${value > 0 ? '+' : ''}${Number(value.toFixed(2))}${unit}${state === '+' ? ' (+)' : ''}`).join(' ; ');
   }
-  return `Stat maudite : ${sources.map(source => `${source.source} : ${source.value}${source.mode === 'percent' ? ' %' : ''}`).join(' ; ')}`;
+  return `Stat maudite : ${sources.map(source => `${source.source} : ${formatStatNumber(source.value)}${source.mode === 'percent' ? ' %' : ''}`).join(' ; ')}`;
 }
 
 export function buildDefenseHpHelper(key) {
@@ -1969,7 +1983,7 @@ function renderAttackPowerCalculation(preview) {
     ['piercing', 'piercingDamage', 'piercingRatio', 'puissance perçante'],
   ].filter(([, , field]) => details.ratios[field] > 0).map(([source, stat, field, label]) => {
     const coefficient = details.ratios[field] === 1 ? ''
-      : `<span class="neutral"> × <span class="attack-power-ratio">${Number(details.ratios[field].toFixed(10))}</span></span>`;
+      : `<span class="neutral"> × <span class="attack-power-ratio">${formatStatNumber(details.ratios[field])}</span></span>`;
     return `<span class="attack-power-source ${stat}" data-power-source="${stat}" aria-label="${label}"><span class="picto-stat ${stat} minor-icon" aria-hidden="true"></span>${formatAttackDamageValue(details.powers[source])}${coefficient}</span>`;
   });
   for (const [source, stat, label] of [
@@ -2031,7 +2045,7 @@ export function renderAttackDescription(attack, preview, powers, summon, evaluat
   let dynamicDescription = attack?.attackDescription || "";
   if (dynamicDescription.includes('{profanationLevel}') || dynamicDescription.includes('{profanationCalculation}')) {
 
-    const format = value => value.toLocaleString('fr-FR', { maximumFractionDigits: 10 });
+    const format = formatStatNumber;
     const calculation = `<span class="attack-power-calculation">(<span class="helper-figure"><span class="picto-stat picto-level" aria-hidden="true"></span><span class="neutral">${summon.casterLevel}</span></span> × ${helperFigure('intelligence', format(summon.intelligence))}${summon.ratio === 1 ? '' : ` × ${helperFigure('intelligence', format(summon.ratio))}`})</span>`;
     dynamicDescription = dynamicDescription.replaceAll('{profanationLevel}', `<span class="lvl">${summon.level}</span>`)
       .replaceAll('{profanationCalculation}', calculation);
@@ -2039,8 +2053,8 @@ export function renderAttackDescription(attack, preview, powers, summon, evaluat
   const replacements = {
     "{$totalDamage}": totalDamage,
     "{baseDamage}": Number(attack?.baseDamage || 0),
-    "{physicalRatio}": Number((details.ratios?.physicalRatio || 0).toFixed(10)),
-    "{magicalRatio}": Number((details.ratios?.magicalRatio || 0).toFixed(10)),
+    "{physicalRatio}": details.ratios?.physicalRatio || 0,
+    "{magicalRatio}": details.ratios?.magicalRatio || 0,
     "{effectMagicalRatio}": effectMagicalRatio,
     "{effectPhysicalRatio}": effectPhysicalRatio,
     "{physicalDamage}": physicalValue,
@@ -2056,13 +2070,14 @@ export function renderAttackDescription(attack, preview, powers, summon, evaluat
     "{totalExecutionDamage}": preview.totalDamage || 0,
   };
 
-  for (const [key, value] of Object.entries(replacements)) {
-    dynamicDescription = dynamicDescription.replaceAll(key, String(value));
-  }
-
+  // Evaluate with full precision before formatting the resulting display text.
   dynamicDescription = dynamicDescription.replace(/\[([^\]]+)\]/g, (_, expr) => {
-    return evaluateFormula(expr);
+    for (const [key, value] of Object.entries(replacements)) expr = expr.replaceAll(key, String(value));
+    return formatStatText(evaluateFormula(expr));
   });
+  for (const [key, value] of Object.entries(replacements)) {
+    dynamicDescription = dynamicDescription.replaceAll(key, typeof value === 'number' ? formatStatNumber(value) : String(value));
+  }
 
   return `
     <div class="attack-description">
@@ -2880,18 +2895,18 @@ export function appendEntityHelperContent({ entity, createEntityPowerValue, deta
 
     const hp = document.createElement('p');
     hp.className = 'HP';
-    hp.textContent = `HP : ${entity.stats.HP.current} / ${entity.stats.HP.max}`;
+    hp.textContent = `HP : ${formatStatNumber(entity.stats.HP.current)} / ${formatStatNumber(entity.stats.HP.max)}`;
     detailCard.appendChild(hp);
 
     if (entity.stats.extraLife) {
         const extralife = document.createElement('p');
         extralife.className = 'extraLife';
-        extralife.textContent = `Vie bonus : ${entity.stats.extraLife.current} / ${entity.stats.extraLife.max}`;
+        extralife.textContent = `Vie bonus : ${formatStatNumber(entity.stats.extraLife.current)} / ${formatStatNumber(entity.stats.extraLife.max)}`;
         detailCard.appendChild(extralife);
     }
 
     const stats = document.createElement('p');
-    stats.innerHTML = `Dégâts : <span class="piercingDamage">${escapeEssenceHTML(String(entity.stats.piercingDamage))}</span> | Vitesse : <span class="speed">${escapeEssenceHTML(String(entity.stats.speed))}</span>`;
+    stats.innerHTML = `Dégâts : <span class="piercingDamage">${formatStatNumber(entity.stats.piercingDamage)}</span> | Vitesse : <span class="speed">${formatStatNumber(entity.stats.speed)}</span>`;
     detailCard.appendChild(stats);
 
     if (entity.attacks?.length) {
@@ -2911,10 +2926,11 @@ export function renderStuffContributionValue(target, value, boostDetail = null, 
   const effective = document.createElement("span");
   effective.className = `stuff-stat-effective ${getDisplayStatKey(stat)}`;
   const movementReserve = getDisplayStatKey(stat) === 'shift' && value?.reserve === true;
-  effective.textContent = movementReserve
+    effective.textContent = movementReserve
     ? formatStuffContribution(value.current) + (value.current !== value.max
       ? ` / ${formatStuffContribution(value.max, { signed: false })}` : '')
     : formatStuffContribution(value, { signed: signed && value?.reserve !== true });
+  effective.textContent = formatStatText(effective.textContent);
   if (unit !== null) effective.append(unit);
   else if (typeof value === 'number' && ['physicalPen', 'magicalPen'].includes(getDisplayStatKey(stat))) {
     effective.append(' %');
@@ -3036,8 +3052,8 @@ export function renderItemStatHelperRow(parent, {
     const duration = document.createElement('span');
     duration.className = `stuff-stat-effective ${visualStat}`;
     duration.textContent = lifeSlot.currentRegen < lifeSlot.maxRegen
-      ? `${lifeSlot.currentRegen}/${lifeSlot.maxRegen} j`
-      : `${lifeSlot.maxRegen} j`;
+      ? `${formatStatNumber(lifeSlot.currentRegen)}/${formatStatNumber(lifeSlot.maxRegen)} j`
+      : `${formatStatNumber(lifeSlot.maxRegen)} j`;
     valueDiv.appendChild(duration);
   } else appendStuffContributionValue(valueDiv, totalValue, boostDetail, rawValue, stat, { signed, unit });
   for (const value of valueDiv.querySelectorAll('.stuff-stat-effective')) value.dataset.statState = nameText.dataset.statState;
