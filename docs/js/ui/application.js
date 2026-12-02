@@ -731,7 +731,7 @@ function EntityNewGameStarter(entityIds, containerId) {
         // Ajouter les détails de l'entité au wrapper principal
         entityLootWrapper.appendChild(entityDetailDiv);
         entitylootContainer.appendChild(entityLootWrapper);
-        entityDiv.addEventListener('click', () => pinStarter(entityLootWrapper));
+        entityLootWrapper.addEventListener('click', () => pinStarter(entityLootWrapper));
         entityDiv.addEventListener('dblclick', event => {
             event.preventDefault();
             event.stopPropagation();
@@ -743,7 +743,7 @@ function EntityNewGameStarter(entityIds, containerId) {
             pinStarter(entityLootWrapper);
         });
         const previewStarter = visible => {
-            entityLootWrapper.classList.toggle('is-previewed', visible);
+            entityLootWrapper.classList.toggle('is-previewed', visible || entityLootWrapper.classList.contains('is-selected'));
             syncStarterDetails(entityLootWrapper);
         };
         entityLootWrapper.addEventListener('mouseenter', () => previewStarter(true));
@@ -754,8 +754,7 @@ function EntityNewGameStarter(entityIds, containerId) {
         entityLootWrapper.addEventListener('pointerleave', event => {
             // A finger lifting after a tap is not a hover exit.
             if (event.pointerType === 'touch') return;
-            // Selection survives; pointer exit always closes its details, even
-            // when the preceding click left focus on the portrait or an attack.
+            // A clicked card stays open; other cards can still be previewed.
             previewStarter(false);
         });
     });
