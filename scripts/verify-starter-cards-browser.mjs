@@ -56,7 +56,13 @@ try {
     'Details start hidden and cannot receive focus');
     const firstCard = page.locator('.entity-loot-colomne').first();
     if (!options.hasTouch) {
-      await firstCard.locator('.entity-loot').hover();
+      const bounds = await firstCard.boundingBox();
+      const portrait = await firstCard.locator('.entity-loot').boundingBox();
+      const belowImage = portrait.y + portrait.height + 24;
+      assert.ok(belowImage < bounds.y + bounds.height, 'The empty area below the portrait belongs to the card');
+      await page.mouse.move(bounds.x + bounds.width / 2, belowImage);
+      assert.equal(await firstCard.locator('.entity-loot').getAttribute('aria-expanded'), 'true',
+        'Entering the empty area below the image reveals the descriptions');
       const reveal = await firstCard.evaluate(wrapper => {
         const animations = wrapper.getAnimations({ subtree: true }).filter(animation => animation.transitionProperty);
         animations.forEach(animation => { animation.pause(); animation.currentTime = 150; });
@@ -172,6 +178,10 @@ try {
             sharedGauge: wrapper.querySelectorAll('.starter-resources .life-bars-container > .HP-counter').length === 1
               && wrapper.querySelectorAll('.starter-resource-gauge').length === 0,
             movementFrame: getComputedStyle(wrapper.querySelector('.starter-resources > .movement-counter')).clipPath.startsWith('polygon('),
+            horizontalOverflow: [...wrapper.querySelectorAll('.starter-card-content, .starter-resources')]
+              .filter(node => node.scrollWidth > node.clientWidth + 1)
+              .map(node => ({ className: node.className, content: node.scrollWidth, available: node.clientWidth,
+                children: [...node.children].map(child => ({ className: child.className, width: child.offsetWidth, scroll: child.scrollWidth })) })),
             powers: [...wrapper.querySelectorAll('.starter-powers > [data-stat]')].map(node => node.dataset.stat),
             strengths: [...wrapper.querySelectorAll('.starter-strengths > [data-stat]')].map(node => ({ key: node.dataset.stat, value: node.querySelector('.entite-stat').textContent })),
             movement: wrapper.querySelector('.starter-resources > [data-stat="shift"]').textContent,
@@ -200,6 +210,7 @@ try {
         assert.deepEqual(entry.powers, ['physicalDamage', 'magicalDamage', 'piercingDamage']);
         assert.deepEqual(entry.resources.filter(key => key !== 'extraLife').sort(), ['HP', 'armor', 'shift']);
         assert.ok(entry.sharedGauge && entry.movementFrame, 'Shared HP/armor gauge and bevelled movement counter');
+        assert.deepEqual(entry.horizontalOverflow, [], 'Starter content and resource gauge fit without horizontal overflow');
         assert.ok(entry.movement.includes('/'), 'Movement shows current/max');
         assert.equal(entry.strengths.length, 3);
         assert.equal(new Set(entry.strengths.map(stat => stat.key)).size, 3);

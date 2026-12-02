@@ -746,7 +746,7 @@ function EntityNewGameStarter(entityIds, containerId) {
             entityLootWrapper.classList.toggle('is-previewed', visible);
             syncStarterDetails(entityLootWrapper);
         };
-        entityDiv.addEventListener('mouseenter', () => previewStarter(true));
+        entityLootWrapper.addEventListener('mouseenter', () => previewStarter(true));
         entityDiv.addEventListener('focus', () => previewStarter(true));
         entityLootWrapper.addEventListener('focusout', event => {
             if (!entityLootWrapper.contains(event.relatedTarget) && !entityLootWrapper.matches(':hover')) previewStarter(false);

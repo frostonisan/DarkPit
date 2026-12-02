@@ -2752,7 +2752,7 @@ width: 100%;
 
 .entitylootContainer .entity-loot-detail { position: relative; }
 
-.starter-card-content { box-sizing: border-box; width: 100%; min-height: 0; padding-top: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #86703f transparent; }
+.starter-card-content { box-sizing: border-box; width: 100%; min-height: 0; padding: 16px 6px 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #86703f transparent; }
 
 .starter-section { min-width: 0; text-align: left; }
 
@@ -3080,6 +3080,7 @@ display: flex;}
   font-size: 10px;
   white-space: nowrap;
   background: #6a6a6a;
+  overflow: clip;
   clip-path: polygon(25px 0, 100% 0, 100% 100%, 0 100%, 0 25px);
   z-index: 1;
 }
@@ -3097,7 +3098,7 @@ display: flex;}
 
 .codex-entite-infos.entity-resource-summary > .movement-counter.hu .counter-shift { font-size: inherit; }
 
-.codex-entite-infos.entity-resource-summary > .headsup-HP-container { order: 2; flex: 0 0 100%; }
+.codex-entite-infos.entity-resource-summary > .headsup-HP-container { order: 2; flex: 1 1 100%; min-width: 0; left: 0; }
 
 .codex-entite-infos.entity-resource-summary > .life-bar-counter { order: 3; position: static; width: auto; margin: 0; }
 
