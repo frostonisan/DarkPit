@@ -64,6 +64,7 @@ import {
   getEntityLevelCurrent, isObjStat, getPermStats, getPreviewStats, ComputeStatPreview,
 } from "../../entities/progression.js";
 import { gameStorage as localStorage } from "../../storage/sessionStorage.js";
+import { readCodexStatGroupPreferences, saveCodexStatGroupPreferences } from "../../storage/statisticPreferences.js";
 
 // Presentation des statistiques : composants, puissance, Umbra et effets actifs.
 
@@ -560,6 +561,70 @@ const CODEX_STAT_GROUPS = {
   ],
 };
 
+// One view per constructed panel; no timers, observers or retained detached roots.
+const codexStatGroupViews = new WeakMap();
+
+function codexStatGroupKey(section, group) {
+  return `${Object.keys(CODEX_STAT_GROUPS).find(key => section.classList.contains(key))}:${group}`;
+}
+
+function applyCodexStatGroupVisibility(section) {
+  const view = codexStatGroupViews.get(section);
+  if (!view) return;
+  const { showAll, openGroups } = view.preferences;
+  for (const child of section.children) {
+    if (!child.dataset.statGroup) continue;
+    const expanded = showAll || openGroups.includes(codexStatGroupKey(section, child.dataset.statGroup));
+    if (child.classList.contains('stat-container')) child.hidden = !expanded;
+    else {
+      const button = child.querySelector('.codex-stat-group-toggle');
+      button.setAttribute('aria-expanded', String(expanded));
+      const label = child.querySelector('.stat-type').textContent.replace(/\s*:\s*$/, '');
+      button.title = `${expanded ? 'Masquer' : 'Afficher'} ${label}`;
+      button.setAttribute('aria-label', button.title);
+      child.querySelector('.codex-stat-group-count').hidden = expanded;
+    }
+  }
+  view.info.setAttribute('aria-pressed', String(showAll));
+  view.info.title = showAll ? 'Revenir à mes groupes de statistiques' : 'Voir toutes les statistiques';
+  view.info.setAttribute('aria-label', view.info.title);
+}
+
+function toggleCodexStatGroup(section, group) {
+  const view = codexStatGroupViews.get(section);
+  if (!view) return;
+  const key = codexStatGroupKey(section, group);
+  // An individual edit becomes the new personal layout. The global (i) itself
+  // never overwrites that layout, so a second click restores it exactly.
+  const open = new Set(view.preferences.showAll
+    ? view.sections.flatMap(block => Array.from(block.children)
+      .filter(child => child.classList.contains('titre') && child.dataset.statGroup)
+      .map(child => codexStatGroupKey(block, child.dataset.statGroup)))
+    : view.preferences.openGroups);
+  if (open.has(key)) open.delete(key);
+  else open.add(key);
+  view.preferences = { showAll: false, openGroups: [...open] };
+  saveCodexStatGroupPreferences(view.entityId, view.preferences);
+  view.sections.forEach(applyCodexStatGroupVisibility);
+}
+
+function bindCodexStatGroupToggles(root, title, entityId) {
+  const info = document.createElement('button');
+  info.type = 'button';
+  info.className = 'codex-stat-groups-info';
+  info.textContent = 'i';
+  title.querySelector('.title').append(info);
+  const view = { entityId, info, preferences: readCodexStatGroupPreferences(entityId),
+    sections: Array.from(root.querySelectorAll('.stat-section-codex')) };
+  for (const section of view.sections) codexStatGroupViews.set(section, view);
+  info.addEventListener('click', () => {
+    view.preferences.showAll = !view.preferences.showAll;
+    saveCodexStatGroupPreferences(entityId, view.preferences);
+    view.sections.forEach(applyCodexStatGroupVisibility);
+  });
+  view.sections.forEach(applyCodexStatGroupVisibility);
+}
+
 function syncCodexStatGroups(section) {
   const groups = Object.entries(CODEX_STAT_GROUPS).find(([key]) => section.classList.contains(key))?.[1];
   if (!groups) return;
@@ -573,6 +638,19 @@ function syncCodexStatGroups(section) {
     const title = titles.get(id) || statTitle({ statClass, title: label + ' :' });
     titles.delete(id);
     title.dataset.statGroup = id;
+    if (!title.querySelector('.codex-stat-group-toggle')) {
+      const count = document.createElement('small');
+      count.className = 'codex-stat-group-count';
+      count.hidden = true;
+      count.setAttribute('aria-hidden', 'true');
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'codex-stat-group-toggle';
+      toggle.setAttribute('aria-expanded', 'true');
+      toggle.addEventListener('click', () => toggleCodexStatGroup(section, id));
+      title.append(count, toggle);
+    }
+    title.querySelector('.codex-stat-group-count').textContent = `(${members.length})`;
     ordered.push(title, ...members);
     for (const row of members) {
       row.dataset.statGroup = id;
@@ -598,6 +676,7 @@ function syncCodexStatGroups(section) {
     empty.textContent = section.dataset.emptyText;
     section.appendChild(empty);
   }
+  applyCodexStatGroupVisibility(section);
 }
 
 function finalizeCodexStatSection(section, emptyText) {
@@ -1064,6 +1143,7 @@ export {
   createUmbraBlockTagged,
   createStatSection,
   finalizeCodexStatSection,
+  bindCodexStatGroupToggles,
   removeEmptyCodexStatGroup,
   statTitle,
   createFullStatDom,

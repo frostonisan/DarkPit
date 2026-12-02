@@ -29,3 +29,35 @@ export function saveStatisticCalculationDefault(expanded) {
     window.localStorage.removeItem(CHOICES_KEY);
   } catch { /* Keep the current interaction usable if storage is unavailable. */ }
 }
+
+const CODEX_GROUPS_KEY = 'codexStatisticGroups';
+const MAX_CODEX_ENTITIES = 512;
+
+function normalizeCodexGroups(value) {
+  return {
+    showAll: typeof value?.showAll === 'boolean' ? value.showAll : true,
+    openGroups: [...new Set(Array.isArray(value?.openGroups) ? value.openGroups : [])]
+      .filter(key => typeof key === 'string' && key.length <= 80).slice(0, 64),
+  };
+}
+
+function readCodexGroupEntries() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(CODEX_GROUPS_KEY) || '{}');
+    return Object.entries(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {})
+      .filter(([id]) => id.length <= 240).slice(-MAX_CODEX_ENTITIES);
+  } catch { return []; }
+}
+
+export function readCodexStatGroupPreferences(entityId) {
+  return normalizeCodexGroups(readCodexGroupEntries().find(([id]) => id === String(entityId))?.[1]);
+}
+
+export function saveCodexStatGroupPreferences(entityId, preferences) {
+  if (entityId == null || String(entityId).length > 240) return;
+  const entries = readCodexGroupEntries().filter(([id]) => id !== String(entityId));
+  entries.push([String(entityId), normalizeCodexGroups(preferences)]);
+  try {
+    window.localStorage.setItem(CODEX_GROUPS_KEY, JSON.stringify(Object.fromEntries(entries.slice(-MAX_CODEX_ENTITIES))));
+  } catch { /* The current panel remains usable when preferences cannot be saved. */ }
+}

@@ -40,7 +40,7 @@ import {
 } from "../navigation.js";
 import { bindHelperEntity, getBoundHelperEntity } from "../statistics/helpers.js";
 import {
-  createEntityPowerValue, createUmbraBlock, createStatSection, finalizeCodexStatSection,
+  createEntityPowerValue, createUmbraBlock, createStatSection, finalizeCodexStatSection, bindCodexStatGroupToggles,
   removeEmptyCodexStatGroup, statTitle, createFullStatDom, entityHasKey, readEntityKey,
   createValideStatDom,
 } from "../statistics/components.js";
@@ -1322,6 +1322,7 @@ speedStats.forEach(opts => {
 allStatBlock.append(attackBlock, defenceBlock, utilitaireBlock);
 
 statsBlock.append(statTitleAttribut, attributheader, statTitleStats, allStatBlock);
+bindCodexStatGroupToggles(allStatBlock, statTitleStats, entite.id);
   }
 
 sectionDiv.appendChild(subStatToggle);

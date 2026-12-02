@@ -89,10 +89,10 @@ try {
             }
           }
         }
-        const attackTitles = [...host.querySelectorAll('.stat-section-codex.attack > .titre')].slice(0, 3).map(node => node.textContent);
+        const attackTitles = [...host.querySelectorAll('.stat-section-codex.attack > .titre .stat-type')].slice(0, 3).map(node => node.textContent);
         if (attackTitles.join('|') !== 'Attaques physiques :|Attaques perçantes :|Attaques magiques :') throw Error('Attack categories are missing or out of order');
         for (const label of ['Défense physique :', 'Défense magique :']) {
-          if (![...host.querySelectorAll('.stat-section-codex.defence > .titre')].some(node => node.textContent === label)) throw Error('Missing ' + label);
+          if (![...host.querySelectorAll('.stat-section-codex.defence > .titre .stat-type')].some(node => node.textContent === label)) throw Error('Missing ' + label);
         }
         const rows = [...host.querySelectorAll('.codex-attack-stat-block .stat-container')];
         for (const row of rows) {
@@ -184,6 +184,67 @@ try {
       });
       assert.equal(await page.locator('.umbra-helper-card [data-umbra-layout="card"]').count(), 1, 'Umbra tab retains its complete card');
     }
+    await page.evaluate(() => {
+      const { G } = window.statPanelAudit;
+      G.setAdminMode(false);
+      window.statPanelAudit.rebuild();
+    });
+    const info = page.locator('.codex-stat-groups-info');
+    const groupButton = group => page.locator(`.titre[data-stat-group="${group}"] .codex-stat-group-toggle`);
+    assert.equal(await info.getAttribute('aria-pressed'), 'true', 'First visit retains the complete Stats view');
+    await info.click();
+    const folded = await page.evaluate(() => {
+      const { host, entity } = window.statPanelAudit;
+      window.statPanelAudit.entityBeforeFolding = JSON.stringify(entity);
+      return [...host.querySelectorAll('.stat-section-codex > .titre[data-stat-group]')].map(title => {
+        const rows = [...title.parentElement.children].filter(row => row.classList.contains('stat-container') && row.dataset.statGroup === title.dataset.statGroup);
+        const count = title.querySelector('.codex-stat-group-count');
+        return { count: count.textContent, expected: `(${rows.length})`, countVisible: !count.hidden,
+          hidden: rows.every(row => row.hidden && getComputedStyle(row).display === 'none') };
+      });
+    });
+    for (const group of folded) {
+      assert.equal(group.count, group.expected, 'Closed count equals real rows, including multiple effects of one Umbra');
+      assert.ok(group.countVisible && group.hidden, 'The first global close hides every group and shows its count');
+    }
+    await groupButton('physical').click();
+    await groupButton('attack-times').click();
+    const openGroups = () => page.locator('.codex-stat-group-toggle[aria-expanded="true"]').evaluateAll(buttons => buttons.map(button => button.parentElement.dataset.statGroup));
+    assert.deepEqual(await openGroups(), ['physical', 'attack-times']);
+    await info.click();
+    assert.equal((await openGroups()).length, folded.length, 'Global show opens all groups');
+    await info.click();
+    assert.deepEqual(await openGroups(), ['physical', 'attack-times'], 'Global restore preserves individual choices');
+    await groupButton('physical').focus();
+    await page.keyboard.press('Space');
+    assert.deepEqual(await openGroups(), ['attack-times'], 'Group toggle supports keyboard activation');
+    await info.focus();
+    await page.keyboard.press('Enter');
+    assert.equal((await openGroups()).length, folded.length, 'Global control supports keyboard activation');
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => {
+      const { entity, E, C, H, host } = window.statPanelAudit;
+      if (JSON.stringify(entity) !== window.statPanelAudit.entityBeforeFolding) throw Error('Folding altered entity data');
+      const other = { ...entity, id: 996714 };
+      E.entites.push(other); H.closeOpenHelpers(); host.replaceChildren();
+      C.createCodexEntityScan(other, host, `codex-entity_${other.id}`);
+      host.querySelector('.codex-inner-menu:has(.codex-stat)').click();
+      host.querySelector('.section-content.stats [data-mode="stat"]').click();
+    });
+    assert.equal(await info.getAttribute('aria-pressed'), 'true', 'Another entity has its own initial view');
+    await info.click();
+    await groupButton('physical').click();
+    assert.deepEqual(await openGroups(), ['physical']);
+    await page.evaluate(() => window.statPanelAudit.rebuild());
+    assert.deepEqual(await openGroups(), ['attack-times'], 'Returning to the first entity restores its own settings');
+    await page.screenshot({ path: resolve(output, `groups-personal-${width}.png`) });
+    await info.click();
+    await setup();
+    assert.equal((await openGroups()).length, folded.length, 'All-visible mode survives a full page reload');
+    await info.click();
+    assert.deepEqual(await openGroups(), ['attack-times'], 'The personal layout also survives reload under all-visible mode');
+    await setup();
+    assert.deepEqual(await openGroups(), ['attack-times'], 'Personal mode survives a full page reload');
     await page.evaluate(async () => {
       const { entity, E, C, H, host } = window.statPanelAudit;
       const P = await import('/js/ui/statistics/components.js');
@@ -198,6 +259,7 @@ try {
       const attack = host.querySelector('.stat-section-codex.attack');
       const physical = attack.querySelector('.stat-container[data-stat="physicalDamage"]');
       if (attack.querySelector('.titre[data-stat-group="piercing"]')) throw Error('Empty piercing category');
+      host.querySelector('.codex-stat-groups-info').click();
       for (const amount of [12, 0, 8]) {
         const old = structuredClone(probe.stats);
         probe.baseStats.piercingDamage = amount; recompute();
@@ -206,7 +268,17 @@ try {
         const row = attack.querySelector('.stat-container[data-stat="piercingDamage"]');
         if (Boolean(heading) !== Boolean(amount) || Boolean(row) !== Boolean(amount)) throw Error('Category does not follow acquired/removed statistic');
         if (row && (row.dataset.statGroup !== 'piercing' || row.previousElementSibling !== heading)) throw Error('New statistic placed in wrong category');
+        if (row && (!row.hidden || heading.querySelector('.codex-stat-group-count').textContent !== '(1)')) throw Error('A new group ignored the closed preference');
         if (physical !== attack.querySelector('.stat-container[data-stat="physicalDamage"]')) throw Error('Unchanged rows rebuilt');
+      }
+      const physicalHeading = attack.querySelector('.titre[data-stat-group="physical"]');
+      for (const amount of [7, 0, 5]) {
+        const old = structuredClone(probe.stats);
+        probe.baseStats.physicalPen = amount; recompute();
+        P.syncDOMWithStats(old, probe.stats, probe.id, probe);
+        const count = physicalHeading.querySelector('.codex-stat-group-count');
+        if (count.textContent !== (amount ? '(2)' : '(1)')) throw Error('Folded count did not follow row insertion/removal');
+        if (attack.querySelector('.stat-container[data-stat="physicalPen"]:not([hidden])')) throw Error('Inserted row escaped its closed group');
       }
       for (const amount of [12.34567, 45.67891]) {
         const old = structuredClone(probe.stats);
