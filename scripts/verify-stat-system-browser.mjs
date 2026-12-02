@@ -679,7 +679,7 @@ try {
     const penetrationGrant = (points, intelligence) => {
       const curve = globalThis.umbraProgression.getProgressiveRatio;
       const score = points * curve(points, 'inflexion', 150) + intelligence * 0.5 * curve(intelligence, 'intelligence', 150);
-      return 99 * score / (98 + score);
+      return points * .5 * curve(points, 'inflexion', 150) >= 10 ? score : 99 * score / (98 + score);
     };
     const compareUmbraDetail = (entity, label) => {
       const autonomous = D.calculateStatsDisplay('magicalPen', entity).umbraHelperCalculations.autonomousTotal;

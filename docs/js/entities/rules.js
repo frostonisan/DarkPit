@@ -448,7 +448,15 @@ export function calculatePenetrationPercent(entite, statKey, valueOverride = nul
 
   // Normal penetration is already a percentage. Umbra/+ conversion belongs
   // to the shared stat system and must not be applied a second time in combat.
-  return Math.max(0, Math.min(cfg.maxPercent, penValue));
+  const maximum = entite && calculateResistanceBreak(entite, statKey).floor < 0 ? Number.MAX_VALUE : cfg.maxPercent;
+  return Math.max(0, Math.min(maximum, penValue));
+}
+
+export function calculateResistanceBreak(entity, penetrationKey) {
+  const row = getStatSystemResult(entity, penetrationKey);
+  if (row?.penetrationCurve) return row.penetrationCurve.breaking;
+  const P = globalThis.umbraProgression, origin = P.penetration.effects[penetrationKey].origin;
+  return P.resistanceBreakDetails(origin, getSafe(entity, origin, 0), P.getUmbraThreshold(entity));
 }
 
 export function calculatePhysicalPenPercent(entite) {
@@ -457,10 +465,6 @@ export function calculatePhysicalPenPercent(entite) {
 
 export function calculateMagicalPenPercent(entite) {
   return calculatePenetrationPercent(entite, "magicalPen");
-}
-
-function applyPenetration(resistance, penetrationPercent) {
-  return Math.max(0, toPositiveNumber(resistance) * (1 - toPositiveNumber(penetrationPercent) / 100));
 }
 
 function reduceDamage(damage, resistance) {
@@ -474,29 +478,34 @@ export function calculateResistances(target, totalDamageSources = {}, attacker =
   const physicalResistanceBase = toPositiveNumber(getSafe(target, "physicalResistance", 0));
   const magicalResistanceBase = toPositiveNumber(getSafe(target, "magicalResistance", 0));
 
-  const physicalPenPercent = attacker ? calculatePhysicalPenPercent(attacker) : 0;
-  const magicalPenPercent = attacker ? calculateMagicalPenPercent(attacker) : 0;
-
-  const physicalResistance = applyPenetration(physicalResistanceBase, physicalPenPercent);
-  const magicalResistance = applyPenetration(magicalResistanceBase, magicalPenPercent);
-  const reduction = (key, penetration, fallback) => {
+  const penetration = key => {
+    const row = attacker && getStatSystemResult(attacker, key);
+    return { percent: row?.value ?? (attacker ? calculatePenetrationPercent(attacker, key) : 0),
+      floor: row?.penetrationCurve?.breaking.floor ?? (attacker ? calculateResistanceBreak(attacker, key).floor : 0) };
+  };
+  const physicalPen = penetration('physicalPen'), magicalPen = penetration('magicalPen');
+  const physicalPenPercent = physicalPen.percent, magicalPenPercent = magicalPen.percent;
+  const P = globalThis.umbraProgression;
+  const physical = P.penetratedResistanceDetails(physicalResistanceBase, physicalPenPercent, physicalPen.floor, P.getResistanceConstant('physicalResistance'));
+  const magical = P.penetratedResistanceDetails(magicalResistanceBase, magicalPenPercent, magicalPen.floor, P.getResistanceConstant('magicalResistance'));
+  const physicalResistance = physical.value, magicalResistance = magical.value;
+  const reduction = (key, penetration, detail) => {
     const constant = globalThis.umbraProgression.getResistanceConstant(key);
     const system = getStatSystemResult(target, key);
-    if (!system) return calculateResistanceReductionRatio(fallback, constant);
+    if (!system || system.resistancePoints || detail.floor < 0) return detail.reduction;
     const retained = Math.max(0, 1 - penetration / 100);
-    if (system.resistancePoints) return globalThis.umbraProgression.resistanceReductionRatio(system.value * retained, constant);
     const generated = calculateResistanceReductionRatio(system.generated * retained, constant);
     return Math.min(balanceData.resistance.reductionCurve.maxPercent / 100, Math.max(0, generated + (system.normal + system.plusApplied + system.umbraFlat) * retained / 100));
   };
-  const physicalRatio = reduction('physicalResistance', physicalPenPercent, physicalResistance);
-  const magicalRatio = reduction('magicalResistance', magicalPenPercent, magicalResistance);
+  const physicalRatio = reduction('physicalResistance', physicalPenPercent, physical);
+  const magicalRatio = reduction('magicalResistance', magicalPenPercent, magical);
   const round = precise ? value => value : Math.floor;
   const physicalDamageAfter = damage => round(toPositiveNumber(damage) * (1 - physicalRatio));
   const magicalDamageAfter = damage => round(toPositiveNumber(damage) * (1 - magicalRatio));
 
   const piercingDamage = toPositiveNumber(totalDamageSources.piercingDamage);
-  const physical = toPositiveNumber(totalDamageSources.physical);
-  const magical = toPositiveNumber(totalDamageSources.magical);
+  const physicalDamage = toPositiveNumber(totalDamageSources.physical);
+  const magicalDamage = toPositiveNumber(totalDamageSources.magical);
   const hybridalDamage = toPositiveNumber(totalDamageSources.hybridalDamage);
 
   let reducedHybrid = 0;
@@ -511,24 +520,26 @@ export function calculateResistances(target, totalDamageSources = {}, attacker =
       magicalDamageAfter(hybridMagicalPart);
   }
 
-  const afterPhysical = physicalDamageAfter(physical);
+  const afterPhysical = physicalDamageAfter(physicalDamage);
   const afterMagical = inert ? magicalDamageAfter(afterPhysical) : afterPhysical;
   return {
     reducedpiercingDamage: piercingDamage * piercingResistanceMultiplier(physicalResistance, magicalResistance),
     reducedPhysicalDamage: afterMagical,
-    reducedMagicalDamage: magicalDamageAfter(magical),
+    reducedMagicalDamage: magicalDamageAfter(magicalDamage),
     reducedHybridalDamage: reducedHybrid,
     details: {
-      inert: inert ? { before: physical, afterPhysical, afterMagical } : null,
+      inert: inert ? { before: physicalDamage, afterPhysical, afterMagical } : null,
       physicalResistanceBase,
       magicalResistanceBase,
       physicalPenPercent,
       magicalPenPercent,
       physicalResistance,
       magicalResistance,
+      physicalResistanceFloor: physicalPen.floor,
+      magicalResistanceFloor: magicalPen.floor,
       piercingMultiplier: piercingResistanceMultiplier(physicalResistance, magicalResistance),
       physicalReductionPercent: Number((physicalRatio * 100).toFixed(2)),
-      magicalReductionPercent: Math.ceil(magicalRatio * 100),
+      magicalReductionPercent: Number((magicalRatio * 100).toFixed(2)),
     },
   };
 }

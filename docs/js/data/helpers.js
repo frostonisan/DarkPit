@@ -285,6 +285,8 @@ export const HELPER_PICTOGRAM_NAMES = {
   cognitiveGenerator: 'Générateur cognitif',
   'essence-hyperco': "Essence d'intelligence hypercognitive",
   indestructibleSkin: 'Peau indestructible',
+  breakBodies: 'Briser les corps',
+  breakMinds: 'Briser les esprits',
   ambidextryChance: 'Chance de deuxième coup',
   dominantArm: 'Dégâts du deuxième coup',
   controlledSpeed: 'Vitesse contrôlée',
@@ -422,6 +424,8 @@ export const STAT_HELPER_DESCRIPTIONS = {
   "indestructibility": "Permet d’annuler des dégâts, de les atténuer et de régénérer des HP en combat.",
   indestructibilityTotal: 'Lorsque l’armure est épuisée, peut annuler les dégâts restants d’un impact. Les effets associés restent appliqués. Une réussite déclenche le cooldown d’Indestructibilité.',
   indestructibleSkin: 'Réduit les dégâts reçus sur les HP lorsque l’armure est épuisée.',
+  breakBodies: 'Débloque le plafond de pénétration physique et autorise une résistance physique adverse négative, dans la limite du palier atteint par Brutalité.',
+  breakMinds: 'Débloque le plafond de pénétration magique et autorise une résistance magique adverse négative, dans la limite du palier atteint par Inflexion.',
   esoterismChance: 'Chance de déclencher la protection ésotérique sur une attaque magique ou perçante. L’effet partage un même cooldown pour les deux protections.',
   esoterismReduction: 'Réduit les dégâts magiques reçus quand Ésotérisme réussit, y compris la partie magique des attaques hybrides. L’Agilité renforce cette réduction.',
   esoterismPiercingChance: 'Après une activation d’Ésotérisme, chance de protéger aussi contre les dégâts perçants. La Force augmente cette chance. Fonctionne également contre une attaque purement perçante.',
@@ -590,7 +594,7 @@ function buildResurrectionHealingHelper(result) {
 export function buildPlayerStatHelper(stat, result, fallback = '', { includeDescription = true } = {}) {
   if (stat === 'improvedResurrection') return buildResurrectionHealingHelper(result);
   const figure = (key, value, unit = '') => helperFigure(key, value, unit, { icon: null,
-    maximum: unit.trim() === '%' ? getStatEffectMaximum(({ dodge: 'dodgeChance', precision: 'precisionChance', physicalResistance: 'resistanceReduction', magicalResistance: 'resistanceReduction' })[key] || key) : result.statSystem?.maximum });
+    maximum: unit.trim() === '%' && !['physicalPen', 'magicalPen'].includes(key) ? getStatEffectMaximum(({ dodge: 'dodgeChance', precision: 'precisionChance', physicalResistance: 'resistanceReduction', magicalResistance: 'resistanceReduction' })[key] || key) : result.statSystem?.maximum });
   const description = buildPlayerStatDescription(stat, fallback);
   let effect = '';
   if (stat === 'speed' && result.umbraHelperCalculations?.speedTotal) {
@@ -717,6 +721,7 @@ export function buildUmbraEntryExplanation(entry, result, { admin = false } = {}
   const technicalSection = technical ? `<section class="helper-technical" data-helper-technical>${technical}</section>` : '';
   const healing = entry.stat === 'hpBattleRegen' ? `<p class="helper-player-value">Régénération totale : ${helperFigure('hpBattleRegen', result.hpBattleRegenPercent, ' %', { maximum: 99 })} des HP maximum → ${helperFigure('HP', result.hpBattleRegenAmount, ' HP')}, dans la limite des HP manquants.</p>` : '';
   if (entry.stat === 'improvedResurrection') return buildResurrectionHealingHelper(result) + entityTotal + technicalSection;
+  if (entry.id === 'resistanceBreak') return `<p class="helper-player-value">${value}</p><p>${entry.description}</p>${entityTotal}${technicalSection}`;
   if (entry.grant && total) {
     const direct = entry.component ? 0 : system?.umbraFlat;
     const breakdown = direct ? `<div class="helper-umbra-breakdown"><span>Bonus direct : ${helperFigure(entry.stat, direct, entry.unit, { ...appearance, signed: true })}</span><span>Renforcement : ${helperFigure(entry.stat, entry.value - direct, entry.unit, { ...appearance, signed: true })}</span></div>` : '';
@@ -818,6 +823,8 @@ function helperStatIntroduction(stat, { icon = false, value = null, flatValue = 
       ...(stat === 'bloodFury' ? [helperEffectTitle('bloodExecution', 'Exécution'), helperEffectTitle('bloodCrazy', 'Démence sanguinaire'), helperEffectTitle('bloodGlutony', 'Voracité sanguinaire')] : []),
       ...(stat === 'hypercognition' ? [helperEffectTitle('cognitiveGenerator', 'Générateur cognitif')] : []),
       ...(stat === 'robustness' ? [helperEffectTitle('imposingPresence', 'Présence imposante', { state: 'X' }), helperEffectTitle('solarArmor', HELPER_PICTOGRAM_NAMES.solarArmor)] : []),
+      ...(stat === 'brutality' ? [helperEffectTitle('breakBodies', HELPER_PICTOGRAM_NAMES.breakBodies, { icon: 'physicalPen' })] : []),
+      ...(stat === 'inflexion' ? [helperEffectTitle('breakMinds', HELPER_PICTOGRAM_NAMES.breakMinds, { icon: 'magicalPen' })] : []),
       ...(stat === 'vivacite' ? [helperEffectTitle('controlledSpeed', 'Vitesse contrôlée')] : []),
       ...(stat === 'vision' ? [helperEffectTitle('bullsEye', 'Bull’s Eye')] : []),
       ...(stat === 'criticalPower' ? [helperEffectTitle('criticalDamage', HELPER_TEXT.criticalDamageName(true))] : [])];
@@ -1387,6 +1394,16 @@ function structuredUmbraHelper() {
     return [gift];
   });
   detailEntries.push(...directGrants);
+  if (result.resistanceBreak) {
+    const b = result.resistanceBreak, stat = key === 'brutality' ? 'breakBodies' : 'breakMinds';
+    const nature = key === 'brutality' ? 'physique' : 'magique';
+    const next = b.nextFloor == null ? '' : ` Prochain palier : ${formatStatNumber(b.nextFloor)} points, à un score de ${formatStatNumber(-b.nextFloor)}.`;
+    entries.push({ id: 'resistanceBreak', stat, name: HELPER_PICTOGRAM_NAMES[stat],
+      icon: key === 'brutality' ? 'physicalPen' : 'magicalPen', exclusive: true, value: b.floor, unit: ' points',
+      sentence: `Résistance ${nature} adverse minimum autorisée.`,
+      calculationSummary: `${helperCalculationParts(models.resistanceBreak, { concise: true, ratioPath: 'resistanceBreak' })} = ${helperFigure(key, b.score, '', { icon: null })} → ${helperFigure(stat, b.floor, '', { icon: null })}`,
+      description: `${STAT_HELPER_DESCRIPTIONS[stat]}<br>${b.floor < 0 ? 'La pénétration suit directement les ratios et peut dépasser 100 %.' : 'Le plafond de pénétration reste à 99 % tant que le premier palier n’est pas débloqué.'} Le palier ne retire aucun point à lui seul : il borne la résistance obtenue après pénétration. Une résistance négative augmente les dégâts selon la même courbe que la résistance positive, en miroir.<br>Score actuel : ${formatStatNumber(b.score)}.${next}<br>Paliers : 0, −10, −50, −100, −250, −500, −1 000, −2 500… sans dernier palier.` });
+  }
   if (key === 'movement') {
     // The percentage explains the starting reserve; it is not a second ability.
     const percentIndex = entries.findIndex(entry => entry.id === 'movementStartingTotalCurrent');

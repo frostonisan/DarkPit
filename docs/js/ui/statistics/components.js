@@ -7,7 +7,7 @@ import { getStatSystemResult } from "../../entities/statSystem.js";
 import { getStatEffectMaximum } from '../../data/balanceData.js';
 import { formatStatNumber, formatStatText, statMaximumLabel, STAT_EFFECT_HELPERS, buildStatCurseHelper, buildEntityRateHelper } from "../../data/helpers.js";
 import { cachedResourceUrl } from "../../data/loaderList.js";
-import { getSafe, getDisplayStatKey, normalizeStatKey } from "../../entities/rules.js";
+import { getSafe, getDisplayStatKey, normalizeStatKey, calculateResistanceBreak } from "../../entities/rules.js";
 import {
   calculateVelocityReduction, calculatePhysicalPenPercent, calculateMagicalPenPercent,
   getBloodThirstyPercent, calculateEsoterismPercent, calculateTranscendenceExtraLife,
@@ -830,7 +830,7 @@ const hasValue =
   }
 
   // ✅ Rendu : value manuel = affichage direct ; template = remplace ${value} ; sinon rawValue
-  const maximum = statDisplayMaximum(normalizeStatKey(stat), calculatorKey || calculatorName, valueTemplate);
+  const maximum = statDisplayMaximum(normalizeStatKey(stat), calculatorKey || calculatorName, valueTemplate, entite);
   const formattedValue = formatStatText(rawValue);
   const renderedValue = appendStatMaximum(hasValue
     ? (isTemplate
@@ -1769,7 +1769,7 @@ function formatSyncedStatValue(value) {
 }
 
 
-function statDisplayMaximum(stat, calculatorName = '', template = '') {
+function statDisplayMaximum(stat, calculatorName = '', template = '', entity = null) {
   // A score in points has no effect ceiling; only its percent conversion does.
   const converted = { dodge: 'dodgeChance', precision: 'precisionChance', physicalResistance: 'resistanceReduction', magicalResistance: 'resistanceReduction' };
   const aliases = {
@@ -1782,7 +1782,10 @@ function statDisplayMaximum(stat, calculatorName = '', template = '') {
     getFinalAttackExecutionReduc: 'attackExecutionReduc', getFinalAttackRecoveryReduc: 'attackRecoveryReduc', getFinalAttackProjectileSpeed: 'attackProjectileSpeed',
   };
   if (converted[stat]) return template?.includes('%') ? getStatEffectMaximum(converted[stat]) : undefined;
-  return getStatEffectMaximum(STAT_EFFECT_HELPERS[calculatorName] || aliases[calculatorName] || stat);
+  const key = STAT_EFFECT_HELPERS[calculatorName] || aliases[calculatorName] || stat;
+  if (['physicalPen', 'magicalPen'].includes(key)) return getStatSystemResult(entity, key)?.maximum
+    ?? (calculateResistanceBreak(entity, key).floor < 0 ? undefined : globalThis.umbraProgression.penetration.curve.maxPercent);
+  return getStatEffectMaximum(key);
 }
 function appendStatMaximum(html, value, maximum) {
   return html + (statMaximumLabel(value, maximum) ? ' <small class="stat-maximum">MAX</small>' : '');
@@ -1833,7 +1836,7 @@ function resolveStatContainerValue(container, entite, statKey, fallback = 0) {
   const value = conversion?.resistancePoints ? conversion.reductionRatio * 100
     : conversion?.dodgePoints || conversion?.precisionPoints ? conversion.chancePercent
     : resolveStatSyncValue(entite, sourceStat, { calculatorName, fallback });
-  const html = formatStatTemplate(container?.dataset?.valueTemplate, value, statDisplayMaximum(sourceStat, calculatorName, container?.dataset?.valueTemplate));
+  const html = formatStatTemplate(container?.dataset?.valueTemplate, value, statDisplayMaximum(sourceStat, calculatorName, container?.dataset?.valueTemplate, entite));
 
   return { value, html };
 }
@@ -1867,12 +1870,12 @@ function getStatsPanelDynamicValue(stat, config, entite, fallback = 0) {
 }
 
 
-function formatStatsPanelDynamicValue(config, value) {
+function formatStatsPanelDynamicValue(config, value, entity) {
   if (typeof config?.value === "function" && !config.valueTemplate) {
-    return appendStatMaximum(config.value(value), value, statDisplayMaximum(config.sourceStat, config.calculatorName, config.valueTemplate));
+    return appendStatMaximum(config.value(value), value, statDisplayMaximum(config.sourceStat, config.calculatorName, config.valueTemplate, entity));
   }
 
-  return formatStatTemplate(config?.valueTemplate, value, statDisplayMaximum(config?.sourceStat, config?.calculatorName, config?.valueTemplate));
+  return formatStatTemplate(config?.valueTemplate, value, statDisplayMaximum(config?.sourceStat, config?.calculatorName, config?.valueTemplate, entity));
 }
 
 
@@ -2345,7 +2348,7 @@ function updateStatsPanelDynamicRow(row, {
   const mainVal = Array.from(row.querySelectorAll(".entite-stat"))
     .find(el => normalizeStatKey(el?.dataset?.stat) === statKey);
   if (mainVal) {
-    mainVal.innerHTML = formatStatsPanelDynamicValue(config, value);
+    mainVal.innerHTML = formatStatsPanelDynamicValue(config, value, entityContext);
     mainVal.dataset.stat = displayStatKey;
     mainVal.dataset.hover = "true";
     mainVal.dataset.entityId = String(entityId);
@@ -2822,7 +2825,7 @@ if (
         nextForClass = payload?.visualAfter ?? resolvedNext.value;
         beforeForClass = payload?.visualBefore ?? resolvedBefore.value;
       } else if (dynamicRowConfig && el.closest(".stat-section-codex")) {
-        el.innerHTML = formatStatsPanelDynamicValue(dynamicRowConfig, value);
+        el.innerHTML = formatStatsPanelDynamicValue(dynamicRowConfig, value, afterEntity);
       } else {
         el.textContent = formatStatText(value);
       }

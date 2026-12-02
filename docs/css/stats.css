@@ -4481,6 +4481,8 @@ width: 22px;
 .picto-stat.transcendentalCooldown { background-image: url('../media/assets/ui/picto-transcand-cd.svg'); }
 .picto-stat.indestructibilityCooldown { background-image: url('../media/assets/ui/picto-cd-indestructible.svg'); }
 .indestructibilityTotal, .indestructibilityCooldown, .indestructibleSkin { --stat-color: var(--color-indestructibility); color: var(--stat-color); }
+.breakBodies { --stat-color: var(--color-brutality); color: var(--stat-color); }
+.breakMinds { --stat-color: var(--color-inflexion); color: var(--stat-color); }
 
 .esoterismChance, .esoterismReduction, .esoterismPiercingChance, .esoterismPiercingReduction, .esoterismCooldown { --stat-color: var(--color-esoterism); color: var(--stat-color); }
 .picto-stat.esoterismReduction { background-image: url('../media/assets/ui/picto-magic-resistance.svg'); }

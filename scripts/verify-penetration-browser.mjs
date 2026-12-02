@@ -4,7 +4,8 @@ import { resolve, sep, extname } from 'node:path';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { dismissStarterForFixture } from './browser-test-fixture.mjs';
-const root = resolve('docs'), output = resolve('outputs/penetration-20261202/browser');
+const root = resolve('docs'), output = resolve('outputs/resistance-break-20261202/browser');
+const expectedVersion=process.env.EXPECTED_GAME_VERSION || JSON.parse(await readFile('package.json','utf8')).gameVersion;
 await mkdir(output, { recursive: true });
 const server = createServer(async (req, res) => {
   const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
@@ -37,12 +38,18 @@ try {
     }, {source,key,attribute,admin});
     await card.waitFor({state:'visible'});
     const [entry] = await page.evaluate(source => audit.D.calculateStatsDisplay(source,audit.e).umbraPresentation.entries, source);
-    const expected = 99 * 416.25 / 514.25;
+    const expected = 416.25;
     assert.equal(entry.state, 'X'); assert.ok(Math.abs(entry.value - expected) < 1e-6);
     assert.ok(Math.abs(entry.total.value - expected - 8) < 1e-6);
-    assert.equal(await card.locator('.umbra-passive-icon, [data-umbra-combined-total]').count(), 0);
+    assert.equal(await card.locator('[data-umbra-combined-total]').count(), 0);
+    assert.equal(await card.locator('.umbra-passive-icon').count(),1);
+    const passive=card.locator('[data-umbra-capacity="resistanceBreak"]');
+    assert.match(await passive.innerText(), /Briser les (corps|esprits).*|−?100/s);
+    assert.equal(await passive.locator('[data-stat-state="X"]').count(),0);
+    const valueName=passive.locator('.umbra-effect-name > span').last();
+    assert.equal(await valueName.evaluate(n=>getComputedStyle(n).backgroundImage),'none');
     const value = card.locator(`[data-helper-value="${key}UmbraGrant"]`).first();
-    assert.match(await value.innerText(), /80[.,]13/);
+    assert.match(await value.innerText(), /416[.,]25/);
     await value.click(); await helper.waitFor({state:'visible'});
     assert.match(await helper.innerText(), /Total de l’entité/);
     assert.doesNotMatch(await helper.innerText(), /NaN|undefined/);
@@ -51,6 +58,7 @@ try {
     const rect = await card.boundingBox(), viewport = page.viewportSize();
     assert.ok(rect.x >= -1 && rect.y >= -1 && rect.x + rect.width <= viewport.width + 1 && rect.y + rect.height <= viewport.height + 1);
     assert.equal(await page.locator('#game-version').isVisible(), true);
+    assert.ok((await page.locator('#game-version').innerText()).includes(expectedVersion));
     await card.screenshot({path:resolve(output,`${source}-${width}-${admin?'admin':'player'}.png`)});
     checks.push(`${source}/${width}/${admin}: X, own bonus, total helper, responsive and version`);
   }
@@ -71,7 +79,39 @@ try {
   await card.locator('[data-umbra-detail-toggle="physicalPenUmbraGrant"]').click();
   await page.evaluate(() => audit.show('inflexion'));
   assert.equal(await card.locator('[data-umbra-inline-detail="magicalPenRatio"]').isVisible(),true);
-  checks.push('Independent remembered centered calculations with correct source and attribute icons');
+
+  await card.locator('[data-umbra-detail-toggle="resistanceBreak"]').click();
+  const unlock=card.locator('[data-umbra-inline-detail="resistanceBreak"]');
+  assert.equal(await unlock.isVisible(),true);
+  assert.equal(await unlock.evaluate(n=>getComputedStyle(n).textAlign),'center');
+  assert.equal(await unlock.locator('.picto-stat.strength, .picto-stat.intelligence').count(),0);
+  await card.locator('[data-helper-value="resistanceBreak"]').first().click();
+  await helper.waitFor({state:'visible'});
+  assert.match(await helper.innerText(),/Total de l’entité/);
+  assert.match(await helper.innerText(),/Prochain palier/);
+  assert.match(await helper.innerText(),/138[.,]75/);
+  assert.doesNotMatch(await helper.innerText(),/NaN|undefined|Infinity/);
+  await page.evaluate(()=>audit.show('brutality'));
+  assert.equal(await card.locator('[data-umbra-inline-detail="resistanceBreak"]').isVisible(),false);
+  await page.evaluate(()=>audit.show('inflexion'));
+  assert.equal(await card.locator('[data-umbra-inline-detail="resistanceBreak"]').isVisible(),true);
+  await card.screenshot({path:resolve(output,'inflexion-breaking-calculation.png')});
+  checks.push('Independent remembered centered calculations for stats and exclusive breaking tiers');
+
+  const maximumChecks=await page.evaluate(async () => {
+    const C=await import('/js/ui/statistics/components.js');
+    const R=await import('/js/entities/rules.js');
+    return [0,150].map(points=>{
+      audit.e.baseStats={HP:1000,brutality:points,strength:150,physicalPen:99};
+      audit.E.recomputeEntityStats(audit.e,{equippedItems:[],persistEquipment:false,skipReverseArchetype:true});
+      const node=C.createValideStatDom({stat:'physicalPen',label:'Pénétration',value:'${value} %',entite:audit.e,calculatorName:'calculatePhysicalPenPercent'});
+      return {points,max:!!node.querySelector('.stat-maximum'),text:node.textContent,value:R.calculatePhysicalPenPercent(audit.e)};
+    });
+  });
+  assert.equal(maximumChecks[0].max,true);
+  assert.equal(maximumChecks[1].max,false);
+  assert.ok(maximumChecks[1].value>100);
+  checks.push('Autonomous penetration shows MAX at 99 only before the tier unlock');
   await page.goto(origin+'/index-14.html');
   const lab = await page.evaluate(() => {
     const L=window.umbraLab;
@@ -79,7 +119,7 @@ try {
       umbras:{brutality:points,inflexion:points},attributes:{strength:points,intelligence:points}}).results);
   });
   for (const result of lab) assert.equal(result.physicalPen.total,result.magicalPen.total);
-  assert.ok(lab[1].physicalPen.total>lab[0].physicalPen.total && lab[1].physicalPen.total<99);
+  assert.ok(lab[1].physicalPen.total>lab[0].physicalPen.total && lab[1].physicalPen.total===21375);
   checks.push('New laboratory exposes both progressive penetrations');
   for (const [source,key,attribute] of specs) {
     await page.locator('#conversion-stat').selectOption(key);
@@ -89,6 +129,7 @@ try {
     await page.locator('#conversion-points').fill('1500');
     await page.locator('#conversion-agility').fill('1500');
     await page.locator('#conversion-seuilUmbra').fill('1500');
+    assert.equal(await page.locator('#conversion-shape').isDisabled(),true);
     assert.ok(Math.abs(Number(await page.locator('#conversion-chart').getAttribute('data-percent')) - lab[1][key].total) < 1e-6);
     assert.doesNotMatch(await page.locator('#conversion-formula').innerText(), /Puissance critique|Agilité/);
     checks.push(`${key}: converter names its own Umbra, attribute and owner limit`);

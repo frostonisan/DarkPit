@@ -9,7 +9,7 @@ import { getStatEffectMaximum, balanceData, roundBalance } from "../../data/bala
 import { isUmbraRestricted } from "../../procedural/proc-bareme.js";
 import {
   getSafe, normalizeStatKey, getDisplayStatKey, calculatePenetrationPercent,
-  calculateResistanceReductionPercent
+  calculateResistanceReductionPercent, calculateResistanceBreak
 } from "../../entities/rules.js";
 import { getAttackNatureRules, getAttackResolutionFlags } from "../../combat/attackResolution.js";
 import {
@@ -367,6 +367,9 @@ const generatedUmbraSource = getGeneratedUmbraStatDetail(entite, canonicalStatKe
 if (generatedUmbraSource) {
   result.generatedUmbraSource = generatedUmbraSource;
   result.displayValue = generatedUmbraSource.sourceValue;
+}
+if (canonicalStatKey === 'brutality' || canonicalStatKey === 'inflexion') {
+  result.resistanceBreak = calculateResistanceBreak(entite, canonicalStatKey === 'brutality' ? 'physicalPen' : 'magicalPen');
 }
  // === HP ===
  const getMaxHP = () => {
@@ -1978,6 +1981,13 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       const presence = buildStatSystemModel(imposingPresenceResult(entite), entite);
       calculations.imposingPresenceTotal = presence;
       calculations.imposingPresence = presence.contributions.find(part => part.kind === 'umbra');
+    }
+    if (result.resistanceBreak) {
+      const b = result.resistanceBreak;
+      calculations.resistanceBreak = { stat: statKey, value: b.score, unit: '',
+        parts: [{ stat: statKey, value: b.score, rounded: false,
+          compact: { source: { stat: statKey, value: b.points }, multiplier: { stat: statKey, value: b.ratio, decimals: 6 } } }],
+        note: `Score de déblocage : points effectifs × ${globalThis.umbraProgression.penetration.breaking.ratio} × ratio progressif de l’Umbra. Le palier le plus profond dont la valeur absolue ne dépasse pas ce score est retenu : ${b.floor} points. Limite de l’entité : ${b.limit}.` };
     }
     return calculations;
   }

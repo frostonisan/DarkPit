@@ -549,7 +549,10 @@ export function buildStatSystemModel(row, entity = null) {
       const sourceName = STATS_DATA.find(stat => stat.key === row.origin)?.name || row.origin;
       const attributeName = STATS_DATA.find(stat => stat.key === p.attributeKey)?.name || p.attributeKey;
       const score = p.points * p.sourceRatio + (row.umbra > 0 || row.plus > 0 ? p.attributePoints * p.attributeRatio : 0);
-      note = `${sourceName} ${p.points} × ${p.sourceRatio} + ${attributeName} ${row.umbra > 0 || row.plus > 0 ? p.attributePoints : 0} × ${p.attributeRatio} = ${score}. Pénétration : ${p.max} × score / (${p.constant} + score) = ${p.generated} %. Limite de l’entité : ${p.limit} points. Les apports fixes s’ajoutent une seule fois ; plafond total ${p.max} %.`;
+      const conversion = p.breaking.floor < 0
+        ? `Pénétration : score = ${p.generated} %. Plafond de pénétration débloqué ; résistance adverse limitée à ${p.breaking.floor} points au minimum.`
+        : `Pénétration : ${p.max} × score / (${p.constant} + score) = ${p.generated} %. Plafond total ${p.max} % avant le premier palier.`;
+      note = `${sourceName} ${p.points} × ${p.sourceRatio} + ${attributeName} ${row.umbra > 0 || row.plus > 0 ? p.attributePoints : 0} × ${p.attributeRatio} = ${score}. ${conversion} Limite de l’entité : ${p.limit} points. Les apports fixes s’ajoutent une seule fois.`;
     }
     const component = (kind, input, value, parts, state = 'normal') => ({ kind, input, stat, value, parts, state, unit: row.unit, maximum: row.maximum,
       ...(note && (kind === 'umbra' || kind === 'plus') ? { note } : {}),

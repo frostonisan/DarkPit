@@ -7,6 +7,7 @@
   const defaultUmbraThreshold = 150;
   const penetration = {
     curve: { constant: 98, maxPercent: 99 },
+    breaking: { ratio: 0.5, firstDepths: [10, 50], repeatingDepths: [100, 250, 500] },
     effects: {
       physicalPen: { origin: 'brutality', target: 'physicalPen', attribute: 'strength',
         ratioPercent: true, ratioDecimals: 6, ratios: { source: 1, attribute: 0.5 } },
@@ -16,8 +17,35 @@
   };
   function penetrationDetails(key, points, attributePoints = 0, normal = 0, plus = 0,
     settings = penetration.effects[key], limit = defaultUmbraThreshold) {
-    return ratioPercentDetails(settings.origin, settings.attribute, points, attributePoints,
-      normal, plus, { ...penetration.curve, ...settings }, limit);
+    const breaking = resistanceBreakDetails(settings.origin, points, limit);
+    const curve = { ...penetration.curve, ...settings };
+    if (breaking.floor < 0) curve.maxPercent = undefined;
+    return { ...ratioPercentDetails(settings.origin, settings.attribute, points, attributePoints,
+      normal, plus, curve, limit), breaking };
+  }
+  // Effective Umbra points have already passed through acquisition thresholds.
+  // The tier unlock is independent of the penetration's attribute contribution.
+  function resistanceBreakDetails(origin, points, limit = defaultUmbraThreshold) {
+    points = Math.max(0, Math.min(Number.MAX_VALUE, capacity(points)));
+    const ratio = penetration.breaking.ratio * getProgressiveRatio(points, origin, limit);
+    const score = Math.min(Number.MAX_VALUE, points * ratio);
+    const { firstDepths, repeatingDepths } = penetration.breaking;
+    const depths = [...firstDepths];
+    // At most one decimal cycle is needed, even for very large scores.
+    const scale = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(100, score))) - 2);
+    depths.push(...repeatingDepths.map(depth => depth * scale), repeatingDepths[0] * scale * 10);
+    const depth = Math.max(0, ...depths.filter(value => value <= score));
+    const nextDepth = Math.min(...depths.filter(value => value > score));
+    return { origin, points, limit, ratio, score, floor: depth > 0 ? -depth : 0,
+      nextFloor: Number.isFinite(nextDepth) ? -nextDepth : null };
+  }
+  function penetratedResistanceDetails(points, percent = 0, floor = 0, constant = resistanceCurve.physicalConstant) {
+    const base = capacity(points);
+    // Penetration never heals an already negative resistance towards zero.
+    const raw = base > 0 ? base * (1 - Math.max(0, capacity(percent)) / 100) : base;
+    const value = Math.max(Math.min(0, capacity(floor)), raw);
+    const reduction = Math.sign(value) * resistanceReductionRatio(Math.abs(value), constant);
+    return { base, raw, value, floor, reduction };
   }
   const movement = {
     charges: {
@@ -798,7 +826,7 @@
     esoterism, esoterismChanceDetails, esoterismReductionDetails, esoterismPiercingDetails, esoterismCooldownDetails,
     ambidextry, ambidextryChanceDetails, ambidextryDamageDetails, mysticism, mysticismDetails, occultism, occultismDetails,
     haste, hasteDetails, hasteProjectileMaximum, weaponMastery, weaponMasteryDetails, vitality, vitalityRegenDetails,
-    vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming, penetration, penetrationDetails,
+    vivacite, vivaciteDetails, controlledSpeedDetails, retreatChance, velocityTiming, penetration, penetrationDetails, resistanceBreakDetails, penetratedResistanceDetails,
     equilibre, equilibreDetails, balancedAttackDetails, defaultUmbraThreshold, getUmbraThreshold,
     robustnessPresence, robustnessPresenceDetails,
     getProgressiveStatKeys, calculateProgressivePower, calculateStatPointLimit,

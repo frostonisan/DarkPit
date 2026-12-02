@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.29.2-dev — 2 décembre 2026
+## Version actuelle : 0.93.30-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,23 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Briser les corps / Briser les esprits — 0.93.30-dev — 2 décembre 2026
+
+Brutalité et Inflexion débloquent chacune des planchers de résistance adverse :
+0, −10, −50, −100, puis −250, −500, −1 000, −2 500… sans dernier palier.
+Le score de déblocage vaut les points effectifs de l’Umbra × 0,5 × son ratio
+progressif ; l’attribut ne participe pas au déblocage. Les seuils de gains et
+la limite propre à l’entité restent appliqués.
+Au premier palier négatif, le plafond de pénétration est levé : le score de
+Brutalité/Force ou d’Inflexion/Intelligence devient directement un pourcentage.
+Au-delà de 100 %, la résistance de la cible peut devenir négative, bornée par
+le palier. Le palier ne soustrait rien à lui seul. La courbe de résistance en
+miroir transforme cette valeur négative en augmentation des dégâts.
+Les passives exclusives affichent leur plancher, avec score et prochain palier
+en helper. Leurs calculs centrés se mémorisent séparément ; les noms restent
+sans dégradé. Les valeurs des cartes restent propres à l’Umbra et leurs helpers
+donnent le total de l’entité. Le laboratoire suit le même calcul.
 
 ### Attaques : statistiques compactes — 0.93.29.2-dev — 2 décembre 2026
 

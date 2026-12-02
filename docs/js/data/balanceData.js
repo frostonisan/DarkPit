@@ -338,7 +338,8 @@ export function getStatEffectMaximum(key) {
     case 'dodgeChance': return p.dodgeCurve.maxPercent;
     case 'precisionChance': return p.precisionCurve.maxPercent;
     case 'resistanceReduction': return p.resistanceCurve.maxPercent;
-    case 'physicalPen': case 'magicalPen': return b.penetration.curve.maxPercent;
+    // Penetration has an entity-dependent ceiling, carried by its stat result.
+    case 'physicalPen': case 'magicalPen': return undefined;
     case 'criticalChance': case 'critTotalChance': return p.critical.chanceCurve.maxPercent;
     case 'bullsEye': return p.bullsEyeCurve.maxPercent;
     case 'fatalSurvival': case 'astralityTotal': return p.astrality.fatalSurvival.maxPercent;
