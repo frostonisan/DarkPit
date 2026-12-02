@@ -568,6 +568,17 @@ function codexStatGroupKey(section, group) {
   return `${Object.keys(CODEX_STAT_GROUPS).find(key => section.classList.contains(key))}:${group}`;
 }
 
+function codexStatGroupKeys(view) {
+  return view.sections.flatMap(section => Array.from(section.children)
+    .filter(child => child.classList.contains('titre') && child.dataset.statGroup)
+    .map(child => codexStatGroupKey(section, child.dataset.statGroup)));
+}
+
+function allCodexStatGroupsSelected(view) {
+  const keys = codexStatGroupKeys(view);
+  return keys.length > 0 && keys.every(key => view.preferences.openGroups.includes(key));
+}
+
 function applyCodexStatGroupVisibility(section) {
   const view = codexStatGroupViews.get(section);
   if (!view) return;
@@ -585,9 +596,14 @@ function applyCodexStatGroupVisibility(section) {
       child.querySelector('.codex-stat-group-count').hidden = expanded;
     }
   }
-  view.info.setAttribute('aria-pressed', String(showAll));
-  view.info.title = showAll ? 'Revenir à mes groupes de statistiques' : 'Voir toutes les statistiques';
-  view.info.setAttribute('aria-label', view.info.title);
+  const personalShowsAll = allCodexStatGroupsSelected(view);
+  const allVisible = showAll || personalShowsAll;
+  const action = allVisible
+    ? (openGroups.length && !personalShowsAll ? 'Revenir à mes groupes de statistiques' : 'Masquer toutes les statistiques')
+    : 'Voir toutes les statistiques';
+  view.info.setAttribute('aria-pressed', String(allVisible));
+  view.info.title = `${action}\nDouble-clic : réinitialiser les groupes de cette entité`;
+  view.info.setAttribute('aria-label', action);
 }
 
 function toggleCodexStatGroup(section, group) {
@@ -597,9 +613,7 @@ function toggleCodexStatGroup(section, group) {
   // An individual edit becomes the new personal layout. The global (i) itself
   // never overwrites that layout, so a second click restores it exactly.
   const open = new Set(view.preferences.showAll
-    ? view.sections.flatMap(block => Array.from(block.children)
-      .filter(child => child.classList.contains('titre') && child.dataset.statGroup)
-      .map(child => codexStatGroupKey(block, child.dataset.statGroup)))
+    ? codexStatGroupKeys(view)
     : view.preferences.openGroups);
   if (open.has(key)) open.delete(key);
   else open.add(key);
@@ -617,8 +631,19 @@ function bindCodexStatGroupToggles(root, title, entityId) {
   const view = { entityId, info, preferences: readCodexStatGroupPreferences(entityId),
     sections: Array.from(root.querySelectorAll('.stat-section-codex')) };
   for (const section of view.sections) codexStatGroupViews.set(section, view);
-  info.addEventListener('click', () => {
-    view.preferences.showAll = !view.preferences.showAll;
+  info.addEventListener('click', event => {
+    if (event.detail > 1) return; // The following dblclick owns the reset.
+    const personalShowsAll = allCodexStatGroupsSelected(view);
+    const allVisible = view.preferences.showAll || personalShowsAll;
+    if (personalShowsAll) view.preferences.openGroups = [];
+    view.preferences.showAll = !allVisible;
+    saveCodexStatGroupPreferences(entityId, view.preferences);
+    view.sections.forEach(applyCodexStatGroupVisibility);
+  });
+  info.addEventListener('dblclick', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    view.preferences = { showAll: false, openGroups: [] };
     saveCodexStatGroupPreferences(entityId, view.preferences);
     view.sections.forEach(applyCodexStatGroupVisibility);
   });

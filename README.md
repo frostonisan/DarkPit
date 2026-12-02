@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.31-dev — 2 décembre 2026
+## Version actuelle : 0.93.32-dev — 2 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Stats : sélection personnelle et remise à zéro — 0.93.32-dev — 2 décembre 2026
+
+Le bouton (i) alterne entre toutes les statistiques et les catégories choisies.
+Sans sélection personnelle, il masque ou révèle tout, même après avoir rouvert
+chaque catégorie manuellement. Un double-clic efface les choix de l’entité affichée
+et replie ses catégories ; les réglages des autres entités restent conservés.
+Le survol du bouton indique cette remise à zéro.
 
 ### Stats : catégories repliables par entité — 0.93.31-dev — 2 décembre 2026
 

@@ -245,6 +245,43 @@ try {
     assert.deepEqual(await openGroups(), ['attack-times'], 'The personal layout also survives reload under all-visible mode');
     await setup();
     assert.deepEqual(await openGroups(), ['attack-times'], 'Personal mode survives a full page reload');
+    for (const mode of ['personal', 'all']) {
+      if (mode === 'all') await info.click();
+      await info.dblclick();
+      assert.deepEqual(await openGroups(), [], `Double-click in ${mode} mode closes every group`);
+      assert.equal(await info.getAttribute('aria-pressed'), 'false');
+      const saved = await page.evaluate(async () => {
+        const P = await import('/js/storage/statisticPreferences.js');
+        return { current: P.readCodexStatGroupPreferences(window.statPanelAudit.entity.id),
+          other: P.readCodexStatGroupPreferences(996714) };
+      });
+      assert.deepEqual(saved.current, { showAll: false, openGroups: [] }, 'Reset clears the current entity selection');
+      assert.deepEqual(saved.other, { showAll: false, openGroups: ['attack:physical'] }, 'Reset preserves other entity choices');
+      await setup();
+      assert.deepEqual(await openGroups(), [], 'Reset persists after reload');
+      await groupButton('physical').click();
+      await info.click();
+      assert.equal((await openGroups()).length, folded.length, 'Global show after reset reveals all');
+      await info.click();
+      assert.deepEqual(await openGroups(), ['physical'], 'Global close retains only the manually opened physical category');
+    }
+    // Opening every category manually must still let the next (i) close all.
+    const closedGroups = page.locator('.codex-stat-group-toggle[aria-expanded="false"]');
+    while (await closedGroups.count()) await closedGroups.first().click();
+    assert.equal((await openGroups()).length, folded.length);
+    assert.equal(await info.getAttribute('aria-label'), 'Masquer toutes les statistiques');
+    await info.click();
+    assert.deepEqual(await openGroups(), [], 'Nothing masked means the global control closes all');
+    await info.click();
+    assert.equal((await openGroups()).length, folded.length, 'Without personal choices the control reveals all');
+    await info.click();
+    assert.deepEqual(await openGroups(), [], 'Without personal choices the control closes all again');
+    if (width === 390) {
+      await groupButton('physical').tap();
+      await info.tap();
+      await info.tap();
+      assert.deepEqual(await openGroups(), [], 'A touch double-tap also clears the personal selection');
+    }
     await page.evaluate(async () => {
       const { entity, E, C, H, host } = window.statPanelAudit;
       const P = await import('/js/ui/statistics/components.js');
