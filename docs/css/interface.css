@@ -3115,14 +3115,27 @@ display: flex;}
   padding: 0 8px 0 0;
 }
 .army-codex-list .codex-entity-list > .codex-Level { margin-top: 9px; }
-.army-codex-list .entity-resource-summary > .codex-text-infos { height: 16px; }
-.army-codex-list .entity-power-name-row { flex-wrap: nowrap; width: 100%; min-width: 0; align-items: center; }
-.army-codex-list .entity-power-name-row > .codex-entity-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.army-codex-list .entity-resource-summary > .codex-text-infos { position: relative; height: 16px; }
+.army-codex-list .entity-power-name-row {
+  position: absolute;
+  left: 0;
+  bottom: 1px;
+  flex-wrap: nowrap;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-end;
 }
-.army-codex-list .entity-power-name-row > .entity-power-value { flex-shrink: 0; }
+.army-codex-list .entity-power-name-row > .codex-entity-name {
+  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-height: 24px;
+  line-height: 12px;
+  white-space: normal;
+  overflow: hidden;
+}
+.army-codex-list .entity-power-name-row > .entity-power-value { flex-shrink: 0; line-height: 12px; }
 .army-codex-list .codex-entite-infos.entity-resource-summary > .headsup-HP-container {
   height: 13px;
   border: 1px solid #716c65;
