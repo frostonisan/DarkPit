@@ -774,6 +774,7 @@ try {
         const nav = root.querySelector('.codex-colomn-2');
         const frame = root.getBoundingClientRect();
         const menu = nav.getBoundingClientRect();
+        const panel = root.querySelector('.codex-colomn-3').getBoundingClientRect();
         const game = document.getElementById('game-windows');
         const scale = game.getBoundingClientRect().width / game.offsetWidth;
         return {
@@ -782,23 +783,30 @@ try {
           sideOrder: getComputedStyle(root.querySelector('.codex-colomn-1')).order,
           top: (menu.top - frame.top) / scale, right: (frame.right - menu.right) / scale,
           width: menu.width / scale, height: menu.height / scale,
+          panelTop: (panel.top - frame.top) / scale,
           anchoredToRoot: nav.parentElement === root,
           spacerHeight: root.querySelector('.codex-menu-spacer').getBoundingClientRect().height / scale,
-          buttons: [...nav.children].map(node => ({ width: node.getBoundingClientRect().width / scale,
+          buttons: [...nav.children].map(node => ({ left: (node.getBoundingClientRect().left - menu.left) / scale,
+            width: node.getBoundingClientRect().width / scale,
             height: node.getBoundingClientRect().height / scale, fits: node.scrollWidth <= node.clientWidth + 1 })),
         };
       });
       assert.equal(frame.display, 'flex', `${width}px/${section}: the original Codex container is restored`);
       assert.notEqual(frame.columnDisplay, 'contents', 'Content columns keep their original boxes');
       if (section === 'soul') assert.equal(frame.sideOrder, '2', 'Soul keeps its original right-hand Umbra column');
-      assert.ok(frame.anchoredToRoot && Math.abs(frame.top - 24) < 1 && Math.abs(frame.right - 50) < 1,
+      assert.ok(frame.anchoredToRoot && frame.top >= 0 && Math.abs(frame.right - 50) < 1,
         `${width}px/${section}: only the menu uses a shared anchor ${JSON.stringify(frame)}`);
+      assert.ok(Math.abs(frame.top + frame.height - frame.panelTop) < 1,
+        `${width}px/${section}: the tabs touch the panel border ${JSON.stringify(frame)}`);
       assert.ok(Math.abs(frame.height - 36) < .01);
       assert.ok(Math.abs(frame.spacerHeight - 36) < .01, 'The original menu space above the content is retained');
       assert.ok(Math.abs(frame.width - 680) < .01, 'All devices share the same logical menu width');
       assert.ok(frame.buttons.length === 5 && frame.buttons.every(button => button.fits && Math.abs(button.height - 36) < .01
         && Math.abs(button.width - frame.buttons[0].width) < 1),
       'Five readable buttons with the same layout on every device');
+      assert.ok(frame.buttons.every((button, index, buttons) => index === 0
+        || Math.abs(button.left - buttons[index - 1].left - buttons[index - 1].width) < 1),
+      'The five tabs are joined without gaps');
       await page.screenshot({ path: `outputs/codex-attacks-tests/frame-${width}-${section}.png` });
     }
   }

@@ -9811,14 +9811,17 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   --codex-muted: #b4aea3;
   --codex-edge: #716c65;
   --codex-line: #d2ccc433;
-  --codex-background: #121112;
+  --codex-background: #000;
   --codex-panel: #141413;
+  --codex-menu-top: 16px;
+  --codex-menu-height: 36px;
 }
 
 .codex-entity-scan[class],
 .codex-entity-scan.section-informations.battle-stats-view[class] {
   background: radial-gradient(ellipse at 50% 0, #302a2c55, transparent 65%), var(--codex-background);
   color: var(--codex-ink);
+  padding-top: var(--codex-menu-top);
 }
 
 .codex-entity-scan::after {
@@ -9886,19 +9889,25 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   outline-offset: 2px;
 }
 
-.codex-menu-spacer { height: 36px; flex: 0 0 36px; }
+/* Keep the tab bottoms on the panel border, including the two flex layouts. */
+.codex-entity-scan[class] > .codex-colomn-4,
+.codex-entity-scan.section-informations.battle-stats-view > .codex-colomn-4 {
+  row-gap: 0;
+}
+
+.codex-menu-spacer { height: var(--codex-menu-height); flex: 0 0 var(--codex-menu-height); }
 
 .codex-entity-scan[class] > .codex-colomn-2,
 .codex-entity-scan.section-informations.battle-stats-view > .codex-colomn-2 {
   position: absolute;
-  top: 24px;
+  top: var(--codex-menu-top);
   right: 50px;
   left: auto;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
+  gap: 0;
   width: min(680px, calc(100% - 70px));
-  height: 36px;
+  height: var(--codex-menu-height);
   margin: 0;
   padding: 0;
   box-sizing: border-box;
@@ -9910,7 +9919,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   width: 100%;
   max-width: none;
   min-width: 0;
-  height: 36px;
+  height: var(--codex-menu-height);
   margin: 0;
   padding: 4px;
   line-height: 1.1;
@@ -9929,6 +9938,10 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   border-color: var(--codex-gold);
   background: linear-gradient(#402923, #251c19);
   box-shadow: inset 0 -2px #c9ab7a88;
+}
+
+.codex-entity-scan[class] > .codex-colomn-2 > .codex-inner-menu + .codex-inner-menu {
+  border-left-width: 0;
 }
 
 .codex-entity-scan[class] > .codex-colomn-2 > .codex-inner-menu:hover {
