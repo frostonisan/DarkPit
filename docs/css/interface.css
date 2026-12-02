@@ -9158,7 +9158,9 @@ display: flex;
   color: var(--codex-attack-ink);
   background: none;
   -webkit-text-fill-color: currentColor;
-  font: 400 16px/1.4 Georgia, 'Times New Roman', serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
   letter-spacing: .3em;
   text-shadow: none;
 }
@@ -9377,20 +9379,45 @@ display: -webkit-box;
 
 .section-content.attaques .attack-details .attack-loot-name {
   margin-top: 0;
-  font-size: 21px;
+  font-size: 14px;
   font-weight: normal;
   line-height: 1.3;
-  text-transform: uppercase;
-  letter-spacing: .18em;
+  text-transform: none;
+  letter-spacing: normal;
+  text-align: left;
 }
 
 .section-content.attaques .attack-details--codex .attack-loot-name {
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid var(--codex-attack-line);
+  padding-bottom: 0;
+  margin-bottom: 6px;
+  border-bottom: 0;
   color: var(--codex-attack-ink);
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: inherit;
   text-shadow: none;
+}
+
+.section-content.attaques .attack-identity-attributes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-bottom: 9px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--codex-attack-line);
+}
+.section-content.attaques .attack-identity-attributes .attack-attribute-row {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+}
+.section-content.attaques .attack-identity-attributes .attack-info-type { font-size: 11px; }
+.section-content.attaques .attack-identity-attributes :is(.attack-attribute-picto, .picto-stat) {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  background-size: contain;
 }
 
 .section-content.attaques .attack-details--codex .attack-text-container .attack-role-value {
@@ -9415,13 +9442,13 @@ display: -webkit-box;
   gap: 5px;
   margin-top: 10px;
   color: #e8e3d8;
-  font-size: 15px;
+  font-size: 12px;
   cursor: help;
 }
 
 .section-content.attaques .attack-details--codex .attack-rate-preview[hidden] { display: none; }
 
-.section-content.attaques .attack-details--codex .attack-rate-value { font-size: 18px; }
+.section-content.attaques .attack-details--codex .attack-rate-value { font-size: 12px; }
 
 .section-content.attaques .attack-details--codex .attack-hps-value { color: var(--attack-function-color); }
 
@@ -9458,7 +9485,7 @@ display: -webkit-box;
   width: 100%;
   min-width: 0;
   margin: 0;
-  font-size: 15px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -9467,14 +9494,16 @@ display: -webkit-box;
   border-color: var(--codex-attack-edge);
   border-radius: 5px;
   background: linear-gradient(135deg, #30271d44, #10100f66);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .section-content.attaques .admin-attack-card-controls > strong {
   padding-bottom: 6px;
   border-bottom: 1px solid var(--codex-attack-line);
   color: var(--codex-attack-ink);
-  font: 400 16px/1.4 Georgia, 'Times New Roman', serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
 }
 
 .section-content.attaques .admin-attack-card-controls label { justify-content: space-between; }

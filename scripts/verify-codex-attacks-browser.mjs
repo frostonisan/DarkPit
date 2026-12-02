@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const root = resolve('docs');
+const gameVersion = JSON.parse(await readFile('package.json', 'utf8')).gameVersion;
 const mime = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.gif': 'image/gif' };
 const server = createServer(async (req, res) => {
   let path = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
@@ -23,6 +24,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
+  await page.waitForFunction(version => document.querySelector('#game-version')?.textContent.includes(version), gameVersion);
   await page.locator('#game-windows .Game-UI').waitFor({ state: 'attached' });
   await page.evaluate(() => document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove()));
   const reports = await page.evaluate(async () => {
@@ -107,12 +109,12 @@ try {
     check(surface.querySelectorAll('.attack-browser-thumb').length === 2, 'All owned attacks are listed');
     surface.querySelector('.attack-browser-thumb[data-attack-key="resurrection"] img.attack-image').click();
     check(surface.querySelector('.attack-details').dataset.attackKey === 'resurrection', 'Thumbnail opens the chosen attack');
-    const attackAttributes = [...surface.querySelectorAll('.attack-details .attack-text-container > .attack-attribute-row')];
+    const attackAttributes = [...surface.querySelectorAll('.attack-details .attack-identity-attributes > .attack-attribute-row')];
     check(attackAttributes.map(row => row.querySelector('.attack-info-type')?.textContent.trim()).join('|')
       === 'Rôle :|Cible :|Portée :|Nature :'
       && attackAttributes.map(row => row.textContent.replace(/\s+/g, ' ').trim()).join('|')
         .includes('Rôle : Support|Cible : Cadavre|Portée : À distance|Nature : Magique'),
-    'Attack description separates role, target, range and nature in the expected order');
+    'The shared identity strip groups role, target, range and nature in the expected order');
     const attributeHelperHosts = [
       attackAttributes[0]?.querySelector('.attack-role-value'),
       attackAttributes[1]?.querySelector('.attack-target-value'),
@@ -252,9 +254,10 @@ try {
     umbras = umbraBand.querySelector('.attack-umbra-panel');
     check(sideInfos && umbras && (focusedCard.compareDocumentPosition(umbraBand) & Node.DOCUMENT_POSITION_FOLLOWING),
       'Umbra affinities form a section beneath the attack card');
-    check(attackSide.querySelector('.attack-context-title')?.textContent.includes('Résurrection')
+    check(focusedCard.querySelector('.attack-loot-name')?.textContent.includes('Résurrection')
+      && !attackSide.querySelector('.attack-context-title, .attack-property-nature')
       && sideInfos.querySelector('.attack-property-group[data-attack-property-group="criticals"] .attack-critical-panel'),
-      'Attack context separates its global title from attack skills');
+      'Only the main card names the selected attack; the left rail retains its properties');
     check(!umbras.querySelector('.attack-umbra-title')
       && !umbras.querySelector('.attack-umbra-heading')
       && umbras.querySelector('.attack-umbra-empty--all')?.textContent === "L'entité ne possède pas d'Umbra d'attaque.",
@@ -325,7 +328,7 @@ try {
     const otherThumb = [...surface.querySelectorAll('.attack-browser-thumb')]
       .find(node => node.dataset.attackKey !== 'resurrection');
     otherThumb.querySelector('img.attack-image').click();
-    check(attackSide.querySelector('.attack-context-title')?.textContent.includes(otherThumb.dataset.attackKey === 'soin' ? 'Soin' : 'Résurrection')
+    check(surface.querySelector('.attack-details .attack-loot-name')?.textContent.includes(otherThumb.dataset.attackKey === 'soin' ? 'Soin' : 'Résurrection')
       && umbras !== umbraBand.querySelector('.attack-umbra-panel'),
       'Changing the focused attack refreshes the skills and Umbra section');
     const supportToggle = surface.querySelector('.attack-details .attack-settings-panel input[role="switch"]');
@@ -532,8 +535,8 @@ try {
       source: 'essenceur', entityId: ratioEntity.id, entite: matchingEntity, attack: matchingEntity.attackDetails[0],
     } }));
     check(ratioCodex.querySelector('.attack-details .attack-loot-name').textContent === 'Quick Attack sublime'
-      && ratioCodex.querySelector('.attack-context-name').textContent === 'Quick Attack sublime',
-      'Matching essence immediately adds sublime to the detail and context titles');
+      && !ratioCodex.querySelector('.attack-property-header .attack-context-name'),
+      'Matching essence updates the single attack title without duplicating it in the left rail');
     const piercingSheet = ratioCodex.querySelector('.attack-property-sheet');
     const propertyOrder = node => [...node.querySelectorAll(':scope > .attack-property-group')]
       .map(group => group.dataset.attackPropertyGroup).join('|');
@@ -564,7 +567,7 @@ try {
       source: 'essenceur', entityId: ratioEntity.id, entite: changedRatioEntity, attack: changedRatioEntity.attackDetails[0],
     } }));
     check(ratioCodex.querySelector('.attack-details .attack-loot-name').textContent === 'Quick Attack'
-      && !ratioCodex.querySelector('.attack-context-title').textContent.includes('sublime'),
+      && ratioCodex.querySelector('.attack-property-sheet').dataset.attackNature !== 'yellow',
       'A mismatched essence immediately removes sublime');
     const spectralAttack = { ...matchingEntity.attackDetails[0],
       essenceSlots: [{ color: 'blue' }, { color: 'yellow' }],
@@ -840,6 +843,7 @@ try {
   });
   for (const viewport of [{ width: 1812, height: 900 }, { width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
+    assert.ok(await page.locator('#game-version').isVisible(), 'Current release remains visible on desktop and mobile');
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     const sheet = page.locator('.codex-attack-context .attack-property-sheet');
     assert.equal(await sheet.locator('.attack-critical-metrics .stat-container').count(), 2);
@@ -852,6 +856,33 @@ try {
     assert.ok(geometry.overflow <= 1 && geometry.rowsFit, JSON.stringify({ viewport, geometry }));
     assert.ok(geometry.groups.every((top, index, groups) => index === 0 || top > groups[index - 1]));
     assert.equal(geometry.theme, '#ffd400');
+    const identity = await page.locator('.attack-details--codex').evaluate(card => {
+      const strip = card.querySelector('.attack-identity-attributes');
+      const properties = card.closest('.section-attaques').querySelector('.attack-property-sheet');
+      const fontSize = node => parseFloat(getComputedStyle(node).fontSize);
+      const rows = [...properties.querySelectorAll('.stat-picto-valeur')];
+      return {
+        attributes: strip.children.length,
+        overflow: strip.scrollWidth - strip.clientWidth,
+        titleSize: fontSize(card.querySelector('.attack-loot-name')),
+        proseSize: fontSize(card.querySelector('.attack-description-wrapper')),
+        values: rows.map(row => fontSize(row.querySelector('.entite-stat'))),
+        labels: rows.map(row => fontSize(row.querySelector('.stat-name'))),
+        attributeSizes: [...strip.children].map(fontSize),
+        inlineValues: rows.every(row => {
+          const label = row.querySelector('.stat-name').getBoundingClientRect();
+          const value = row.querySelector('.entite-stat').getBoundingClientRect();
+          return Math.abs((label.top + label.bottom - value.top - value.bottom) / 2) < 1;
+        }),
+        contextIdentity: !!properties.querySelector('.attack-context-name, .attack-property-nature'),
+      };
+    });
+    assert.equal(identity.attributes, 4, 'One strip contains all four attack characteristics');
+    assert.ok(identity.overflow <= 1 && !identity.contextIdentity, JSON.stringify(identity));
+    assert.equal(identity.titleSize, 14, 'Attack name matches the compact Codex title scale');
+    assert.equal(identity.proseSize, 12, 'Attack prose matches ordinary Codex statistics');
+    assert.ok([...identity.values, ...identity.labels, ...identity.attributeSizes].every(size => size === 12), JSON.stringify(identity));
+    assert.ok(identity.inlineValues, 'Critical values share the row alignment of the other properties');
     await page.screenshot({ path: `outputs/codex-attacks-tests/properties-piercing-${viewport.width}.png` });
     if (viewport.width === 1812) await sheet.screenshot({ path: 'outputs/codex-attacks-tests/properties-piercing-panel.png' });
     const details = sheet.locator('.attack-critical-details');
