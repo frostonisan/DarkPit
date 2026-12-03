@@ -51,6 +51,33 @@ removed.baseStats.movement = 0;
 recompute(removed);
 equal(removed.stats.shift, { current: 12, max: 1, baseDefault: true }, 'Losing the last capacity source preserves existing stock');
 
+const blank = make(0, 0, 150, { shift: { current: 0, max: 0 } });
+equal(blank.stats.shift, { current: 0, max: 1, baseDefault: true }, 'Ordinary entities retain their default capacity');
+blank.adminZeroBaseline = true;
+for (let i = 0; i < 3; i++) recompute(blank);
+equal(blank.stats.shift, { current: 0, max: 0 }, 'Admin hard reset stays empty across recomputations');
+const blankDisplay = UI.calculateStatsDisplay('shift', blank);
+equal([blankDisplay.shiftMax, blankDisplay.shiftBaseMax, blankDisplay.shiftOtherMaxBonus], [0, 0, 0], 'Blank helper adds no implicit capacity or negative correction');
+blank.modifierStats.preview = { statLeveled: { movement: 5 } };
+Progress.ComputeStatPreview(blank);
+equal(UI.calculateStatsDisplay('shift', blank).shiftMax, 4, 'A new movement gain can be previewed after hard reset');
+equal(blank.stats.shift, { current: 0, max: 0 }, 'Preview does not modify the blank confirmed reserve');
+blank.modifierStats.preview = {};
+const blankReloaded = JSON.parse(JSON.stringify(blank));
+recompute(blankReloaded);
+equal(blankReloaded.stats.shift, { current: 0, max: 0 }, 'Saved admin baseline stays blank');
+blankReloaded.baseStats.movement = 5; blankReloaded.baseStats.agility = 5;
+recompute(blankReloaded);
+equal(blankReloaded.stats.shift, { current: 0, max: 4 }, 'New Umbra capacity works after hard reset without refilling');
+R.resetDailyMovement(blankReloaded, D.calculateShiftDailyStartingCharges(blankReloaded));
+equal(blankReloaded.stats.shift.current, 2, 'A real day reset grants the new movement allowance');
+blankReloaded.baseStats.movement = 0;
+recompute(blankReloaded);
+equal(blankReloaded.stats.shift, { current: 2, max: 0 }, 'Removing the new source does not erase acquired stock');
+blankReloaded.baseStats.shiftPlus = 3;
+recompute(blankReloaded);
+equal(blankReloaded.stats.shift, { current: 2, max: 3 }, 'Explicit plus capacity remains available after hard reset');
+
 for (const current of [0, -2, 50]) {
   own.stats.shift.current = current;
   for (let i = 0; i < 3; i++) recompute(own);

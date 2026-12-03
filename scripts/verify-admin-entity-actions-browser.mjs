@@ -37,7 +37,7 @@ try {
     S.saveToLocalStorage('selectedArmyA', []); S.saveToLocalStorage('ArmyB', { armies: {} });
     S.saveToLocalStorage('equippedItems', []);
     E.entites.length = 0;
-    document.body.innerHTML = '<div id="game-container"><div class="Game-UI"></div><div class="AllEntitiesHud"></div><div id="hexGrid" class="hex-grid"></div></div>';
+    document.body.innerHTML = '<div id="game-shell"><div id="game-container"><div class="Game-UI"></div><div class="AllEntitiesHud"></div><div id="hexGrid" class="hex-grid"></div></div></div>';
     const grid = document.getElementById('hexGrid');
     grid.style.cssText = 'position:fixed;left:500px;top:160px;display:grid;grid-template-columns:repeat(5,120px);gap:10px;transform:none;';
     for (let i = 1; i <= 15; i++) {
@@ -112,7 +112,7 @@ try {
     const E = await import("/js/entities/runtime.js"), S = await import("/js/storage/gameStorage.js");
     const a = window.__actor;
     for (let i = 0; i < 3; i++) E.recomputeEntityStats(a);
-    return { hp: a.stats.HP, nonzero: Object.fromEntries(Object.entries(a.stats).filter(([key, value]) => key !== 'HP'
+    return { hp: a.stats.HP, shift: a.stats.shift, nonzero: Object.fromEntries(Object.entries(a.stats).filter(([key, value]) => key !== 'HP'
         && (typeof value === 'number' ? value !== 0 : value && Object.values(value).some(part => typeof part === 'number' && part !== 0)))),
       gearGone: Object.values(a.stuff).flat().length === 0,
       inventory: S.loadFromLocalStorage('PlayerSave', {}).Playerinventory,
@@ -121,6 +121,7 @@ try {
       unchangedSave: window.__persistent === JSON.stringify(Object.entries(localStorage).sort()) };
   });
   assert.deepEqual(reset.hp, { current: 1, max: 1 }); checks.push('Hard-reset: HP 1/1');
+  assert.deepEqual(reset.shift, { current: 0, max: 0 }); checks.push('Hard-reset: no implicit movement capacity');
   assert.deepEqual(reset.nonzero, { criticalDamage: 50 }); checks.push('Hard-reset: only the innate 50% critical damage remains after three recomputations');
   for (const key of ['gearGone', 'sourcesGone', 'copyIntact', 'unchangedSave']) check(reset[key], `Hard-reset: ${key}`);
   check(reset.inventory.some(item => (item.itemId || item) === 'test-gear'), 'Hard-reset returns equipment without deleting it');
@@ -131,7 +132,8 @@ try {
   check(await page.evaluate(async () => {
     const E = await import("/js/entities/runtime.js");
     const actor = E.entites.at(-1); E.recomputeEntityStats(actor);
-    return actor.adminZeroBaseline && actor.stats.HP.max === 1 && actor.stats.dayHpRegen === 0 && actor.stats.weight === 0;
+    return actor.adminZeroBaseline && actor.stats.HP.max === 1 && actor.stats.dayHpRegen === 0 && actor.stats.weight === 0
+      && actor.stats.shift.current === 0 && actor.stats.shift.max === 0;
   }), 'A hard-reset entity can be duplicated without restoring implicit bonuses');
   await page.evaluate(async () => {
     const E = await import("/js/entities/runtime.js");

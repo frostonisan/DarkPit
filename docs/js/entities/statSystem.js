@@ -401,7 +401,10 @@ export function applyStatSystemTotals(entity, totals, inputs) {
     if (row.key !== 'shift' && (row.critical || row.ratioPercent || row.vitalityRegen || row.bloodExecution || ['resilienceTotal', 'equilibreBalancedAttackChance', 'controlledSpeed'].includes(row.key))) { totals[row.key] = row.value; continue; }
     if (!row.present) {
       if (row.key === 'shift') {
-        totals.shift = { current: Number(entity.stats?.shift?.current ?? totals.shift?.current) || 0, max: 1, baseDefault: true };
+        const current = Number(entity.stats?.shift?.current ?? totals.shift?.current) || 0;
+        // A hard-reset admin entity stays blank until an explicit source is added.
+        // Keep existing stock when a source disappears, just like ordinary pools.
+        totals.shift = entity.adminZeroBaseline ? { current, max: 0 } : { current, max: 1, baseDefault: true };
         continue;
       }
       const preview = entity.modifierStats?.preview?.statLeveled;
