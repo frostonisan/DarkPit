@@ -676,6 +676,11 @@ function statEffectDescription(stat, name, state = 'normal', description = '') {
 }
 
 function statHelperHeader(host, statKey, calculated, entity) {
+  const attackCharacteristic = host.matches('.attack-role-value') ? 'Rôle'
+    : host.matches('.attack-target-value') ? 'Cible'
+      : host.matches('.attack-range') ? 'Portée'
+        : host.matches('.attack-nature') ? 'Nature' : '';
+  if (attackCharacteristic) return HELPER_TEXT.attackCharacteristicTitle(attackCharacteristic);
   if (host.dataset.activeEffect) {
     const visual = EFFECT_VISUALS[host.dataset.entityEffect];
     const icon = visual ? `<img class="effect-helper-icon ${escape(visual.iconClass || '')}" src="${escape(cachedResourceUrl(visual.src))}" alt="" draggable="false">` : '';

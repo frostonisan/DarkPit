@@ -23,6 +23,9 @@ import { getPermanentStatGrant } from './permanentItems.js';
 import { loadFromLocalStorage } from "../storage/gameStorage.js";
 import { showGamePopupMessage, showStatGainFeedback } from "../ui/display.js";
 import { syncDOMWithStats } from "../ui/statistics/components.js";
+import { showCodexItemFeedback } from '../rendering/codexFeedback.js';
+import { PopUpDamages } from '../rendering/hud.js';
+import { damageImpact, shakeImpact } from '../rendering/animations.js';
 
 export function calculateItemDamages(target, effect, item) {
     if (!target || !target.stats.HP) {
@@ -338,7 +341,8 @@ export function itemHeal(target, effect, item, onComplete, { step, feedback } = 
     itemSaveEntityHPToStorage(target);
     itemFeedback(() => {
         updateHealthBar(target.stats.HP.current, target.stats.HP.max, target.stats.armor?.current || 0, target.stats.armor?.max || 0, target.id, target.stats.HP.uncorruptedMax || 0);
-        showHealingFeedback(target, Math.max(0, target.stats.HP.current - hpBeforeHeal));
+        const codexShown = showCodexItemFeedback(target, { kind: 'heal', amount: restoredHP });
+        if (document.getElementById(`effectsContainer_${target.id}`) || !codexShown) showHealingFeedback(target, restoredHP);
     }, feedback);
 
     if (onComplete) onComplete();
@@ -368,7 +372,13 @@ export function itemDamage(target, effect, item, onComplete, { step, feedback } 
 
     itemFeedback(() => {
         updateHealthBar(target.stats.HP.current, target.stats.HP.max, target.stats.armor?.current || 0, target.stats.armor?.max || 0, target.id, target.stats.HP.uncorruptedMax || 0);
-        playItemEffectVFX(target, effect);
+        showCodexItemFeedback(target, { kind: 'damage', amount: hpLost });
+        if (document.getElementById(`spriteCanvas_${target.id}`)) {
+            PopUpDamages(target, hpLost, effect.effectName, null, { physical: item?.physicalDamage,
+                magical: item?.MagicDamage, piercingDamage: item?.piercingDamage, hybridalDamage: item?.hybridalDamage });
+            damageImpact(target.id);
+            shakeImpact(target.id);
+        }
     }, feedback);
     if (onComplete) onComplete();
     return { ok: true };

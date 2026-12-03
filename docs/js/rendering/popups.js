@@ -150,13 +150,14 @@ function acquireDamage(pool) {
   return { ...makeCard(content, 'combat-popup-flight'), content, icon, value, suffix: null };
 }
 
-export function showDamagePopup(host, { className, iconClass, valueClass, amount, label, critical }, priority = 0) {
+export function showDamagePopup(host, { className, iconClass, valueClass, amount, label, critical, contentNode, uiTime = false }, priority = 0) {
   if (!host.classList.contains('combat-popup-damages')) host.classList.add('combat-popup-damages');
   const pool = damagePool(host);
   if (!pool.active.length) host.dataset.flightCursor = '0';
   const cursor = Number(host.dataset.flightCursor) || 0;
   const path = paths[cursor % paths.length]; host.dataset.flightCursor = String((cursor + 1) % paths.length);
   const view = acquireDamage(pool), { node, body, content, icon, value } = view;
+  if (icon.parentNode !== content) content.replaceChildren(icon, value);
   const previous = pool.active.at(-1)?.node;
   if (previous) delete previous.dataset.latest;
   node.dataset.latest = 'true';
@@ -173,6 +174,7 @@ export function showDamagePopup(host, { className, iconClass, valueClass, amount
     }
     if (view.suffix.parentNode !== content) content.append(view.suffix);
   } else view.suffix?.remove();
+  if (contentNode) content.replaceChildren(contentNode);
   if (node.dataset.flight !== path) node.dataset.flight = path;
   if (node.dataset.priority !== String(priority)) node.dataset.priority = String(priority);
   if (node.parentNode !== host) host.append(node);
@@ -183,12 +185,13 @@ export function showDamagePopup(host, { className, iconClass, valueClass, amount
   });
   const duration = priority === 3 ? 1750 : priority === 1 ? 1550 : 1350;
   animations.set(node, [body.animate(fountainFrames(path, priority), { duration, fill: 'forwards', easing: 'linear' })]);
-  const at = clockNow() + duration;
+  // Codex feedback follows UI time, even while the combat clock is paused.
+  const at = (uiTime ? Date.now() : clockNow()) + duration;
   node.dataset.combatRemoveAt = String(at);
-  const timer = setTimeout(() => {
+  const timer = (uiTime ? globalThis.setTimeout : setTimeout)(() => {
     if (Number(node.dataset.combatRemoveAt) === at) retireDamage(pool, view);
   }, duration);
-  removals.set(node, { cancel: () => clearTimeout(timer) });
+  removals.set(node, { cancel: () => (uiTime ? globalThis.clearTimeout : clearTimeout)(timer) });
   return content;
 }
 

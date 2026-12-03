@@ -45,7 +45,7 @@ try {
       });
     if (!description.includes('1234.57 1.23')) throw Error('Attack descriptions are not rounded after calculation');
     const umbras = stats.filter(stat => stat.nature === 'umbra');
-    const entity = { id: 996712, name: 'Statistiques', type: 'sbire', side: 'A', awakening: 3,
+    const entity = { id: 996712, name: 'Caractéristiques', type: 'sbire', side: 'A', awakening: 3,
       level: { current: 30, max: 250 }, attacks: ['autoAttack'], stuff: {},
       baseStats: { HP: 1000, will: 30, strength: 50, intelligence: 50, agility: 25, physicalDamage: 30,
         magicalDamage: 25, physicalDamagePlus: 10, armor: 20, criticalChance: 7,
@@ -55,6 +55,7 @@ try {
     G.saveToLocalStorage('equippedItems', []); G.saveToLocalStorage('selectedArmyA', [entity]);
     window.levelRunning = 'worldmap';
     const host = document.createElement('main');
+    host.className = 'menu-map-container';
     host.style.cssText = 'position:fixed;inset:0;background:#240000;overflow:auto';
     document.getElementById('game-shell').append(host);
     window.statPanelAudit = { entity, E, C, G, H, D, F, host, umbraKeys: umbras.map(stat => stat.key), rebuild() {
@@ -94,7 +95,9 @@ try {
         for (const label of ['Défense physique :', 'Défense magique :']) {
           if (![...host.querySelectorAll('.stat-section-codex.defence > .titre .stat-type')].some(node => node.textContent === label)) throw Error('Missing ' + label);
         }
-        const rows = [...host.querySelectorAll('.codex-attack-stat-block .stat-container')];
+        const attributes = host.querySelector('.codex-attack-stat-block > .entity-stats-section.attributs');
+        if (attributes?.getClientRects().length) throw Error('Attributes belong in the Umbra tab, not Characteristics');
+        const rows = [...host.querySelectorAll('.codex-attack-stat-block .stat-section-codex .stat-container')];
         for (const row of rows) {
           if (row.dataset.statEffect) {
             const original = D.calculateStatsDisplay(row.dataset.stat, H.getBoundHelperEntity(row));
@@ -139,11 +142,11 @@ try {
         assert.doesNotMatch(row.body, /undefined|NaN|\[object Object\]/, label);
         for (const text of [row.value, row.body, row.detailBody]) assert.doesNotMatch(text || '', /\d+[.,]\d{3,}/, `${label}: at most two displayed decimals`);
         if (row.effect) {
-          assert.match(row.header, /^Statistique :/, label);
+          assert.match(row.header, /^Caractéristique :/, label);
           assert.deepEqual(row.models, [row.effect], `${label}: only the selected effect`);
           assert.ok(row.detailHeader && row.detailBody, `${label}: number detail is available`);
           assert.doesNotMatch(row.detailHeader, /^Umbra\b/, `${label}: number detail stays statistical`);
-          if (!admin) assert.match(row.detailHeader, /^Statistique :/, label);
+          if (!admin) assert.match(row.detailHeader, /^Caractéristique :/, label);
         }
       }
       await page.evaluate(() => {
@@ -269,7 +272,7 @@ try {
     const closedGroups = page.locator('.codex-stat-group-toggle[aria-expanded="false"]');
     while (await closedGroups.count()) await closedGroups.first().click();
     assert.equal((await openGroups()).length, folded.length);
-    assert.equal(await info.getAttribute('aria-label'), 'Masquer toutes les statistiques');
+    assert.equal(await info.getAttribute('aria-label'), 'Masquer toutes les caractéristiques');
     await info.click();
     assert.deepEqual(await openGroups(), [], 'Nothing masked means the global control closes all');
     await info.click();

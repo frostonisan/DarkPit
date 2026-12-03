@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.35.1-dev — 3 décembre 2026
+## Version actuelle : 0.93.36-dev — 3 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,39 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Codex : Objets, caractéristiques et profil — 0.93.36-dev — 3 décembre 2026
+
+Le nouvel onglet Objets partage les filtres et actions de l’inventaire et ne
+présente que les consommables et équipements. Ses boutons reprennent le style
+sobre du Codex, avec leurs pictogrammes. Le petit menu sous le portrait et le
+sous-menu Détails disparaissent ; les ressources restent visibles, avec un
+compteur de déplacements simple. Le nom permet d’éditer le surnom au clic et
+son aide apparaît au survol ; le niveau est affiché à côté.
+
+Les équipements occupent des colonnes plus grandes, proches des bords, avec
+des objets centrés ; au-delà de dix emplacements, ils utilisent deux colonnes
+par côté. Le survol d’un nouvel emplacement pendant un glisser-déposer conserve
+sa position. Les gains d’équipement apparaissent sur le grand portrait ; les
+soins et dégâts d’objets utilisent les effets du combat sur ce portrait et sur
+la bonne miniature visible de l’armée.
+
+Stats rassemble Caractéristiques et Umbras. Les titres des helpers suivent
+cette terminologie ; rôle, cible, portée et nature portent le titre
+« Caractéristique d’attaque ». Le résumé des Umbras rapproche pictos et valeurs,
+sépare les trois types et renomme Soutien en Utilitaire. Les listes de
+caractéristiques sont plus compactes et les Umbras centrées. Les helpers
+séparent les caractéristiques juxtaposées par un trait vertical.
+
+Le titre redondant de la page Attaques est retiré. Le sélecteur des attaques
+se place au-dessus de la miniature, sur une ou deux lignes. Les ornements des
+Umbras sont ancrés à leur pictogramme, y compris dans Soul.
+
+Les attaques affichent le temps global de préparation, exécution et récupération,
+bonus et malus compris, à côté du cooldown, et le picto dédié à Courte portée.
+La navigation conserve son alignement entre les pages. Un trait discret prolonge
+le début du menu ; le lore perd son cadre et présente des paragraphes justifiés,
+centrés dans la colonne, avec des lettrines dorées.
 
 ### Codex : résurrections dans le profil — 0.93.35.1-dev — 3 décembre 2026
 

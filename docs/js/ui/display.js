@@ -1,5 +1,6 @@
 import { removeCombatVisualAfter } from "../combat/clock.js";
 import { showDamagePopup, showEffectPopup, formatEffectPopup } from "../rendering/popups.js";
+import { showCodexStatGains } from "../rendering/codexFeedback.js";
 import { HelpText, HELPER_PICTOGRAM_NAMES, formatStatNumber } from "../data/helpers.js";
 import { getDisplayStatKey, normalizeStatKey } from "../entities/rules.js";
 import { calculateStatSources } from "../entities/statSystem.js";
@@ -2028,8 +2029,10 @@ export function showStatGainFeedback(entity, gains = []) {
     lines.appendChild(row);
   }
   if (!lines.childElementCount) return null;
+  const codex = showCodexStatGains(entity, lines);
+  if (codex) return codex;
   const id = CSS.escape(String(entity.id));
-  const anchor = [...document.querySelectorAll(`[id="PopDow_${id}"], [id="codex-entity-sprite-container_${id}"]`)]
+  const anchor = [...document.querySelectorAll(`[id="PopDow_${id}"]`)]
     .find(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden');
   const panel = EffectMessage(entity, lines, 'stat-gain-feedback', { container: anchor || document.body });
   if (!panel) return null;

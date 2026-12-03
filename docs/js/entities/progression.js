@@ -480,163 +480,107 @@ function setEntityLevelCurrent(entite, value) {
 
 
 export function createNicknameForm(entite, codexColumn) {
-    let nicknameForm = document.createElement('div');
-    nicknameForm.className = 'nickname-form-container';
+    const name = codexColumn.querySelector('.codex-scan-name');
+    const nameText = name?.firstChild;
+    if (!nameText) return;
+    // Keep the power indicator mounted while the name changes.
+    nameText.textContent = entite.nickname || entite.name;
+    name.setAttribute('role', 'button');
+    name.setAttribute('aria-label', 'Modifier le surnom');
+    name.setAttribute('aria-expanded', 'false');
+    name.tabIndex = 0;
 
-    // H2 pour afficher le pseudo
-    let nicknameDisplay = document.createElement('h2');
-    nicknameDisplay.className = 'nickname-display';
-    nicknameDisplay.textContent = entite.nickname || '';
-    nicknameForm.appendChild(nicknameDisplay);
+    const form = document.createElement('div');
+    form.className = 'nickname-form-container';
+    const prompt = document.createElement('button');
+    prompt.type = 'button';
+    prompt.className = 'new-nickname';
+    prompt.textContent = 'Donner un surnom';
+    const editor = document.createElement('div');
+    editor.className = 'nickname-editor';
+    editor.hidden = true;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'nickname-input';
+    input.maxLength = 55;
+    input.setAttribute('aria-label', 'Surnom de l’entité');
+    input.placeholder = 'Donner un surnom';
+    const validate = document.createElement('button');
+    validate.type = 'button';
+    validate.className = 'icon validate-icon';
+    validate.textContent = '✓';
+    validate.setAttribute('aria-label', 'Valider le surnom');
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'icon clear-icon';
+    clear.textContent = '×';
+    clear.setAttribute('aria-label', 'Effacer le surnom');
+    editor.append(input, validate, clear);
+    form.append(prompt, editor);
+    codexColumn.appendChild(form);
 
-    // Picto éditer
-    let editIcon = document.createElement('span');
-    editIcon.className = 'icon edit-icon';
-    editIcon.innerHTML = '&#9998;'; // Pencil symbol
-    editIcon.style.visibility = 'hidden';
-    editIcon.style.transition = 'opacity 2s';
-    editIcon.style.opacity = '0';
-    nicknameForm.appendChild(editIcon);
-
-    // Bouton pour ajouter un surnom
-    let addNicknameButton = document.createElement('div');
-    addNicknameButton.className = 'new-nickname';
-    addNicknameButton.textContent = 'Donner un surnom';
-    addNicknameButton.style.display = entite.nickname ? 'none' : 'inline-block';
-    nicknameForm.appendChild(addNicknameButton);
-
-    // Champ de modification
-    let nicknameInput = document.createElement('input');
-    nicknameInput.type = 'text';
-    nicknameInput.placeholder = 'Donner un surnom à votre entité';
-    nicknameInput.className = 'nickname-input';
-    nicknameInput.style.display = 'none';
-    nicknameForm.appendChild(nicknameInput);
-
-    // Picto valider
-    let validateIcon = document.createElement('span');
-    validateIcon.className = 'icon validate-icon';
-    validateIcon.innerHTML = '&#10004;'; // Checkmark symbol
-    validateIcon.style.display = 'none';
-    nicknameForm.appendChild(validateIcon);
-
-    // Picto effacer
-    let clearIcon = document.createElement('span');
-    clearIcon.className = 'icon clear-icon';
-    clearIcon.innerHTML = '&#10006;'; // Cross symbol
-    clearIcon.style.display = 'none';
-    nicknameForm.appendChild(clearIcon);
-
-    const toggleToEditMode = () => {
-        nicknameDisplay.style.display = 'none';
-        addNicknameButton.style.display = 'none';
-        nicknameInput.style.display = 'inline-block';
-        validateIcon.style.display = 'inline-block';
-        clearIcon.style.display = 'inline-block';
-        nicknameInput.value = entite.nickname || '';
-        nicknameInput.focus();
-
-        // Désactiver temporairement la transition
-        editIcon.style.transition = 'none';
-        editIcon.style.opacity = '0';
-
-        // Réactiver la transition après la mise à jour de l'opacité
-        setTimeout(() => {
-            editIcon.style.transition = 'opacity 2s';
-        });
-
-        document.addEventListener('click', outsideClickListener);
+    let editing = false;
+    const currentEntity = () => loadFromLocalStorage('selectedArmyA', [])
+        .find(entity => String(entity.id) === String(entite.id)) || entite;
+    const close = () => {
+        editing = false;
+        form.classList.remove('is-editing');
+        editor.hidden = true;
+        prompt.hidden = false;
+        name.setAttribute('aria-expanded', 'false');
+        nameText.textContent = entite.nickname || entite.name;
+        const label = document.getElementById('CodexEntityList_' + entite.id)?.querySelector('.codex-entity-name');
+        if (label) label.textContent = entite.nickname || entite.name;
     };
-
-const toggleToDisplayMode = () => {
-    nicknameDisplay.style.display = 'block';
-    addNicknameButton.style.display = entite.nickname ? 'none' : 'inline-block';
-    nicknameInput.style.display = 'none';
-    validateIcon.style.display = 'none';
-    clearIcon.style.display = 'none';
-    nicknameDisplay.textContent = entite.nickname || '';
-
-    // 🔄 Mise à jour de la liste Codex en temps réel
-    const codexEntry = document.querySelector(`#CodexEntityList_${entite.id}`);
-    if (codexEntry) {
-        const nameLabel = codexEntry.querySelector('.codex-entity-name');
-        if (nameLabel) {
-            nameLabel.textContent = entite.nickname || entite.name;
+    const open = () => {
+        if (editing) { input.focus(); return; }
+        editing = true;
+        form.classList.add('is-editing');
+        prompt.hidden = true;
+        editor.hidden = false;
+        name.setAttribute('aria-expanded', 'true');
+        input.value = currentEntity().nickname || '';
+        input.focus();
+    };
+    const save = () => {
+        if (!editing) return;
+        const current = currentEntity();
+        if (validateAndSetNickname(current, input, nameText)) {
+            entite.nickname = current.nickname;
+            close();
         }
-    }
-
-    document.removeEventListener('click', outsideClickListener);
-};
-
-const outsideClickListener = (event) => {
-  if (event.target === clearIcon) return; // laisser le handler clear gérer seul
-  if (!nicknameForm.contains(event.target)) {
-    if (nicknameInput.style.display === 'inline-block') {
-      entite.nickname = nicknameInput.value.trim();
-      if (validateAndSetNickname(entite, nicknameInput, nicknameDisplay)) {
-        toggleToDisplayMode();
-      }
-    }
-  }
-};
-
-
-    // Gestion de l'édition via hover sur le H2
-    nicknameDisplay.addEventListener('mouseover', () => {
-        if (entite.nickname) {
-            editIcon.style.visibility = 'visible';
-            editIcon.style.opacity = '1';
-        }
-        nicknameDisplay.style.cursor = 'pointer';
+    };
+    name.addEventListener('click', open);
+    name.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        open();
     });
-
-    nicknameDisplay.addEventListener('mouseout', () => {
-        editIcon.style.opacity = '0';
+    prompt.addEventListener('click', open);
+    validate.addEventListener('click', save);
+    clear.addEventListener('click', () => {
+        const current = currentEntity();
+        current.nickname = entite.nickname = null;
+        saveUpgradedEntity(current);
+        close();
+        name.focus();
     });
-
-    nicknameDisplay.addEventListener('click', toggleToEditMode);
-
-    // Gestion de l'édition
-    editIcon.addEventListener('click', toggleToEditMode);
-
-    // Gestion de l'ajout de surnom
-    addNicknameButton.addEventListener('click', toggleToEditMode);
-
-    // Validation du surnom
-    validateIcon.addEventListener('click', () => {
-        entite.nickname = nicknameInput.value.trim();
-        if (validateAndSetNickname(entite, nicknameInput, nicknameDisplay)) {
-            toggleToDisplayMode(); // Quitte le mode édition seulement si le surnom est valide
+    input.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); save(); }
+        else if (event.key === 'Escape') {
+            event.preventDefault();
+            close();
+            name.focus();
         }
     });
-
-    // Effacer le surnom
-    clearIcon.addEventListener('click', () => {
-        // Supprimer le pseudo quoi qu'il arrive
-        entite.nickname = null;
-        saveUpgradedEntity(entite); // Sauvegarder l'entité après suppression
-        toggleToDisplayMode(); // Retourner au mode d'affichage
+    form.addEventListener('focusout', event => {
+        if (form.contains(event.relatedTarget)) return;
+        queueMicrotask(() => {
+            if (!editing || !form.isConnected || form.contains(document.activeElement)) return;
+            if (input.value.trim()) save();
+            else close();
+        });
     });
-
-    // Validation via la touche Entrée
-    nicknameInput.addEventListener('keypress', (event) => {
-        if (event.key === 'Enter') {
-            entite.nickname = nicknameInput.value.trim();
-            if (validateAndSetNickname(entite, nicknameInput, nicknameDisplay)) {
-                toggleToDisplayMode(); // Quitte le mode édition seulement si le surnom est valide
-            }
-        }
-    });
-
-    // Ajouter le formulaire à la colonne spécifiée
-    codexColumn.appendChild(nicknameForm);
-
-    // Initialiser la visibilité des pictos
-    if (entite.nickname) {
-        editIcon.style.visibility = 'hidden';
-    } else {
-        editIcon.style.visibility = 'hidden';
-    }
 }
 export function updateNickname(entite, newNickname, currentNickname) {
     newNickname = newNickname.trim();

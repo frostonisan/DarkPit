@@ -154,7 +154,9 @@ function syncAttackActivationPresentation(root, owner, attack, frame = null, pha
   const key = attackSelectionKey(attack);
   const disabled = getAttackControlValue(owner, 'disabled', key, owner.attackSelection?.disabled?.[key] === true);
   const imageFrame = frame || root.querySelector('.attack-image-frame');
-  const title = root.querySelector('.attack-loot-name, .attack-readonly-title');
+  const title = root.matches('.attack-details--codex')
+    ? root.querySelector('.attack-more-details .attack-loot-name')
+    : root.querySelector('.attack-loot-name, .attack-readonly-title');
   root.classList.toggle('is-attack-disabled', disabled);
   imageFrame?.classList.toggle('attack-image-frame--disabled', disabled);
   imageFrame?.classList.toggle('attack-image-frame--active', !disabled && !compact);
@@ -751,6 +753,16 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
 
   attackMoreDetailsReveal.appendChild(timingsPicto);
   attackMoreDetailsReveal.appendChild(cooldownDiv);
+  if (codexLayout) {
+    const total = document.createElement('div');
+    total.className = 'timers-detail attack-timing-total';
+    const effectiveMs = timings.effective.preparationTime + timings.impactExecutionTime + timings.effective.recoveryTime;
+    const baseMs = timings.base.preparationTime + timings.base.executionTime + timings.base.recoveryTime;
+    renderTiming(total, 'Temps global', effectiveMs, baseMs, 'attack-total-time');
+    total.dataset.effectiveMs = String(effectiveMs);
+    total.title = 'Préparation + exécution + récupération, bonus et malus inclus. Cooldown exclu.';
+    attackMoreDetailsReveal.appendChild(total);
+  }
   attackMoreDetailsReveal.appendChild(timingSeparator);
   attackMoreDetailsReveal.appendChild(preparationTimeDiv);
   attackMoreDetailsReveal.appendChild(executionTimeDiv);
@@ -1028,6 +1040,11 @@ function MultiAttackDisplay(entite, { selectedAttackKey = null, onSelect = null,
             }
             else detail.prepend(label);
         }
+        if (codexLayout) {
+            const imageColumn = detail.querySelector('.attack-details-colomne > .attack-image-container');
+            imageColumn.classList.add('attack-image-container--picker');
+            imageColumn.appendChild(bottomBlock);
+        }
         topBlock.replaceChildren(detail);
         for (const [nodeKey, node] of nodes) {
             node.img.classList.toggle('focus', nodeKey === key);
@@ -1040,6 +1057,7 @@ function MultiAttackDisplay(entite, { selectedAttackKey = null, onSelect = null,
 
     function build(choices) {
         nodes.clear();
+        bottomBlock.style.setProperty('--attack-picker-columns', String(choices.length <= 3 ? choices.length : Math.ceil(choices.length / 2)));
         bottomBlock.replaceChildren();
         choices.forEach(({ attack, key, index }) => {
             const container = document.createElement('div');
@@ -1392,10 +1410,10 @@ function createAttackReadOnlyOverview(entite, { variant = 'profile', onOpenAttac
 function createAttackSubmenu(entite, attackDetails, { compact = true, contextHost = null, contributionMode = 'effects' } = {}) {
   const wrapper = document.createElement('div'); wrapper.className = 'sub-menu-stat attack-submenu';
   wrapper.dataset.entityId = String(entite.id);
-  wrapper.dataset.normalTitle = compact ? "Statistiques d'attaque"
+  wrapper.dataset.normalTitle = compact ? "Caractéristiques d'attaque"
     : readAttackDefinitionsForEntity(entite, attackDetails).length > 1
       ? `Attaques de ${entite.nickname || entite.name || entite.class || "l'entité"}` : 'Attaques';
-  const header = document.createElement('div'); header.className = 'submenu-header'; header.appendChild(createEntityStatsTitleNode(compact ? "Statistiques d'attaque" : "Attaques")); wrapper.appendChild(header);
+  const header = document.createElement('div'); header.className = 'submenu-header'; header.appendChild(createEntityStatsTitleNode(compact ? "Caractéristiques d'attaque" : "Attaques")); wrapper.appendChild(header);
   if (!compact) {
     const available = readAttackDefinitionsForEntity(entite, attackDetails);
     if (available.length && available.every(item => entite.attackSelection?.disabled?.[attackSelectionKey(item)] === true)) {
@@ -1462,21 +1480,6 @@ function createAttackSubmenu(entite, attackDetails, { compact = true, contextHos
         if (infos) infosHost.appendChild(infos);
       },
     });
-    if (contextHost) {
-      const selector = browser.querySelector(':scope > .attack-imgs.multi-attacks');
-      const titleRoot = header.querySelector('.entity-stats-title');
-      const title = titleRoot?.querySelector(':scope > .title');
-      const lowerLine = titleRoot?.querySelector(':scope > .separation-line:last-child');
-      if (selector && titleRoot && title) {
-        const center = document.createElement('div');
-        center.className = 'attack-multi-header-center';
-        if (!title.classList.contains('attack-all-disabled-title')) title.textContent = `Attaques de ${entite.nickname || entite.name || entite.class || 'l\'entité'}`;
-        title.replaceWith(center);
-        center.append(title, selector);
-        header.classList.add('multi-attack-header');
-        if (lowerLine) titleRoot.appendChild(lowerLine);
-      }
-    }
     wrapper.appendChild(browser);
     if (umbraHost) wrapper.appendChild(umbraHost);
     if (!contextHost) wrapper.appendChild(infosHost);
@@ -1921,7 +1924,7 @@ function groupAttackPropertyRows(fragment) {
         name.append(punctuation);
       }
       if (row.dataset.stat === 'executionMelee') {
-        row.querySelector('.stat-picto-valeur > .picto-stat').classList.add('executionTime');
+        row.querySelector('.stat-picto-valeur > .picto-stat').className = 'picto-stat shortRange';
       }
       if (row.dataset.stat === 'transpiercingPower') {
         const value = row.querySelector('.entite-stat');
@@ -2176,8 +2179,8 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
   controls.className = 'attack-contribution-switch';
   controls.setAttribute('role', 'group');
   const effects = options.effectsPanel;
-  controls.setAttribute('aria-label', effects ? 'Afficher les effets, les Umbras ou les statistiques de cette attaque'
-    : 'Afficher les Umbras ou les statistiques appliquées à cette attaque');
+  controls.setAttribute('aria-label', effects ? 'Afficher les effets, les Umbras ou les caractéristiques de cette attaque'
+    : 'Afficher les Umbras ou les caractéristiques appliquées à cette attaque');
   const umbras = createAttackUmbraList(entity, attack, options);
   let statistics = null;
   const buttons = [];
@@ -2195,7 +2198,7 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
       if (!statistics.childElementCount) {
         const empty = document.createElement('small');
         empty.className = 'attack-umbra-empty';
-        empty.textContent = 'Aucune statistique appliquée à cette attaque.';
+        empty.textContent = 'Aucune caractéristique appliquée à cette attaque.';
         statistics.append(empty);
       }
       panel.append(statistics);
@@ -2206,7 +2209,7 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
     if (statistics) statistics.hidden = mode !== 'stats';
     buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
   };
-  for (const [mode, label] of [...(effects ? [['effects', 'Effets']] : []), ['umbra', 'Umbras'], ['stats', 'Stats']]) {
+  for (const [mode, label] of [...(effects ? [['effects', 'Effets']] : []), ['umbra', 'Umbras'], ['stats', 'Caractéristiques']]) {
     const button = document.createElement('button');
     button.type = 'button'; button.dataset.mode = mode; button.textContent = label;
     button.addEventListener('click', () => {

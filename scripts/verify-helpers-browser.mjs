@@ -2075,7 +2075,7 @@ try {
     const detail = page.locator('[data-umbra-detail][data-helper-picto-subject="extraLife"]');
     await detail.waitFor({ state: 'visible' });
     assert.equal(await detail.count(), 1);
-    assert.equal(await detail.locator('.umbra-description').innerText(), 'Statistique : Vie supplémentaire +');
+    assert.equal(await detail.locator('.umbra-description').innerText(), 'Caractéristique : Vie supplémentaire +');
     const expectedLifeHelper = await page.evaluate(async () => {
       const D = await import("/js/ui/statistics/details.js");
       return D.calculateStatsDisplay('extraLife', window.__umbraLayerTest.entity).helpContent;
@@ -2108,11 +2108,11 @@ try {
   await pin('robustness');
   const robustCard = page.locator('[data-umbra-pinned="true"]');
   await robustCard.locator('[data-helper-effect="day"][data-helper-picto-stat="day"]').dispatchEvent('mouseover');
-  assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Statistique : Début de la journée');
+  assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Caractéristique : Début de la journée');
   assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),
     "Après chaque visite d'une zone, une nouvelle journée commence. À chaque nouvelle journée, des actions se produisent. Les ennemis progressent, la vie devient plus chère, certaines entités pansent leurs blessures, d'autres non, etc.");
   await robustCard.locator('[data-helper-picto-stat="solarArmor"]').first().focus();
-  assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Statistique : Armure de l’aube');
+  assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Caractéristique : Armure de l’aube');
   assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(), 'Armure de l’aube', 'Unmapped calculation effects have a named fallback');
   await page.locator('body').dispatchEvent('click');
   assert.equal(await page.locator('[data-umbra-pinned], [data-umbra-detail]').count(), 0, 'Clicking outside closes the parent and third-party helper');
@@ -2626,7 +2626,7 @@ try {
     const card = page.locator('[data-umbra-pinned]');
     assert.equal(await card.count(), 1, `One pinned helper for ${key}`);
     assert.equal(await card.getAttribute('data-stat-effect'), key);
-    assert.match(await card.locator('.umbra-description').first().innerText(), /^Statistique :/);
+    assert.match(await card.locator('.umbra-description').first().innerText(), /^Caractéristique :/);
     const modelKeys = await card.locator('[data-umbra-calculation]').evaluateAll(nodes => [...new Set(nodes.map(n => n.dataset.umbraCalculation))]);
     assert.deepEqual(modelKeys, [key], `${key}: only this effect has calculation links`);
     if (key !== 'levelMaximum') {

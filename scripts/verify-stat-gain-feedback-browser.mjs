@@ -197,14 +197,23 @@ try {
     const hidden = document.createElement('div'); hidden.id = 'PopDow_981750'; hidden.style.display = 'none';
     const sprite = document.createElement('div'); sprite.id = 'codex-entity-sprite-container_981750';
     sprite.style.cssText = 'position:fixed;left:150px;top:300px;width:50px;height:100px';
-    document.body.append(hidden, sprite);
+    const portrait = document.createElement('div'); portrait.id = 'codex-image_981750';
+    portrait.className = 'codex-scan-image-container';
+    portrait.style.cssText = 'position:fixed;left:250px;top:300px;width:150px;height:150px';
+    const image = document.createElement('img'); image.className = 'codex-scan-image';
+    image.style.cssText = 'width:100px;height:100px'; portrait.append(image);
+    document.body.append(hidden, sprite, portrait);
     const gain = UI.showStatGainFeedback({ id: 981750 }, [{ stat: 'fadedLife', amount: 1 }]);
-    const result = gain.parentElement === sprite && !hidden.childElementCount;
+    const result = portrait.contains(gain) && gain.closest('.combat-popup-flight')
+      && !sprite.childElementCount && !hidden.childElementCount;
+    portrait.remove();
+    const fallback = UI.showStatGainFeedback({ id: 981750 }, [{ stat: 'fadedLife', amount: 1 }]);
+    const noArmyGains = !sprite.childElementCount && fallback.classList.contains('stat-gain-feedback--global');
     sprite.remove(); hidden.remove();
-    return result;
+    return !!result && noArmyGains;
   });
   assert.ok(codex);
-  report.checks.push('Map feedback targets the visible Codex sprite, not a hidden combat sprite');
+  report.checks.push('Gains use the large Codex portrait and the combat popup renderer; army miniatures and hidden combat hosts stay clear');
   await page.clock.runFor(1000);
   assert.equal(await page.locator('.stat-gain-feedback, .stat-gain-host').count(), 0);
   report.checks.push('Feedback cleanup leaves no notification containers behind');

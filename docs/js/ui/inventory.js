@@ -57,7 +57,12 @@ import {
   findInventoryEntityById,
 } from "./navigation.js";
 import { getInventoryAttackKeyCandidates } from "./attacks.js";
-import { openInventoryEntityCodexTarget } from "./codex/index.js";
+
+// Resolve navigation only on an explicit jump: the Codex also embeds this view.
+async function openInventoryEntityCodexTarget(target) {
+    const codex = await import('./codex/index.js');
+    return codex.openInventoryEntityCodexTarget(target);
+}
 
 function createBattleSatchelView(combat = false) {
     const bag = document.createElement('section');
@@ -258,7 +263,8 @@ function getSavedPlayerInventoryShowUsed(tabKey = 'all') {
 function setPlayerInventoryTab(inventoryDiv, tabKey = 'all') {
     if (!inventoryDiv) return;
 
-    const activeTab = isPlayerInventoryTabKey(tabKey) ? tabKey : 'all';
+    const activeTab = isPlayerInventoryTabKey(tabKey)
+        && !(inventoryDiv.classList.contains('codex-inventory') && tabKey === 'essences') ? tabKey : 'all';
     inventoryDiv.dataset.inventoryTab = activeTab;
     inventoryDiv.dataset.showUsed = getSavedPlayerInventoryShowUsed(activeTab) ? 'true' : 'false';
     savePlayerInventoryState({ activeTab });
@@ -952,14 +958,15 @@ function createPlayerInventoryEssenceCard(entry, index = 0) {
     return itemDiv;
 }
 
-function createPlayerInventoryEntries(activeTab, showUsed) {
-    const inventoryEntries = readPlayerInventoryEntries();
+function createPlayerInventoryEntries(activeTab, showUsed, itemsOnly = false) {
+    const inventoryEntries = readPlayerInventoryEntries().filter(entry => !itemsOnly
+        || normalizeInventoryItemTypes(entry.item).some(type => type === 'consumable' || type === 'stuff'));
     const equippedEntries = showUsed ? readEquippedStuffInventoryEntries() : [];
     const satchelEntries = showUsed ? getBattleInventoryState().battleSlots.flatMap((itemId, slot) => {
         const item = itemId && getIngameItemById(itemId);
         return item ? [{ kind: 'item', used: true, satchel: true, itemId, slot, item }] : [];
     }) : [];
-    const essenceEntries = readAttackEssenceInventoryEntries()
+    const essenceEntries = (itemsOnly ? [] : readAttackEssenceInventoryEntries())
         .filter(entry => !entry.used || showUsed);
 
     if (activeTab === 'objects') {
@@ -1058,7 +1065,7 @@ function renderPlayerInventoryInterface(inventoryDiv) {
 
     inventoryContent.innerHTML = '';
     const entries = applyPlayerInventorySearchAndSort(
-        createPlayerInventoryEntries(activeTab, showUsed),
+        createPlayerInventoryEntries(activeTab, showUsed, inventoryDiv.classList.contains('codex-inventory')),
         inventoryDiv
     );
 
@@ -1179,36 +1186,40 @@ function createInventory() {
         return;
     }
 
-    // Création de l'interface d'inventaire
+    const inventoryDiv = createPlayerInventoryView(MenuMapContainer, { onClose: () => {
+        inventoryDiv.remove();
+        requestAnimationFrame(() => {
+            if (MenuMapContainer.children.length === 0) MenuMapContainer.remove();
+            MenuContainerDisplayRules();
+        });
+    } });
+    reorderMenuMapChildren();
+    enforceMenuDisplayRules();
+}
+
+// One renderer and the same item actions for the standalone and Codex inventories.
+export function createPlayerInventoryView(container, { codex = false, onClose = null } = {}) {
     const inventoryDiv = document.createElement('div');
-    inventoryDiv.classList.add('inventory-interface');
+    inventoryDiv.classList.add(codex ? 'codex-inventory' : 'inventory-interface');
 
     const inventoryHeader = document.createElement('div');
     inventoryHeader.classList.add('inventory-header');
 
     const inventoryTitle = document.createElement('div');
-    inventoryTitle.textContent = 'Inventaire';
+    inventoryTitle.textContent = codex ? 'Objets' : 'Inventaire';
 	inventoryTitle.classList.add('inventory-title');
 
 	const inventoryMenuImg = document.createElement('img');
     inventoryMenuImg.className = 'player-inventory-icon-menu';
     inventoryMenuImg.src = cachedResourceUrl('./media/assets/ui/picto-inventory.svg');
-    inventoryMenuImg.alt = 'Inventaire';
+    inventoryMenuImg.alt = '';
 
-    const closeButton = document.createElement('div');
-  closeButton.classList.add('close-button', 'inventory');
-closeButton.textContent = 'x';
-closeButton.addEventListener('click', () => {
-    inventoryDiv.remove();
-
-    // Mise à jour après suppression
-    requestAnimationFrame(() => {
-        if (MenuMapContainer.children.length === 0) {
-            MenuMapContainer.remove();
-        }
-        MenuContainerDisplayRules();
-    });
-});
+    const closeButton = onClose ? document.createElement('div') : null;
+    if (closeButton) {
+        closeButton.classList.add('close-button', 'inventory');
+        closeButton.textContent = 'x';
+        closeButton.addEventListener('click', onClose);
+    }
 
     const filter = document.createElement('div');
     filter.className = 'inventory-filter';
@@ -1248,37 +1259,45 @@ closeButton.addEventListener('click', () => {
     inventoryHeader.appendChild(inventoryTitle);
     inventoryHeader.appendChild(inventoryTools);
     inventoryHeader.appendChild(filter);
-	inventoryHeader.appendChild(closeButton);
+	if (closeButton) inventoryHeader.appendChild(closeButton);
 
     const inventoryBody = document.createElement('div');
     inventoryBody.classList.add('inventory-body');
 
     const tabs = document.createElement('div');
     tabs.className = 'inventory-tabs';
-    PLAYER_INVENTORY_TABS.forEach(tab => {
+    PLAYER_INVENTORY_TABS.filter(tab => !codex || tab.key !== 'essences').forEach(tab => {
         const button = document.createElement('button');
         button.type = 'button';
         button.dataset.inventoryTab = tab.key;
-        button.textContent = tab.label;
+        button.textContent = codex && tab.key === 'objects' ? 'Consommables' : tab.label;
+        if (codex && ['objects', 'equipment'].includes(tab.key)) {
+            const icon = document.createElement('span');
+            icon.className = 'inventory-tab-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            button.prepend(icon);
+        }
         tabs.appendChild(button);
     });
 
     const inventoryContent = document.createElement('div');
     inventoryContent.classList.add('inventory-content');
     const savedInventoryState = readPlayerInventoryState();
-    inventoryDiv.dataset.inventoryTab = savedInventoryState.activeTab;
-    inventoryDiv.dataset.showUsed = savedInventoryState.showUsedByTab[savedInventoryState.activeTab] ? 'true' : 'false';
+    const initialTab = codex && savedInventoryState.activeTab === 'essences' ? 'all' : savedInventoryState.activeTab;
+    inventoryDiv.dataset.inventoryTab = initialTab;
+    inventoryDiv.dataset.showUsed = savedInventoryState.showUsedByTab[initialTab] ? 'true' : 'false';
     inventoryDiv.dataset.searchQuery = savedInventoryState.searchQuery || '';
     inventoryDiv.dataset.sortKey = savedInventoryState.sortKey || 'power';
     inventoryDiv.dataset.sortDirection = savedInventoryState.sortDirection || getDefaultInventorySortDirection(savedInventoryState.sortKey);
 
-    inventoryBody.appendChild(tabs);
+    if (codex) inventoryTools.prepend(tabs);
+    else inventoryBody.appendChild(tabs);
 
     inventoryBody.appendChild(inventoryContent);
     inventoryDiv.appendChild(inventoryHeader);
     inventoryDiv.appendChild(inventoryBody);
-    inventoryDiv.appendChild(createBattleSatchelView());
-    MenuMapContainer.appendChild(inventoryDiv);
+    if (!codex) inventoryDiv.appendChild(createBattleSatchelView());
+    container.appendChild(inventoryDiv);
 
     inventoryDiv.addEventListener('click', (event) => {
         const filterToggle = event.target.closest?.('[data-inventory-filter-toggle="true"]');
@@ -1339,8 +1358,7 @@ closeButton.addEventListener('click', () => {
     }, true);
 
     renderPlayerInventoryInterface(inventoryDiv);
-	reorderMenuMapChildren();
-	enforceMenuDisplayRules();
+    return inventoryDiv;
 }
 
 function MapShop(menuIcons) {
@@ -1592,7 +1610,7 @@ export function initializeInventory() {
       }
       const slot = event.target.closest?.('[data-battle-slot]');
       const hex = event.target.closest?.('.hex[data-position]');
-      const storage = event.target.closest?.('.inventory-interface .inventory-content');
+      const storage = event.target.closest?.(':is(.inventory-interface, .codex-inventory) .inventory-content');
       if (!slot && !hex && !storage) return;
       const itemId = event.dataTransfer?.getData('application/x-game-item') || event.dataTransfer?.getData('text/plain') || getLastDraggedItemId();
       const item = itemId && getIngameItemById(itemId);
@@ -1660,8 +1678,11 @@ export function initializeInventory() {
 
   if (typeof window !== 'undefined') {
       window.refreshPlayerInventoryInterface = () => {
-          const inventoryDiv = document.querySelector('.inventory-interface');
-          return inventoryDiv ? renderPlayerInventoryInterface(inventoryDiv) : false;
+          let refreshed = false;
+          document.querySelectorAll('.inventory-interface, .codex-inventory').forEach(view => {
+              refreshed = renderPlayerInventoryInterface(view) || refreshed;
+          });
+          return refreshed;
       };
       bindPlayerInventoryRealtimeRefresh();
   }

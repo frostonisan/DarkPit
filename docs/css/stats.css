@@ -617,6 +617,19 @@ width: 85px;
   bottom: -10px;
 }
 
+/* Anchor the ornament to its icon, independently of milestone and label widths. */
+.stat-picto-valeur > .picto-stat:has(> .umbra-ornement) { position: relative; isolation: isolate; }
+.stat-picto-valeur > .picto-stat > .umbra-ornement {
+  top: 50%; left: 50%; right: auto; bottom: auto;
+  width: 50px; height: 50px; margin: 0;
+  transform: translate(-50%, -50%) scale(.8);
+  z-index: -1; pointer-events: none;
+}
+.stat-picto-valeur > .picto-stat > .umbra-ornement.lvl-3 {
+  width: 85px; height: auto; aspect-ratio: 160 / 187;
+}
+.stat-picto-valeur > .picto-stat > .umbra-ornement .umbra-apng { width: 100%; height: 100%; }
+
 .soul .entity-stats-section .stat-container{margin-top: 17px;}
 
 .picto-stat-percent{ width: 25px;
@@ -3145,15 +3158,37 @@ width: 15px;
 }
 
 /* Stats shares the profile rail; its auxiliary views use the main panel. */
-.section-content.stats { width: 100%; min-width: 0; container-type: inline-size; }
+.codex-entity-scan.section-stats > .codex-colomn-4 > .codex-colomn-3 { padding: 0; }
+.section-content.stats { position: relative; width: 100%; min-width: 0; container-type: inline-size; }
 .section-content.stats > .codex-stats-tabs {
-  position: static; display: flex; flex-wrap: wrap; gap: 6px; z-index: auto;
-  margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--codex-line);
+  position: absolute; top: 0; left: 0; right: auto; display: flex; gap: 0; z-index: 1;
+  margin: 0; padding: 0; border: 0;
 }
 .section-content.stats > .codex-stats-tabs .codex-substat-tab {
   width: auto; height: 34px; min-width: 100px; padding: 5px 12px; margin: 0;
   gap: 7px; border-radius: 5px 5px 0 0; font: inherit; font-size: 12px; transform: none;
 }
+.section-content.stats > .codex-stats-tabs .codex-substat-tab + .codex-substat-tab { border-left-width: 0; }
+.section-content.stats > :is(.codex-attack-stat-block, .codex-substat-panel--umbra) {
+  box-sizing: border-box; padding: 14px 18px;
+}
+.section-content.stats > .codex-attack-stat-block > .entity-stats-title:first-child,
+.section-content.stats > .codex-attack-stat-block > .entity-stats-section.attributs { display: none; }
+.section-content.stats .codex-attack-stat-block > .entity-stats-title:has(> .stat-section-codex) {
+  justify-content: space-evenly;
+}
+.section-content.stats .codex-attack-stat-block .stat-section-codex { width: 28%; }
+.section-content.stats .codex-substat-panel--umbra .sub-stat > .entity-stats-section {
+  box-sizing: border-box; width: calc(100% / 3); min-width: 0; margin: 0;
+}
+.section-content.stats .codex-substat-panel--umbra .sub-stat .stat-container {
+  grid-template-columns: minmax(0, 1fr);
+}
+.section-content.stats .codex-substat-panel--umbra .sub-stat .stat-picto-valeur {
+  position: relative; max-width: 100%;
+}
+.section-content.stats .codex-substat-panel--umbra .entite-stat.preview.is-hidden,
+.section-content.stats .codex-substat-panel--umbra .separator-stats-preview:has(+ .entite-stat.preview.is-hidden) { display: none; }
 .codex-stats-tabs .codex-picto-menu-entity { width: 20px; height: 20px; background-size: contain; }
 .codex-stats-details[hidden] { display: none; }
 .codex-entity-scan.section-stats .codex-stats-detail-panel {
@@ -3572,6 +3607,10 @@ width: 15px;
 .umbra-effect-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: nowrap; width: max-content; min-width: 100%; }
 .umbra-effect-name { display: inline-flex; align-items: center; gap: 5px; text-align: left; flex-shrink: 0; white-space: nowrap; }
 .umbra-summary-stat { display: inline; white-space: nowrap; }
+.umbra-stat-separator {
+  display: inline-block; width: 1px; height: 1.1em; margin-inline: .5em; vertical-align: middle;
+  background: linear-gradient(transparent, var(--umbra-border), transparent);
+}
 .stat-hover[data-umbra-detail] .umbra-summary-stat > .picto-stat { width: 20px; height: 20px; margin: 0 .2em 0 0; vertical-align: -.25em; transform: none; background-size: contain; }
 .umbra-effect-heading > [data-helper-value], .umbra-effect-heading > .umbra-value-calculation { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; font-size: 18px; color: var(--umbra-total); }
 .umbra-effect-sentence { margin: 7px 0 2px; font-size: 14px; line-height: 1.5; text-align: left; color: var(--umbra-muted); }
@@ -3625,6 +3664,12 @@ width: 15px;
 [data-passive-group="bloodExecution"] > [data-umbra-capacity="bloodFuryExecutionBonus"] { grid-column: 1 / -1; }
 [data-passive-group="bloodExecution"] > .umbra-card-line { display: none; }
 [data-passive-group="bloodExecution"] > .umbra-effect-row { position: relative; min-width: 0; }
+[data-passive-group="occultism"] > :is([data-umbra-capacity="occultismDodgeBonus"], [data-umbra-capacity="occultismShadowFragilityPercent"]) { position: relative; }
+[data-passive-group="occultism"] > :is([data-umbra-capacity="occultismDodgeBonus"], [data-umbra-capacity="occultismShadowFragilityPercent"])::before,
+[data-passive-group="bloodExecution"] > [data-umbra-capacity="bloodFuryExecDamage"]::before {
+  content: ''; position: absolute; left: -9px; top: 7px; bottom: 7px; width: 1px;
+  background: linear-gradient(transparent, var(--umbra-border), transparent); pointer-events: none;
+}
 [data-passive-group="bloodExecution"] > [data-umbra-passive] .umbra-effect-sentence { max-width: 780px; margin-inline: auto; text-align: center; }
 [data-umbra-capacity="bloodFuryExecutionBonus"] > .umbra-effect-heading { width: fit-content; min-width: 0; margin-inline: auto; gap: 16px; }
 [data-passive-group="bloodCrazy"] { margin-bottom: 4px; padding-bottom: 12px; background: var(--umbra-line-sprite) center bottom / 100% 8px no-repeat; }

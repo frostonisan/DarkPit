@@ -48,7 +48,7 @@ try {
     let codex = ui.createCodexEntityScan(entity, menu, `codex-entity_${entity.id}`);
     const attackTab = codex.querySelector('.codex-attacks').parentElement;
     const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
-    check([...codex.querySelectorAll('.codex-inner-menu')].map(node => node.textContent).join('|') === 'Profil|Attaques|Stats|Soul|Informations', 'Attack tab appears immediately after Profile');
+    check([...codex.querySelectorAll('.codex-inner-menu')].map(node => node.textContent).join('|') === 'Profil|Attaques|Stats|Soul|Informations|Objets', 'Attack tab appears immediately after Profile, with Objets appended');
 
     codex.querySelector('.codex-profil').parentElement.click();
     const profileEntityView = codex.querySelector(':scope > .codex-colomn-1 .codex-entity-view');
@@ -88,23 +88,11 @@ try {
     codex.querySelector('.codex-stat').parentElement.click();
     check(codex.querySelector(':scope > .codex-colomn-1 .codex-entity-view')
       && !codex.querySelector(':scope > .codex-colomn-1 .codex-colomn-5'), 'Stats retains the shared profile rail');
-    check(!codex.querySelector('.codex-stats-details .codex-colomn-5'), 'Auxiliary statistics are only built on opening Details');
-    codex.querySelector('.codex-substat-tab--details').click();
-    codex.querySelector('.codex-colomn-5 .codex-picto-menu-entity.picto-attack').click();
-    const statsOverview = codex.querySelector('.codex-colomn-5 .attack-readonly-overview--stats');
-    check(statsOverview && statsOverview.querySelector('.attack-submenu-infos')
-      && !statsOverview.querySelector('.attack-umbra-panel')
-      && !statsOverview.querySelector('.attack-enabled-control, .attack-priority-field, .attack-mastery-gauge')
-      && statsOverview.querySelectorAll('.attack-stats-choice').length === 2
-      && statsOverview.querySelectorAll('.attack-stats-detail').length === 1,
-      'Stats attack summary shows one selected attack with essence bonuses');
-    const statsTargetKey = statsOverview.querySelector('.attack-stats-choice[aria-pressed="true"]').dataset.attackKey;
-    statsOverview.querySelector('.codex-attack-detail-link').click();
-    check(codex.classList.contains('section-attaques')
-      && codex.querySelector('.section-content.attaques .attack-details').dataset.attackKey === statsTargetKey,
-      'Stats Umbras utilisées opens the matching attack in the dedicated tab');
+    check([...codex.querySelectorAll('.codex-stats-tabs > [data-mode]')].map(tab => tab.dataset.mode).join('|') === 'stat|umbra',
+      'Stats exposes only Statistics and Umbras');
+    check(!codex.querySelector('.codex-stats-details, .codex-stats-detail-panel, .codex-substat-tab--details'),
+      'The removed Details view is not built or hidden in the page');
 
-    codex.querySelector('.codex-stat').parentElement.click();
     attackTab.click();
     check(codex.classList.contains('section-attaques') && !codex.classList.contains('section-stats'), 'New section clears previous section state');
     check(!codex.querySelector('.codex-colomn-3').classList.contains('stat'), 'Stats display modes do not leak into Attacks');
@@ -182,7 +170,7 @@ try {
     check(attributePictos.every(picto => picto && getComputedStyle(picto).backgroundImage !== 'none')
       && attributePictos.every(picto => picto.tagName !== 'IMG'),
     'Every attack attribute uses a CSS pictogram before its value');
-    const detailTitle = surface.querySelector('.attack-details .attack-loot-name');
+    const detailTitle = surface.querySelector('.attack-details .attack-more-details .attack-loot-name');
     const attributeLabelColors = attackAttributes.map(row => getComputedStyle(row.querySelector('.attack-info-type')).color);
     check(attackAttributes.every(row => getComputedStyle(row.querySelector('.attack-info-type')).fontWeight === '400')
       && attributeLabelColors.every(color => color === 'rgb(232, 227, 216)')
@@ -193,7 +181,9 @@ try {
     const renderedAttackDefinitions = readAttackDefinitionsForEntity(entity);
     check([...surface.querySelectorAll('.attack-details--codex, .attack-browser-thumb')].every(container => {
       const attack = renderedAttackDefinitions.find(candidate => candidate.attackKey === container.dataset.attackKey);
-      return container.querySelector('.attack-loot-name').textContent.includes('sublime') === isAttackSublime(attack);
+      const title = container.querySelector(container.matches('.attack-details--codex')
+        ? '.attack-more-details .attack-loot-name' : '.attack-loot-name');
+      return title.textContent.includes('sublime') === isAttackSublime(attack);
     }), 'Detail and multi-attack titles share the current sublime classification');
     check([...surface.querySelectorAll('.attack-details--codex, .attack-browser-thumb')].every(container => {
         const attack = renderedAttackDefinitions.find(candidate => candidate.key === container.dataset.attackKey
@@ -244,7 +234,7 @@ try {
       && sideInfos?.querySelector('.attack-property-eyebrow')?.textContent === 'Propriétés de l’attaque',
       'Effects contain the selected attack skills');
     check(umbras.dataset.contributionView === 'effects' && !attackSide.hidden
-      && [...umbras.querySelectorAll('.attack-contribution-switch button')].map(button => button.textContent).join('|') === 'Effets|Umbras|Stats',
+      && [...umbras.querySelectorAll('.attack-contribution-switch button')].map(button => button.textContent).join('|') === 'Effets|Umbras|Caractéristiques',
       'Effects are selected by default with Umbras and Stats alongside');
     umbras.querySelector('[data-mode="stats"]').click();
     check(attackSide.hidden && !umbras.querySelector('.attack-applied-stats').hidden, 'Stats hides effects');
@@ -325,16 +315,25 @@ try {
       && detailActivationButton.dataset.helperText.includes('cible valide'),
     'Activation switch and image indicator share the active-state helper');
     const timingCards = [...focusedCard.querySelectorAll('.attack-timing-settings-row .timers-detail')];
-    check(timingCards.length === 4
+    check(timingCards.length === 5
       && timingCards.every(card => card.querySelector('.attack-timing-icon')
         && card.querySelector('.attack-timing-label')
         && card.querySelector('.attack-timing-values'))
       && timingCards.map(card => card.querySelector('.attack-timing-label').textContent).join('|')
-        === 'Cooldown|Préparation|Vitesse projectile|Récupération'
+        === 'Cooldown|Temps global|Préparation|Vitesse projectile|Récupération'
       && focusedCard.querySelectorAll('.attack-timing-step').length === 3
       && focusedCard.querySelector('.attack-timing-separator')
       && timingCards[0].classList.contains('attack-timing-cooldown'),
-      'Codex timings begin with cooldown before the three-phase flow');
+      'Codex timings place total duration next to cooldown before the three-phase flow');
+    const checkTotalTiming = card => {
+      const total = card.querySelector('.attack-timing-total');
+      const phases = [...card.querySelectorAll('.attack-timing-step')];
+      const effective = phases.reduce((sum, node) => sum + JSON.parse(node.dataset.timingDetail).effectiveMs, 0);
+      check(Number(total.dataset.effectiveMs) === effective
+        && total.querySelector('.timing-effective').textContent === `${(effective / 1000).toFixed(2)}s`,
+      'Total duration adds the three final phase times, excluding cooldown and rounding only the final sum');
+    };
+    checkTotalTiming(focusedCard);
     check([...umbras.querySelectorAll('.attack-umbra-entry > span')].every(node => !/\s[123]$/.test(node.textContent.trim())),
       'Umbra names omit their level suffix');
     const unavailableUmbra = umbras.querySelector('.attack-umbra-entry.is-unavailable');
@@ -371,30 +370,27 @@ try {
     const thumbFrame = surface.querySelector('.attack-browser-thumb .attack-image-frame');
     const pilotRect = attackPilot.getBoundingClientRect();
     const pilotParentRect = attackPilot.parentElement.getBoundingClientRect();
-    const detailRect = surface.querySelector('.attack-details-multi').getBoundingClientRect();
     const pilotStyle = getComputedStyle(attackPilot);
-    const multiHeader = attackPilot.closest('.multi-attack-header');
-    const multiHeaderStyle = getComputedStyle(multiHeader);
     const pilotDebug = {
       position: pilotStyle.position,
-      zIndex: multiHeaderStyle.zIndex,
       width: attackPilot.clientWidth,
       parentWidth: attackPilot.parentElement.clientWidth,
       centerDelta: Math.abs((pilotRect.left + pilotRect.width / 2) - (pilotParentRect.left + pilotParentRect.width / 2)),
-      detailTop: detailRect.top,
+      imageTop: selectedFrame.getBoundingClientRect().top,
       pilotBottom: pilotRect.bottom,
       thumbWidths: thumbRects.map(rect => rect.width),
       thumbTops: thumbRects.map(rect => rect.top),
     };
     check(pilotStyle.position === 'relative'
-      && Number(multiHeaderStyle.zIndex) > 1
-      && attackPilot.parentElement.classList.contains('attack-multi-header-center')
+      && attackPilot.parentElement.classList.contains('attack-image-container--picker')
       && Math.abs((pilotRect.left + pilotRect.width / 2) - (pilotParentRect.left + pilotParentRect.width / 2)) <= 2
       && Math.abs(thumbRects[0].width - thumbRects[1].width) <= 1
       && Math.abs(thumbRects[0].top - thumbRects[1].top) <= 1
-      && detailRect.top >= pilotRect.bottom
+      && selectedFrame.getBoundingClientRect().top >= pilotRect.bottom
       && thumbFrame.getBoundingClientRect().width < selectedFrame.getBoundingClientRect().width,
-      `Multi-attack selector belongs to the elevated centered header ${JSON.stringify(pilotDebug)}`);
+      `Multi-attack selector is centered above the selected illustration ${JSON.stringify(pilotDebug)}`);
+    check(getComputedStyle(surface.querySelector('.attack-submenu > .submenu-header')).display === 'none',
+      'No redundant Attacks heading or reserved header space');
     const headerBefore = getComputedStyle(attackPilot, '::before');
     const headerAfter = getComputedStyle(attackPilot, '::after');
     check(headerBefore.content !== 'none' && headerAfter.content !== 'none'
@@ -430,6 +426,9 @@ try {
     check(activeIndicator.getAttribute('aria-pressed') === 'false'
       && surface.querySelector('.entite-attack-container.multi-attacks').dataset.focusedAttackKey === focusedBeforeToggle,
       'Codex thumbnail indicator disables its attack without changing focus');
+    check([...surface.querySelectorAll('.attack-browser-thumb .attack-img-complete')].every(node =>
+      getComputedStyle(node).opacity === '1' && getComputedStyle(node).filter === 'none'),
+      'Disabling the focused attack does not dim the whole picker');
     activeIndicator.click();
     check(activeIndicator.getAttribute('aria-pressed') === 'true',
       'Codex thumbnail indicator re-enables its attack');
@@ -484,15 +483,9 @@ try {
     noActiveProfile.click();
     check(codex.classList.contains('section-attaques'), 'Profile zero-active message opens attack management');
     codex.querySelector('.codex-stat').parentElement.click();
-    codex.querySelector('.codex-substat-tab--details').click();
-    codex.querySelector('.codex-colomn-5 .codex-picto-menu-entity.picto-attack').click();
-    const disabledStats = codex.querySelector('.codex-colomn-5 .attack-readonly-overview--stats');
-    const manageAttacks = disabledStats.querySelector('.codex-attack-detail-link');
-    check(disabledStats.querySelectorAll('.attack-stats-choice.is-attack-disabled').length === 2
-      && disabledStats.querySelector('.attack-stats-detail.is-attack-disabled')
-      && manageAttacks?.textContent === 'Gérer cette attaque', 'Stats keeps disabled attacks inspectable and exposes management');
-    manageAttacks.click();
-    check(codex.classList.contains('section-attaques'), 'Stats management link opens the dedicated attack tab');
+    check(codex.querySelectorAll('.codex-stats-tabs > [data-mode]').length === 2
+      && !codex.querySelector('.codex-stats-details'), 'Reopening Stats does not restore the removed Details view');
+    codex.querySelector('.codex-attacks').parentElement.click();
     const single = structuredClone(saved);
     single.id += 1000000;
     single.attackDetails = [single.attackDetails[0]];
@@ -591,6 +584,11 @@ try {
       && ratioCodex.querySelector('.attack-context-name').textContent === 'Quick Attack sublime',
       'Matching essence immediately adds sublime to the detail and context titles');
     const piercingSheet = ratioCodex.querySelector('.attack-property-sheet');
+    checkTotalTiming(ratioCodex.querySelector('.attack-details'));
+    const shortRangeIcon = piercingSheet.querySelector('[data-stat="executionMelee"] .stat-picto-valeur > .picto-stat');
+    check(shortRangeIcon.classList.contains('shortRange')
+      && getComputedStyle(shortRangeIcon).backgroundImage.includes('picto-short-range.svg'),
+    'Short range uses its dedicated pictogram');
     const propertyOrder = node => [...node.querySelectorAll(':scope > .attack-property-group')]
       .map(group => group.dataset.attackPropertyGroup).join('|');
     check(propertyOrder(piercingSheet) === 'nature|modifiers|criticals'
@@ -824,7 +822,8 @@ try {
   for (const width of [390, 844, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     let profilePanel = null;
-    for (const section of ['profil', 'attacks', 'stat', 'soul', 'lore']) {
+    let profileMenu = null;
+    for (const section of ['profil', 'attacks', 'stat', 'soul', 'lore', 'inventory-icon']) {
       await page.locator('.codex-entity-scan .codex-inner-menu').filter({ has: page.locator(`.codex-${section}`) }).click();
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
       const frame = await page.locator('.codex-entity-scan').evaluate(root => {
@@ -847,12 +846,32 @@ try {
           buttons: [...nav.children].map(node => ({ left: (node.getBoundingClientRect().left - menu.left) / scale,
             width: node.getBoundingClientRect().width / scale,
             height: node.getBoundingClientRect().height / scale, fits: node.scrollWidth <= node.clientWidth + 1 })),
+          labels: [...nav.querySelectorAll(':scope > .codex-inner-menu')].map(node => {
+            const text = [...node.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim());
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const rect = range.getBoundingClientRect();
+            const icon = node.querySelector('.codex-picto-menu-entity').getBoundingClientRect();
+            const style = getComputedStyle(node);
+            return {
+              text: text.textContent.trim(),
+              font: [style.fontFamily, style.fontSize, style.fontWeight, style.fontStyle,
+                style.lineHeight, style.letterSpacing, style.textTransform],
+              geometry: [rect.left - menu.left, rect.top - menu.top, rect.width, rect.height,
+                icon.left - menu.left, icon.top - menu.top, icon.width, icon.height].map(value => value / scale),
+            };
+          }),
         };
       });
       assert.equal(frame.display, 'flex', `${width}px/${section}: the original Codex container is restored`);
       assert.notEqual(frame.columnDisplay, 'contents', 'Content columns keep their original boxes');
       if (section === 'soul') assert.equal(frame.sideOrder, '2', 'Soul keeps its original right-hand Umbra column');
-      if (section === 'profil') profilePanel = frame.panelRect;
+      if (section === 'profil') { profilePanel = frame.panelRect; profileMenu = frame.labels; }
+      frame.labels.forEach((label, index) => {
+        assert.deepEqual(label.font, profileMenu[index].font, `${width}px/${section}: ${label.text} keeps the Profile typography`);
+        assert.ok(label.geometry.every((value, coordinate) => Math.abs(value - profileMenu[index].geometry[coordinate]) < .05),
+          `${width}px/${section}: ${label.text} text and icon must not shift ${JSON.stringify({ before: profileMenu[index], after: label })}`);
+      });
       if (section === 'attacks' || section === 'stat') assert.ok(Object.keys(profilePanel).every(key => Math.abs(profilePanel[key] - frame.panelRect[key]) < 1),
         JSON.stringify({ width, profilePanel, attackPanel: frame.panelRect }));
       assert.ok(frame.anchoredToRoot && frame.top >= 0 && Math.abs(frame.right - 50) < 1,
@@ -861,45 +880,36 @@ try {
         `${width}px/${section}: the tabs touch the panel border ${JSON.stringify(frame)}`);
       assert.ok(Math.abs(frame.height - 36) < .01);
       assert.ok(Math.abs(frame.spacerHeight - 36) < .01, 'The original menu space above the content is retained');
-      assert.ok(Math.abs(frame.width - 680) < .01, 'All devices share the same logical menu width');
-      assert.ok(frame.buttons.length === 5 && frame.buttons.every(button => button.fits && Math.abs(button.height - 36) < .01
+      assert.ok(Math.abs(frame.width - 816) < .01, 'All devices share the same logical menu width');
+      assert.ok(frame.buttons.length === 6 && frame.buttons.every(button => button.fits && Math.abs(button.height - 36) < .01
         && Math.abs(button.width - frame.buttons[0].width) < 1),
-      'Five readable buttons with the same layout on every device');
+      'Six readable buttons with the same layout on every device');
       assert.ok(frame.buttons.every((button, index, buttons) => index === 0
         || Math.abs(button.left - buttons[index - 1].left - buttons[index - 1].width) < 1),
-      'The five tabs are joined without gaps');
+      'The six tabs are joined without gaps');
       await page.screenshot({ path: `outputs/codex-attacks-tests/frame-${width}-${section}.png` });
     }
   }
-  console.log('PASS: one logical menu layout on five sections at 390, 844, 1280 and 1920px');
+  console.log('PASS: stable menu text, icons and typography on six sections at 390, 844, 1280 and 1920px');
   for (const width of [1920, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.locator('.codex-inner-menu:has(.codex-stat)').click();
-    await page.locator('.section-content.stats [data-mode="details"]').click();
+    await page.waitForFunction(() => document.querySelector('.section-stats')?.dataset.navigationRestoring === 'false');
     const rail = await page.locator('.section-stats > .codex-colomn-1 .codex-entity-view').elementHandle();
-    assert.equal(await page.locator('.codex-stats-detail-panel .picto-extralife').count(), 0,
-      'Resurrection details moved to the shared profile tabs');
-    for (const picto of ['entity', 'equipment', 'attack', 'graph']) {
-      const tab = page.locator(`.codex-stats-detail-panel .profil-inner-menu:has(.picto-${picto})`);
-      if (!await tab.count()) continue;
-      await tab.click();
-      assert.equal(await tab.getAttribute('aria-pressed'), 'true', `${picto}: labeled detail tab is clickable`);
-      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-      assert.ok(await rail.evaluate(node => node.isConnected), 'Detail changes preserve the shared profile rail');
-      assert.ok(await page.locator('.codex-stats-detail-panel').evaluate(root => root.scrollWidth <= root.clientWidth + 1),
-        `${width}px/${picto}: no horizontal overflow`);
-      if (picto === 'graph') assert.ok(await page.locator('.codex-graph-canvas').evaluate(canvas => canvas.width > 0 && canvas.height > 0), 'Graph is initialized after opening');
-      if (picto === 'equipment') assert.ok(await page.locator('.codex-stats-detail-panel .codex-equipment-inventory-panel').evaluate(panel =>
-        panel.querySelector('.inventory-content').getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom + 1), 'Inventory contents stay inside their panel');
-      await page.screenshot({ path: `outputs/codex-attacks-tests/stats-detail-${picto}-${width}.png` });
+    assert.deepEqual(await page.locator('.codex-stats-tabs > [data-mode]').allTextContents(), ['Caractéristiques', 'Umbras']);
+    assert.equal(await page.locator('.codex-stats-details, .codex-stats-detail-panel, .codex-substat-tab--details').count(), 0);
+    for (const mode of ['stat', 'umbra']) {
+      await page.locator('.section-content.stats [data-mode="' + mode + '"]').click();
+      assert.equal(await page.locator('.section-content.stats [data-mode="' + mode + '"]').getAttribute('aria-pressed'), 'true');
+      assert.ok(await rail.evaluate(node => node.isConnected), 'Stats tab changes preserve the shared profile rail');
+      await page.screenshot({ path: 'outputs/codex-attacks-tests/stats-' + mode + '-' + width + '.png' });
     }
     await page.locator('.codex-inner-menu:has(.codex-profil)').click();
     await page.locator('.codex-inner-menu:has(.codex-stat)').click();
     await page.waitForFunction(() => document.querySelector('.section-stats')?.dataset.navigationRestoring === 'false');
-    assert.equal(await page.locator('.section-content.stats [data-mode="details"]').getAttribute('aria-pressed'), 'true',
-      'Navigation memory restores the Details tab');
+    assert.equal(await page.locator('.section-content.stats [data-mode="umbra"]').getAttribute('aria-pressed'), 'true',
+      'Navigation memory restores the Umbras tab');
     await page.locator('.section-content.stats [data-mode="stat"]').click();
-    assert.ok(await page.locator('.codex-stats-details').isHidden());
     assert.ok(await page.locator('.section-content.stats > .codex-attack-stat-block').isVisible());
   }
   await page.evaluate(async () => {
@@ -989,6 +999,18 @@ try {
       await details.locator('summary').click();
     }
   }
+  await page.setViewportSize({ width: 1812, height: 900 });
+  for (const [selector, label] of [['.attack-role-value', 'Rôle'], ['.attack-target-value', 'Cible'],
+    ['.attack-range', 'Portée'], ['.attack-nature', 'Nature']]) {
+    const source = page.locator('.attack-details--codex ' + selector).first();
+    await source.hover();
+    const key = await source.getAttribute('data-helper-key');
+    const helper = page.locator(`.stat-hover[data-helper-key="${key}"]`);
+    await helper.waitFor({ state: 'visible' });
+    assert.equal((await helper.locator('.stat-hover-header .umbra-description').textContent()).trim(),
+      'Caractéristique d’attaque : ' + label);
+    await page.screenshot({ path: `outputs/codex-attacks-tests/characteristic-${label}.png` });
+  }
   const touchPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   touchPage.on('pageerror', error => errors.push(error.message));
   await touchPage.addInitScript(() => {
@@ -1020,6 +1042,63 @@ try {
   await touchDetails.locator('summary').tap();
   assert.equal(await touchDetails.getAttribute('open'), '', 'Critical details remain reachable by touch in automatic landscape');
   await touchPage.screenshot({ path: 'outputs/codex-attacks-tests/properties-piercing-touch-details.png' });
+  for (const [view, label] of [[page, 'desktop'], [touchPage, 'mobile']]) {
+    await view.evaluate(async () => {
+      const { entites, entitesNestUp } = await import('/js/entities/runtime.js');
+      const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
+      const { attackDetails } = await import('/js/data/attackList.js');
+      const owner = structuredClone(entitesNestUp.find(entity => entity.name === 'Mouche asticoteuse'));
+      owner.side = 'A';
+      owner.attackDetails = structuredClone(attackDetails.slice(0, 6));
+      entites.splice(0, entites.length, owner);
+      window.selectedArmyA = [owner];
+      localStorage.setItem('selectedArmyA', JSON.stringify([owner]));
+      const host = document.querySelector('#game-windows .Game-UI');
+      const menu = document.createElement('div'); menu.className = 'menu-map-container';
+      host.replaceChildren(menu);
+      const codex = createCodexEntityScan(owner, menu, `codex-entity_${owner.id}`);
+      codex.querySelector('.codex-attacks').parentElement.click();
+    });
+    await view.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const picker = view.locator('.section-content.attaques .attack-imgs.multi-attacks');
+    const layout = await picker.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const cards = [...node.children].map(card => card.getBoundingClientRect());
+      const image = node.parentElement.querySelector(':scope > .attack-img-complete');
+      const mastery = node.parentElement.querySelector('.attack-mastery-label');
+      const topInColumn = element => {
+        let top = 0;
+        for (let current = element; current && current !== node.parentElement; current = current.offsetParent) top += current.offsetTop;
+        return top;
+      };
+      const rows = new Set([...node.children].map(card => card.offsetTop));
+      return { count: cards.length, rows: rows.size, overflow: node.scrollWidth - node.clientWidth,
+        aboveImage: topInColumn(node) + node.offsetHeight <= topInColumn(image) + 1,
+        masteryBelowImage: topInColumn(mastery) >= topInColumn(image) + image.offsetHeight - 1,
+        inside: cards.every(card => card.left >= rect.left - 1 && card.right <= rect.right + 1) };
+    });
+    assert.equal(layout.count, 6, label + ': all six attacks remain selectable');
+    assert.equal(layout.rows, 2, label + ': picker uses two rows');
+    assert.ok(layout.overflow <= 1 && layout.inside && layout.aboveImage && layout.masteryBelowImage, JSON.stringify(layout));
+    const lastThumb = picker.locator('.attack-browser-thumb').last();
+    const chosenKey = await lastThumb.getAttribute('data-attack-key');
+    await lastThumb.locator('img.attack-image').click();
+    assert.equal(await view.locator('.attack-details--codex').getAttribute('data-attack-key'), chosenKey);
+    assert.equal(await picker.locator('.attack-browser-thumb').count(), 6, 'Changing focus retains the picker');
+    await view.evaluate(async () => (await import('/js/ui/statistics/helpers.js')).closeOpenHelpers());
+    await view.mouse.move(0, 0);
+    await view.screenshot({ path: `outputs/codex-attacks-tests/two-row-picker-${label}.png` });
+    await view.locator('.codex-colomn-2 .codex-soul').click();
+    await view.waitForFunction(() => [...document.querySelectorAll('.soul-umbras .umbra-ornement.lvl-3')]
+      .every(ornament => ornament.querySelector('img')?.complete));
+    const ornaments = await view.locator('.soul-umbras .umbra-ornement').evaluateAll(nodes => nodes.map(node => {
+      const a = node.getBoundingClientRect(), b = node.parentElement.getBoundingClientRect();
+      return { level: node.className, centered: Math.abs(a.x + a.width / 2 - b.x - b.width / 2) <= 1
+        && Math.abs(a.y + a.height / 2 - b.y - b.height / 2) <= 1 };
+    }));
+    assert.ok(ornaments.length > 3 && ornaments.every(item => item.centered), label + ': ornaments centered on their icon: ' + JSON.stringify(ornaments));
+    await view.screenshot({ path: `outputs/codex-attacks-tests/soul-ornaments-${label}.png` });
+  }
   await touchPage.close();
   assert.deepEqual(errors, [], 'No browser runtime errors');
   console.log(reports.join('\n'));

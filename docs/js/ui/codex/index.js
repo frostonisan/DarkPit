@@ -24,7 +24,6 @@ import {
   bindCodexNavigationMemory,
   getCodexMenuIndex,
   setCodexMenuIndex,
-  setCodexSubmenuIndex,
   getCodexSubstatMode,
   setCodexSubstatMode,
   createCodexSubstatTab,
@@ -46,7 +45,7 @@ import {
 } from "../statistics/components.js";
 import {
   createCodexInformationBattlePage, createCodexProfileSummary, createCodexProfileHistory, createCodexEntityView,
-  ensureDirectEntityView, removeDirectEntityView, createEntityLore, getCodexStableEquipmentCharge,
+  ensureDirectEntityView, removeDirectEntityView, createEntityLore,
 } from "./profile.js";
 import {
   normalizeInventoryLookupValue,
@@ -60,6 +59,7 @@ import {
   createExtraLifeView,
 } from "./stats.js";
 import { applyCombatProfileView } from "../../rendering/hud.js";
+import { createPlayerInventoryView } from "../inventory.js";
 
 // Army and entity Codex navigation, composition and focused attack routing.
 
@@ -84,14 +84,6 @@ function closeMenusForInventoryCodexJump() {
         .forEach(node => node.remove());
 
     return menuMap;
-}
-
-function getInventoryCodexSubmenuIndex(entite, submenu) {
-    if (submenu === 'equipment') return 2;
-    if (submenu === 'attack') {
-        return getCodexStableEquipmentCharge(entite) > 0 ? 3 : 2;
-    }
-    return 1;
 }
 
 function normalizeInventoryCodexAttackTarget(attackTarget = {}, slotIndex = null) {
@@ -227,20 +219,6 @@ function scheduleOpenAttackEssencePopupInCodex(codexRoot, attackTarget, maxAttem
     tryOpen();
 }
 
-function selectInventoryCodexStatsSubmenu(codexRoot, submenu = 'equipment') {
-    if (!codexRoot) return false;
-
-    const pictoClass = submenu === 'attack' ? 'picto-attack' : 'picto-equipment';
-    const picto = codexRoot.querySelector(`.codex-picto-menu-entity.${pictoClass}`);
-    if (!picto) return false;
-
-    if (!picto.classList.contains('active')) {
-        picto.click();
-    }
-
-    return true;
-}
-
 function openInventoryEntityCodexTarget({
     entityId,
     submenu = 'equipment',
@@ -274,14 +252,13 @@ function openInventoryEntityCodexTarget({
     };
     setPendingInventoryCodexAttackTarget(submenu === 'attack' ? attackTarget : null);
 
-    setCodexMenuIndex(submenu === 'attack' ? 2 : 3);
-    if (submenu !== 'attack') setCodexSubmenuIndex(getInventoryCodexSubmenuIndex(entite, submenu));
+    setCodexMenuIndex(submenu === 'attack' ? 2 : 1);
 
     createCodexEntityScan(entite, menuMap, `codex-entity_${entite.id}`);
 
     requestAnimationFrame(() => {
         const codexRoot = document.getElementById(`codex-entity_${entite.id}`);
-        if (submenu !== 'attack') selectInventoryCodexStatsSubmenu(codexRoot, submenu);
+        if (submenu !== 'attack') codexRoot?.querySelector('.codex-profile-tabs [data-mode="stuff"]')?.click();
 
         reorderMenuMapChildren();
         MenuContainerDisplayRules();
@@ -387,7 +364,8 @@ const CODEX_SECTION_CLASSES = [
   "section-stats",
   "section-attaques",
   "section-soul",
-  "section-informations"
+  "section-informations",
+  "section-inventaire"
 ];
 
 function setCodexActiveSectionClass(codexRootEl, section) {
@@ -405,6 +383,7 @@ function setCodexActiveSectionClass(codexRootEl, section) {
   else if (key === "attaques") codexRootEl.classList.add("section-attaques");
   else if (key === "soul") codexRootEl.classList.add("section-soul");
   else if (key === "informations") codexRootEl.classList.add("section-informations");
+  else if (key === "inventaire") codexRootEl.classList.add("section-inventaire");
 }
 
 function getCurrentCodexEntity(entity) {
@@ -538,7 +517,7 @@ let codexColumn4 = document.createElement('div');
     let codexColumn2 = document.createElement('div');
     codexColumn2.className = 'codex-colomn-2';
 
-  const sections = ['Profil', 'Attaques', 'Stats', 'Soul', 'Informations'];
+  const sections = ['Profil', 'Attaques', 'Stats', 'Soul', 'Informations', 'Inventaire'];
   let informationMode = 'history';
   codexDiv.addEventListener('click', event => {
     const link = event.target.closest('[data-profile-destination]');
@@ -560,12 +539,7 @@ let codexColumn4 = document.createElement('div');
     codexColumn3.className = 'codex-colomn-3';
 function getActiveCodexInnerSection(codexColumn2) {
   const activeBtn = codexColumn2.querySelector(".codex-inner-menu.active");
-  if (!activeBtn) return null;
-
-  return [...activeBtn.childNodes]
-    .filter(node => node.nodeType === Node.TEXT_NODE)
-    .map(node => node.textContent.trim())
-    .join("");
+  return activeBtn?.dataset.section || null;
 }
 
 function hasLevelUpPreview(entite) {
@@ -666,12 +640,7 @@ function showSection(section) {
 
 // ✅ menu state
 codexColumn2.querySelectorAll(".codex-inner-menu").forEach(btn => {
-  const cleanText = [...btn.childNodes]
-    .filter(node => node.nodeType === Node.TEXT_NODE)
-    .map(node => node.textContent.trim())
-    .join("");
-
-  btn.classList.toggle("active", cleanText === section);
+  btn.classList.toggle("active", btn.dataset.section === section);
 });
 
 // ✅ injecte le level up icon
@@ -700,7 +669,7 @@ if (section === "Informations") {
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', 'Informations de l’entité');
   const historyTab = createCodexSubstatTab({ mode: 'history', iconClass: 'picto-histoire', title: 'Histoire' });
-  const combatTab = createCodexSubstatTab({ mode: 'combat', iconClass: 'picto-battlestat', title: 'Statistiques de combat' });
+  const combatTab = createCodexSubstatTab({ mode: 'combat', iconClass: 'picto-battlestat', title: 'Caractéristiques de combat' });
   historyTab.id = `codex-information-history-tab-${entite.id}`;
   combatTab.id = `codex-information-combat-tab-${entite.id}`;
   historyTab.setAttribute('role', 'tab');
@@ -821,12 +790,12 @@ if (section === "Stats") {
   const subStatToggle = document.createElement("div");
   subStatToggle.className = "codex-substat-toggle codex-stats-tabs";
   subStatToggle.setAttribute('role', 'group');
-  subStatToggle.setAttribute('aria-label', 'Statistiques, Umbras et détails de l’entité');
+  subStatToggle.setAttribute('aria-label', 'Caractéristiques et Umbras de l’entité');
 
   const statTab = createCodexSubstatTab({
     mode: "stat",
     iconClass: "picto-stat-percent",
-    title: "Voir les statistiques",
+    title: "Voir les caractéristiques",
     text: ""
   });
 
@@ -837,14 +806,9 @@ if (section === "Stats") {
     text: ""
   });
 
-  const detailsTab = createCodexSubstatTab({ mode: 'details', iconClass: 'codex-stat', title: 'Voir les détails de l’entité' });
-  statTab.append('Statistiques');
+  statTab.append('Caractéristiques');
   umbraTab.append('Umbras');
-  detailsTab.append('Détails');
-  subStatToggle.append(statTab, umbraTab, detailsTab);
-  const detailsPanel = document.createElement('div');
-  detailsPanel.className = 'codex-stats-details';
-  detailsPanel.hidden = true;
+  subStatToggle.append(statTab, umbraTab);
 
   const subStatContainer = document.createElement("div");
 subStatContainer.className = "codex-substat-container codex-substat-panel codex-substat-panel--umbra";
@@ -853,17 +817,12 @@ subStatContainer.dataset.entityId = entite.id;
 const setStatsPanelMode = (mode) => {
   const isStat = mode === "stat";
   const isUmbra = mode === "umbra";
-  const isDetails = mode === 'details';
 
   // Build only the requested view, using the latest entity on its first visit.
   entite = getCurrentCodexEntity(getBoundHelperEntity(codexDiv) || entite);
   bindHelperEntity(codexDiv, entite);
   if (isStat && !statsBlock.firstElementChild) buildStatsPanel();
   if (isUmbra && !subStatContainer.firstElementChild) renderCodexUmbraSubstatPanel(subStatContainer, entite);
-  detailsPanel.hidden = !isDetails;
-  if (isDetails && !detailsPanel.firstElementChild) {
-    createStatsSubmenu(detailsPanel, entite, { onOpenAttack: openCodexAttackDetail, horizontal: true });
-  }
 
   codexColumn3.classList.toggle("stat", isStat);
   codexColumn3.classList.toggle("umbra", isUmbra);
@@ -871,18 +830,17 @@ const setStatsPanelMode = (mode) => {
   statsBlock.style.display = isStat ? "" : "none";
   subStatContainer.style.display = isUmbra ? "" : "none";
 
-  [statTab, umbraTab, detailsTab].forEach(tab => {
+  [statTab, umbraTab].forEach(tab => {
     tab.classList.toggle("active", tab.dataset.mode === mode);
     tab.setAttribute('aria-pressed', String(tab.dataset.mode === mode));
   });
 
   // The navigation memory already restores the active tab per entity.
   // Keep the existing saved choice between statistics and Umbras unchanged.
-  if (!isDetails) setCodexSubstatMode(mode);
+  setCodexSubstatMode(mode);
 };
   statTab.addEventListener("click", () => setStatsPanelMode("stat"));
   umbraTab.addEventListener("click", () => setStatsPanelMode("umbra"));
-  detailsTab.addEventListener('click', () => setStatsPanelMode('details'));
 
   function buildStatsPanel() {
   const statTitleAttribut = goldTitle('Attributs', 'p');
@@ -894,7 +852,7 @@ const setStatsPanelMode = (mode) => {
   createUmbraBlock(attributheader, 'Intelligence', () => getSafe(entite, "intelligence", 0), entite, "intelligence", false, 'attribut');
   createUmbraBlock(attributheader, 'Agilité', () => getSafe(entite, "agility", 0), entite, "agility", false, 'attribut');
 
-  const statTitleStats = goldTitle('Statistiques', 'p');
+  const statTitleStats = goldTitle('Caractéristiques', 'p');
 
   // ----------------------- ATTACK ----------------------- //
   const attackBlock = createStatSection({
@@ -1016,7 +974,7 @@ frag.appendChild(createValideStatDom({
     calculatorName: e => getStatSystemResult(e, 'precision')?.chancePercent || 0 }));
   attackBlock.appendChild(createValideStatDom({ stat: 'bullsEye', label: 'Bull’s Eye : ', value: '${value} %', entite,
     calculatorName: 'calculateBullsEyePercent' }));
-  finalizeCodexStatSection(attackBlock, "L'entité n'a pas de statistiques offensives.");
+  finalizeCodexStatSection(attackBlock, "L'entité n'a pas de caractéristiques offensives.");
 
   // ----------------------- DEFENCE ----------------------- //
   const defenceBlock = createStatSection({ sectionClass: "defence", titleText: "Défense", titleClass: "defence" });
@@ -1346,8 +1304,8 @@ speedStats.forEach(opts => {
 
    const allStatBlock = document.createElement("div");
   allStatBlock.className = "entity-stats-title statistiques";
-  finalizeCodexStatSection(defenceBlock, "L'entité n'a pas de statistiques défensives.");
-  finalizeCodexStatSection(utilitaireBlock, "L'entité n'a pas de statistiques utilitaires.");
+  finalizeCodexStatSection(defenceBlock, "L'entité n'a pas de caractéristiques défensives.");
+  finalizeCodexStatSection(utilitaireBlock, "L'entité n'a pas de caractéristiques utilitaires.");
 
 allStatBlock.append(attackBlock, defenceBlock, utilitaireBlock);
 
@@ -1358,7 +1316,6 @@ bindCodexStatGroupToggles(allStatBlock, statTitleStats, entite.id);
 sectionDiv.appendChild(subStatToggle);
 sectionDiv.appendChild(subStatContainer);
 sectionDiv.appendChild(statsBlock);
-sectionDiv.appendChild(detailsPanel);
 
 setStatsPanelMode(getCodexSubstatMode());
 }
@@ -1440,6 +1397,12 @@ if (section === 'Soul') {
 }
   // ✅ append unique (une seule fois)
   codexColumn3.appendChild(sectionDiv);
+  if (section === 'Inventaire') {
+    if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
+    ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView });
+    toggleCodexSideColumns(section, codexColumn1, entite);
+    createPlayerInventoryView(sectionDiv, { codex: true });
+  }
   navigationMemory.restore(section);
 
   // ✅ refresh aura container car codexColumn1 a pu changer
@@ -1452,6 +1415,7 @@ function resetCodexColumn1(codexColumn1) {
 sections.forEach(section => {
     let buttonDiv = document.createElement('div');
     buttonDiv.className = 'codex-inner-menu';
+    buttonDiv.dataset.section = section;
 
     let spanElement = document.createElement('span');
 
@@ -1466,10 +1430,12 @@ sections.forEach(section => {
         spanElement.className = 'codex-picto-menu-entity codex-soul';
      } else if (section === 'Informations') {
         spanElement.className = 'codex-picto-menu-entity codex-lore';
+    } else if (section === 'Inventaire') {
+        spanElement.className = 'codex-picto-menu-entity codex-inventory-icon';
     }
 
     buttonDiv.appendChild(spanElement);
-    buttonDiv.appendChild(document.createTextNode(section));
+    buttonDiv.appendChild(document.createTextNode(section === 'Inventaire' ? 'Objets' : section));
     buttonDiv.addEventListener('click', () => showSection(section));
     codexColumn2.appendChild(buttonDiv);
 });

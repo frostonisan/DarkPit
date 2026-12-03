@@ -192,7 +192,7 @@ try {
     const detailValue = record.querySelector('.codex-combat-row--sub > :last-child');
     reports.push(check(getComputedStyle(mainValue).color === 'rgb(240, 241, 242)'
       && getComputedStyle(detailValue).color === 'rgb(169, 176, 180)'
-      && record.querySelector('.codex-combat-header h2').textContent === 'Statistiques de combat',
+      && record.querySelector('.codex-combat-header h2').textContent === 'Caractéristiques de combat',
       'Neutral totals and muted indented details retain a readable hierarchy'));
     reports.push(check(!record.querySelector('.codex-combat-subtitle')
       && [...record.querySelectorAll('.codex-combat-row, .codex-combat-group, h4')].every(node => {

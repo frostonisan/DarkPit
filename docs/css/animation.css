@@ -709,7 +709,9 @@ transition: all 0.5s ease-in-out;
   animation: glowFast 2.5s infinite;
 }
 .stuff-slot.drag-over {
-  animation: glowPulseFast 2s infinite;
+  /* Keep the positioned hexagon and its drop hitbox fixed under the pointer. */
+  --glow-slow-color: #ffe700;
+  animation: glowSlow 2s infinite;
 }
 .stuff-slot.drag-over.drop-no-equip {
   animation: none;

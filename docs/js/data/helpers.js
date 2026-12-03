@@ -343,15 +343,16 @@ export const HELPER_TEXT = {
   ratioValueTitle: statName => `Valeur du ratio ${/^[aeiouhàâäéèêëîïôöùûü]/i.test(statName) ? 'd’' : 'de '}${escapeEssenceHTML(statName)}`,
   calculationTitle: 'Détail du calcul',
   sourcesTitle: 'Source',
-  statTitle: (name, isUmbra = false) => `${isUmbra ? 'Umbra' : 'Statistique'} : ${escapeEssenceHTML(name)}`,
+  statTitle: (name, isUmbra = false) => `${isUmbra ? 'Umbra' : 'Caractéristique'} : ${escapeEssenceHTML(name)}`,
+  attackCharacteristicTitle: name => `Caractéristique d’attaque : ${escapeEssenceHTML(name)}`,
   malusTypeTitle: (name, stat) => `Type de malus : ${stat ? helperEffectTitle(stat, name) : escapeEssenceHTML(name)}`,
   exclusivePassiveTitle: (name, umbra) => `Passive exclusive ${umbra ? `de ${escapeEssenceHTML(umbra)}` : 'à l’Umbra'} : ${escapeEssenceHTML(name)}`,
   statNameFallback: name => escapeEssenceHTML(name),
   umbraFixedValueTitle: 'Valeur fixe',
   umbraRoundedValue: 'La valeur finale est arrondie.',
   statRoundedValue: 'La stat est arrondie.',
-  umbraMayBeRounded: 'La statistique peut être arrondie.',
-  improvedStatistic: "L'Umbra accorde une version améliorée de cette statistique qui lui permet de bénéficier de ratios d'amélioration.",
+  umbraMayBeRounded: 'La caractéristique peut être arrondie.',
+  improvedStatistic: "L'Umbra accorde une version améliorée de cette caractéristique qui lui permet de bénéficier de ratios d'amélioration.",
   dayStart: "Après chaque visite d'une zone, une nouvelle journée commence. À chaque nouvelle journée, des actions se produisent. Les ennemis progressent, la vie devient plus chère, certaines entités pansent leurs blessures, d'autres non, etc.",
   restrictedUmbra: 'L’entité doit être éveillée pour utiliser les Umbras.',
   destroyedChest: "Ce coffre est détruit. Il n'y a plus rien a en tirer.",
@@ -454,7 +455,7 @@ export const STAT_HELPER_DESCRIPTIONS = {
   transcendentalCooldown: "Délai après une réussite de Transcendance totale. L’Intelligence avec Transcendance réduit la durée de 5 secondes vers 2 secondes. Un jet échoué ne déclenche aucun cooldown. Sans l’Umbra, les protections autonomes utilisent 5 secondes.",
   improvedResurrection: `Avec l’Umbra ${helperEffectTitle('transcendence', 'Transcendance')}, l’${helperEffectTitle('intelligence', 'Intelligence')} augmente les HP rendus par une ${helperEffectTitle('extraLife', 'vie supplémentaire')}. Sans cette Umbra, seul le soin de base s’applique.`,
   "astrality": `Accorde Survie fatale X, Retour astral et Corps astral.`,
-  fatalSurvival: "Chance de rester à 1 HP lorsqu’un coup devrait tuer l’entité. Sans Astralité, cette statistique ne donne ni Retour astral ni Corps astral.",
+  fatalSurvival: "Chance de rester à 1 HP lorsqu’un coup devrait tuer l’entité. Sans Astralité, cette caractéristique ne donne ni Retour astral ni Corps astral.",
   astralReturn: "Après une Survie fatale réussie avec Astralité, restaure progressivement des HP. Seule la Force augmente le soin, de 10 % vers 99 % des HP maximum. Le budget est réparti sur le cooldown astral ; seule l’Agilité avec l’Umbra réduit cette durée. Survie fatale, bonus autonomes compris, reste indisponible jusqu’à la fin prévue, même si les HP sont pleins.",
   astralCooldown: "Détermine la durée entre deux Survies fatales réussies, toutes sources confondues. Sans Umbra, le délai de base est fixe. Avec Astralité, seule l’Agilité le réduit. Retour astral distribue son soin pendant ce même délai, sans cooldown supplémentaire. Corps astral garde son cycle indépendant.",
   astralBody: "Un jet est effectué à intervalle régulier lorsque Corps astral est inactif. Une réussite fait rater les attaques magiques pures hostiles : dégâts et malus annulés. La durée de base est multipliée par le ratio d’Astralité. Après la fin, une nouvelle attente précède le prochain jet. Les attaques composées sont inchangées.",
@@ -763,6 +764,7 @@ function buildUmbraInlineCalculation(entry, result, scope) {
 function buildUmbraPresentationCard(presentation, { result } = {}) {
   const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
   const separator = '<div class="umbra-card-line" aria-hidden="true"></div>';
+  const statSeparator = ' <span class="umbra-stat-separator" aria-hidden="true"></span> ';
   const value = (entry, { calculation = true, ...options } = {}) => umbraEntryValue(entry, { ...options, result: calculation ? result : null });
   const section = entry => {
     const passiveStyle = entry.exclusive && !entry.outsidePassiveFrame && !entry.passiveOf;
@@ -802,7 +804,7 @@ function buildUmbraPresentationCard(presentation, { result } = {}) {
   const content = normal.map(section).join(separator) + (passiveFrame ? separator + passiveFrame : '');
   const role = `<div class="umbra-role" data-umbra-section="presentation"><span data-helper-picto-stat="${presentation.key}" tabindex="0">${escapeEssenceHTML(presentation.role)}</span></div>${separator}`;
   const footer = presentation.ambiance ? `<footer class="umbra-card-ambiance" data-umbra-section="ambiance">${separator}<div class="helper-calculation-note">${escapeEssenceHTML(presentation.ambiance).replace(/\r?\n/g, '<br>')}</div></footer>` : '';
-  return `<div data-umbra-layout="card" class="umbra-card-summary-last umbra-card-readable">${corners.map(corner => `<span class="umbra-card-corner ${corner}" aria-hidden="true"></span>`).join('')}${role}<div data-umbra-section="introduction"><span class="short-descri">Confère ${[grant, ...directGrants].join(', ')}.</span></div>${separator}${content}${footer}</div>`;
+  return `<div data-umbra-layout="card" class="umbra-card-summary-last umbra-card-readable">${corners.map(corner => `<span class="umbra-card-corner ${corner}" aria-hidden="true"></span>`).join('')}${role}<div data-umbra-section="introduction"><span class="short-descri">Confère ${[grant, ...directGrants].join(statSeparator)}.</span></div>${separator}${content}${footer}</div>`;
 }
 
 function helperStatIntroduction(stat, { icon = false, value = null, flatValue = null, state = 'normal', exclusive = false } = {}) {
@@ -1677,8 +1679,8 @@ export function buildImprovementHelperFooter(kind, stat = null, { malus = false,
 export function buildStatisticOrigins({ origins = [], contributions = [], constants = [], compact = false, totals, statName, modifiers = [] }) {
   if (compact && totals) {
     const labels = { umbra: 'Umbra', fixed: 'Base', plus: 'Stat +', stat: 'Progression', consumable: 'Consommable', equipment: 'Stuff', spell: 'Sort', combat: 'Effet' };
-    const titles = { umbra: 'Stat fournie par les Umbras', fixed: 'Stat de base possédée', stat: 'Stat acquise par progression',
-      plus: 'Statistique +', equipment: "Stat fournie par l'équipement", combat: 'Stat fournie par les effets', consumable: 'Réserve des consommables', spell: 'Réserve des sorts' };
+    const titles = { umbra: 'Caractéristique fournie par les Umbras', fixed: 'Stat de base possédée', stat: 'Stat acquise par progression',
+      plus: 'Caractéristique +', equipment: "Caractéristique fournie par l'équipement", combat: 'Caractéristique fournie par les effets', consumable: 'Réserve des consommables', spell: 'Réserve des sorts' };
     const inputsOnly = !totals.length && modifiers.length > 0;
     const exclusiveTotals = totals.some(total => total.exclusive);
     if (exclusiveTotals) { labels.fixed = 'Stat fixe'; titles.fixed = 'Stat fixe'; }
@@ -1821,7 +1823,7 @@ export function umbraDescription(nature, attribut, type, key = '') {
 
 export function buildStatHoverCard({ umbraHTML, helperHTML, ambianceHTML, umbraTitle }) {
   return `
-    ${umbraTitle ? `<div class="umbra-title-card"><span class="umbra-title-content" data-helper-picto-stat="${escapeEssenceAttribute(umbraTitle.key)}" tabindex="0"><span class="picto-stat ${escapeEssenceAttribute(umbraTitle.key)}" aria-hidden="true"></span><span class="umbra-header-name ${escapeEssenceAttribute(umbraTitle.key)}">${escapeEssenceHTML(umbraTitle.name)}</span></span><button type="button" class="umbra-info-button" data-umbra-info-toggle title="Voir tous les détails des stats" aria-label="Voir tous les détails des stats" aria-expanded="false">i</button></div>` : ''}
+    ${umbraTitle ? `<div class="umbra-title-card"><span class="umbra-title-content" data-helper-picto-stat="${escapeEssenceAttribute(umbraTitle.key)}" tabindex="0"><span class="picto-stat ${escapeEssenceAttribute(umbraTitle.key)}" aria-hidden="true"></span><span class="umbra-header-name ${escapeEssenceAttribute(umbraTitle.key)}">${escapeEssenceHTML(umbraTitle.name)}</span></span><button type="button" class="umbra-info-button" data-umbra-info-toggle title="Voir tous les détails des caractéristiques" aria-label="Voir tous les détails des caractéristiques" aria-expanded="false">i</button></div>` : ''}
     <div class="stat-hover-header">
       ${
         umbraHTML

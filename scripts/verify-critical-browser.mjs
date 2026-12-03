@@ -112,7 +112,7 @@ try {
       eq(parseFloat(rows[0].querySelector('.entite-stat').textContent.replace('+','')),expected,'Native, manual and Umbra damage merge exactly once');
       rows[0].dispatchEvent(new MouseEvent('click',{bubbles:true}));
       const header=document.querySelector('[data-umbra-pinned] .umbra-description')?.textContent;
-      check(header?.includes(name)&&header.includes(power?'Passive exclusive de Puissance critique':'Statistique'),'Helper title follows passive activation');
+      check(header?.includes(name)&&header.includes(power?'Passive exclusive de Puissance critique':'Caractéristique'),'Helper title follows passive activation');
       UI.closeOpenHelpers();
     }
     codex.querySelector('.codex-attacks').parentElement.click();

@@ -194,8 +194,9 @@ try {
     U.setPlayerExperience(1000000);
     const host = document.createElement('main');
     host.id = 'malus-audit';
+    host.className = 'menu-map-container';
     host.style.cssText = 'position:fixed;inset:0;overflow:auto;background:#240000;z-index:1';
-    document.body.append(host);
+    document.getElementById('game-shell').append(host);
     _UI.createCodexEntityScan(entity, host, `codex-entity_${entity.id}`);
     host.querySelector(`.codex-inner-menu:has(.codex-${view === 'Stats' ? 'stat' : 'soul'})`).click();
     if (view === 'Stats') host.querySelector('.section-content.stats [data-mode="stat"]').click();
@@ -236,7 +237,7 @@ try {
     }
     } else {
       assert.equal(await source.count(), 0, 'Current Umbra card keeps its compact layout');
-      assert.match(await helper.locator('.short-descri').innerText(), /Confère\s*\+7/);
+      assert.match(await helper.locator('.short-descri').innerText(), /Confère\s*\+\s*7/);
     }
     await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]')].every(n => Number(getComputedStyle(n).opacity) >= .99));
     await page.screenshot({ path: resolve(output, `${view.replace(' ', '-')}.png`) });
@@ -249,7 +250,10 @@ try {
     if (view === 'Stats') {
       await source.hover();
       assert.ok((await detail.innerText()).includes('-2'), 'open subhelper shows preview penalty');
-    } else assert.match(await helper.locator('.short-descri').innerText(), /Confère\s*\+5/, 'Umbra amount includes the preview penalty');
+    } else {
+      await page.waitForFunction(() => /Confère\s*\+\s*5/.test(document.querySelector('[data-umbra-pinned="true"] .short-descri')?.textContent || ''));
+      assert.match(await helper.locator('.short-descri').innerText(), /Confère\s*\+\s*5/, 'Umbra amount includes the preview penalty');
+    }
     await page.evaluate(() => {
       const { active, U } = window.__malusAudit;
       active.modifierStats.preview.statLeveled = {};
@@ -285,7 +289,7 @@ try {
   await mixedRow.click();
   const mixedHelper = page.locator('[data-umbra-pinned="true"]');
   await mixedHelper.waitFor({ state: 'visible' });
-  assert.equal((await mixedHelper.locator('.stat-hover-header').innerText()).trim(), 'Statistique : Puissance Physique X');
+  assert.equal((await mixedHelper.locator('.stat-hover-header').innerText()).trim(), 'Caractéristique : Puissance Physique X');
   assert.deepEqual(await mixedHelper.locator('[data-helper-source]').evaluateAll(nodes => nodes.map(n => n.dataset.helperSource)), ['umbra', 'plus', 'fixed', 'malus']);
   for (const [category, states] of [['umbra', ['X']], ['plus', ['+']], ['fixed', ['normal']], ['malus', ['normal']]]) {
     await mixedHelper.locator(`[data-helper-source="${category}"]`).hover();

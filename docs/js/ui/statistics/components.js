@@ -420,7 +420,7 @@ if (Number(level) === 3) {
   }
 
   pictoContainer.appendChild(picto);
-pictoContainer.appendChild(umbraOrnement);
+  if (statDiv.dataset.umbra) picto.appendChild(umbraOrnement);
 
   if (!inlineStatName && statName && statName.trim()) {
     const nameDiv = document.createElement("div");
@@ -599,8 +599,8 @@ function applyCodexStatGroupVisibility(section) {
   const personalShowsAll = allCodexStatGroupsSelected(view);
   const allVisible = showAll || personalShowsAll;
   const action = allVisible
-    ? (openGroups.length && !personalShowsAll ? 'Revenir à mes groupes de statistiques' : 'Masquer toutes les statistiques')
-    : 'Voir toutes les statistiques';
+    ? (openGroups.length && !personalShowsAll ? 'Revenir à mes groupes de caractéristiques' : 'Masquer toutes les caractéristiques')
+    : 'Voir toutes les caractéristiques';
   view.info.setAttribute('aria-pressed', String(allVisible));
   view.info.title = `${action}\nDouble-clic : réinitialiser les groupes de cette entité`;
   view.info.setAttribute('aria-label', action);
@@ -686,7 +686,7 @@ function syncCodexStatGroups(section) {
     const members = keys.flatMap(key => rows.filter(row => remaining.has(row) && normalizeStatKey(row.dataset.stat) === key));
     appendGroup(id, label, statClass, members);
   }
-  appendGroup('other', 'Autres statistiques', '', [...remaining]);
+  appendGroup('other', 'Autres caractéristiques', '', [...remaining]);
   for (const title of titles.values()) title.remove();
   section.querySelector('.codex-stat-section-empty')?.remove();
   // Only called on structural changes; preserve nodes and their helper bindings.

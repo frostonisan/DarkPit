@@ -436,6 +436,7 @@ function syncEquipmentSlotsDom(entity) {
     Array.from(container.querySelectorAll('.stuff-slot')).forEach(slot => {
       if (!slotKeys.includes(getSlotKey(slot.id))) slot.remove();
     });
+    container._layoutProfileEquipment?.();
   });
 
   DropEquipementtoInventory();

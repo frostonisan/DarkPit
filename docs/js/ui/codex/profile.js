@@ -378,7 +378,7 @@ const CODEX_PROFILE_RESISTANCE_STAT_KEYS = ["physicalResistance", "magicalResist
 const CODEX_PROFILE_SIGNATURE_LABELS = {
   attaque: "Attaque",
   defense: "Défense",
-  utilitaire: "Soutien",
+  utilitaire: "Utilitaire",
 };
 
 function getCodexProfileConfirmedEntity(entite) {
@@ -763,7 +763,7 @@ function appendCodexProfileVitals(panel, entite) {
 }
 
 function createCodexProfileBattlePanel(entite) {
-  const panel = createCodexProfilePanel("Statistiques de combat", "codex-profile-panel--battle", 'combat');
+  const panel = createCodexProfilePanel("Caractéristiques de combat", "codex-profile-panel--battle", 'combat');
   const details = getEntityCombatDetails(entite);
   const amount = key => Math.max(0, Number(details[key] ?? entite?.[key]) || 0);
   panel.appendChild(createCodexProfileBattleRow(entite, 'deaths', 'Décès', amount('deaths'), { showZero: true }));
@@ -834,88 +834,16 @@ function createCodexProfileResources(entite) {
   return resources;
 }
 
-function createCodexProfileSubmenu(entite, { createResurrections } = {}) {
+function createCodexProfileSubmenu(entite) {
   const wrapper = document.createElement('div');
   wrapper.className = 'codex-profile-submenu';
   wrapper.dataset.entityId = entite.id;
-  const tabs = document.createElement('div');
-  tabs.className = 'codex-profile-tabs';
-  tabs.setAttribute('role', 'tablist');
-  tabs.setAttribute('aria-label', 'Profil, inventaire et résurrections');
-  const body = document.createElement('div');
-  body.className = 'codex-profile-tab-content';
-  body.id = `codex-profile-panel-${entite.id}`;
-  body.setAttribute('role', 'tabpanel');
-  const modes = [
-    ['profile', 'Profil', 'picto-entity'],
-    ['stuff', 'Équipement', 'codex-profile-armor-icon'],
-    ['consumable', 'Consommables', 'picto-equipment'],
-    ...(createResurrections ? [['resurrections', 'Résurrections', 'picto-extralife']] : []),
-  ];
-  const render = current => {
-    const mode = wrapper.dataset.mode;
-    if (mode === 'profile') body.replaceChildren(createCodexProfileResources(current));
-    else if (mode === 'resurrections') {
-      const view = createResurrections(current);
-      if (view) body.replaceChildren(view);
-      else {
-        const empty = document.createElement('p');
-        empty.className = 'codex-profile-lives-empty';
-        empty.textContent = 'Aucune vie de résurrection possédée.';
-        body.replaceChildren(empty);
-      }
-    } else body.replaceChildren(createCodexInventoryPanel(current, mode));
-  };
   wrapper._refreshLives = current => {
-    // Stat synchronization can publish only { id, stats }; keep the life stocks
-    // and recharge entries carried by the full entity until its next update.
+    // Partial stat publications must preserve stocks carried by the full entity.
     entite = { ...entite, ...current };
-    if (['profile', 'resurrections'].includes(wrapper.dataset.mode)) render(entite);
+    wrapper.replaceChildren(createCodexProfileResources(entite));
   };
-  const select = mode => {
-    if (wrapper.dataset.mode === mode) return;
-    wrapper.dataset.mode = mode;
-    for (const button of tabs.children) {
-      const active = button.dataset.mode === mode;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-selected', String(active));
-      button.tabIndex = active ? 0 : -1;
-      if (active) body.setAttribute('aria-labelledby', button.id);
-    }
-    const current = loadFromLocalStorage('selectedArmyA', [])
-      .find(entity => String(entity.id) === String(entite.id)) || entite;
-    render(current);
-  };
-  for (const [mode, label, iconClass] of modes) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = `codex-profile-tab-${mode}-${entite.id}`;
-    button.dataset.mode = mode;
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    button.setAttribute('role', 'tab');
-    button.setAttribute('aria-controls', body.id);
-    const icon = document.createElement('span');
-    icon.className = `codex-profile-tab-icon ${iconClass}`;
-    icon.setAttribute('aria-hidden', 'true');
-    const text = document.createElement('span');
-    text.className = 'codex-profile-tab-label';
-    text.textContent = label;
-    button.append(icon, text);
-    button.addEventListener('click', () => select(mode));
-    button.addEventListener('keydown', event => {
-      const index = modes.findIndex(entry => entry[0] === mode);
-      const next = { ArrowRight: (index + 1) % modes.length, ArrowLeft: (index + modes.length - 1) % modes.length,
-        Home: 0, End: modes.length - 1 }[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      select(modes[next][0]);
-      tabs.children[next].focus();
-    });
-    tabs.appendChild(button);
-  }
-  wrapper.append(tabs, body);
-  select('profile');
+  wrapper.appendChild(createCodexProfileResources(entite));
   return wrapper;
 }
 
@@ -986,7 +914,7 @@ function createCodexCombatRecord(entite) {
   const header = document.createElement('header');
   header.className = 'codex-combat-header';
   const title = document.createElement('h2');
-  title.textContent = 'Statistiques de combat';
+  title.textContent = 'Caractéristiques de combat';
   header.appendChild(title);
   section.appendChild(header);
 
@@ -1430,7 +1358,7 @@ function getCodexProfileAttackStatEntries(entite) {
 }
 
 function createCodexProfileEssentialPanel(entite) {
-  const panel = createCodexProfilePanel("Statistiques", "codex-profile-panel--essential", 'stat');
+  const panel = createCodexProfilePanel("Caractéristiques", "codex-profile-panel--essential", 'stat');
   const attackEntries = getCodexProfileAttackStatEntries(entite);
 
   if (attackEntries.length) {
@@ -1540,7 +1468,7 @@ function stripCodexProfileIconTitles(root) {
 function createCodexProfileSummary(entite) {
   const wrapper = document.createElement("div");
   wrapper.className = "codex-detailStats codex-profile-summary";
-  const title = createEntityStatsTitleNode('Statistiques résumées');
+  const title = createEntityStatsTitleNode('Caractéristiques résumées');
   title.classList.add('codex-profile-summary-title');
   wrapper.appendChild(title);
 
@@ -1632,6 +1560,15 @@ codexEntityView.appendChild(detailsImageDiv);
         const entityNameH2 = document.createElement('h2');
         entityNameH2.className = 'codex-scan-name';
         entityNameH2.textContent = `${entite.name}`;
+        const levelLabel = document.createElement('span');
+        levelLabel.className = 'codex-scan-level';
+        levelLabel.textContent = ' - Lvl. ';
+        const levelValue = document.createElement('span');
+        levelValue.dataset.stat = 'lvl';
+        levelValue.dataset.entityId = entite.id;
+        levelValue.textContent = String(entite.level?.current ?? 1);
+        levelLabel.appendChild(levelValue);
+        entityNameH2.appendChild(levelLabel);
         entityNameH2.appendChild(createEntityPowerValue(entite));
         codexEntityView.appendChild(entityNameH2);
     }
@@ -1694,20 +1631,34 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
       stage.className = 'codex-profile-portrait';
       const portrait = codexEntityView.querySelector('.codex-scan-image-container');
       if (portrait) stage.appendChild(portrait);
+      for (const selector of ['.codex-scan-name', '.nickname-form-container']) {
+        const node = codexEntityView.querySelector(selector);
+        if (node) stage.appendChild(node);
+      }
       const equipment = codexEntityView.querySelector('.entity-equipement');
-      const dense = equipment.children.length > 6;
-      const rowsPerColumn = dense ? 5 : 3;
-      const rows = Math.min(rowsPerColumn, Math.ceil(equipment.children.length / 2));
-      equipment.classList.toggle('codex-profile-equipment-dense', dense);
-      [...equipment.children].forEach((slot, index) => {
-        const pair = Math.floor(index / 2);
-        const tier = Math.floor(pair / rowsPerColumn);
-        const right = index % 2 === 1;
-        const column = dense ? (right ? 4 + tier : 2 - tier) : (right ? 3 : 1);
-        // Fill upwards next to the portrait before adding the outer columns.
-        slot.style.setProperty('--profile-slot-column', String(column));
-        slot.style.setProperty('--profile-slot-row', String(rows - pair % rowsPerColumn));
-      });
+      // The slot count changes only when equipment capacity changes. Keep this
+      // layout on its owner; inventory transactions reuse it without a resize loop.
+      equipment._layoutProfileEquipment = () => {
+        const count = equipment.children.length;
+        const columnsPerSide = count > 10 ? 2 : 1;
+        stage.classList.toggle('codex-profile-portrait--double', columnsPerSide === 2);
+        equipment.style.setProperty('--profile-row-count', String(Math.max(1, Math.ceil(count / (2 * columnsPerSide)))));
+        [...equipment.children].forEach((slot, index) => {
+          const right = index % 2 === 1;
+          const sideCount = right ? Math.floor(count / 2) : Math.ceil(count / 2);
+          const innerRows = Math.ceil(sideCount / columnsPerSide);
+          const sideIndex = Math.floor(index / 2);
+          const outer = sideIndex >= innerRows;
+          const rows = outer ? sideCount - innerRows : innerRows;
+          const row = outer ? sideIndex - innerRows : sideIndex;
+          const position = rows > 1 ? 1 - row / (rows - 1) : 0.5;
+          slot.dataset.profileSide = right ? 'right' : 'left';
+          slot.style.setProperty('--profile-slot-column', String(columnsPerSide === 2 && !outer ? 1 : 0));
+          slot.style.setProperty('--profile-slot-y', `${position * 100}%`);
+          slot.style.setProperty('--profile-slot-offset', `${-position * 100}%`);
+        });
+      };
+      equipment._layoutProfileEquipment();
       stage.appendChild(equipment);
       codexEntityView.prepend(stage);
       codexEntityView.appendChild(createCodexProfileSubmenu(entite, options));
@@ -2064,7 +2015,14 @@ function createEntityLore(entite) {
 
   const textDiv = document.createElement("div");
   textDiv.className = "entity-lore-text codex";
-  textDiv.innerHTML = loreText;
+  if (/<p[\s>]/i.test(loreText)) textDiv.innerHTML = loreText;
+  else {
+    for (const paragraph of loreText.split(/(?:<br\s*\/?>\s*)+/i).filter(text => text.trim())) {
+      const text = document.createElement('p');
+      text.innerHTML = paragraph;
+      textDiv.appendChild(text);
+    }
+  }
 
   const ambianceDiv = document.createElement("div");
   ambianceDiv.className = "entity-lore-ambiance codex";
