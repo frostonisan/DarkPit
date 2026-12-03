@@ -5,7 +5,7 @@ import { cachedResourceUrl } from "../../data/loaderList.js";
 import { getScoredItemQuality } from "../../procedural/proc-bareme.js";
 import { loadFromLocalStorage, getEquippedItemById } from "../../storage/gameStorage.js";
 import { normalizeStatKey, getSafe, getDisplayStatKey } from "../../entities/rules.js";
-import { getEquipmentSlotKeys } from "../../entities/runtime.js";
+import { getEquipmentSlotKeys, getMovementWeightMalus } from "../../entities/runtime.js";
 import {
   DropFromCodexToInventory, setupDragAndDropItem, DropEquipementtoInventory, DclicSlottoInventory,
   getIngameItemById, equippedHoverDescription, bindPersistentDescription, createItemPowerValue,
@@ -13,7 +13,7 @@ import {
 import { glitterStuff } from "../../biome/meteo.js";
 import { stats } from "../../data/statsData.js";
 import {
-  createEntityStatsTitleNode, createEntityPowerValue, createEntityRateSummary, tagUmbraStatContainer,
+  createEntityStatsTitleNode, createEntityPowerValue, tagUmbraStatContainer,
 } from "../statistics/components.js";
 import { buildDefenseHpHelper, buildRoleDurationHelper, formatStatText, HELPER_TEXT } from "../../data/helpers.js";
 import { attackDetails } from "../../data/attackList.js";
@@ -777,7 +777,6 @@ function appendCodexProfileBattleConsumables(panel, entite) {
 
 function createCodexProfileBattlePanel(entite, { detailed = false } = {}) {
   const panel = createCodexProfilePanel("Combat", "codex-profile-panel--battle");
-  appendCodexProfileBattleConsumables(panel, entite);
   panel.appendChild(createCodexProfileGroupTitle("Bilan cumulé"));
   const summary = [
     ["kills", "Éliminations"],
@@ -800,6 +799,56 @@ function createCodexProfileBattlePanel(entite, { detailed = false } = {}) {
       Math.max(0, Number(details[key] ?? entite?.[key]) || 0), { showZero: true }));
   }
   return panel;
+}
+
+function getCodexOwnershipDays(entite) {
+  const acquiredDay = Number(entite?.acquisition?.gameDay);
+  const today = Math.max(1, Number(loadFromLocalStorage('gameDay', 1)) || 1);
+  return acquiredDay > 0 ? Math.max(0, today - acquiredDay) : 'Non renseigné';
+}
+
+const CODEX_COMBAT_ROLE_NAMES = { gueux: 'Gueux', tank: 'Tank', fantassin: 'Fantassin', mage: 'Mage' };
+
+function getCodexMainCombatRole(details) {
+  const longest = Math.max(...COMBAT_ROLES.map(role => details.roles[role].durationMs));
+  return longest > 0
+    ? COMBAT_ROLES.filter(role => details.roles[role].durationMs === longest).map(role => CODEX_COMBAT_ROLE_NAMES[role]).join(' / ')
+    : 'Aucun';
+}
+
+function createCodexProfileHistory(entite) {
+  const history = document.createElement('div');
+  history.className = 'codex-profile-history codex-profile-meta';
+  history.append(
+    createCombatRecordRow('Jours possédés', getCodexOwnershipDays(entite)),
+    createCombatRecordRow('Combats menés', Math.max(0, Number(entite.battlesFought) || 0)),
+    createCombatRecordRow('Rôle principal en combat', getCodexMainCombatRole(getEntityCombatDetails(entite))),
+  );
+  history.lastElementChild.title = HELPER_TEXT.roleDuration;
+  return history;
+}
+
+function createCodexProfileResources(entite) {
+  const resources = document.createElement('div');
+  resources.className = 'codex-profile-resources';
+  const vitals = document.createElement('div');
+  vitals.className = 'codex-profile-vitals';
+  appendCodexProfileBattleConsumables(vitals, entite);
+  const progression = document.createElement('div');
+  progression.className = 'codex-profile-progression codex-profile-meta';
+  const awakened = entite.archetypeFrozen !== true && !!entite.Archetype?.current?.key && entite.Archetype.current.key !== 'egare';
+  const weight = getMovementWeightMalus(getCodexProfileConfirmedEntity(entite));
+  const weightRow = createCombatRecordRow('Poids', weight.label.replace(/^Poids\s+/i, ''));
+  weightRow.dataset.stat = 'weight';
+  weightRow.dataset.hover = 'true';
+  weightRow.dataset.entityId = entite.id;
+  progression.append(
+    createCombatRecordRow('Éveil', awakened ? 'Éveillé' : 'Non éveillé'),
+    weightRow,
+    createCombatRecordRow('XP possédée', formatStatText(Math.max(0, Number(entite.experience) || 0))),
+  );
+  resources.append(vitals, progression);
+  return resources;
 }
 
 const CODEX_COMBAT_SHOW_ALL_STATS = true;
@@ -1102,14 +1151,11 @@ function createCodexCombatRecord(entite) {
   penalties.appendChild(penaltyColumns);
   section.appendChild(penalties);
   if (entite?.type === 'sbire') {
-    const roleNames = { gueux: 'Gueux', tank: 'Tank', fantassin: 'Fantassin', mage: 'Mage' };
+    const roleNames = CODEX_COMBAT_ROLE_NAMES;
     const roles = createCombatRecordGroup('Rôles en combat', 'codex-combat-group--roles');
-    const longest = Math.max(...COMBAT_ROLES.map(role => details.roles[role].durationMs));
     const mostPlayed = document.createElement('p');
     mostPlayed.className = 'codex-combat-convention';
-    mostPlayed.textContent = `Rôle le plus joué : ${longest > 0
-      ? COMBAT_ROLES.filter(role => details.roles[role].durationMs === longest).map(role => roleNames[role]).join(' / ')
-      : 'Aucun'}`;
+    mostPlayed.textContent = `Rôle le plus joué : ${getCodexMainCombatRole(details)}`;
     mostPlayed.title = HELPER_TEXT.roleDuration;
     roles.appendChild(mostPlayed);
     const table = document.createElement('table');
@@ -1136,10 +1182,9 @@ function createCodexCombatRecord(entite) {
     ['resurrections', 'Résurrections'], ['battlesFought', 'Combats menés']]) addMetric(feats, label, entite?.[key] || 0);
   const acquisition = createCombatRecordSubgroup('Obtention');
   const acquiredDay = Number(entite?.acquisition?.gameDay);
-  const today = Math.max(1, Number(loadFromLocalStorage('gameDay', 1)) || 1);
   const sourceNames = { loot: 'Butin', quest: 'Quête', shop: 'Boutique', starter: 'Armée initiale',
     initial: 'Armée initiale', event: 'Événement', summon: 'Invocation', admin: 'Administration' };
-  addMetric(acquisition, 'Jours possédés', acquiredDay > 0 ? Math.max(0, today - acquiredDay) : 'Non renseigné');
+  addMetric(acquisition, 'Jours possédés', getCodexOwnershipDays(entite));
   addMetric(acquisition, "Jour d'obtention", acquiredDay > 0 ? `Jour ${acquiredDay}` : 'Non renseigné');
   addMetric(acquisition, "Source d'obtention", sourceNames[entite?.acquisition?.source] || 'Non renseignée');
   feats.appendChild(acquisition);
@@ -1422,18 +1467,13 @@ function createCodexProfileSummary(entite) {
   const wrapper = document.createElement("div");
   wrapper.className = "codex-detailStats codex-profile-summary";
 
-  const title = createEntityStatsTitleNode("Statistiques principales");
-  title.classList.add("codex-profile-summary-title");
-  wrapper.appendChild(title);
-
   const mainGrid = document.createElement("div");
   mainGrid.className = "codex-profile-main-grid";
 
   const signatureGrid = createCodexProfileSignatureGrid(entite);
 
-  mainGrid.append(createCodexProfileBattlePanel(entite), createCodexProfileEssentialPanel(entite), signatureGrid);
+  mainGrid.append(createCodexProfileEssentialPanel(entite), signatureGrid, createCodexProfileBattlePanel(entite));
   wrapper.append(mainGrid);
-  wrapper.appendChild(createEntityRateSummary(entite));
   stripCodexProfileIconTitles(wrapper);
 
   return wrapper;
@@ -1472,6 +1512,9 @@ function refreshCodexProfileSummary(entite) {
   clearCodexProfileSummaryHelpers(entite.id);
 
   summaries.forEach((summary) => {
+    const codex = summary.closest('.codex-entity-scan');
+    codex?.querySelector('.codex-profile-history')?.replaceWith(createCodexProfileHistory(entite));
+    codex?.querySelector('.codex-profile-resources')?.replaceWith(createCodexProfileResources(entite));
     summary.replaceWith(createCodexProfileSummary(entite));
   });
 
@@ -1570,6 +1613,21 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
     // Stuff
     if (showEquipment) {
       createStuffDom(entite, codexEntityView);
+      const stage = document.createElement('div');
+      stage.className = 'codex-profile-portrait';
+      const portrait = codexEntityView.querySelector('.codex-scan-image-container');
+      if (portrait) stage.appendChild(portrait);
+      const equipment = codexEntityView.querySelector('.entity-equipement');
+      const dense = equipment.children.length > 6;
+      equipment.classList.toggle('codex-profile-equipment-dense', dense);
+      [...equipment.children].forEach((slot, index) => {
+        const column = index % (dense ? 4 : 2);
+        slot.style.setProperty('--profile-slot-column', String(dense ? column + (column > 1 ? 2 : 1) : column * 2 + 1));
+        slot.style.setProperty('--profile-slot-row', String(Math.floor(index / (dense ? 4 : 2)) + 1));
+      });
+      stage.appendChild(equipment);
+      codexEntityView.prepend(stage);
+      codexEntityView.appendChild(createCodexProfileResources(entite));
     }
 
     return codexEntityView;
@@ -1951,6 +2009,7 @@ export {
   refreshCodexProfileSummary,
   createCodexInformationBattlePage,
   createCodexProfileSummary,
+  createCodexProfileHistory,
   createCodexEntityView,
   ensureDirectEntityView,
   removeDirectEntityView,

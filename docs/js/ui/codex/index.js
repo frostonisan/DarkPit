@@ -45,7 +45,7 @@ import {
   createValideStatDom,
 } from "../statistics/components.js";
 import {
-  createCodexInformationBattlePage, createCodexProfileSummary, createCodexEntityView,
+  createCodexInformationBattlePage, createCodexProfileSummary, createCodexProfileHistory, createCodexEntityView,
   ensureDirectEntityView, removeDirectEntityView, createEntityLore, getCodexStableEquipmentCharge,
 } from "./profile.js";
 import {
@@ -736,12 +736,13 @@ if (section === "Informations") {
     toggleCodexSideColumns(section, codexColumn1, entite, { onOpenAttack: openCodexAttackDetail });
 
     const entityStatsDiv = document.createElement("div");
-    entityStatsDiv.className = "entity-details-stats";
-
-    const StatDiv = document.createElement("h3");
-    StatDiv.className = "entite-stat-title";
-    StatDiv.textContent = "Informations";
-    entityStatsDiv.appendChild(StatDiv);
+    entityStatsDiv.className = "entity-details-stats codex-profile-details";
+    const heading = document.createElement('div');
+    heading.className = 'codex-profile-heading';
+    const identity = document.createElement('div');
+    identity.className = 'codex-profile-identity';
+    heading.append(createCodexProfileHistory(entite), identity);
+    entityStatsDiv.appendChild(heading);
 
     const StatEntityInfos = document.createElement("div");
     StatEntityInfos.className = "entite-stat-infos";
@@ -755,7 +756,7 @@ if (section === "Informations") {
     StatEntityName.className = "entite-stat-name";
 
     const StatEntityLvl = document.createElement("div");
-    StatEntityLvl.textContent = ` - Level ${entite.level.current}`;
+    StatEntityLvl.textContent = ` · Niveau ${entite.level.current}`;
     StatEntityLvl.className = "entite-stat-level";
 
     StatEntityNameLvl.appendChild(StatEntityName);
@@ -766,7 +767,7 @@ if (section === "Informations") {
       LevelupSignal(entite, "bouton", { onOpen: (s) => showSection(s), section: "Soul" })
     );
 
-    entityStatsDiv.appendChild(StatEntityInfos);
+    identity.appendChild(StatEntityInfos);
 
     const roleTypeDiv = document.createElement("div");
     roleTypeDiv.className = "entite-role-type";
@@ -778,13 +779,9 @@ if (section === "Informations") {
       frozen.title = HELPER_TEXT.frozenEntity;
       roleTypeDiv.appendChild(frozen);
     }
-    entityStatsDiv.appendChild(roleTypeDiv);
+    identity.appendChild(roleTypeDiv);
 
     entityStatsDiv.appendChild(createCodexProfileSummary(entite));
-
-    const separatorDiv = document.createElement("div");
-    separatorDiv.className = "separator";
-    entityStatsDiv.appendChild(separatorDiv);
 
     sectionDiv.appendChild(entityStatsDiv);
 

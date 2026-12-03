@@ -638,6 +638,9 @@ function EntityNewGameStarter(entityIds, containerId) {
             syncStarterDetails(card);
         });
     };
+    entitylootContainer.addEventListener('click', event => {
+        if (!event.target.closest('.entity-loot-colomne')) pinStarter(null);
+    });
     const validateStarter = entity => {
         if (validated || !entitylootContainer.isConnected) return;
         validated = true;

@@ -92,7 +92,8 @@ try {
       await page.waitForFunction(() => getComputedStyle(document.querySelector('.entity-loot-detail')).opacity === '1');
       assert.equal(await firstCard.locator('.entity-loot').getAttribute('aria-expanded'), 'true', 'A quick re-entry cancels the disappearance');
     }
-    await page.locator('.entity-loot').last().click();
+    if (options.hasTouch) await page.locator('.entity-loot').last().tap();
+    else await page.locator('.entity-loot').last().click();
     await page.waitForFunction(() => [...document.querySelectorAll('.is-selected .starter-section')].every(node => getComputedStyle(node).opacity === '1'));
     await page.screenshot({ path: resolve(output, `${name}-selected.png`) });
     if (!options.hasTouch) {
@@ -126,6 +127,21 @@ try {
       assert.equal(await firstCard.locator('.entity-loot').getAttribute('aria-expanded'), 'true', 'Leaving the portrait by keyboard preserves the pinned details');
       await page.screenshot({ path: resolve(output, `${name}-pinned.png`) });
     }
+    const emptyArea = page.locator('.entitylootContainer');
+    if (options.hasTouch) await emptyArea.tap({ position: { x: 8, y: 64 } });
+    else await emptyArea.click({ position: { x: 8, y: 64 } });
+    assert.equal(await page.locator('.entity-loot-colomne.is-selected').count(), 0, 'Clicking empty space clears the pinned focus');
+    assert.equal(await page.locator('.entity-loot[aria-pressed="true"], .entity-loot[aria-expanded="true"]').count(), 0);
+    assert.equal(await page.locator('.starter-select-button:not([hidden])').count(), 0);
+    assert.ok(await page.locator('.entity-loot-detail').evaluateAll(nodes => nodes.every(node => node.inert)), `${name}: cleared cards cannot retain active hidden details`);
+    if (!options.hasTouch) {
+      await firstCard.locator('.entity-loot').hover();
+      assert.equal(await firstCard.locator('.entity-loot').getAttribute('aria-expanded'), 'true', 'Hover works after clearing focus');
+      await page.mouse.move(0, 0);
+      assert.equal(await firstCard.locator('.entity-loot').getAttribute('aria-expanded'), 'false', 'Hover no longer pins the cleared card');
+    }
+    if (options.hasTouch) await page.locator('.entity-loot').last().tap();
+    else await page.locator('.entity-loot').last().click();
     await page.locator('.is-selected .starter-equipment-slot').last().scrollIntoViewIfNeeded();
     assert.ok(await page.locator('.is-selected .starter-equipment-slot').last().isVisible(), 'Equipment remains reachable below the attack with the larger portrait');
     await page.screenshot({ path: resolve(output, `${name}-equipment.png`) });
@@ -166,7 +182,8 @@ try {
           content.querySelector('.attack-description-wrapper')._refreshDescription?.(getBoundHelperEntity(content));
         }
       });
-      const state = await page.evaluate(() => {
+      const state = await page.evaluate(async () => {
+        const { screenEffectRect } = await import('/js/ui/viewport.js');
         const container = document.querySelector('.entitylootContainer');
         const shell = document.querySelector('#game-shell').getBoundingClientRect();
         const fits = node => {
@@ -199,6 +216,13 @@ try {
               .map(node => ({ className: node.className, content: node.scrollWidth, available: node.clientWidth,
                 children: [...node.children].map(child => ({ className: child.className, width: child.offsetWidth, scroll: child.scrollWidth })) })),
             powers: [...wrapper.querySelectorAll('.starter-powers > [data-stat]')].map(node => node.dataset.stat),
+            alignedStats: [...wrapper.querySelectorAll('.starter-stat-group .stat-picto-valeur')].every(row => {
+              const parts = [...row.children].map(node => screenEffectRect(node.getBoundingClientRect()));
+              const center = parts[0].top + parts[0].height / 2;
+              return parts.every(part => Math.abs(part.top + part.height / 2 - center) < 1)
+                && parts[0].right <= parts[1].left && parts[1].right <= parts[2].left
+                && row.scrollWidth <= row.clientWidth + 1;
+            }),
             strengths: [...wrapper.querySelectorAll('.starter-strengths > [data-stat]')].map(node => ({ key: node.dataset.stat, value: node.querySelector('.entite-stat').textContent })),
             movement: wrapper.querySelector('.starter-resources > [data-stat="shift"]').textContent,
             formulas: wrapper.querySelectorAll('.attack-power-calculation, .attack-critical-panel, .attack-timings').length,
@@ -224,6 +248,7 @@ try {
         assert.equal(entry.hexagonalSlots, true, 'Empty slots reuse the hexagonal equipment asset without a bag icon');
         assert.ok(entry.portraitHeight >= 170, 'Entity image is enlarged again from 136px');
         assert.deepEqual(entry.powers, ['physicalDamage', 'magicalDamage', 'piercingDamage']);
+        assert.ok(entry.alignedStats, 'Each statistic keeps its pictogram, full name and value on the same row without overlap');
         assert.deepEqual(entry.resources.filter(key => key !== 'extraLife').sort(), ['HP', 'armor', 'shift']);
         assert.ok(entry.sharedGauge && entry.movementFrame, 'Shared HP/armor gauge and bevelled movement counter');
         assert.deepEqual(entry.horizontalOverflow, [], 'Starter content and resource gauge fit without horizontal overflow');
@@ -265,6 +290,39 @@ try {
     assert.ok(codexResources.movementAbove && codexResources.armorBelow && codexResources.bevel,
       'Codex preserves the bevel above the gauge for movement and shows armor below');
     await page.screenshot({ path: resolve(output, `${name}-codex.png`) });
+    await page.locator('.codex-entity-list img').first().click();
+    await page.locator('.codex-profile-history').waitFor();
+    const profile = await page.evaluate(async () => {
+      const { screenEffectRect } = await import('/js/ui/viewport.js');
+      const root = document.querySelector('.codex-entity-scan.section-profil');
+      const rect = node => screenEffectRect(node.getBoundingClientRect());
+      const main = root.querySelector('.codex-profile-main-grid');
+      const equipment = root.querySelector('.codex-profile-portrait .entity-equipement');
+      const columns = [...main.children].map(node => rect(node));
+      return {
+        order: [...main.children].map(node => node.className),
+        columns,
+        portrait: rect(root.querySelector('.codex-scan-image-container')),
+        slots: [...equipment.children].map(node => rect(node)),
+        history: root.querySelector('.codex-profile-history').textContent,
+        progression: root.querySelector('.codex-profile-progression').textContent,
+        leftHP: root.querySelectorAll('.codex-profile-resources .HP-profile-stat').length,
+        centralHP: main.querySelectorAll('.HP-profile-stat').length,
+        overflow: [...root.querySelectorAll('.codex-profile-main-grid, .codex-profile-resources, .codex-profile-portrait')]
+          .some(node => node.scrollWidth > node.clientWidth + 1),
+      };
+    });
+    assert.ok(profile.order[0].includes('essential') && profile.order[1].includes('signature') && profile.order[2].includes('battle'), 'Profile follows essential / Umbras / combat order');
+    assert.ok(profile.columns[0].right <= profile.columns[1].left && profile.columns[1].right <= profile.columns[2].left, 'Three profile blocks stay side by side');
+    assert.ok(profile.slots.every(slot => slot.right <= profile.portrait.left + 1 || slot.left >= profile.portrait.right - 1), 'Equipment surrounds the portrait without covering it');
+    assert.equal(profile.leftHP, 1);
+    assert.equal(profile.centralHP, 0, 'Consumables only appear in the sidebar');
+    assert.match(profile.history, /Jours possédés.*Combats menés.*Rôle principal en combat/);
+    assert.match(profile.progression, /Éveil.*Poids.*XP possédée/);
+    assert.equal(profile.overflow, false, 'Compact profile has no horizontal overflow');
+    await page.screenshot({ path: resolve(output, `${name}-profile.png`) });
+    await page.locator('.section-profil .codex-attack-detail-link').first().click();
+    await page.locator('.codex-entity-scan.section-attaques').waitFor();
     await page.reload({ waitUntil: 'load' });
     assert.equal(await page.locator('.entitylootContainer').count(), 0);
     const version = page.locator('#game-version');

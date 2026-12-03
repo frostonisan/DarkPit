@@ -2774,19 +2774,19 @@ width: 100%;
 
 .starter-stats { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
 
-.starter-stat-group { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.starter-stat-group { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 
 .starter-stat-group + .starter-stat-group { padding-top: 4px; border-top: 1px solid #6c573d66; }
 
-.starter-stat-group .stat-container { margin: 0; padding: 0; min-width: 0; width: auto; }
+.starter-stat-group .stat-container { flex: 1 1 max-content; margin: 0; padding: 0; min-width: max-content; width: auto; }
 
-.starter-stat-group .stat-picto-valeur { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 1px 5px; margin: 0; padding: 0; }
+.starter-stat-group .stat-picto-valeur { display: grid; grid-template-columns: 20px minmax(max-content, 1fr) max-content; align-items: center; gap: 4px; margin: 0; padding: 0; }
 
-.starter-stat-group .picto-stat { grid-row: span 2; width: 24px; height: 24px; margin: 0; background-size: contain; }
+.starter-stat-group .picto-stat { width: 20px; height: 20px; margin: 0; background-size: contain; }
 
-.starter-stat-group .stat-name { font-size: 11px; line-height: 1.15; text-align: left; overflow-wrap: anywhere; }
+.starter-stat-group .stat-name { margin: 0; padding: 0; font-size: 11px; line-height: 1.2; text-align: left; white-space: nowrap; }
 
-.starter-stat-group .entite-stat { font-size: 15px; line-height: 1.15; margin: 0; padding: 0; justify-content: flex-start; white-space: nowrap; }
+.starter-stat-group .entite-stat { font-size: 12px; line-height: 1.2; margin: 0; padding: 0; justify-content: flex-end; white-space: nowrap; }
 
 .starter-stat-group .movement-charge-display { font: inherit; }
 
@@ -3261,6 +3261,52 @@ width: 330px;
 .codex-entity-sprite, .codex-scan-image{max-width: 85%;
   max-height: 90%;
     object-fit: cover;}
+
+.section-profil > .codex-colomn-1 { align-self: stretch; margin-block: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+
+.section-profil .codex-profile-portrait { display: grid; grid-template-columns: 60px minmax(0, 1fr) 60px; align-items: end; min-height: 264px; padding: 64px 8px 0; box-sizing: border-box; }
+
+.section-profil > .codex-colomn-1 .codex-scan-image-container { grid-column: 2; grid-row: 1; width: min(100%, 220px); height: 200px; margin: 0 auto; }
+
+.section-profil > .codex-colomn-1 .codex-scan-image { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+.section-profil > .codex-colomn-1 .life-sup { top: 0; transform-origin: top center; }
+
+.section-profil > .codex-colomn-1 .codex-profile-portrait .entity-equipement { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: 60px minmax(0, 1fr) 60px; grid-auto-rows: 60px; gap: 6px; width: 100%; max-width: none; height: auto; margin: 0; overflow: visible; pointer-events: none; }
+
+.section-profil .codex-profile-portrait .stuff-slot { grid-column: var(--profile-slot-column); grid-row: var(--profile-slot-row); width: 60px; height: 60px; background-size: contain; pointer-events: auto; }
+
+.section-profil > .codex-colomn-1 .codex-profile-portrait .codex-profile-equipment-dense { grid-template-columns: 40px 40px minmax(0, 1fr) 40px 40px; grid-auto-rows: 40px; gap: 4px; }
+
+.section-profil .codex-profile-equipment-dense .stuff-slot { width: 40px; height: 40px; }
+
+.section-profil .codex-profile-portrait .stuff-item-wrapper, .section-profil .codex-profile-portrait .inventory-item-icon { max-width: 100%; max-height: 100%; }
+
+.section-profil .codex-scan-name { margin: 8px 0 2px; font-size: 19px; line-height: 1.2; }
+
+.section-profil .codex-entite-HP { margin: 8px 0 0; }
+
+.section-profil .codex-entite-HP .battle-stats { display: none; }
+
+.section-profil .codex-profile-resources { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 16px; padding: 10px 12px; text-align: left; }
+
+.section-profil .codex-profile-vitals { display: grid; gap: 4px; }
+
+.section-profil .codex-profile-resources .codex-profile-battle-stat { display: grid; grid-template-columns: 20px minmax(0, 1fr) max-content; align-items: center; gap: 5px; min-height: 27px; padding: 2px 6px; border-radius: 3px; background: #ffffff09; }
+
+.section-profil .codex-profile-resources .picto-stat { width: 20px; height: 20px; margin: 0; transform: none; background-size: contain; }
+
+.section-profil .codex-profile-resources .stat-name { margin: 0; padding: 0; font-size: 11px; line-height: 1.2; }
+
+.section-profil .codex-profile-resources :is(.entite-stat, .movement-charge-display) { width: auto; margin: 0; padding: 0; font-size: 12px; white-space: nowrap; }
+
+.codex-profile-meta { font-size: 11px; line-height: 1.4; text-align: left; }
+
+.codex-profile-meta .codex-combat-row { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0 5px; margin: 0; padding: 0; min-height: 0; border: 0; background: none; font-size: inherit; }
+
+.codex-profile-meta .codex-combat-row > :first-child::after { content: ' :'; }
+
+.codex-profile-progression .codex-combat-row { margin-bottom: 5px; }
 
 .codex-entity-name{margin-left: 15px;line-height: 29px;}
 
@@ -4054,9 +4100,9 @@ padding: 5%;}
 .codex-profile-summary {
   display: flex;
   flex-direction: column;
-  width: min(100%, 980px);
+  width: 100%;
   margin: 0 auto;
-  padding: 4px 18px 0;
+  padding: 0;
   box-sizing: border-box;
 }
 
@@ -4073,9 +4119,74 @@ padding: 5%;}
 
 .codex-profile-main-grid {
   display: grid;
-  grid-template-columns: minmax(170px, 22%) minmax(220px, 29%) minmax(0, 49%);
+  grid-template-columns: minmax(190px, 29%) minmax(0, 1fr) minmax(155px, 21%);
+  align-items: start;
   gap: 12px;
   width: 100%;
+}
+
+.section-profil > .codex-colomn-4 > .codex-colomn-3 { padding: 14px 18px; }
+
+.section-content.profil { container: codex-profile / inline-size; }
+
+.codex-profile-details { display: block; width: 100%; }
+
+.codex-profile-heading { display: grid; grid-template-columns: minmax(190px, 29%) minmax(0, 1fr) minmax(155px, 21%); gap: 12px; align-items: start; margin-bottom: 16px; }
+
+.codex-profile-identity .entite-stat-infos { justify-content: center; }
+
+.codex-profile-identity .entite-stat-name-level { flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px; }
+
+.codex-profile-identity .entite-stat-name { font-size: 17px; }
+
+.codex-profile-identity .entite-stat-level, .codex-profile-identity .entite-role-type { font-size: 12px; line-height: 1.25; margin: 0; }
+
+.section-profil .codex-profile-main-grid .codex-profile-panel { padding: 7px; }
+
+.section-profil .codex-profile-signature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: start; }
+
+.section-profil .codex-profile-signature-grid .codex-profile-panel { display: flex; flex-direction: column; min-height: 0; gap: 8px; padding: 6px 4px; }
+
+.section-profil .codex-profile-panel-title { font-size: 10px; margin-bottom: 3px; }
+
+.section-profil .codex-profile-stat-group-title { font-size: 10px; margin: 2px 0; }
+
+.section-profil .codex-profile-summary .codex-profile-battle-stat { grid-template-columns: 20px minmax(0, 1fr) max-content; min-height: 26px; padding: 2px 4px; gap: 4px; }
+
+.section-profil .codex-profile-summary .codex-profile-battle-stat .stat-name { font-size: 11px; }
+
+.section-profil .codex-profile-summary .codex-profile-battle-stat .picto-stat { width: 20px; height: 20px; background-size: contain; }
+
+.section-profil .codex-profile-summary .codex-profile-umbra-stat { box-sizing: border-box; min-height: 28px; padding: 1px 3px; gap: 4px; }
+
+.section-profil .codex-profile-summary .codex-profile-umbra-stat .picto-stat { flex-basis: 22px; width: 22px; height: 22px; background-size: contain; }
+
+.section-profil .codex-profile-summary .codex-profile-umbra-stat .entite-stat { font-size: 12px; }
+
+.section-profil .attack-readonly-overview--profile { margin-top: 18px; padding-top: 14px; border-top: 1px solid #79613470; }
+
+.section-profil .attack-readonly-entry { padding: 8px 0; border: 0; background: none; }
+
+.section-profil .attack-details-colomne { display: grid; grid-template-columns: 250px minmax(0, 1fr); align-items: center; gap: 18px; margin: 0; }
+
+.section-profil .attack-details-colomne > .attack-image-container { width: 100%; margin: 0; }
+
+.section-profil .attack-details-colomne > .attack-more-details { width: auto; min-width: 0; margin: 0; font-size: 12px; }
+
+.section-profil .attack-readonly-entry .attack-image-frame { transform: none; margin: 0; }
+
+.section-profil .attack-loot-name { font-size: 14px; }
+
+.section-profil .attack-text-container { font-size: 12px; line-height: 1.35; }
+
+.section-profil .codex-attack-detail-link { margin: 8px auto 0; font-size: 12px; }
+
+@container codex-profile (max-width: 640px) {
+  .codex-profile-heading { grid-template-columns: 1fr 1fr; }
+  .codex-profile-main-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .codex-profile-main-grid > .codex-profile-panel--battle { grid-column: 2; grid-row: 1; }
+  .codex-profile-main-grid > .codex-profile-signature-grid { grid-column: 1 / -1; grid-row: 2; }
+  .attack-details-colomne { grid-template-columns: minmax(0, 1fr); }
 }
 
 .codex-combat-record {

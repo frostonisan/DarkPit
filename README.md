@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.33.2-dev — 3 décembre 2026
+## Version actuelle : 0.93.34-dev — 3 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Profil compact et sélection du starter — 0.93.34-dev — 3 décembre 2026
+
+Le profil place les équipements autour du portrait, avec une place réservée aux
+auras de résurrection. Les ressources, l’éveil, le poids et l’XP sont regroupés
+sous la jauge. À droite, les informations de possession et de rôle accompagnent
+l’identité ; les statistiques essentielles, les Umbras et le bilan cumulé
+précèdent l’aperçu d’attaque. Les emplacements nombreux se répartissent sur deux
+colonnes de chaque côté du portrait. Dans le starter, chaque picto, nom et valeur
+reste sur une même ligne ; un clic dans le fond vide retire la sélection maintenue.
 
 ### Maîtrise d’arme : alignement du pictogramme — 0.93.33.2-dev — 3 décembre 2026
 
