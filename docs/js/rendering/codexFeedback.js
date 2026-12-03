@@ -68,14 +68,59 @@ function hit(sprite) {
   });
 }
 
+const STAT_GAIN_INTERVAL = 250;
+const statGainFeeds = new WeakMap();
+
 export function showCodexStatGains(entity, lines) {
   const view = targets(entity)[0];
-  if (!view) return null;
-  const content = showDamagePopup(view.anchor, { className: 'damage-popup stat-gain-feedback',
-    iconClass: '', valueClass: 'damage-popup-value', contentNode: lines, uiTime: true });
-  content.dataset.entityId = String(entity.id);
-  content.setAttribute('role', 'status'); content.setAttribute('aria-live', 'polite');
-  return content;
+  if (!view || !lines.childElementCount) return null;
+  let feed = statGainFeeds.get(view.host);
+  if (feed && (feed.sprite !== view.sprite || feed.anchor !== view.anchor)) {
+    feed.stop();
+    feed = null;
+  }
+  if (feed) {
+    feed.batches.push(lines);
+    return feed.content;
+  }
+  // Only pending committed gains are retained, never a history or entity copy.
+  // One UI timer per portrait drains finite batches, including repeated boosts.
+  // An empty/removed/replaced/hidden portrait stops the feed on its next step;
+  // active cards still use the existing eight-card pool and UI-time expiration.
+  const id = entity.id;
+  let timer;
+  const stop = () => {
+    globalThis.clearTimeout(timer);
+    feed.batches.length = 0;
+    if (statGainFeeds.get(view.host) === feed) statGainFeeds.delete(view.host);
+  };
+  feed = { batches: [lines], content: null, sprite: view.sprite, anchor: view.anchor, stop };
+  statGainFeeds.set(view.host, feed);
+  const next = () => {
+    if (!view.host.isConnected || !view.anchor.isConnected || !view.sprite.isConnected) {
+      stop();
+      return;
+    }
+    const current = feed.batches.length ? targets({ id })[0] : null;
+    if (!current || current.host !== view.host || current.sprite !== view.sprite) {
+      stop();
+      return;
+    }
+    const batch = feed.batches[0];
+    const single = batch.cloneNode(false);
+    single.append(batch.firstElementChild);
+    if (!batch.childElementCount) feed.batches.shift();
+    const content = showDamagePopup(current.anchor, { className: 'damage-popup stat-gain-feedback',
+      iconClass: '', valueClass: 'damage-popup-value', contentNode: single, uiTime: true });
+    content.dataset.entityId = String(id);
+    content.setAttribute('role', 'status'); content.setAttribute('aria-live', 'polite');
+    feed.content = content;
+    // Keep the last interval even when empty: a second action during this gap
+    // joins the same sequence instead of launching another simultaneous popup.
+    timer = globalThis.setTimeout(next, STAT_GAIN_INTERVAL);
+  };
+  next();
+  return feed.content;
 }
 
 export function showCodexItemFeedback(entity, { kind, amount }) {
