@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.38.2-dev — 3 décembre 2026
+## Version actuelle : 0.93.39-dev — 3 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Création d’entités admin : dépôts et ressources — 0.93.39-dev — 3 décembre 2026
+
+Les dépôts du catalogue admin sont réservés au créateur d’entités et ne sont plus
+interprétés comme des identifiants d’objets par l’inventaire. La création réessaie
+une fois les ressources indisponibles, comme le chargement d’un niveau : une image
+d’interface absente ne bloque plus le spawn. Un sprite d’entité inutilisable
+continue d’annuler la création et de libérer sa case ; les fichiers manquants
+restent identifiés dans la console.
 
 ### Codex : apparition successive des améliorations — 0.93.38.2-dev — 3 décembre 2026
 

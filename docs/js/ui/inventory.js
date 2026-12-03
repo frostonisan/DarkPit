@@ -1616,6 +1616,9 @@ export function initializeInventory() {
       const storage = event.target.closest?.(':is(.inventory-interface, .codex-inventory) .inventory-content');
       if (!slot && !hex && !storage) return;
       const itemId = event.dataTransfer?.getData('application/x-game-item') || event.dataTransfer?.getData('text/plain') || getLastDraggedItemId();
+      // The admin capture listener can be registered after the inventory one.
+      // Its reserved payload is not an item ID, including the text-only fallback.
+      if (event.dataTransfer?.getData('application/x-admin-spawn') || itemId?.startsWith('ADMIN_SPAWN:')) return;
       const item = itemId && getIngameItemById(itemId);
       if (!slot && !item) return;
       if (hex && item && !item.itemType?.includes('consumable')) {

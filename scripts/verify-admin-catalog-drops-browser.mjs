@@ -19,8 +19,11 @@ await new Promise(done => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 900 } });
-  const errors = [], checks = [];
+  const errors = [], checks = [], misplacedItemLookups = [];
   page.on('pageerror', error => errors.push(error.stack || error.message));
+  page.on('console', message => {
+    if (/Aucun item trouvé.*ADMIN_SPAWN:/.test(message.text())) misplacedItemLookups.push(message.text());
+  });
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
   // Reset restores production perspective; this fixture uses flat rectangular cells.
   await page.addStyleTag({ content: '#hexGrid { transform: none !important; }' });
@@ -37,7 +40,7 @@ try {
     S.saveToLocalStorage('selectedArmyA', []); S.saveToLocalStorage('ArmyB', { armies: {} });
     E.entites.length = 0;
     State.setGameOver(false); State.refreshStageAccess();
-    document.body.innerHTML = '<div id="game-container"><div class="Game-UI"></div><div id="hexGrid" class="hex-grid"></div></div>';
+    document.body.innerHTML = '<div id="game-shell"><div id="game-container"><div class="Game-UI"></div><div id="hexGrid" class="hex-grid"></div></div></div>';
     const grid = document.getElementById('hexGrid');
     grid.style.cssText = 'position:fixed;left:350px;top:180px;display:grid;grid-template-columns:repeat(5,100px);gap:10px;transform:none;';
     for (let row = 0; row < 3; row++) for (let col = 0; col < 5; col++) {
@@ -60,6 +63,8 @@ try {
     window.addEventListener('eventCorpseSpawned', event => {
       window.__materialDrops.push({ kind: 'corpse', position: event.detail.entity.position, side: event.detail.entity.side });
     });
+    // Production registers the inventory capture listener before the admin one.
+    (await import('/js/ui/inventory.js')).initializeInventory();
     Admin.initializeAdminLevel(E.entitesNestUp);
   });
   const list = page.locator('#admin-entity-list');
@@ -207,6 +212,59 @@ try {
     checks.push(`Native entity drop: side ${side}, exact hex, one entity`);
     await reset();
   }
+  await page.evaluate(async () => {
+    const E = await import('/js/entities/runtime.js');
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/plain', `ADMIN_SPAWN:${JSON.stringify({__adminSpawn:1,kind:'entity',side:'A',entity:E.entitesNestUp[0]})}`);
+    document.getElementById('hex_8').dispatchEvent(new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer}));
+  });
+  await page.waitForFunction(async () => (await import('/js/entities/runtime.js')).entites.length === 1);
+  await reset();
+  console.log('Admin payload item lookups:', misplacedItemLookups.length);
+  let optionalAttempts = 0, portraitAttempts = 0;
+  await page.route('**/media/admin-optional-missing.png', route => {
+    if (route.request().resourceType() === 'fetch') optionalAttempts++;
+    return route.fulfill({ status: 404, body: 'Missing optional image' });
+  });
+  await page.route('**/media/portrait/porc-des-bas-fond.jpg?spawn-retry', route => {
+    if (route.request().resourceType() === 'fetch' && ++portraitAttempts === 1) {
+      return route.fulfill({ status: 503, body: 'Temporary failure' });
+    }
+    return route.continue();
+  });
+  const resourceResult = await page.evaluate(async () => {
+    const E = await import('/js/entities/runtime.js');
+    const {createEntityIngame} = await import('/js/entities/spawn.js');
+    const {cachedResourceImage} = await import('/js/data/loaderList.js');
+    const image = new Image(); image.id = 'optional-test-image'; image.src = '/media/admin-optional-missing.png';
+    document.getElementById('admin-entity-form').append(image);
+    const template = structuredClone(E.entitesNestUp.find(entity => entity.serial === 7));
+    template.portrait += '?spawn-retry';
+    const entity = await createEntityIngame(template, {side: 'A', position: 'hex_8'});
+    return {serial:entity.serial, position:entity.position, count:E.entites.length,
+      portraitLoaded:!!cachedResourceImage(template.portrait), rendered:!!document.getElementById(`Box_Entite_${entity.id}`)};
+  });
+  assert.deepEqual(resourceResult, {serial:7, position:'hex_8', count:1, portraitLoaded:true, rendered:true});
+  assert.equal(optionalAttempts, 2, 'An unavailable optional image is retried once without cancelling the spawn');
+  assert.equal(portraitAttempts, 2, 'A temporary resource failure recovers on the final retry');
+  checks.push('Admin entity creation survives an unavailable UI image and retries a temporary portrait failure once');
+  await page.locator('#optional-test-image').evaluate(node => node.remove());
+  await reset();
+  const missingSprite = await page.evaluate(async () => {
+    const E = await import('/js/entities/runtime.js');
+    const {createEntityIngame} = await import('/js/entities/spawn.js');
+    const template = structuredClone(E.entitesNestUp.find(entity => entity.serial === 7));
+    template.sprite = '/media/admin-required-missing.png';
+    try { await createEntityIngame(template, {side:'A',position:'hex_8'}); return {unexpected:true}; }
+    catch (error) { return {error:error.message, count:E.entites.length,
+      boxes:document.querySelectorAll('#hexGrid [id^="Box_Entite_"]').length,
+      occupied:document.getElementById('hex_8').classList.contains('occupied')}; }
+  });
+  assert.match(missingSprite.error, /Sprite non chargé/);
+  assert.equal(missingSprite.count, 0); assert.equal(missingSprite.boxes, 0); assert.equal(missingSprite.occupied, false);
+  checks.push('A missing required sprite still rejects the spawn without a ghost entity or occupied cell');
+  assert.deepEqual(misplacedItemLookups, [], 'Admin spawn payloads never enter item lookup');
+  checks.push('Admin drops bypass inventory item lookup, including the text/plain fallback');
   assert.deepEqual(errors, []);
   await writeFile(resolve(output, 'report.json'), JSON.stringify({ checks }, null, 2));
   console.log(`PASS ${checks.length} drag/drop scenarios`);

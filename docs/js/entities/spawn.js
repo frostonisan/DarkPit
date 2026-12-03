@@ -96,7 +96,16 @@ export function spawnEntiteIngame(entity, options = {}) {
 }
 async function spawnEntiteIngameInternal(entity, options) {
     if (!entity) throw new Error('Aucune entité fournie.');
-    await prepareLevelResources(collectEntityResources(entity));
+    // Match level loading: retry unavailable media once, without cancelling a
+    // spawn for an unrelated UI image. spriteReady below still validates the
+    // entity's required sprite and rolls back an unusable visual.
+    const resourceErrors = await prepareLevelResources(collectEntityResources(entity), {allowFailures: true});
+    if (resourceErrors.length) {
+        const failures = await prepareLevelResources(new Set(resourceErrors.map(error => error.resourceKey)),
+            {allowFailures: true, retryOnly: true});
+        if (failures.length) console.warn('[EntitySpawn] Ressources ignorées après la dernière tentative :',
+            failures.map(error => error.message));
+    }
 
     entity.id ||= generateUniqueID();
 
