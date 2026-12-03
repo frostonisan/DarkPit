@@ -539,6 +539,22 @@ let codexColumn4 = document.createElement('div');
 
   const sections = ['Profil', 'Attaques', 'Stats', 'Soul', 'Informations'];
   let informationMode = 'history';
+  codexDiv.addEventListener('click', event => {
+    const link = event.target.closest('[data-profile-destination]');
+    if (!link || !codexDiv.contains(link)) return;
+    const mode = link.dataset.profileDestination;
+    if (mode === 'combat') {
+      informationMode = 'combat';
+      showSection('Informations');
+    } else {
+      setCodexSubstatMode(mode);
+      showSection('Stats');
+    }
+    // Explicit navigation wins over the previous subtab restored on this frame.
+    requestAnimationFrame(() => {
+      if (codexDiv.isConnected) codexDiv.querySelector(`.section-content .codex-substat-toggle [data-mode="${mode}"]`)?.click();
+    });
+  });
     let codexColumn3 = document.createElement('div');
     codexColumn3.className = 'codex-colomn-3';
 function getActiveCodexInnerSection(codexColumn2) {
@@ -731,7 +747,7 @@ if (section === "Informations") {
   // PROFIL
   // =========================
   if (section === "Profil") {
-	resetCodexColumn1(codexColumn1);
+    if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
     ensureDirectEntityView(codexColumn1, entite);
     toggleCodexSideColumns(section, codexColumn1, entite, { onOpenAttack: openCodexAttackDetail });
 
@@ -795,16 +811,16 @@ if (section === "Informations") {
 // STATS 
 // =========================
 if (section === "Stats") {
-  resetCodexColumn1(codexColumn1);
-  removeDirectEntityView(codexColumn1);
-
-  // ✅ 1) Dans Stats, on veut le menu de Soul en colonne 1
-  toggleCodexSideColumns("Stats", codexColumn1, entite, { onOpenAttack: openCodexAttackDetail });
+  if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
+  ensureDirectEntityView(codexColumn1, entite);
+  toggleCodexSideColumns("Profil", codexColumn1, entite);
 
   const statsBlock = document.createElement("div");
   statsBlock.className = "codex-attack-stat-block";
   const subStatToggle = document.createElement("div");
-  subStatToggle.className = "codex-substat-toggle codex-substat-tabs-vertical";
+  subStatToggle.className = "codex-substat-toggle codex-stats-tabs";
+  subStatToggle.setAttribute('role', 'group');
+  subStatToggle.setAttribute('aria-label', 'Statistiques, Umbras et détails de l’entité');
 
   const statTab = createCodexSubstatTab({
     mode: "stat",
@@ -820,7 +836,14 @@ if (section === "Stats") {
     text: ""
   });
 
-  subStatToggle.append(statTab, umbraTab);
+  const detailsTab = createCodexSubstatTab({ mode: 'details', iconClass: 'codex-stat', title: 'Voir les détails de l’entité' });
+  statTab.append('Statistiques');
+  umbraTab.append('Umbras');
+  detailsTab.append('Détails');
+  subStatToggle.append(statTab, umbraTab, detailsTab);
+  const detailsPanel = document.createElement('div');
+  detailsPanel.className = 'codex-stats-details';
+  detailsPanel.hidden = true;
 
   const subStatContainer = document.createElement("div");
 subStatContainer.className = "codex-substat-container codex-substat-panel codex-substat-panel--umbra";
@@ -829,12 +852,17 @@ subStatContainer.dataset.entityId = entite.id;
 const setStatsPanelMode = (mode) => {
   const isStat = mode === "stat";
   const isUmbra = mode === "umbra";
+  const isDetails = mode === 'details';
 
   // Build only the requested view, using the latest entity on its first visit.
   entite = getCurrentCodexEntity(getBoundHelperEntity(codexDiv) || entite);
   bindHelperEntity(codexDiv, entite);
   if (isStat && !statsBlock.firstElementChild) buildStatsPanel();
   if (isUmbra && !subStatContainer.firstElementChild) renderCodexUmbraSubstatPanel(subStatContainer, entite);
+  detailsPanel.hidden = !isDetails;
+  if (isDetails && !detailsPanel.firstElementChild) {
+    createStatsSubmenu(detailsPanel, entite, { onOpenAttack: openCodexAttackDetail, horizontal: true });
+  }
 
   codexColumn3.classList.toggle("stat", isStat);
   codexColumn3.classList.toggle("umbra", isUmbra);
@@ -842,14 +870,18 @@ const setStatsPanelMode = (mode) => {
   statsBlock.style.display = isStat ? "" : "none";
   subStatContainer.style.display = isUmbra ? "" : "none";
 
-  [statTab, umbraTab].forEach(tab => {
+  [statTab, umbraTab, detailsTab].forEach(tab => {
     tab.classList.toggle("active", tab.dataset.mode === mode);
+    tab.setAttribute('aria-pressed', String(tab.dataset.mode === mode));
   });
 
-  setCodexSubstatMode(mode);
+  // The navigation memory already restores the active tab per entity.
+  // Keep the existing saved choice between statistics and Umbras unchanged.
+  if (!isDetails) setCodexSubstatMode(mode);
 };
   statTab.addEventListener("click", () => setStatsPanelMode("stat"));
   umbraTab.addEventListener("click", () => setStatsPanelMode("umbra"));
+  detailsTab.addEventListener('click', () => setStatsPanelMode('details'));
 
   function buildStatsPanel() {
   const statTitleAttribut = goldTitle('Attributs', 'p');
@@ -1325,6 +1357,7 @@ bindCodexStatGroupToggles(allStatBlock, statTitleStats, entite.id);
 sectionDiv.appendChild(subStatToggle);
 sectionDiv.appendChild(subStatContainer);
 sectionDiv.appendChild(statsBlock);
+sectionDiv.appendChild(detailsPanel);
 
 setStatsPanelMode(getCodexSubstatMode());
 }
@@ -1333,10 +1366,10 @@ setStatsPanelMode(getCodexSubstatMode());
   // ATTAQUES
   // =========================
 if (section === 'Attaques') {
-    resetCodexColumn1(codexColumn1);
+    if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
+    ensureDirectEntityView(codexColumn1, entite);
     const attackContext = document.createElement('div');
     attackContext.className = 'codex-attack-context';
-    codexColumn1.appendChild(attackContext);
     toggleCodexSideColumns(section, codexColumn1, entite, { onOpenAttack: openCodexAttackDetail });
     const entityName = document.createElement('div');
     entityName.className = 'codex-attacks-entity-name';

@@ -30,7 +30,7 @@ try {
   const reports = await page.evaluate(async () => {
     const ui = await import("/js/ui/codex/index.js"), _ui = await import("/js/ui/attacks.js"), _ui2 = await import("/js/ui/inventory.js");
     const { attackDetails } = await import('/js/data/attackList.js');
-    const { entitesNestUp, entites } = await import("/js/entities/runtime.js");
+    const { entitesNestUp, entites, recomputeEntityStats } = await import("/js/entities/runtime.js");
     const { getAttackNatureRules, readAttackDefinitionsForEntity, isAttackSublime } = await import("/js/combat/attackResolution.js");
     const check = (ok, label) => { if (!ok) throw Error(label); reports.push(label); };
     const reports = [];
@@ -51,6 +51,7 @@ try {
     check([...codex.querySelectorAll('.codex-inner-menu')].map(node => node.textContent).join('|') === 'Profil|Attaques|Stats|Soul|Informations', 'Attack tab appears immediately after Profile');
 
     codex.querySelector('.codex-profil').parentElement.click();
+    const profileEntityView = codex.querySelector(':scope > .codex-colomn-1 .codex-entity-view');
     let profileOverview = codex.querySelector('.section-content.profil .attack-readonly-overview');
     check(profileOverview?.querySelectorAll('.attack-details').length === 2
       && profileOverview.querySelectorAll('.attack-description-wrapper').length === 2
@@ -64,6 +65,8 @@ try {
     check(codex.classList.contains('section-attaques')
       && codex.querySelector('.section-content.attaques .attack-details').dataset.attackKey === profileTargetKey,
       'Profile Detail opens the matching attack in the dedicated tab');
+    check(codex.querySelector(':scope > .codex-colomn-1 .codex-entity-view') === profileEntityView,
+      'Profile portrait, equipment and resources remain mounted when opening Attacks');
     codex.querySelector('.codex-profil').parentElement.click();
     profileOverview = codex.querySelector('.section-content.profil .attack-readonly-overview');
     const profileSocket = profileOverview.querySelector('.attack-essence-socket');
@@ -83,6 +86,10 @@ try {
     check(!document.querySelector('.attack-essence-popup-backdrop'), 'Closing the socket popup removes its backdrop');
 
     codex.querySelector('.codex-stat').parentElement.click();
+    check(codex.querySelector(':scope > .codex-colomn-1 .codex-entity-view')
+      && !codex.querySelector(':scope > .codex-colomn-1 .codex-colomn-5'), 'Stats retains the shared profile rail');
+    check(!codex.querySelector('.codex-stats-details .codex-colomn-5'), 'Auxiliary statistics are only built on opening Details');
+    codex.querySelector('.codex-substat-tab--details').click();
     codex.querySelector('.codex-colomn-5 .codex-picto-menu-entity.picto-attack').click();
     const statsOverview = codex.querySelector('.codex-colomn-5 .attack-readonly-overview--stats');
     check(statsOverview && statsOverview.querySelector('.attack-submenu-infos')
@@ -103,9 +110,8 @@ try {
     check(!codex.querySelector('.codex-colomn-3').classList.contains('stat'), 'Stats display modes do not leak into Attacks');
     const surface = codex.querySelector('.section-content.attaques');
     const supportCritical = codex.querySelector('.codex-attack-context .attack-critical-panel');
-    check(supportCritical?.textContent.includes('soutien ne sont pas encore définis')
-      && !supportCritical.querySelector('.attack-critical-bonus'),
-      'Support attacks do not advertise offensive critical effects');
+    check(!supportCritical && !surface.querySelector('[data-attack-property-group="criticals"]'),
+      'Support attacks do not display a critical group');
     check(surface.querySelectorAll('.attack-browser-thumb').length === 2, 'All owned attacks are listed');
     surface.querySelector('.attack-browser-thumb[data-attack-key="resurrection"] img.attack-image').click();
     check(surface.querySelector('.attack-details').dataset.attackKey === 'resurrection', 'Thumbnail opens the chosen attack');
@@ -228,14 +234,22 @@ try {
       return matches;
     });
     check(targetPictoSamples.every(Boolean), 'All six Codex target pictogram variants resolve through CSS');
-    const attackSide = codex.querySelector(':scope > .codex-colomn-1 .codex-attack-context');
+    const attackSide = surface.querySelector('.codex-attack-context');
     let sideInfos = attackSide?.querySelector('.attack-submenu-infos');
     let umbraBand = surface.querySelector('.attack-submenu-umbra');
     let umbras = umbraBand?.querySelector('.attack-umbra-panel');
-    check(attackSide && !codex.querySelector(':scope > .codex-colomn-1 .codex-entity-view'), 'Attack tab replaces the entity thumbnail with its contextual panel');
+    check(attackSide && codex.querySelector(':scope > .codex-colomn-1 .codex-profile-resources')
+      && !codex.querySelector(':scope > .codex-colomn-1 .codex-attack-context'), 'Attack tab retains the profile column and moves effects below the attack');
     check(!attackSide.querySelector('.attack-nature-overview, .attack-umbra-panel')
       && sideInfos?.querySelector('.attack-property-eyebrow')?.textContent === 'Propriétés de l’attaque',
-      'Left rail contains only the selected attack skills');
+      'Effects contain the selected attack skills');
+    check(umbras.dataset.contributionView === 'effects' && !attackSide.hidden
+      && [...umbras.querySelectorAll('.attack-contribution-switch button')].map(button => button.textContent).join('|') === 'Effets|Umbras|Stats',
+      'Effects are selected by default with Umbras and Stats alongside');
+    umbras.querySelector('[data-mode="stats"]').click();
+    check(attackSide.hidden && !umbras.querySelector('.attack-applied-stats').hidden, 'Stats hides effects');
+    umbras.querySelector('[data-mode="umbra"]').click();
+    check(attackSide.hidden && !umbras.querySelector('.attack-umbra-content').hidden, 'Umbras hides effects');
     const selectedDefinition = readAttackDefinitionsForEntity(entity).find(attack => attack.functionName === 'resurrection');
     let focusedCard = surface.querySelector('.attack-details');
     window.dispatchEvent(new CustomEvent('attackEssenceSocketUpdated', {
@@ -245,6 +259,7 @@ try {
       && surface.querySelector('.attack-submenu-umbra .attack-umbra-panel') !== umbras
       && surface.querySelector('.attack-details')?.dataset.attackKey === 'resurrection',
       'Socket update rebuilds the attack card and its affinities without losing focus');
+    check(surface.querySelector('.attack-umbra-panel').dataset.contributionView === 'umbra', 'Socket rebuild keeps the selected lower tab');
     window.dispatchEvent(new CustomEvent('attackEssenceSocketUpdated', {
       detail: { entityId: entity.id, entite: entity, attack: selectedDefinition },
     }));
@@ -252,10 +267,11 @@ try {
     sideInfos = attackSide.querySelector('.attack-submenu-infos');
     umbraBand = surface.querySelector('.attack-submenu-umbra');
     umbras = umbraBand.querySelector('.attack-umbra-panel');
+    umbras.querySelector('[data-mode="effects"]').click();
     check(sideInfos && umbras && (focusedCard.compareDocumentPosition(umbraBand) & Node.DOCUMENT_POSITION_FOLLOWING),
       'Umbra affinities form a section beneath the attack card');
     check(attackSide.querySelector('.attack-context-title')?.textContent.includes('Résurrection')
-      && sideInfos.querySelector('.attack-property-group[data-attack-property-group="criticals"] .attack-critical-panel'),
+      && !sideInfos.querySelector('.attack-property-group[data-attack-property-group="criticals"]'),
       'Attack context separates its global title from attack skills');
     check(!umbras.querySelector('.attack-umbra-title')
       && !umbras.querySelector('.attack-umbra-heading')
@@ -268,19 +284,19 @@ try {
     check(focusedCard.querySelector('.attack-image-container > .attack-progression .attack-mastery-gauge')
       && focusedCard.querySelector('.attack-essence-socket')
       && focusedCard.querySelector('.attack-more-details > .attack-timing-settings-row > .attack-more-details-reveal .timers-detail')
-      && focusedCard.querySelector('.attack-timing-settings-row > .attack-settings-panel > .attack-priority-field')
-      && focusedCard.querySelector('.attack-timing-settings-row > .attack-settings-panel > .attack-enabled-control input[role="switch"]')
+      && focusedCard.querySelector('.attack-image-container > .attack-settings-panel > .attack-priority-field')
+      && focusedCard.querySelector('.attack-heading > .attack-enabled-control input[role="switch"]')
       && !focusedCard.querySelector('.attack-umbra-panel')
-      && !surface.querySelector('.attack-submenu-infos'),
-      'Mastery stays below artwork while timings and settings stay below the right-hand description');
+      && surface.querySelector('.codex-attack-context .attack-submenu-infos'),
+      'Mastery and priorities stay below artwork, activation beside the name, timings below the description');
     const timingRow = focusedCard.querySelector('.attack-timing-settings-row').getBoundingClientRect();
     const descriptionColumn = focusedCard.querySelector('.attack-more-details').getBoundingClientRect();
-    check(Math.abs(timingRow.width - descriptionColumn.width) < 2
+    check(timingRow.width <= descriptionColumn.width + 1
       && Math.abs(timingRow.left - descriptionColumn.left) < 2
       && ['.attack-text-container', '.attack-rate-preview'].every(selector =>
         !focusedCard.querySelector(selector) ||
         focusedCard.querySelector(selector).getBoundingClientRect().bottom <= timingRow.top + 1),
-    'Timing row stays aligned with the description and below the attack information');
+    'Compact timing row stays inside the description column and below the attack information');
     const detailActivationButton = focusedCard.querySelector('.attack-image-frame > button.attack-activation-indicator');
     check(detailActivationButton
       && !focusedCard.querySelector('.attack-active-spark, .attack-active-trail')
@@ -330,7 +346,7 @@ try {
     check(attackSide.querySelector('.attack-context-title')?.textContent.includes(otherThumb.dataset.attackKey === 'soin' ? 'Soin' : 'Résurrection')
       && umbras !== umbraBand.querySelector('.attack-umbra-panel'),
       'Changing the focused attack refreshes the skills and Umbra section');
-    const supportToggle = surface.querySelector('.attack-details .attack-settings-panel input[role="switch"]');
+    const supportToggle = surface.querySelector('.attack-details .attack-heading input[role="switch"]');
     check(supportToggle.checked && supportToggle.getAttribute('aria-checked') === 'true',
       'Settings switch reflects the focused attack activation state');
     supportToggle.click();
@@ -468,6 +484,7 @@ try {
     noActiveProfile.click();
     check(codex.classList.contains('section-attaques'), 'Profile zero-active message opens attack management');
     codex.querySelector('.codex-stat').parentElement.click();
+    codex.querySelector('.codex-substat-tab--details').click();
     codex.querySelector('.codex-colomn-5 .codex-picto-menu-entity.picto-attack').click();
     const disabledStats = codex.querySelector('.codex-colomn-5 .attack-readonly-overview--stats');
     const manageAttacks = disabledStats.querySelector('.codex-attack-detail-link');
@@ -495,6 +512,43 @@ try {
     ratioEntity.attacks = ['quickAttack'];
     ratioEntity.attackDetails[0].essenceSlots = [{ color: 'red', active: true }];
     Object.assign(ratioEntity.attackDetails[0], { physicalRatio: 0, magicalRatio: 0, piercingRatio: 1 });
+    ratioEntity.baseStats = { ...ratioEntity.baseStats, criticalChance: 12 };
+    recomputeEntityStats(ratioEntity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+    for (const [label, stats, attackOptions, expected] of [
+      ['no critical source', {}, {}, false],
+      ['critical damage only', { criticalDamage: 200 }, {}, false],
+      ['autonomous chance', { criticalChance: 12 }, {}, true],
+      ['autonomous chance plus', { criticalChancePlus: 12 }, {}, true],
+      ['compatible critical Umbra', { criticalPower: 5 }, { essenceSlots: [{ color: 'yellow', active: true }] }, true],
+      ['incompatible critical Umbra', { criticalPower: 5 }, { essenceSlots: [{ color: 'blue', active: true }] }, false],
+      ['alteration cannot crit', { criticalChance: 12 }, { type: ['alteration'] }, false],
+      ['secondary nature effect cannot crit', { criticalChance: 12 }, { natureEffectSecondary: true }, false],
+      ['critical explosion can crit', { criticalChance: 12 }, { natureEffectSecondary: true, criticalExplosion: true }, true],
+      ['support cannot crit', { criticalChance: 12 }, { combatFunction: 'Support' }, false],
+    ]) {
+      const owner = structuredClone(ratioEntity);
+      owner.id += 100;
+      delete owner.attackEssenceInventory;
+      delete owner.nativeAttacks;
+      owner.baseStats = { ...owner.baseStats, criticalPower: 0, criticalChance: 0, criticalChancePlus: 0, ...stats };
+      owner.attackDetails[0] = { ...owner.attackDetails[0], ...attackOptions };
+      recomputeEntityStats(owner, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+      const view = _ui.createAttackSubmenu(owner, attackDetails, { compact: false, contextHost: document.createElement('div') });
+      check(Boolean(view.querySelector('[data-attack-property-group="criticals"]')) === expected
+        && Boolean(view.querySelector('.attack-critical-panel')) === expected
+        && view.querySelectorAll('.attack-critical-metrics > .stat-container').length === (expected ? 2 : 0),
+        `${label}: critical heading, values and explanation share eligibility`);
+      if (expected) {
+        const sheet = view.querySelector('.attack-property-sheet');
+        owner.baseStats.criticalChance = 0;
+        owner.baseStats.criticalChancePlus = 0;
+        owner.baseStats.criticalPower = 0;
+        recomputeEntityStats(owner, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+        sheet._refreshStats(owner);
+        check(!sheet.querySelector('[data-attack-property-group="criticals"]'), `${label}: removing the source removes the whole group`);
+      }
+      view._dispose();
+    }
     const ratioCodex = ui.createCodexEntityScan(ratioEntity, menu, `codex-entity_${ratioEntity.id}`);
     ratioCodex.querySelector('.codex-attacks').parentElement.click();
     const fracassRow = ratioCodex.querySelector('.codex-attack-context [data-stat="fracass"]');
@@ -769,6 +823,7 @@ try {
     && layout.menus && layout.closeClear && layout.sideReachable, JSON.stringify(layout));
   for (const width of [390, 844, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
+    let profilePanel = null;
     for (const section of ['profil', 'attacks', 'stat', 'soul', 'lore']) {
       await page.locator('.codex-entity-scan .codex-inner-menu').filter({ has: page.locator(`.codex-${section}`) }).click();
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -783,6 +838,7 @@ try {
           display: getComputedStyle(root).display,
           columnDisplay: getComputedStyle(root.querySelector('.codex-colomn-4')).display,
           sideOrder: getComputedStyle(root.querySelector('.codex-colomn-1')).order,
+          panelRect: { left: panel.left, top: panel.top, width: panel.width, height: panel.height },
           top: (menu.top - frame.top) / scale, right: (frame.right - menu.right) / scale,
           width: menu.width / scale, height: menu.height / scale,
           panelTop: (panel.top - frame.top) / scale,
@@ -796,6 +852,9 @@ try {
       assert.equal(frame.display, 'flex', `${width}px/${section}: the original Codex container is restored`);
       assert.notEqual(frame.columnDisplay, 'contents', 'Content columns keep their original boxes');
       if (section === 'soul') assert.equal(frame.sideOrder, '2', 'Soul keeps its original right-hand Umbra column');
+      if (section === 'profil') profilePanel = frame.panelRect;
+      if (section === 'attacks' || section === 'stat') assert.ok(Object.keys(profilePanel).every(key => Math.abs(profilePanel[key] - frame.panelRect[key]) < 1),
+        JSON.stringify({ width, profilePanel, attackPanel: frame.panelRect }));
       assert.ok(frame.anchoredToRoot && frame.top >= 0 && Math.abs(frame.right - 50) < 1,
         `${width}px/${section}: only the menu uses a shared anchor ${JSON.stringify(frame)}`);
       assert.ok(Math.abs(frame.top + frame.height - frame.panelTop) < 1,
@@ -813,6 +872,34 @@ try {
     }
   }
   console.log('PASS: one logical menu layout on five sections at 390, 844, 1280 and 1920px');
+  for (const width of [1920, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('.codex-inner-menu:has(.codex-stat)').click();
+    await page.locator('.section-content.stats [data-mode="details"]').click();
+    const rail = await page.locator('.section-stats > .codex-colomn-1 .codex-entity-view').elementHandle();
+    for (const picto of ['entity', 'equipment', 'attack', 'graph', 'extralife']) {
+      const tab = page.locator(`.codex-stats-detail-panel .profil-inner-menu:has(.picto-${picto})`);
+      if (!await tab.count()) continue;
+      await tab.click();
+      assert.equal(await tab.getAttribute('aria-pressed'), 'true', `${picto}: labeled detail tab is clickable`);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.ok(await rail.evaluate(node => node.isConnected), 'Detail changes preserve the shared profile rail');
+      assert.ok(await page.locator('.codex-stats-detail-panel').evaluate(root => root.scrollWidth <= root.clientWidth + 1),
+        `${width}px/${picto}: no horizontal overflow`);
+      if (picto === 'graph') assert.ok(await page.locator('.codex-graph-canvas').evaluate(canvas => canvas.width > 0 && canvas.height > 0), 'Graph is initialized after opening');
+      if (picto === 'equipment') assert.ok(await page.locator('.codex-stats-detail-panel .codex-equipment-inventory-panel').evaluate(panel =>
+        panel.querySelector('.inventory-content').getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom + 1), 'Inventory contents stay inside their panel');
+      await page.screenshot({ path: `outputs/codex-attacks-tests/stats-detail-${picto}-${width}.png` });
+    }
+    await page.locator('.codex-inner-menu:has(.codex-profil)').click();
+    await page.locator('.codex-inner-menu:has(.codex-stat)').click();
+    await page.waitForFunction(() => document.querySelector('.section-stats')?.dataset.navigationRestoring === 'false');
+    assert.equal(await page.locator('.section-content.stats [data-mode="details"]').getAttribute('aria-pressed'), 'true',
+      'Navigation memory restores the Details tab');
+    await page.locator('.section-content.stats [data-mode="stat"]').click();
+    assert.ok(await page.locator('.codex-stats-details').isHidden());
+    assert.ok(await page.locator('.section-content.stats > .codex-attack-stat-block').isVisible());
+  }
   await page.evaluate(async () => {
     const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
     document.querySelectorAll('.codex-entity-scan').forEach(node => node.remove());
@@ -853,7 +940,7 @@ try {
       theme: getComputedStyle(root).getPropertyValue('--property-accent').trim(),
     }));
     assert.ok(geometry.overflow <= 1 && geometry.rowsFit, JSON.stringify({ viewport, geometry }));
-    assert.ok(geometry.groups.every((top, index, groups) => index === 0 || top > groups[index - 1]));
+    assert.ok(geometry.groups.every(top => Math.abs(top - geometry.groups[0]) < 1), 'Effects are arranged horizontally');
     assert.equal(geometry.theme, '#ffd400');
     const restored = await sheet.evaluate(root => {
       const card = root.closest('.section-attaques').querySelector('.attack-details--codex');
@@ -866,11 +953,27 @@ try {
         framedMetrics: metrics.length === 2 && Math.abs(metrics[0].top - metrics[1].top) < 1 && metrics[0].right <= metrics[1].left,
       };
     });
-    assert.equal(restored.directAttributes, 4, 'Original vertical attack characteristics are restored');
+    assert.equal(restored.directAttributes, 4, 'All four attack characteristics remain present');
     assert.ok(restored.framedMetrics, 'Critical statistics retain their original two-column cards');
     assert.equal(restored.leftTitle, 14);
     assert.equal(restored.mainTitle, 14);
-    assert.ok(restored.values.every(size => size === 12), 'Only the smaller typography is retained');
+    assert.ok(restored.values.every(size => size === 12), 'Compact typography remains consistent');
+    const compactLayout = await sheet.evaluate(root => {
+      const card = root.closest('.section-attaques').querySelector('.attack-details--codex');
+      const rect = node => node.getBoundingClientRect();
+      const rows = [...card.querySelectorAll('.attack-text-container > .attack-attribute-row')];
+      const [role, target, range, nature] = rows.map(rect);
+      const title = rect(card.querySelector('.attack-loot-name'));
+      const control = rect(card.querySelector('.attack-heading .attack-enabled-control'));
+      return {
+        columns: Math.abs(role.top - range.top) < 1 && Math.abs(target.top - nature.top) < 1 && range.left > role.left,
+        separator: getComputedStyle(rows[0]).borderRightWidth,
+        activation: control.left >= title.right && Math.abs((control.top + control.bottom - title.top - title.bottom) / 2) < 1,
+        overflow: card.scrollWidth - card.clientWidth,
+      };
+    });
+    assert.ok(compactLayout.columns && compactLayout.separator === '1px' && compactLayout.activation && compactLayout.overflow <= 1,
+      JSON.stringify({ viewport, compactLayout }));
     await page.screenshot({ path: `outputs/codex-attacks-tests/properties-piercing-${viewport.width}.png` });
     if (viewport.width === 1812) await sheet.screenshot({ path: 'outputs/codex-attacks-tests/properties-piercing-panel.png' });
     const details = sheet.locator('.attack-critical-details');

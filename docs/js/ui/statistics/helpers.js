@@ -617,6 +617,9 @@ function readStatHelperContent(host, statKey, entity) {
     }
   }
   const purityHelper = buildAttackPurityHelper(host.closest('[data-purity-level]')?.dataset.purityLevel);
+  const suffixHost = host.closest('[data-helper-suffix]');
+  const suffix = typeof suffixHost?._readHelperSuffix === 'function'
+    ? suffixHost._readHelperSuffix() : String(suffixHost?.dataset.helperSuffix || '');
   const definition = stats.find(stat => normalizeStatKey(stat.key) === normalizeStatKey(statKey));
   if (!technicalHelpersEnabled() && !calculated.umbraPresentation && !host.dataset.statEffect && definition
     && !host.dataset.activeEffect && !host.matches('.stuff-stat-row') && !host.dataset.timingDetail) {
@@ -624,7 +627,7 @@ function readStatHelperContent(host, statKey, entity) {
   }
   return { calculated, helperHTML: (calculated?.helpContent || '')
     + sourcesHTML
-    + purityHelper + String(host.closest('[data-helper-suffix]')?.dataset.helperSuffix || '')
+    + purityHelper + suffix
     + (host.closest(LEVEL_UP_HELPER_SCOPE) ? buildImprovementHelperFooter('standard', normalizeStatKey(statKey)) : '') };
 }
 

@@ -615,7 +615,7 @@ function createUmbraFilterBar(scope) {
   return bar;
 }
 
-function createStatsSubmenu(codexColumn1, entite, { onOpenAttack = null } = {}) {
+function createStatsSubmenu(codexColumn1, entite, { onOpenAttack = null, horizontal = false } = {}) {
   let col5 = codexColumn1.querySelector('.codex-colomn-5');
   if (!col5) {
     col5 = document.createElement('div');
@@ -623,6 +623,7 @@ function createStatsSubmenu(codexColumn1, entite, { onOpenAttack = null } = {}) 
     codexColumn1.appendChild(col5);
   }
   col5.dataset.entityId = entite.id;
+  col5.classList.toggle('codex-stats-detail-panel', horizontal);
 
   // ✅ helpers life checks (number | object | array)
   const hasAtLeastOne = (v) => {
@@ -659,13 +660,16 @@ function createStatsSubmenu(codexColumn1, entite, { onOpenAttack = null } = {}) 
 
   // --- helpers submenu items ---
   function makePictoItem(pictoClass) {
-    const item = document.createElement('div');
+    const item = document.createElement(horizontal ? 'button' : 'div');
     item.className = 'profil-inner-menu';
+    if (horizontal) item.type = 'button';
 
     const picto = document.createElement('div');
     picto.className = `codex-picto-menu-entity ${pictoClass}`;
 
     item.appendChild(picto);
+    if (horizontal) item.append({ 'picto-entity': 'Profil', 'picto-equipment': 'Équipement',
+      'picto-attack': 'Attaques', 'picto-graph': 'Graphiques', 'picto-extralife': 'Résurrections' }[pictoClass]);
     return item;
   }
   // 2) sous-menu
@@ -770,6 +774,9 @@ function createStatsSubmenu(codexColumn1, entite, { onOpenAttack = null } = {}) 
   function handlePicto(pictoEl) {
     qAll('.codex-picto-menu-entity.active').forEach(n => n.classList.remove('active'));
     pictoEl.classList.add('active');
+    if (horizontal) qAll('.profil-inner-menu').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.contains(pictoEl)));
+    });
 
     const allPictos = Array.from(submenu.querySelectorAll('.codex-picto-menu-entity'));
     const idx1 = allPictos.indexOf(pictoEl) + 1;
@@ -829,7 +836,7 @@ updateProfilTitle();
 
   // délégation: un seul listener
   submenu.onclick = (e) => {
-    const picto = e.target.closest('.codex-picto-menu-entity');
+    const picto = e.target.closest('.profil-inner-menu')?.querySelector('.codex-picto-menu-entity');
     if (!picto || !submenu.contains(picto)) return;
     handlePicto(picto);
   };

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.34.1-dev — 3 décembre 2026
+## Version actuelle : 0.93.35-dev — 3 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,27 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Codex : profil partagé, attaques et statistiques — 0.93.35-dev — 3 décembre 2026
+
+Profil, Attaques et Stats conservent le portrait, les équipements et les ressources
+à gauche, avec les mêmes dimensions de panneau à droite. Sous le portrait, les
+onglets Profil, Équipement et Consommables donnent accès aux inventaires. Le résumé
+du profil répartit statistiques, Umbras et bilan de combat en colonnes, avec les
+variantes + et X et des liens vers leurs pages. Les décès restent en tête du bilan,
+suivis des cinq autres compteurs les plus élevés, classés par ordre croissant.
+
+La fiche d’attaque regroupe rôle, cible, portée et nature sur deux colonnes et place
+l’activation près du nom. Les propriétés occupent l’onglet Effets, ouvert par défaut,
+à côté d’Umbras et Stats. Le bloc Critiques exige une source de chance critique
+effective pour l’attaque et l’autorisation des règles du moteur ; il disparaît
+entièrement sinon. La page Stats reprend la colonne de profil et rassemble ses
+anciens sous-menus dans Détails, à côté de Statistiques et Umbras.
+
+Les helpers des Umbras inutilisables distinguent une essence seule, sans autre
+couleur, du nombre requis lorsque plusieurs couleurs sont présentes. Chaque essence
+est indiquée en vert si enchâssée, en jaune si disponible dans l’inventaire et en
+rouge si manquante. Les disponibilités sont relues à l’ouverture du helper.
 
 ### Profil : ressources et équipement mieux répartis — 0.93.34.1-dev — 3 décembre 2026
 

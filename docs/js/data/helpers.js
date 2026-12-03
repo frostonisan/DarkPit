@@ -2297,18 +2297,21 @@ export function buildInertEnergyHelper({ loss }) {
 return `Les ratios de l’attaque sont réduits de ${helperFigure('inerte', loss, ' %')} tant qu’elle reste Inerte. Ils retrouvent leur valeur normale dès qu’une essence est active.`;
 }
 
-export function buildAttackUmbraCompatibilityHelper({ entry, showMissingRequirement, colorNames, escape }) {
-      const equipmentOnly = !entry.compatible && entry.equipment > 0;
-      let compatibilityHelper = '';
-      if (!entry.usable && showMissingRequirement) {
-        const missing = Math.max(0, entry.tier - entry.count);
-        const requirement = `${missing} essence${missing > 1 ? 's' : ''} supplémentaire${missing > 1 ? 's' : ''} de ${colorNames[entry.color]} dans cette attaque, ou une attaque pure de cette couleur.`;
-        compatibilityHelper = `<div class="separation-line golden"></div><strong>Manquant pour utiliser :</strong><br>${escape(requirement)}`;
-      } else if (equipmentOnly) {
-        compatibilityHelper = `<div class="separation-line golden"></div>Pour cette attaque, seule la contribution accordée par l'équipement est active.`;
-      }
-
-return compatibilityHelper;
+export function buildAttackUmbraCompatibilityHelper({ entry, available = 0, spriteClass = '' }) {
+  if (!entry.usable) {
+    const color = { red: 'rouge', blue: 'bleue', yellow: 'jaune' }[entry.color];
+    const states = { socketed: ['✓', 'Enchâssée'], available: ['•', 'Disponible, non enchâssée'], missing: ['×', 'Manquante'] };
+    const lines = count => Array.from({ length: count }, (_, index) => {
+      const state = index < entry.count ? 'socketed' : index < entry.count + available ? 'available' : 'missing';
+      const [symbol, label] = states[state];
+      return `<li data-requirement-state="${state}"><span class="attack-umbra-requirement-status" aria-hidden="true">${symbol}</span><span class="picto-stat ${escapeEssenceAttribute(spriteClass)}" aria-hidden="true"></span><span>1 essence ${color}</span><small>${label}</small></li>`;
+    }).join('');
+    const pureOption = entry.tier > 1
+      ? `<div class="attack-umbra-requirement-condition">Une essence seule, sans autre couleur :</div><ul data-requirement-route="pure">${lines(1)}</ul><div class="attack-umbra-requirement-condition">Ou ${entry.tier} essences ${color}s si d’autres couleurs sont présentes :</div>` : '';
+    return `<div class="attack-umbra-requirements"><div class="separation-line golden"></div><strong>Nécessite :</strong>${pureOption}<ul data-requirement-route="mixed">${lines(entry.tier)}</ul></div>`;
+  }
+  return !entry.compatible && entry.equipment > 0
+    ? `<div class="separation-line golden"></div>Pour cette attaque, seule la contribution accordée par l'équipement est active.` : '';
 }
 
 export function buildAttackActivationHelper(enabled) {

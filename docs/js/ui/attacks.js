@@ -59,7 +59,7 @@ import { calculateStatsDisplay } from "./statistics/details.js";
 import { saveEntityAttackSelection } from "../storage/entityStorage.js";
 import { resolveAttackEffects, describeAttackEffect, EFFECT_TYPES } from "../data/attackEffects.js";
 import { normArr } from "../combat/vitals.js";
-import { createAttackEssenceSocketsElement } from "../items/essences.js";
+import { createAttackEssenceSocketsElement, getAttackEssenceAvailabilityForSlot, getEssenceItemDefinition } from "../items/essences.js";
 import {
   getCodexFocusedAttackKey,
   setCodexFocusedAttackKey,
@@ -764,17 +764,20 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
     timingSettingsRow.className = 'attack-timing-settings-row';
     const settings = document.createElement('section');
     settings.className = 'attack-settings-panel';
-    const settingsTitle = document.createElement('div');
-    settingsTitle.className = 'attack-settings-title';
-    settingsTitle.textContent = 'Paramètres';
-    settings.appendChild(settingsTitle);
     const activationControl = progressionView?.querySelector(':scope > .attack-enabled-control');
-    if (activationControl) settings.appendChild(activationControl);
-    if (!descriptionOnly) timingSettingsRow.append(attackMoreDetailsReveal, settings);
-    else timingSettingsRow.appendChild(settings);
-    attackMoreDetails.appendChild(timingSettingsRow);
+    const title = attackMoreDetails.querySelector(':scope > .attack-loot-name');
+    const heading = document.createElement('div');
+    heading.className = 'attack-heading';
+    title.replaceWith(heading);
+    heading.append(title);
+    if (activationControl) heading.append(activationControl);
+    if (!descriptionOnly) {
+      timingSettingsRow.append(attackMoreDetailsReveal);
+      attackMoreDetails.appendChild(timingSettingsRow);
+    }
     attackDetailsColumn.appendChild(attackImageContainer);
     if (progressionView) attackImageContainer.appendChild(progressionView);
+    attackImageContainer.appendChild(settings);
   } else if (fromMulti) {
     attackMoreDetails.prepend(attackImageContainer);
   } else {
@@ -1386,7 +1389,7 @@ function createAttackReadOnlyOverview(entite, { variant = 'profile', onOpenAttac
   return wrapper;
 }
 
-function createAttackSubmenu(entite, attackDetails, { compact = true, contextHost = null } = {}) {
+function createAttackSubmenu(entite, attackDetails, { compact = true, contextHost = null, contributionMode = 'effects' } = {}) {
   const wrapper = document.createElement('div'); wrapper.className = 'sub-menu-stat attack-submenu';
   wrapper.dataset.entityId = String(entite.id);
   wrapper.dataset.normalTitle = compact ? "Statistiques d'attaque"
@@ -1418,10 +1421,11 @@ function createAttackSubmenu(entite, attackDetails, { compact = true, contextHos
   if (umbraHost) umbraHost.className = 'attack-submenu-umbra';
   const renderContext = (selected, owner = entite) => {
     if (!contextHost) return false;
+    const mode = umbraHost.querySelector('.attack-umbra-panel')?.dataset.contributionView || contributionMode;
     const infos = createAttackSubmenuInfos(owner, attackDetails, { compact, attack: selected, grouped: true });
     contextHost.replaceChildren();
     if (infos) contextHost.appendChild(infos);
-    umbraHost.replaceChildren(createAttackUmbraPanel(owner, selected, { showMissingRequirement: true }));
+    umbraHost.replaceChildren(createAttackUmbraPanel(owner, selected, { effectsPanel: contextHost, initialMode: mode }));
     return true;
   };
   const onEssenceUpdate = ({ type, detail }) => {
@@ -1432,7 +1436,8 @@ function createAttackSubmenu(entite, attackDetails, { compact = true, contextHos
     if (type === 'selectedArmyAUpdated' && detail?.source !== 'essenceur') return;
     if (String(detail?.entityId) !== String(entite.id)
         || attackSelectionKey(detail.attack) !== attackSelectionKey(wrapper._attack)) return;
-    const replacement = createAttackSubmenu(detail.entite || entite, attackDetails, { compact, contextHost });
+    const replacement = createAttackSubmenu(detail.entite || entite, attackDetails, { compact, contextHost,
+      contributionMode: umbraHost?.querySelector('.attack-umbra-panel')?.dataset.contributionView || contributionMode });
     wrapper._dispose();
     wrapper.replaceWith(replacement);
   };
@@ -1751,12 +1756,14 @@ function appendRangeDamageAdvantage(frag, entite) {
   );
 }
 
-function appendCriticalAdvantages(frag, entite, attack) {
-  if (!getAttackResolutionFlags(attack).canCrit || calculateCritTotalChance(entite) <= 0) return;
+function appendAttackCriticals(frag, entite, attack) {
+  if (getAttackCombatFunctionClass(attack) === 'Support'
+    || !getAttackResolutionFlags(attack).canCrit || calculateCritTotalChance(entite) <= 0) return;
   for (const [stat, label, calculatorName] of [
     ['criticalChance', 'Chance de critique :', 'calculateCritTotalChance'],
     ['criticalDamage', 'Supplément critique :', 'calculateCritDamageBonus'],
   ]) frag.appendChild(createFullStatDom({ stat, label, value: '${value} %', entite, calculatorName }));
+  frag.append(createAttackCriticalPanel(entite, attack));
 }
 
 function appendSharedRangeAdvantages(frag, entite, flags = {}, timingReduc = {}) {
@@ -1793,8 +1800,7 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   if (getAttackNatureRules(actualAttack).isInert) {
     frag.append(createAttackNatureSignature(entite, actualAttack));
     if (r === 'range') appendRangeDamageAdvantage(frag, createAttackStatView(entite, actualAttack));
-    appendCriticalAdvantages(frag, createAttackStatView(entite, actualAttack), actualAttack);
-    frag.append(createAttackCriticalPanel(entite, actualAttack));
+    appendAttackCriticals(frag, createAttackStatView(entite, actualAttack), actualAttack);
     return frag;
   }
   entite = createAttackStatView(entite, actualAttack);
@@ -1808,7 +1814,6 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   }
 
   appendSharedRangeAdvantages(frag, entite, flags, timingReduc);
-  appendCriticalAdvantages(frag, entite, actualAttack);
   if (flags.isRange && getAttackNatureRules(actualAttack).key === 'prism') {
     frag.appendChild(createFullStatDom({ stat: 'rangeAttack', label: 'Malus de distance :', value: 'Aucun', entite }));
   }
@@ -1857,7 +1862,7 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   });
   const signature = createAttackNatureSignature(entite, actualAttack);
   if (signature) frag.append(signature);
-  frag.append(createAttackCriticalPanel(entite, actualAttack));
+  appendAttackCriticals(frag, entite, actualAttack);
   return frag;
 }
 
@@ -2076,8 +2081,6 @@ function createCooldownWaitView(entity) {
 
 const views = new WeakMap();
 
-const colorNames = { red: 'Force', blue: 'Intelligence', yellow: 'Agilité' };
-
 function attachHelper(node, key, html, entity, attack) {
   node.dataset.stat = key;
   node.dataset.hover = 'true';
@@ -2172,7 +2175,9 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
   const controls = document.createElement('div');
   controls.className = 'attack-contribution-switch';
   controls.setAttribute('role', 'group');
-  controls.setAttribute('aria-label', 'Afficher les Umbras ou les statistiques appliquées à cette attaque');
+  const effects = options.effectsPanel;
+  controls.setAttribute('aria-label', effects ? 'Afficher les effets, les Umbras ou les statistiques de cette attaque'
+    : 'Afficher les Umbras ou les statistiques appliquées à cette attaque');
   const umbras = createAttackUmbraList(entity, attack, options);
   let statistics = null;
   const buttons = [];
@@ -2196,26 +2201,28 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
       panel.append(statistics);
     }
     panel.dataset.contributionView = mode;
+    if (effects) effects.hidden = mode !== 'effects';
     umbras.hidden = mode !== 'umbra';
     if (statistics) statistics.hidden = mode !== 'stats';
     buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
   };
-  for (const [mode, label] of [['umbra', 'Umbras'], ['stats', 'Stats']]) {
+  for (const [mode, label] of [...(effects ? [['effects', 'Effets']] : []), ['umbra', 'Umbras'], ['stats', 'Stats']]) {
     const button = document.createElement('button');
     button.type = 'button'; button.dataset.mode = mode; button.textContent = label;
     button.addEventListener('click', () => {
-      attackContributionMode = mode;
+      if (!effects) attackContributionMode = mode;
       closeOpenHelpers();
       select(mode);
     });
     buttons.push(button); controls.append(button);
   }
   panel.append(controls, umbras);
-  select(attackContributionMode);
+  if (effects) panel.append(effects);
+  select(options.initialMode || (effects ? 'effects' : attackContributionMode));
   return panel;
 }
 
-function createAttackUmbraList(entity, attack, { availableOnly = false, showMissingRequirement = false } = {}) {
+function createAttackUmbraList(entity, attack, { availableOnly = false } = {}) {
   const panel = document.createElement('div');
   panel.className = 'attack-umbra-content';
   const entries = getAttackUmbraAccess(entity, attack).filter(entry => entry.owned > 0);
@@ -2275,8 +2282,19 @@ function createAttackUmbraList(entity, attack, { availableOnly = false, showMiss
       row.append(label);
 
       const normalHelper = calculateStatsDisplay(entry.key, attackView)?.helpContent || '';
-      const compatibilityHelper = buildAttackUmbraCompatibilityHelper({ entry, showMissingRequirement, colorNames, escape });
-      attachHelper(row, entry.key, `${normalHelper}${statSourcesHelper(entity, entry.key)}${compatibilityHelper}`, entity, attack);
+      attachHelper(row, entry.key, `${normalHelper}${statSourcesHelper(entity, entry.key)}`, entity, attack);
+      if (!entry.compatible) {
+        // Read stock only when the helper opens, including after an inventory change.
+        // The callback belongs to this row and disappears with the attack view.
+        row.dataset.helperSuffix = '';
+        row._readHelperSuffix = () => {
+          const owner = getBoundHelperEntity(row) || entity;
+          const stock = !entry.usable ? getAttackEssenceAvailabilityForSlot(owner, attack) : null;
+          return buildAttackUmbraCompatibilityHelper({ entry,
+            available: (stock?.linked[entry.color] || 0) + (stock?.universal[entry.color] || 0),
+            spriteClass: getEssenceItemDefinition(entry.color).spriteClass });
+        };
+      }
       list.append(row);
     }
 

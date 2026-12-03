@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const requirementsOnly = process.argv.includes('--requirements-only');
 const root = resolve('docs');
 const mime = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.gif': 'image/gif' };
 const server = createServer(async (req, res) => {
@@ -17,17 +18,18 @@ const server = createServer(async (req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const browser = await chromium.launch({ headless: true, channel: 'msedge' });
 try {
-  const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } });
+  const page = await browser.newPage({ viewport: { width: 1100, height: 1000 },
+    ...(requirementsOnly ? { hasTouch: true, isMobile: true } : {}) });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
-  const reports = await page.evaluate(async () => {
+  const reports = await page.evaluate(async (requirementsOnly) => {
     const mastery = await import("/js/combat/attackResolution.js");
     const affinity = await import("/js/combat/statistics.js");
     const selection = await import("/js/combat/attackResolution.js");
     const resolution = await import("/js/combat/attackResolution.js");
     const essence = await import("/js/items/essences.js");
-    const { resetEntityAttackEssences } = await import("/js/items/essenceInventory.js");
+    const { resetEntityAttackEssences, createLinkedEssenceItem } = await import("/js/items/essenceInventory.js");
     const { attackDetails: catalog } = await import('/js/data/attackList.js');
     const { enrichEntityStats, recomputeEntityStats, entites } = await import("/js/entities/runtime.js");
     const { getStatSystemResult } = await import("/js/entities/statSystem.js");
@@ -230,11 +232,71 @@ try {
     check(getComputedStyle(rows[firstUnavailable].querySelector('span')).color === 'rgb(133, 133, 133)'
       && getComputedStyle(rows[firstUnavailable].querySelector('.picto-stat')).filter !== 'none',
       'Incompatible umbras render in grey');
-    check(!rows[firstUnavailable].dataset.helperText.includes('Manquant pour utiliser'),
-      'Generic Umbra panels keep the normal helper without submenu-only requirements');
-    const submenuPanel = progressionUI.createAttackUmbraPanel(owner, mixed, { showMissingRequirement: true });
-    check(submenuPanel.querySelector('.attack-umbra-entry.is-unavailable')?.dataset.helperText.includes('Manquant pour utiliser :'),
-      'Attack submenu appends the missing essence requirement to inactive Umbra helpers');
+    check(rows[firstUnavailable]._readHelperSuffix().includes('Nécessite :'),
+      'Every unavailable Umbra exposes its requirements in the attack helper');
+    const submenuPanel = progressionUI.createAttackUmbraPanel(owner, mixed);
+    check(submenuPanel.querySelector('.attack-umbra-entry.is-unavailable')?._readHelperSuffix().includes('Nécessite :'),
+      'Attack submenu and attack card share the same requirement helper');
+
+    const storage = await import('/js/storage/gameStorage.js');
+    const { closeOpenHelpers } = await import('/js/ui/statistics/helpers.js');
+    const playerSaveBeforeRequirements = storage.loadFromLocalStorage('PlayerSave', {});
+    const requirementOwner = fixture(['hybridalDamage']);
+    requirementOwner.baseStats.bloodFury = 10;
+    recomputeEntityStats(requirementOwner, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+    const requirementAttack = requirementOwner.attackDetails[0];
+    const requirementCard = _ui.AttackDetailInfos(requirementAttack, requirementOwner);
+    surface.append(requirementCard);
+    const requirementRow = requirementCard.querySelector('.attack-umbra-entry[data-stat="bloodFury"]');
+    const openRequirements = async () => {
+      closeOpenHelpers();
+      requirementRow.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      await sleep(100);
+      const helper = document.querySelector('.stat-hover[data-stat="bloodFury"]');
+      check(helper?.textContent.includes('Nécessite :'), 'The actually displayed player helper retains requirements after its description is rebuilt');
+      return [...helper.querySelectorAll('[data-requirement-route="mixed"] [data-requirement-state]')].map(node => node.dataset.requirementState);
+    };
+    check((await openRequirements()).join() === 'socketed,missing,missing',
+      'One socketed red essence satisfies only one of the three mixed-attack requirements');
+    const freeRed = createLinkedEssenceItem(requirementOwner.id, 'red', { origin: 'requirement-test' });
+    requirementOwner.attackEssenceInventory.linkedItems.push(freeRed);
+    check((await openRequirements()).join() === 'socketed,available,missing',
+      'One free linked essence turns exactly one missing requirement yellow without rebuilding the attack card');
+    const colors = [...document.querySelectorAll('.stat-hover [data-requirement-route="mixed"] [data-requirement-state]')].map(node => getComputedStyle(node).color);
+    check(colors.join('|') === 'rgb(131, 217, 139)|rgb(240, 200, 94)|rgb(242, 121, 121)',
+      'Requirements actually render green, yellow and red');
+    const requirements = document.querySelector('.stat-hover .attack-umbra-requirements');
+    check(requirements.textContent.includes('Une essence seule, sans autre couleur')
+      && requirements.textContent.includes('Ou 3 essences rouges si d’autres couleurs sont présentes')
+      && requirements.querySelectorAll('[data-requirement-route="pure"] li').length === 1
+      && requirements.querySelectorAll('[data-requirement-route="mixed"] li').length === 3,
+      'A single pure essence is the first alternative; three essences are required only with other colors');
+    for (const [key, color, tier] of [['ambidextry', 'yellow', 3], ['bloodFury', 'red', 3], ['brutality', 'red', 2]]) {
+      for (const [slots, compatible] of [
+        [[color], true], [[color, 'blue'], false], [[...Array(tier).fill(color), 'blue'], true],
+      ]) {
+        const access = affinity.getAttackUmbraAccess(owner, { ...mixed, essenceSlots: slots.map(color => ({ color })) })
+          .find(entry => entry.key === key);
+        check(access.compatible === compatible, `${key}: ${slots.join('/')} follows pure-or-tier essence access`);
+      }
+    }
+    essence.grantEssencesToInventory({ red: 1 }, { origin: 'requirement-test' });
+    check((await openRequirements()).join() === 'socketed,available,available',
+      'A newly acquired universal essence is available to the requirement helper immediately');
+    storage.setAdminMode(true);
+    check((await openRequirements()).join() === 'socketed,available,available', 'Admin helpers retain the same essence requirements');
+    storage.setAdminMode(false);
+    storage.saveToLocalStorage('PlayerSave', playerSaveBeforeRequirements);
+    closeOpenHelpers();
+    if (requirementsOnly) {
+      card.remove();
+      requirementCard.id = 'umbra-requirement-card';
+      // Keep the fixture under the game's viewport so the real helper layer
+      // appears above it, including automatic landscape on mobile.
+      document.getElementById('game-shell').appendChild(host);
+      return reports;
+    }
+    requirementCard.remove();
     const gauge = card.querySelector('.attack-mastery-gauge');
     gauge.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     await sleep(120);
@@ -478,8 +540,29 @@ try {
       }
     } finally { Math.random = currentRandom; effects.clearAttackNatureEffects(); }
     return reports;
-  });
+  }, requirementsOnly);
   await mkdir('outputs/mastery-tests', { recursive: true });
+  if (requirementsOnly) {
+    for (const [name, viewport] of [['desktop', { width: 1100, height: 1000 }], ['mobile', { width: 390, height: 950 }]]) {
+      await page.setViewportSize(viewport);
+      await page.mouse.move(10, 10);
+      await page.evaluate(() => document.querySelectorAll('.stat-hover').forEach(node => node.remove()));
+      await page.locator('#umbra-requirement-card .attack-umbra-entry[data-stat="bloodFury"]').hover();
+      const helper = page.locator('.stat-hover[data-stat="bloodFury"]');
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover[data-stat="bloodFury"]')).opacity) >= 0.99);
+      const box = await helper.boundingBox();
+      assert.ok(box && box.x >= 0 && box.x + box.width <= viewport.width + 1
+        && box.y >= 0 && box.y + box.height <= viewport.height + 1, `${name}: requirement helper stays on screen`);
+      assert.equal(await helper.evaluate(node => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1), false,
+        `${name}: requirement helper has no scrolling`);
+      assert.deepEqual(await helper.locator('[data-requirement-route="mixed"] [data-requirement-state]').evaluateAll(nodes => nodes.map(node => node.dataset.requirementState)),
+        ['socketed', 'available', 'missing']);
+      await page.screenshot({ path: `outputs/mastery-tests/${name}-requirements.png` });
+      await helper.screenshot({ path: `outputs/mastery-tests/${name}-requirements-helper.png` });
+    }
+    assert.deepEqual(errors, []);
+    console.log(`PASS: ${reports.length} affinity / requirement checks and desktop/mobile helper layout`);
+  } else {
   await page.mouse.move(10, 10);
   await page.evaluate(() => document.querySelectorAll('.stat-hover').forEach(node => node.remove()));
   await page.screenshot({ path: 'outputs/mastery-tests/desktop.png' });
@@ -496,4 +579,5 @@ try {
   assert.deepEqual(errors, []);
   console.log(reports.join('\n'));
   console.log(`PASS: ${reports.length + 3} mastery / affinity / UI checks`);
+  }
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

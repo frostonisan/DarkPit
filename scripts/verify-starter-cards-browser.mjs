@@ -292,6 +292,16 @@ try {
     await page.screenshot({ path: resolve(output, `${name}-codex.png`) });
     await page.locator('.codex-entity-list img').first().click();
     await page.locator('.codex-profile-history').waitFor();
+    await page.evaluate(async () => {
+      const { loadFromLocalStorage, saveToLocalStorage } = await import('/js/storage/gameStorage.js');
+      const { refreshCodexProfileSummary } = await import('/js/ui/codex/profile.js');
+      const army = loadFromLocalStorage('selectedArmyA');
+      Object.assign(army[0], { deaths: 7, kills: 3, totalDamage: 1100, totalHeal: 700,
+        resurrections: 11, overkills: 13, extraLivesUsed: 17, battlesFought: 23 });
+      army[0].combatDetails = { ...army[0].combatDetails, damageReceived: 900, healingReceived: 5 };
+      saveToLocalStorage('selectedArmyA', army);
+      refreshCodexProfileSummary(army[0]);
+    });
     const profile = await page.evaluate(async () => {
       const { screenEffectRect } = await import('/js/ui/viewport.js');
       const { getSafe } = await import('/js/entities/rules.js');
@@ -303,6 +313,13 @@ try {
       const columns = [...main.children].map(node => rect(node));
       return {
         order: [...main.children].map(node => node.className),
+        title: root.querySelector('.codex-profile-summary-title').textContent,
+        headings: [...main.children].map(node => node.querySelector('.codex-profile-panel-title').textContent),
+        groups: [...main.querySelectorAll('.codex-profile-signature-panel')].map(node => ({
+          category: node.dataset.category, count: node.querySelectorAll('.codex-profile-umbra-stat').length,
+        })),
+        battle: [...main.querySelectorAll('.codex-profile-panel--battle .codex-profile-battle-stat')]
+          .map(node => ({ key: node.dataset.stat, value: Number(node.querySelector('.entite-stat').textContent.replace(/\s/g, '')) })),
         columns,
         portrait: rect(root.querySelector('.codex-scan-image-container')),
         slots: [...equipment.children].map(node => rect(node)),
@@ -329,7 +346,120 @@ try {
     assert.match(profile.history, /Jours possédés.*Combats menés.*Rôle principal en combat/);
     assert.match(profile.progression, /Éveil.*Poids.*XP possédée/);
     assert.equal(profile.overflow, false, 'Compact profile has no horizontal overflow');
+    assert.match(profile.title, /Statistiques résumées/);
+    assert.match(profile.headings[0], /Statistiques.*\(\+\)/);
+    assert.match(profile.headings[1], /Umbras.*\(\+\).*3 max/);
+    assert.match(profile.headings[2], /Statistiques de combat.*\(\+\)/);
+    assert.ok(profile.columns.every(rect => Math.abs(rect.width - profile.columns[0].width) < 2), 'Summary columns share equal width');
+    assert.ok(profile.groups.every(group => group.count <= 3), 'At most three Umbras per type');
+    assert.equal(new Set(profile.groups.map(group => group.category)).size, profile.groups.length, 'A type only appears once');
+    assert.deepEqual(profile.battle, [
+      { key: 'deaths', value: 7 }, { key: 'overkills', value: 13 }, { key: 'extraLivesUsed', value: 17 },
+      { key: 'totalHeal', value: 700 }, { key: 'damageReceived', value: 900 }, { key: 'totalDamage', value: 1100 },
+    ], 'Deaths remain first, followed by the five largest totals in ascending order, excluding battles fought');
+    const variants = await page.evaluate(async () => {
+      const { createCodexProfileSummary } = await import('/js/ui/codex/profile.js');
+      const host = document.querySelector('.section-profil');
+      return [{}, { physicalDamagePlus: 5 }, { vigueur: 6 }].map(extra => {
+        const values = { strength: 10, physicalDamage: 25, ...extra };
+        const entity = { id: 987131, name: 'Profile audit', type: 'sbire', side: 'A', awakening: 1,
+          level: { current: 1, max: 250 }, attacks: ['autoAttack'], baseStats: { HP: 100, ...values },
+          stats: structuredClone(values), stuff: {} };
+        const summary = createCodexProfileSummary(entity);
+        host.appendChild(summary);
+        const label = summary.querySelector('.physicalDamage-profile-stat .stat-name [data-stat-state]')
+          || summary.querySelector('.physicalDamage-profile-stat .stat-name');
+        const value = summary.querySelector('.physicalDamage-profile-stat .entite-stat [data-stat-state]')
+          || summary.querySelector('.physicalDamage-profile-stat .entite-stat');
+        const result = { label: label.textContent, state: label.dataset.statState || 'normal',
+          valueState: value.dataset.statState || 'normal', color: getComputedStyle(label).color,
+          gradient: getComputedStyle(label).backgroundImage };
+        summary.remove();
+        return result;
+      });
+    });
+    assert.deepEqual(variants.map(row => row.state), ['normal', '+', 'X']);
+    assert.deepEqual(variants.map(row => row.valueState), ['normal', '+', 'X']);
+    assert.match(variants[1].label, / \+$/);
+    assert.match(variants[2].label, / X$/);
+    assert.notEqual(variants[1].color, variants[0].color, 'Plus uses its stat color');
+    assert.match(variants[2].gradient, /linear-gradient/, 'X uses the shared stat gradient');
     await page.screenshot({ path: resolve(output, `${name}-profile.png`) });
+    const profileTabs = page.locator('.section-profil .codex-profile-tabs');
+    const chooseProfileTab = async mode => {
+      const tab = profileTabs.locator(`[data-mode="${mode}"]`);
+      if (options.hasTouch) await tab.tap(); else await tab.click();
+      assert.equal(await tab.getAttribute('aria-selected'), 'true');
+    };
+    await page.evaluate(() => {
+      const root = document.querySelector('.section-profil');
+      window.__profileSubmenuNodes = ['.codex-profile-portrait', '.codex-entite-HP', '.codex-profile-summary']
+        .map(selector => root.querySelector(selector));
+    });
+    await chooseProfileTab('stuff');
+    assert.equal(await page.locator('.codex-profile-resources').count(), 0, 'Equipment replaces only the lower resources panel');
+    assert.match(await page.locator('.codex-profile-submenu').textContent(), /Aucun équipement disponible/);
+    assert.ok(await profileTabs.locator('[data-mode="stuff"] span').evaluate(node =>
+      getComputedStyle(node).backgroundImage.includes('picto-armor-menu.svg')));
+    await chooseProfileTab('consumable');
+    assert.match(await page.locator('.codex-profile-submenu').textContent(), /Aucun consommable disponible/);
+    assert.ok(await profileTabs.locator('[data-mode="consumable"] span').evaluate(node =>
+      getComputedStyle(node).backgroundImage.includes('picto-inventory.svg')));
+    const items = await page.evaluate(async () => {
+      const { acquireItem } = await import('/js/items/itemManager.js');
+      const { ItemDetails } = await import('/js/data/itemList.js');
+      const { saveToLocalStorage, loadFromLocalStorage } = await import('/js/storage/gameStorage.js');
+      const army = loadFromLocalStorage('selectedArmyA');
+      army[0].stats.HP.current = 10;
+      saveToLocalStorage('selectedArmyA', army);
+      return Object.fromEntries(['ProtectionRing', 'MinorhealingPot'].map(key =>
+        [key, acquireItem(ItemDetails.find(item => item.functionName === key), 'profile-submenu-test').itemId]));
+    });
+    const inventory = page.locator('.codex-profile-submenu .codex-equipment-inventory-grid');
+    await inventory.locator(`[data-item-id="${items.MinorhealingPot}"]`).waitFor();
+    assert.equal(await inventory.locator('.stuff').count(), 0, 'Consumables exclude equipment');
+    assert.equal(await inventory.locator('.inventory-item').count(), 1, 'Acquisition refreshes the open inventory');
+    await page.screenshot({ path: resolve(output, `${name}-profile-consumables.png`) });
+    await chooseProfileTab('stuff');
+    assert.equal(await inventory.locator('.consumable').count(), 0, 'Equipment excludes consumables');
+    await page.screenshot({ path: resolve(output, `${name}-profile-stuff.png`) });
+    assert.ok(await page.evaluate(() => window.__profileSubmenuNodes.every(node => node?.isConnected)),
+      'Tab changes retain portrait, equipment slots, gauge and central summary nodes');
+    assert.equal(await page.locator('.codex-profile-submenu').evaluate(node => node.scrollWidth > node.clientWidth + 1), false,
+      'Profile tabs and inventory fit the sidebar');
+    await inventory.locator(`[data-item-id="${items.ProtectionRing}"] img`).dblclick();
+    await page.waitForFunction(() => document.querySelector('.codex-profile-portrait .stuff-slot img'));
+    assert.equal(await inventory.locator('.stuff').count(), 0, 'Equipping removes the item from the open inventory');
+    assert.equal(await profileTabs.locator('[data-mode="stuff"]').getAttribute('aria-selected'), 'true', 'Equipping keeps the current tab');
+    await page.locator('.codex-profile-portrait .stuff-slot img').dblclick();
+    await inventory.locator('.stuff').waitFor();
+    assert.equal(await page.locator('.codex-profile-portrait .stuff-slot img').count(), 0, 'Unequipping restores the inventory item');
+    await chooseProfileTab('consumable');
+    await inventory.locator(`[data-item-id="${items.MinorhealingPot}"] img`).dblclick();
+    await inventory.locator('.consumable').waitFor({ state: 'detached' });
+    assert.match(await inventory.textContent(), /Aucun consommable disponible/);
+    const healedHP = await page.evaluate(async () =>
+      (await import('/js/storage/gameStorage.js')).loadFromLocalStorage('selectedArmyA')[0].stats.HP.current);
+    assert.ok(healedHP > 10, 'Consumable use applies to this entity and refreshes the open list');
+    if (!options.hasTouch) {
+      await profileTabs.locator('[data-mode="consumable"]').focus();
+      await page.keyboard.press('Home');
+      assert.equal(await profileTabs.locator('[data-mode="profile"]').getAttribute('aria-selected'), 'true');
+    } else await chooseProfileTab('profile');
+    assert.ok(await page.locator('.codex-profile-resources').isVisible());
+    assert.match(await page.locator('.codex-profile-resources .HP-profile-stat .entite-stat').textContent(), new RegExp(String(healedHP)),
+      'Returning to Profile displays the updated resources');
+    for (const mode of ['umbra', 'stat', 'combat', 'umbra']) {
+      const link = page.locator(`.section-profil [data-profile-destination="${mode}"]`);
+      if (options.hasTouch) await link.tap(); else await link.click();
+      await page.waitForFunction(mode => document.querySelector('.codex-entity-scan')?.dataset.navigationRestoring === 'false'
+        && document.querySelector(`.section-content .codex-substat-toggle [data-mode="${mode}"].active`), mode);
+      const section = mode === 'combat' ? 'section-informations' : 'section-stats';
+      assert.equal(await page.locator(`.codex-entity-scan.${section}`).count(), 1, 'Summary shortcut opens the correct section and subtab');
+      const back = page.locator('.codex-inner-menu:has(.codex-profil)');
+      if (options.hasTouch) await back.tap(); else await back.click();
+      await page.locator('.section-profil .codex-profile-history').waitFor();
+    }
     const equipmentLayouts = await page.evaluate(async () => {
       const { createCodexEntityView } = await import('/js/ui/codex/profile.js');
       const { loadFromLocalStorage } = await import('/js/storage/gameStorage.js');

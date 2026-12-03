@@ -5,6 +5,7 @@ const classKinds = new Map([
   ['dialogue-window', 'dialogue'], ['codex-profile-summary', 'codexSummary'],
   ['codex-information-battle', 'codexBattle'], ['attack-progression', 'attackProgression'],
   ['attack-effects-list', 'attackEffects'],
+  ['codex-equipment-inventory-grid', 'codexInventory'],
 ]);
 const groups = new Map([...classKinds.values(), 'levelBattleStats'].map(kind => [kind, new Set()]));
 let owner = null, observer = null, membership = new WeakMap();

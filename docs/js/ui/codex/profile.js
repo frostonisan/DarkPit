@@ -21,7 +21,7 @@ import {
   getAttackResolutionFlags, getAttackNatureRules, resolveAttackDefinitionForEntity,
 } from "../../combat/attackResolution.js";
 
-import { calculateStatsDisplay } from "../statistics/details.js";
+import { calculateStatsDisplay, getStatImprovement } from "../statistics/details.js";
 import { getEntityCombatDetails, COMBAT_ROLES } from "../../storage/entityStorage.js";
 import { createNicknameForm } from "../../entities/progression.js";
 import {
@@ -39,15 +39,15 @@ function getInventoryEntryItemId(entry) {
   return null;
 }
 
-function isStuffInventoryItem(item) {
+function isCodexInventoryItem(item, kind) {
   const types = Array.isArray(item?.itemType)
     ? item.itemType
     : [item?.itemType].filter(Boolean);
 
-  return types.includes("stuff");
+  return types.includes(kind);
 }
 
-function getCodexStuffInventoryItems() {
+function getCodexInventoryItems(kind) {
   const playerSave = loadFromLocalStorage("PlayerSave", { Playerinventory: [] });
   const inventory = Array.isArray(playerSave.Playerinventory)
     ? playerSave.Playerinventory
@@ -62,7 +62,7 @@ function getCodexStuffInventoryItems() {
       ? entry
       : getIngameItemById(itemId);
 
-    if (!item || !isStuffInventoryItem(item)) return;
+    if (!item || !isCodexInventoryItem(item, kind)) return;
     byId.set(itemId, item);
   });
 
@@ -120,7 +120,7 @@ function createCodexEquipmentInventoryItem(item, entite) {
 
   const img = document.createElement("img");
   img.src = cachedResourceUrl(item.itemAsset);
-  img.alt = item.displayName || item.name || "Équipement";
+  img.alt = item.displayName || item.name || "Objet";
   img.id = item.itemId;
   img.classList.add("inventory-item-icon");
   if (item.functionName) img.classList.add(item.functionName);
@@ -130,7 +130,9 @@ function createCodexEquipmentInventoryItem(item, entite) {
 
   const label = document.createElement("span");
   label.className = "codex-equipment-inventory-item-name";
-  label.textContent = getCodexEquipmentItemShortName(item);
+  label.textContent = isCodexInventoryItem(item, 'stuff')
+    ? getCodexEquipmentItemShortName(item)
+    : item.displayName || item.name || "Consommable";
 
   itemNode.append(img, label, createItemPowerValue(item));
   bindPersistentDescription(itemNode, item, item.itemId, "item");
@@ -142,21 +144,23 @@ function renderCodexEquipmentInventoryGrid(grid, entite) {
   if (!grid || !entite) return;
 
   grid.innerHTML = "";
-  const stuffItems = getCodexStuffInventoryItems();
+  const kind = grid.dataset.inventoryKind || 'stuff';
+  const items = getCodexInventoryItems(kind);
 
-  if (!stuffItems.length) {
+  if (!items.length) {
     const empty = document.createElement("p");
     empty.className = "codex-equipment-inventory-empty";
-    empty.textContent = "Aucun équipement disponible.";
+    empty.textContent = kind === 'stuff' ? "Aucun équipement disponible." : "Aucun consommable disponible.";
     grid.appendChild(empty);
   } else {
-    stuffItems.forEach(item => {
+    items.forEach(item => {
       const itemNode = createCodexEquipmentInventoryItem(item, entite);
       if (itemNode) grid.appendChild(itemNode);
     });
   }
 
   requestAnimationFrame(() => {
+    if (!grid.isConnected) return;
     DropFromCodexToInventory();
     DclicSlottoInventory();
     glitterStuff(".codex-equipment-inventory-item.stuff", 3);
@@ -171,8 +175,7 @@ function refreshCodexEquipmentInventory(entiteOrId = null) {
     : entiteOrId;
   const selectedArmy = loadFromLocalStorage("selectedArmyA", []);
 
-  document
-    .querySelectorAll(".codex-equipment-inventory-grid[data-entity-id]")
+  getOpenViewRoots('codexInventory')
     .forEach(grid => {
       if (targetId && String(grid.dataset.entityId) !== String(targetId)) return;
 
@@ -208,6 +211,12 @@ function createEquipmentSubmenu(entite) {
   slotsPanel.className = "codex-equipment-slots-panel";
   createStuffDom(entite, slotsPanel);
 
+  body.append(slotsPanel, createCodexInventoryPanel(entite));
+  wrapper.appendChild(body);
+  return wrapper;
+}
+
+function createCodexInventoryPanel(entite, kind = 'stuff') {
   const inventoryPanel = document.createElement("div");
   inventoryPanel.className = "codex-equipment-inventory-panel";
 
@@ -215,25 +224,22 @@ function createEquipmentSubmenu(entite) {
   inventoryHead.className = "codex-equipment-inventory-head";
 
   const bagIcon = document.createElement("div");
-  bagIcon.className = "codex-equipment-inventory-icon";
+  bagIcon.className = `codex-equipment-inventory-icon${kind === 'stuff' ? ' codex-profile-armor-icon' : ''}`;
 
   const inventoryTitle = document.createElement("p");
   inventoryTitle.className = "codex-equipment-inventory-title";
-  inventoryTitle.textContent = "Équipement dans l'inventaire";
+  inventoryTitle.textContent = kind === 'stuff' ? "Équipement dans l'inventaire" : "Objets consommables";
 
   inventoryHead.append(bagIcon, inventoryTitle);
 
   const inventoryGrid = document.createElement("div");
   inventoryGrid.className = "inventory-content codex-equipment-inventory-grid";
   inventoryGrid.dataset.entityId = entite.id;
+  inventoryGrid.dataset.inventoryKind = kind;
 
   inventoryPanel.append(inventoryHead, inventoryGrid);
-  body.append(slotsPanel, inventoryPanel);
-  wrapper.appendChild(body);
-
   renderCodexEquipmentInventoryGrid(inventoryGrid, entite);
-
-  return wrapper;
+  return inventoryPanel;
 }
 
 function createStuffDom(entite, codexEntityView) {
@@ -348,22 +354,26 @@ export function initializeEquipment() {
   equipmentInitialized = true;
   if (typeof window !== "undefined") {
     window.refreshCodexEquipmentInventory = refreshCodexEquipmentInventory;
+    // One refresh per synchronous inventory transaction, only while a grid is open.
+    let refreshPending = false;
+    window.addEventListener('inventoryItemsUpdated', () => {
+      if (refreshPending || !getOpenViewRoots('codexInventory').length) return;
+      refreshPending = true;
+      queueMicrotask(() => {
+        refreshPending = false;
+        refreshCodexEquipmentInventory();
+      });
+    });
   }
 }
 
 // Entity profiles, combat records, lore and stat graphs.
 
-const CODEX_PROFILE_TOP_UMBRA_LIMIT = 5;
+const CODEX_PROFILE_TOP_UMBRA_LIMIT = 3;
 
 const CODEX_PROFILE_ATTACK_STAT_KEYS = ["physicalDamage", "magicalDamage", "piercingDamage", "hybridalDamage"];
 
 const CODEX_PROFILE_RESISTANCE_STAT_KEYS = ["physicalResistance", "magicalResistance"];
-
-const CODEX_PROFILE_SIGNATURE_COLUMN_COUNT = 3;
-
-const CODEX_PROFILE_SIGNATURE_MIN_CATEGORY_SHARE = 0.05;
-
-const CODEX_PROFILE_SIGNATURE_CONTINUATION_FACTOR = 0.25;
 
 const CODEX_PROFILE_SIGNATURE_LABELS = {
   attaque: "Attaque",
@@ -615,68 +625,32 @@ function getCodexProfileSignatureModel(entite) {
         .localeCompare(String(CODEX_PROFILE_SIGNATURE_LABELS[b.category] || b.category), "fr");
     });
 
-  const pages = [];
-  categories.forEach((summary, categoryIndex) => {
-    if (categoryIndex > 0 && summary.share < CODEX_PROFILE_SIGNATURE_MIN_CATEGORY_SHARE) return;
-
-    const pageCount = Math.min(
-      2,
-      Math.ceil(summary.entries.length / CODEX_PROFILE_TOP_UMBRA_LIMIT)
-    );
-
-    for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
-      const start = pageIndex * CODEX_PROFILE_TOP_UMBRA_LIMIT;
-      const pageEntries = summary.entries.slice(start, start + CODEX_PROFILE_TOP_UMBRA_LIMIT);
-      if (!pageEntries.length) continue;
-
-      pages.push({
-        category: summary.category,
-        pageIndex,
-        entries: pageEntries,
-        share: summary.share,
-        pageScore: summary.share * (pageIndex === 0 ? 1 : CODEX_PROFILE_SIGNATURE_CONTINUATION_FACTOR),
-      });
-    }
-  });
-
-  const selectedPages = pages
-    .sort((a, b) => {
-      if (a.pageScore !== b.pageScore) return b.pageScore - a.pageScore;
-      if (a.share !== b.share) return b.share - a.share;
-      return a.pageIndex - b.pageIndex;
-    })
-    .slice(0, CODEX_PROFILE_SIGNATURE_COLUMN_COUNT)
-    .sort((a, b) => {
-      const aCategoryIndex = categories.findIndex(summary => summary.category === a.category);
-      const bCategoryIndex = categories.findIndex(summary => summary.category === b.category);
-      if (aCategoryIndex !== bCategoryIndex) return aCategoryIndex - bCategoryIndex;
-      return a.pageIndex - b.pageIndex;
-    });
-
   return {
     entries,
     categories,
-    pages: selectedPages,
-    dominantCategory: categories[0]?.category || null,
+    pages: categories.map(summary => ({ ...summary, pageIndex: 0,
+      entries: summary.entries.slice(0, CODEX_PROFILE_TOP_UMBRA_LIMIT) })),
   };
 }
 
-function getCodexProfileSignatureTitle(page, model) {
-  const base = CODEX_PROFILE_SIGNATURE_LABELS[page.category] || page.category;
-
-  if (page.pageIndex > 0) return `${base} suite`;
-  if (page.category === model.dominantCategory && page.share >= 0.55) return `${base} dominante`;
-
-  return base;
-}
-
-function createCodexProfilePanel(title, className = "") {
+function createCodexProfilePanel(title, className = "", destination = '') {
   const panel = document.createElement("div");
   panel.className = `codex-profile-panel ${className}`.trim();
 
   const header = document.createElement("div");
   header.className = "codex-profile-panel-title";
   header.textContent = title;
+  if (destination) {
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'codex-profile-more';
+    link.dataset.profileDestination = destination;
+    link.textContent = '(+)';
+    link.title = `Voir toutes les ${title.toLowerCase()}`;
+    if (destination === 'umbra') link.title = 'Voir toutes les Umbras';
+    link.setAttribute('aria-label', link.title);
+    header.appendChild(link);
+  }
   panel.appendChild(header);
 
   return panel;
@@ -713,6 +687,19 @@ function createCodexProfileBattleRow(entite, statKey, label, value, {
   statValue.dataset.hover = "true";
   if (entite?.id != null) statValue.dataset.entityId = entite.id;
   statValue.textContent = formatStatText(displayValue ?? value);
+
+  const improvement = getStatImprovement(getCodexProfileConfirmedEntity(entite), statKey);
+  if (improvement) {
+    const state = improvement.state || '+';
+    name.textContent = `${statName} ${state}`;
+    for (const node of [name, statValue]) {
+      const text = document.createElement('span');
+      text.className = getDisplayStatKey(improvement.stat || statKey);
+      text.dataset.statState = state;
+      text.textContent = node.textContent;
+      node.replaceChildren(text);
+    }
+  }
 
   row.append(picto, name, statValue);
   return row;
@@ -775,28 +762,24 @@ function appendCodexProfileVitals(panel, entite) {
     { showZero: true, displayValue: `+ ${formatStatText(dayHpRegen)} HP` }));
 }
 
-function createCodexProfileBattlePanel(entite, { detailed = false } = {}) {
-  const panel = createCodexProfilePanel("Combat", "codex-profile-panel--battle");
-  panel.appendChild(createCodexProfileGroupTitle("Bilan cumulé"));
-  const summary = [
+function createCodexProfileBattlePanel(entite) {
+  const panel = createCodexProfilePanel("Statistiques de combat", "codex-profile-panel--battle", 'combat');
+  const details = getEntityCombatDetails(entite);
+  const amount = key => Math.max(0, Number(details[key] ?? entite?.[key]) || 0);
+  panel.appendChild(createCodexProfileBattleRow(entite, 'deaths', 'Décès', amount('deaths'), { showZero: true }));
+  const ranked = [
     ["kills", "Éliminations"],
     ["totalDamage", "Dégâts infligés"],
     ["totalHeal", "Soins prodigués"],
-  ];
-  const details = getEntityCombatDetails(entite);
-  for (const [key, label] of [...summary,
     ['damageReceived', 'Dégâts encaissés'],
     ['healingReceived', 'Soins reçus'],
-    ["deaths", "Morts"],
-    ["battlesFought", "Combats menés"],
-    ...(detailed ? [
     ["resurrections", "Résurrections"],
     ["overkills", "Overkills"],
     ["extraLivesUsed", "Vies supplémentaires consommées"],
-    ] : []),
-  ]) {
-    panel.appendChild(createCodexProfileBattleRow(entite, key, label,
-      Math.max(0, Number(details[key] ?? entite?.[key]) || 0), { showZero: true }));
+  ].map(([key, label]) => ({ key, label, value: amount(key) }))
+    .sort((a, b) => b.value - a.value).slice(0, 5).sort((a, b) => a.value - b.value);
+  for (const { key, label, value } of ranked) {
+    panel.appendChild(createCodexProfileBattleRow(entite, key, label, value, { showZero: true }));
   }
   return panel;
 }
@@ -849,6 +832,67 @@ function createCodexProfileResources(entite) {
   );
   resources.append(vitals, progression);
   return resources;
+}
+
+function createCodexProfileSubmenu(entite) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'codex-profile-submenu';
+  const tabs = document.createElement('div');
+  tabs.className = 'codex-profile-tabs';
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Profil et inventaire');
+  const body = document.createElement('div');
+  body.className = 'codex-profile-tab-content';
+  body.id = `codex-profile-panel-${entite.id}`;
+  body.setAttribute('role', 'tabpanel');
+  const modes = [
+    ['profile', 'Profil', 'picto-entity'],
+    ['stuff', 'Équipement', 'codex-profile-armor-icon'],
+    ['consumable', 'Consommables', 'picto-equipment'],
+  ];
+  const select = mode => {
+    if (wrapper.dataset.mode === mode) return;
+    wrapper.dataset.mode = mode;
+    for (const button of tabs.children) {
+      const active = button.dataset.mode === mode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+      if (active) body.setAttribute('aria-labelledby', button.id);
+    }
+    const current = loadFromLocalStorage('selectedArmyA', [])
+      .find(entity => String(entity.id) === String(entite.id)) || entite;
+    body.replaceChildren(mode === 'profile'
+      ? createCodexProfileResources(current)
+      : createCodexInventoryPanel(current, mode));
+  };
+  for (const [mode, label, iconClass] of modes) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = `codex-profile-tab-${mode}-${entite.id}`;
+    button.dataset.mode = mode;
+    button.title = label;
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-controls', body.id);
+    const icon = document.createElement('span');
+    icon.className = `codex-profile-tab-icon ${iconClass}`;
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon, document.createTextNode(label));
+    button.addEventListener('click', () => select(mode));
+    button.addEventListener('keydown', event => {
+      const index = modes.findIndex(entry => entry[0] === mode);
+      const next = { ArrowRight: (index + 1) % modes.length, ArrowLeft: (index + modes.length - 1) % modes.length,
+        Home: 0, End: modes.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      select(modes[next][0]);
+      tabs.children[next].focus();
+    });
+    tabs.appendChild(button);
+  }
+  wrapper.append(tabs, body);
+  select('profile');
+  return wrapper;
 }
 
 const CODEX_COMBAT_SHOW_ALL_STATS = true;
@@ -1362,7 +1406,7 @@ function getCodexProfileAttackStatEntries(entite) {
 }
 
 function createCodexProfileEssentialPanel(entite) {
-  const panel = createCodexProfilePanel("Essentiel", "codex-profile-panel--essential");
+  const panel = createCodexProfilePanel("Statistiques", "codex-profile-panel--essential", 'stat');
   const attackEntries = getCodexProfileAttackStatEntries(entite);
 
   if (attackEntries.length) {
@@ -1427,8 +1471,8 @@ function createCodexProfileUmbraRow(entite, entry) {
   return row;
 }
 
-function createCodexProfileSignaturePanel(entite, page, model) {
-  const title = getCodexProfileSignatureTitle(page, model);
+function createCodexProfileSignaturePanel(entite, page) {
+  const title = CODEX_PROFILE_SIGNATURE_LABELS[page.category] || page.category;
   const panel = createCodexProfilePanel(
     title,
     `codex-profile-signature-panel codex-profile-panel--${page.category}`
@@ -1447,14 +1491,20 @@ function createCodexProfileSignaturePanel(entite, page, model) {
 
 function createCodexProfileSignatureGrid(entite) {
   const model = getCodexProfileSignatureModel(entite);
+  const panel = createCodexProfilePanel('Umbras', 'codex-profile-panel--signature', 'umbra');
+  const limit = document.createElement('small');
+  limit.className = 'codex-profile-umbra-limit';
+  limit.textContent = '3 max / type';
+  panel.firstElementChild.appendChild(limit);
   const grid = document.createElement("div");
   grid.className = "codex-profile-umbra-grid codex-profile-signature-grid";
 
   model.pages.forEach((page) => {
-    grid.appendChild(createCodexProfileSignaturePanel(entite, page, model));
+    grid.appendChild(createCodexProfileSignaturePanel(entite, page));
   });
 
-  return grid;
+  panel.appendChild(grid);
+  return panel;
 }
 
 function stripCodexProfileIconTitles(root) {
@@ -1466,6 +1516,9 @@ function stripCodexProfileIconTitles(root) {
 function createCodexProfileSummary(entite) {
   const wrapper = document.createElement("div");
   wrapper.className = "codex-detailStats codex-profile-summary";
+  const title = createEntityStatsTitleNode('Statistiques résumées');
+  title.classList.add('codex-profile-summary-title');
+  wrapper.appendChild(title);
 
   const mainGrid = document.createElement("div");
   mainGrid.className = "codex-profile-main-grid";
@@ -1633,7 +1686,7 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
       });
       stage.appendChild(equipment);
       codexEntityView.prepend(stage);
-      codexEntityView.appendChild(createCodexProfileResources(entite));
+      codexEntityView.appendChild(createCodexProfileSubmenu(entite));
     }
 
     return codexEntityView;
