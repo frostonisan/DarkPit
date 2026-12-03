@@ -5,6 +5,7 @@ import {
   createUniversalEssenceAmbianceHTML,
   renderUniversalEssenceHelperHTML,
   renderLinkedEssenceHelperHTML,
+  createItemCategoryIconHTML,
   ESSENCE_EFFECT_HELPERS,
 } from "../data/helpers.js";
 import { requireSafeMenuAccess } from "../app/state.js";
@@ -1538,7 +1539,7 @@ function createEssenceItemInnerHTML(color = "", count = 0, options = {}) {
     ${createEssenceSpriteHTML(definition, { universal: options.universal === true })}
     <span class="essence-item-text">
       <span class="essence-item-name">${displayName}</span>
-      <span class="essence-item-type">${displayType}</span>
+      <span class="essence-item-type item-category-label">${createItemCategoryIconHTML('essence')}${displayType}</span>
     </span>
     ${countHTML}
     ${actionHTML}
@@ -2656,7 +2657,7 @@ function renderEssenceInventory(root) {
   const universalItems = loadUniversalEssenceItems();
   inventoryRoot.innerHTML = `
     <div class="essenceur-inventory-head">
-      <span>Essences universelles</span>
+      <span class="item-category-label">${createItemCategoryIconHTML('essence')}Essences universelles</span>
       <span class="essenceur-inventory-hint">clic ou glisser vers une chasse</span>
     </div>
     <div class="essenceur-inventory-tokens">
@@ -3178,7 +3179,7 @@ export function createEssenceurInterface(options = {}) {
 
     <div class="essenceur-tabs" role="tablist" aria-label="Navigation de l'Encensseur">
       <button class="essenceur-tab-button active" type="button" data-essenceur-tab="infuse" role="tab" aria-selected="true">Encenser une attaque</button>
-      <button class="essenceur-tab-button" type="button" data-essenceur-tab="purchase" role="tab" aria-selected="false">Achat d'essence</button>
+      <button class="essenceur-tab-button" type="button" data-essenceur-tab="purchase" role="tab" aria-selected="false">${createItemCategoryIconHTML('essence')}Achat d'essence</button>
     </div>
 
     <div class="essenceur-body" data-essenceur-tab-panel="infuse">
@@ -3288,7 +3289,7 @@ export function createEssenceurInterface(options = {}) {
     <div class="essenceur-purchase-body is-hidden" data-essenceur-tab-panel="purchase">
       <section class="essenceur-panel essenceur-purchase-panel" aria-label="Achat d'essences universelles">
         <div class="essenceur-panel-header">
-          <h2 class="essenceur-panel-title">Achat d'essence</h2>
+          <h2 class="essenceur-panel-title item-category-label">${createItemCategoryIconHTML('essence')}Achat d'essence</h2>
           <span class="essenceur-panel-hint">Essences universelles</span>
         </div>
         <div class="essenceur-purchase-intro">
@@ -3296,7 +3297,7 @@ export function createEssenceurInterface(options = {}) {
         </div>
         <div class="essenceur-purchase-shop" data-essenceur-purchase-shop></div>
         <div class="essenceur-purchase-actions">
-          <button class="seller-button essenceur-purchase-confirm" type="button" data-essenceur-purchase-confirm>Acheter</button>
+          <button class="seller-button essenceur-purchase-confirm" type="button" data-essenceur-purchase-confirm>${createItemCategoryIconHTML('essence')}Acheter</button>
           <div class="essenceur-purchase-status" data-essenceur-purchase-status aria-live="polite"></div>
         </div>
       </section>
@@ -3429,7 +3430,7 @@ export function createEssenceurInterface(options = {}) {
       return;
     }
 
-    const tabButton = event.target.closest?.("[data-essenceur-tab]");
+    const tabButton = event.target.closest?.(".essenceur-tab-button[data-essenceur-tab]");
     if (tabButton) {
       setEssenceurTab(root, tabButton.dataset.essenceurTab);
       return;

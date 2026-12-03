@@ -1,5 +1,5 @@
 // Player inventory, search, sorting, shop and battle satchel.
-import { buildEssenceInventoryHelperHTML } from '../data/helpers.js';
+import { buildEssenceInventoryHelperHTML, createItemCategoryIcon } from '../data/helpers.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
 import { getScoredItemQuality } from '../procedural/proc-bareme.js';
@@ -769,6 +769,7 @@ function createPlayerInventoryItemCard(entry) {
         ownerLabel.textContent = entry.owner
             ? `Équipé : ${getInventoryEntityName(entry.owner)}`
             : entry.satchel ? `Équipé : Sacoche, emplacement ${entry.slot + 1}` : 'Équipé';
+        if (entry.owner) ownerLabel.prepend(createItemCategoryIcon('entity'));
         itemDiv.appendChild(ownerLabel);
 
         itemDiv.addEventListener('dblclick', event => {
@@ -944,6 +945,7 @@ function createPlayerInventoryEssenceCard(entry, index = 0) {
         meta.textContent = entry.used
             ? `${entry.attack?.name || 'Attaque'}${entry.slot ? ` / chasse ${entry.slot}` : ''}`
             : getInventoryEntityName(entry.entity);
+        if (!entry.used && entry.entity) meta.prepend(createItemCategoryIcon('entity'));
         itemDiv.appendChild(meta);
     }
 
@@ -1271,10 +1273,9 @@ export function createPlayerInventoryView(container, { codex = false, onClose = 
         button.type = 'button';
         button.dataset.inventoryTab = tab.key;
         button.textContent = codex && tab.key === 'objects' ? 'Consommables' : tab.label;
-        if (codex && ['objects', 'equipment'].includes(tab.key)) {
-            const icon = document.createElement('span');
-            icon.className = 'inventory-tab-icon';
-            icon.setAttribute('aria-hidden', 'true');
+        const icon = createItemCategoryIcon({ objects: 'consumable', equipment: 'stuff', essences: 'essence' }[tab.key]);
+        if (icon) {
+            icon.classList.add('inventory-tab-icon');
             button.prepend(icon);
         }
         tabs.appendChild(button);
@@ -1468,6 +1469,8 @@ closeButton.addEventListener('click', () => {
         radio.checked = value === 'all';
         const caption = document.createElement('span');
         caption.textContent = text;
+        const icon = createItemCategoryIcon(value);
+        if (icon) caption.prepend(icon);
         label.append(radio, caption);
         categories.appendChild(label);
     }

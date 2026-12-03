@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.38-dev — 3 décembre 2026
+## Version actuelle : 0.93.38.1-dev — 3 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,25 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Codex : menus fixes, jauges et pictogrammes — 0.93.38.1-dev — 3 décembre 2026
+
+Caractéristiques et Umbras utilisent deux boutons fixes à droite du panneau Stats.
+Un second menu fixe, près du portrait, bascule entre Profil et Résurrections :
+seul le contenu sous la jauge de vie change, et les réserves de vies restent
+actualisées. Les deux menus disposent d’une bande réservée, indépendante du
+défilement, sur ordinateur et en paysage automatique sur mobile.
+
+Les jauges de vie partagent un cadre doré discret à ornements latéraux. Le résumé
+du portrait affiche des valeurs sans suffixes + ou X, conservés dans les sources
+des helpers. Éveil, poids, XP et volonté alignent leurs pictos et leurs valeurs ;
+l’éveil utilise un disque blanc, et l’XP reprend le pictogramme Soul.
+
+Les boutons, textes et helpers du Codex, de l’inventaire et de la boutique partagent
+les pictogrammes d’équipement, de consommable et d’entité. Le pictogramme Essence
+rejoint les vues d’essences et l’Encensseur. Les clics d’achat de l’Encensseur ne
+sont plus interceptés par le conteneur de ses onglets. Les tests de Fureur sanguinaire
+et des sources de cristaux suivent les pictogrammes et la provenance actuels.
 
 ### Raccordement des effets des Umbras — 0.93.38-dev — 3 décembre 2026
 

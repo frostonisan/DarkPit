@@ -2979,7 +2979,7 @@ position: fixed;
 .essenceur-picto {
   width: 35px;
   height: 35px;
-  background-image: url("../media/assets/ui/picto-mysticism.svg");
+  background-image: url("../media/assets/ui/picto-essence.svg");
   background-position: center;
   background-repeat: no-repeat;
   background-size: contain;
@@ -3138,9 +3138,7 @@ display: flex;}
 .army-codex-list .entity-power-name-row > .entity-power-value { flex-shrink: 0; line-height: 12px; }
 .army-codex-list .codex-entite-infos.entity-resource-summary > .headsup-HP-container {
   height: 13px;
-  border: 1px solid #716c65;
-  background-color: #141413;
-  box-shadow: inset 0 0 0 1px #0008;
+  border: 1px solid transparent;
 }
 .army-codex-list .entity-resource-summary .HP-counter.hu {
   inset: 0;
@@ -3304,6 +3302,38 @@ width: 330px;
 
 .codex-profile-submenu { margin-top: 12px; min-width: 0; container-type: inline-size; }
 
+.codex-fixed-menu {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  box-sizing: border-box; width: 38px; padding: 10px 4px; min-height: 0;
+  border-left: 1px solid #79613440;
+  background: linear-gradient(90deg, #79613409, transparent);
+}
+.codex-fixed-menu .codex-substat-tab {
+  flex: 0 0 28px; width: 28px; height: 28px; margin: 0; padding: 4px;
+  box-sizing: border-box; border: 1px solid #79613460; border-radius: 3px;
+  background: linear-gradient(#282521, #151412); color: #d3cbbb; opacity: .8;
+  box-shadow: none; transform: none;
+}
+.codex-fixed-menu .codex-substat-tab:hover,
+.codex-fixed-menu .codex-substat-tab.active {
+  border-color: #b49761; background: linear-gradient(#49372b, #261e18);
+  opacity: 1; box-shadow: inset 0 0 0 1px #cfb77918; transform: none;
+}
+.codex-fixed-menu .codex-substat-tab:focus-visible { outline: 1px solid #ffe4a0; outline-offset: 2px; }
+.codex-fixed-menu .codex-picto-menu-entity { width: 18px; height: 18px; margin: 0; background-size: contain; }
+.codex-fixed-menu .picto-extralife { background-image: url('../media/assets/ui/picto-menu-life.svg'); }
+.codex-profile-empty { margin: 12px; color: #bfb79f; font-size: 12px; text-align: center; }
+
+.codex-entity-scan > .codex-colomn-1:has(> .codex-entity-view--fixed-menu) {
+  overflow: hidden; scrollbar-gutter: auto;
+}
+.codex-colomn-1 > .codex-entity-view--fixed-menu {
+  display: grid; grid-template-columns: minmax(0, 1fr) 38px;
+  width: 100%; height: 100%; min-height: 0; min-width: 0;
+}
+.codex-profile-main { grid-column: 1; grid-row: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.codex-profile-fixed-menu { grid-column: 2; grid-row: 1; align-self: stretch; }
+
 .codex-profile-tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid #79613470; }
 
 .codex-profile-tabs button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 34px; padding: 5px 4px; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; background: transparent; color: #bfb79f; font: inherit; font-size: 12px; cursor: pointer; }
@@ -3362,7 +3392,7 @@ width: 330px;
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-resources { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px 12px; text-align: left; }
 
-:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-vitals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; }
+:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) :is(.codex-profile-vitals, .codex-profile-progression) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; }
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-resources .codex-profile-battle-stat { display: grid; grid-template-columns: 20px minmax(0, 1fr) max-content; align-items: center; gap: 5px; min-height: 27px; padding: 2px 6px; border-radius: 3px; background: #ffffff09; }
 
@@ -3378,9 +3408,10 @@ width: 330px;
 
 .codex-profile-meta .codex-combat-row > :first-child::after { content: ' :'; }
 
-.codex-profile-progression { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 14px; padding-top: 8px; border-top: 1px solid #79613470; }
+.codex-profile-progression { padding-top: 8px; border-top: 1px solid #79613470; }
 
-.codex-profile-progression .codex-combat-row { margin: 0; }
+.codex-profile-progression .picto-stat.awakening { background-image: radial-gradient(circle, #fff 0 5px, transparent 5.5px); }
+.codex-profile-progression .picto-stat.experience { background-image: url('../media/assets/ui/picto-soul.svg'); }
 
 .codex-entity-name{margin-left: 15px;line-height: 29px;}
 
@@ -6202,8 +6233,11 @@ display: flex;
   opacity: 0;
 }
 
-.shop-categories span {
-  display: block;
+.shop-categories label > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 5px 6px;
   border: 1px solid rgba(255, 194, 47, 0.44);
   color: #fff1ba;
@@ -6484,6 +6518,10 @@ display: grid;
 }
 
 .inventory-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 5px 9px;
 }
 
@@ -7065,14 +7103,6 @@ z-index: 2;}
   outline-offset: 2px;
   box-shadow: none;
 }
-.codex-inventory .inventory-tab-icon {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
-  background: center / contain no-repeat;
-}
-.codex-inventory [data-inventory-tab="objects"] .inventory-tab-icon { background-image: url('../media/assets/ui/picto-consomable.svg'); }
-.codex-inventory [data-inventory-tab="equipment"] .inventory-tab-icon { background-image: url('../media/assets/ui/picto-armor-menu.svg'); }
 .codex-inventory .inventory-content {
   grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   gap: 16px; padding: 12px 4px; box-sizing: border-box;
@@ -7122,6 +7152,45 @@ z-index: 2;}
 .item-quality {font-size: 10px;}
 
 .item-type {font-size: 10px;}
+
+.item-category-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+
+.item-category-icon:is(.picto-equipment, .picto-consumable, .picto-entity, .picto-essence) {
+  display: inline-block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  vertical-align: middle;
+}
+
+.inventory-tabs .item-category-icon,
+.shop-categories .item-category-icon {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+
+:is(.inventory-used-owner, .item-equipped-context, .item-equipped-unequip-button) .item-category-icon {
+  margin-right: 5px;
+}
+
+.picto-consumable { background-image: url('../media/assets/ui/picto-consomable.svg'); }
+.picto-essence { background-image: url('../media/assets/ui/picto-essence.svg'); }
+
+.essence-item-type .item-category-icon {
+  flex-basis: 12px;
+  width: 12px;
+  height: 12px;
+}
 
 .codex-entity-scan.dual-view {width:50%;font-size: 80%;padding: 1%;}
 
@@ -7478,7 +7547,7 @@ display: block;
 .picto-level{background-image: url("../media/assets/ui/picto-level.svg");
   background-size: 25px;margin: initial;}
 
-.picto-equipment{background-image: url("../media/assets/ui/picto-inventory.svg");
+.picto-equipment{background-image: url("../media/assets/ui/picto-armor-menu.svg");
   background-size: 25px;margin: initial;}
 
 .picto-archetype-list{background-image: url("../media/assets/ui/picto-archtypes-list.svg");
@@ -7577,7 +7646,7 @@ min-height: 10px;
 width: 16px;
   height: 16px;
   flex: 0 0 auto;
-  background-image: url("../media/assets/ui/picto-inventory.svg");
+  background-image: url("../media/assets/ui/picto-consomable.svg");
   background-position: center;
   background-repeat: no-repeat;
   background-size: contain;
@@ -8432,6 +8501,14 @@ display: flex;
   cursor: pointer;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.essenceur-tab-button,
+.essenceur-purchase-confirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .essenceur-tab-button.active {

@@ -4,7 +4,7 @@ import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import {
   appendItemHelperHeader, buildImprovementHelperFooter, appendItemEffectHelpers,
   appendEntityHelperContent, renderStuffContributionValue, renderItemStatHelperRow,
-  appendOrfevreHelperDetail, generateEffectDescription,
+  appendOrfevreHelperDetail, generateEffectDescription, createItemCategoryIcon,
 } from "../data/helpers.js";
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { ItemDetails } from '../data/itemList.js';
@@ -2554,11 +2554,13 @@ if (!item) {
     const equippedContext = document.createElement('div');
     equippedContext.className = 'item-equipped-context';
     equippedContext.textContent = `Équipé par : ${ownerEntity.nickname || ownerEntity.name || ownerEntity.id}`;
+    equippedContext.prepend(createItemCategoryIcon('entity'));
 
     const unequipButton = document.createElement('button');
     unequipButton.type = 'button';
     unequipButton.className = 'item-equipped-unequip-button';
     unequipButton.textContent = `Déséquiper de ${ownerEntity.nickname || ownerEntity.name || 'l’entité'}`;
+    unequipButton.prepend(createItemCategoryIcon('stuff'));
     unequipButton.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -2588,8 +2590,10 @@ if (!item) {
         item = currentItem;
         const equippedContext = detailCard.querySelector('.item-equipped-context');
         const unequipButton = detailCard.querySelector('.item-equipped-unequip-button');
-        if (equippedContext && liveOwner) equippedContext.textContent = `Équipé par : ${liveOwner.nickname || liveOwner.name || liveOwner.id}`;
-        if (unequipButton && liveOwner) unequipButton.textContent = `Déséquiper de ${liveOwner.nickname || liveOwner.name || 'l’entité'}`;
+        if (equippedContext && liveOwner) equippedContext.replaceChildren(createItemCategoryIcon('entity'),
+          `Équipé par : ${liveOwner.nickname || liveOwner.name || liveOwner.id}`);
+        if (unequipButton && liveOwner) unequipButton.replaceChildren(createItemCategoryIcon('stuff'),
+          `Déséquiper de ${liveOwner.nickname || liveOwner.name || 'l’entité'}`);
         const openHelpers = [...document.querySelectorAll('.stat-hover')]
           .filter(helper => attributStatsDiv.contains(helper._helperHost));
         const openDetailRows = openHelpers.filter(helper => helper._helperHost.hasAttribute('data-orfevre-detail'))

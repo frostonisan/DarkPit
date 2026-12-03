@@ -948,15 +948,15 @@ background-image: url('../media/assets/ui/target-zone-link.png');
 
 .headsup-HP-container.B{float:right;}
 
-.headsup-HP-container.lord{border: 3px double #eeb200;}
+.headsup-HP-container.lord{border: 3px solid transparent;}
 
-.headsup-HP-container.sbire{border: 3px double #343844;left: 1px;}
+.headsup-HP-container.sbire{border: 3px solid transparent;left: 1px;}
 
 .headsup-HP-container{
 width: 144px;
   height: 9px;
  left: 6px;  
-  background-color: #9f9f9f70;height: 12px;position: relative;
+  height: 12px;position: relative;
 }
 
 .headsup-HP-bar{

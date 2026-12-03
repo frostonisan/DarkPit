@@ -2562,7 +2562,7 @@ export function renderUniversalEssenceHelperHTML(normalizedColor, definition) {
         ${escapeEssenceHTML(name)}
       </div>
       <div class="essence-universal-helper-bound">Liée quand enchâssée</div>
-      <div class="essence-universal-helper-type">Essence universelle</div>
+      <div class="essence-universal-helper-type item-category-label">${createItemCategoryIconHTML('essence')}Essence universelle</div>
       <div class="item-combat-restriction">Non utilisable en combat</div>
       <div class="essence-universal-helper-quality">Qualité : ${escapeEssenceHTML(qualityLabel)}</div>
       <div class="separation-line golden essence-universal-helper-line"></div>
@@ -2603,7 +2603,7 @@ export function renderLinkedEssenceHelperHTML(normalizedColor, definition, optio
         Essence liée ${escapeEssenceHTML(titlePrefix)}${escapeEssenceHTML(attributeLabel)}
       </div>
       <div class="essence-linked-helper-bound">Liée à ${escapeEssenceHTML(ownerLabel)}</div>
-      <div class="essence-linked-helper-type">Essence liée</div>
+      <div class="essence-linked-helper-type item-category-label">${createItemCategoryIconHTML('essence')}Essence liée</div>
       <div class="essence-linked-helper-quality">Qualité : ${escapeEssenceHTML(qualityLabel)}</div>
       <div class="separation-line golden essence-linked-helper-line"></div>
       <div class="essence-linked-helper-effect">
@@ -2750,6 +2750,27 @@ export function generateEffectDescription(effect, attacker, item) {
     `;
 }
 
+const ITEM_CATEGORY_PICTOS = Object.freeze({
+  stuff: 'picto-equipment',
+  consumable: 'picto-consumable',
+  entity: 'picto-entity',
+  essence: 'picto-essence',
+});
+
+export function createItemCategoryIconHTML(category) {
+  const picto = ITEM_CATEGORY_PICTOS[category];
+  return picto ? `<span class="item-category-icon ${picto}" aria-hidden="true"></span>` : '';
+}
+
+export function createItemCategoryIcon(category) {
+  const picto = ITEM_CATEGORY_PICTOS[category];
+  if (!picto) return null;
+  const icon = document.createElement('span');
+  icon.className = `item-category-icon ${picto}`;
+  icon.setAttribute('aria-hidden', 'true');
+  return icon;
+}
+
 export function appendItemHelperHeader({ color, item, types, norm, detailCard, isBattleConsumable }) {
   const name = document.createElement('div');
   name.classList.add('item-name');
@@ -2758,9 +2779,17 @@ export function appendItemHelperHeader({ color, item, types, norm, detailCard, i
 
   const type = document.createElement('div');
   type.classList.add('item-type');
-  type.textContent = types.includes('permanent') ? 'Objet permanent' : types.length
-    ? types.map(t => t === 'consumable' ? 'Objet consommable' : t === 'stuff' ? 'Équipement' : t === 'relic' ? 'Relique' : t).join(', ')
-    : 'Objet';
+  const displayedTypes = types.includes('permanent') ? ['permanent'] : types.length ? types : ['object'];
+  displayedTypes.forEach((category, index) => {
+    if (index) type.append(', ');
+    const label = document.createElement('span');
+    label.className = 'item-category-label';
+    label.textContent = { consumable: 'Objet consommable', stuff: 'Équipement',
+      permanent: 'Objet permanent', relic: 'Relique', object: 'Objet' }[category] || category;
+    const icon = createItemCategoryIcon(category === 'permanent' && types.includes('consumable') ? 'consumable' : category);
+    if (icon) label.prepend(icon);
+    type.appendChild(label);
+  });
 
   const quality = document.createElement('div');
   quality.classList.add('item-quality');
@@ -2901,7 +2930,8 @@ export function appendEntityHelperContent({ entity, createEntityPowerValue, deta
     detailCard.appendChild(name);
 
     const type = document.createElement('p');
-    type.textContent = `Type : Entité`;
+    type.className = 'item-category-label';
+    type.append('Type : ', createItemCategoryIcon('entity'), 'Entité');
     detailCard.appendChild(type);
 
     const { quality } = getEntityPriceAndQuality(entity);

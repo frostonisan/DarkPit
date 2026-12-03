@@ -1,5 +1,6 @@
 import { createMovementDisplay } from "../../rendering/hud.js";
 import { getOpenViewRoots } from '../viewRoots.js';
+import { createCodexSubstatTab } from '../navigation.js';
 import { ensureMovementState } from "../../board/deployment.js";
 import { cachedResourceUrl } from "../../data/loaderList.js";
 import { getScoredItemQuality } from "../../procedural/proc-bareme.js";
@@ -659,7 +660,9 @@ function createCodexProfilePanel(title, className = "", destination = '') {
 function createCodexProfileBattleRow(entite, statKey, label, value, {
   showZero = false,
   rowClass = "",
-  displayValue = null
+  displayValue = null,
+  showImprovement = true,
+  helper = true
 } = {}) {
   const visualStatKey = getDisplayStatKey(statKey);
   const score = toCodexProfileNumber(value);
@@ -669,7 +672,7 @@ function createCodexProfileBattleRow(entite, statKey, label, value, {
   const row = document.createElement("div");
   row.className = `codex-profile-battle-stat ${visualStatKey}-profile-stat ${rowClass}`.trim();
   row.dataset.stat = statKey;
-  row.dataset.hover = "true";
+  if (helper) row.dataset.hover = "true";
   if (entite?.id != null) row.dataset.entityId = entite.id;
 
   // The helper is calculated from the current entity when hovered.
@@ -684,11 +687,11 @@ function createCodexProfileBattleRow(entite, statKey, label, value, {
   const statValue = document.createElement("div");
   statValue.className = "entite-stat";
   statValue.dataset.stat = statKey;
-  statValue.dataset.hover = "true";
+  if (helper) statValue.dataset.hover = "true";
   if (entite?.id != null) statValue.dataset.entityId = entite.id;
   statValue.textContent = formatStatText(displayValue ?? value);
 
-  const improvement = getStatImprovement(getCodexProfileConfirmedEntity(entite), statKey);
+  const improvement = showImprovement && getStatImprovement(getCodexProfileConfirmedEntity(entite), statKey);
   if (improvement) {
     const state = improvement.state || '+';
     name.textContent = `${statName} ${state}`;
@@ -718,23 +721,24 @@ function formatCodexLifePool(pool, fallback = null) {
 
 function appendCodexProfileVitals(panel, entite) {
   const displayEntity = getCodexProfileConfirmedEntity(entite);
+  const resourceRow = (key, label, value, options = {}) => createCodexProfileBattleRow(entite, key, label, value,
+    { ...options, showImprovement: false });
   const hpCurrent = Math.max(0, Number(readCodexProfileValue(entite, "HP.current", 0)) || 0);
   const hpMax = Math.max(0, Number(readCodexProfileValue(entite, "HP.max", 0)) || 0);
-  const hpRow = createCodexProfileBattleRow(entite, "HP", getCodexProfileStatName("HP"), `${hpCurrent} / ${hpMax}`, { showZero: true });
+  const hpRow = resourceRow("HP", getCodexProfileStatName("HP"), `${hpCurrent} / ${hpMax}`, { showZero: true });
   if (hpRow) panel.appendChild(hpRow);
 
   const armorCurrent = Math.max(0, Number(readCodexProfileValue(entite, "armor.current", 0)) || 0);
-  const armorRow = createCodexProfileBattleRow(entite, "armor", getCodexProfileStatName("armor"), armorCurrent);
+  const armorRow = resourceRow("armor", getCodexProfileStatName("armor"), armorCurrent);
   if (armorRow) panel.appendChild(armorRow);
 
   const speed = Number(readCodexProfileValue(entite, "speed", 0)) || 0;
-  const speedRow = createCodexProfileBattleRow(entite, "speed", getCodexProfileStatName("speed"), `${(speed / 1000).toFixed(2)}s`, { showZero: true });
+  const speedRow = resourceRow("speed", getCodexProfileStatName("speed"), `${(speed / 1000).toFixed(2)}s`, { showZero: true });
   if (speedRow) panel.appendChild(speedRow);
 
   ensureMovementState(displayEntity);
   const shift = displayEntity?.stats?.shift;
-  const shiftRow = createCodexProfileBattleRow(
-    entite,
+  const shiftRow = resourceRow(
     "shift",
     getCodexProfileStatName("shift"),
     `${Number(shift?.current ?? 0) || 0} / ${Number(shift?.max ?? 0) || 0}`,
@@ -753,12 +757,12 @@ function appendCodexProfileVitals(panel, entite) {
     ["eternalLife", getCodexProfileStatName("eternalLife")],
   ].forEach(([key, label]) => {
     const value = formatCodexLifePool(readCodexProfileValue(entite, key, null));
-    const row = value ? createCodexProfileBattleRow(entite, key, label, value) : null;
+    const row = value ? resourceRow(key, label, value) : null;
     if (row) panel.appendChild(row);
   });
 
   const dayHpRegen = Math.max(0, Number(readCodexProfileValue(entite, "dayHpRegen", 0)) || 0);
-  panel.appendChild(createCodexProfileBattleRow(entite, "dayHpRegen", getCodexProfileStatName("dayHpRegen"), dayHpRegen,
+  panel.appendChild(resourceRow("dayHpRegen", getCodexProfileStatName("dayHpRegen"), dayHpRegen,
     { showZero: true, displayValue: `+ ${formatStatText(dayHpRegen)} HP` }));
 }
 
@@ -818,32 +822,69 @@ function createCodexProfileResources(entite) {
   vitals.className = 'codex-profile-vitals';
   appendCodexProfileVitals(vitals, entite);
   const progression = document.createElement('div');
-  progression.className = 'codex-profile-progression codex-profile-meta';
+  progression.className = 'codex-profile-progression';
   const awakened = entite.archetypeFrozen !== true && !!entite.Archetype?.current?.key && entite.Archetype.current.key !== 'egare';
   const weight = getMovementWeightMalus(getCodexProfileConfirmedEntity(entite));
-  const weightRow = createCombatRecordRow('Poids', weight.label.replace(/^Poids\s+/i, ''));
-  weightRow.dataset.stat = 'weight';
-  weightRow.dataset.hover = 'true';
-  weightRow.dataset.entityId = entite.id;
+  const resourceRow = (key, label, value, options = {}) => createCodexProfileBattleRow(entite, key, label, value,
+    { showZero: true, showImprovement: false, ...options });
+  const weightRow = resourceRow('weight', 'Poids', weight.label.replace(/^Poids\s+/i, ''));
+  weightRow.querySelector('.picto-stat').className = `picto-stat ${weight.weightClass}`;
   progression.append(
-    createCombatRecordRow('Éveil', awakened ? 'Éveillé' : 'Non éveillé'),
+    resourceRow('awakening', 'Éveil', awakened ? 'Éveillé' : 'Non éveillé', { helper: false }),
     weightRow,
-    createCombatRecordRow('XP possédée', formatStatText(Math.max(0, Number(entite.experience) || 0))),
+    resourceRow('experience', 'XP possédée', Math.max(0, Number(entite.experience) || 0), { helper: false }),
+    resourceRow('will', 'Volonté', readCodexProfileValue(entite, 'will', 0)),
   );
   resources.append(vitals, progression);
   return resources;
 }
 
-function createCodexProfileSubmenu(entite) {
+function createCodexProfileSubmenu(entite, { createResurrections } = {}) {
   const wrapper = document.createElement('div');
   wrapper.className = 'codex-profile-submenu';
   wrapper.dataset.entityId = entite.id;
+  const content = document.createElement('div');
+  content.className = 'codex-profile-tab-content';
+  const menu = document.createElement('div');
+  menu.className = 'codex-fixed-menu codex-profile-fixed-menu';
+  menu.setAttribute('role', 'group');
+  menu.setAttribute('aria-label', 'Affichage de l’entité');
+  const modes = [
+    ['profile', 'picto-entity', 'Profil'],
+    ['resurrections', 'picto-extralife', 'Résurrections'],
+  ];
+  const render = (mode = wrapper.dataset.mode || 'profile') => {
+    wrapper.dataset.mode = mode;
+    let panel = mode === 'resurrections' ? createResurrections?.(entite) : createCodexProfileResources(entite);
+    if (!panel) {
+      panel = document.createElement('p');
+      panel.className = 'codex-profile-empty';
+      panel.textContent = 'Aucune résurrection disponible.';
+    }
+    content.replaceChildren(panel);
+    menu.querySelectorAll('button').forEach(button => {
+      const active = button.dataset.mode === mode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  };
+  if (typeof createResurrections === 'function') {
+    for (const [mode, iconClass, title] of modes) {
+      const button = createCodexSubstatTab({ mode, iconClass, title });
+      button.addEventListener('click', () => {
+        if (wrapper.dataset.mode !== mode) render(mode);
+      });
+      menu.appendChild(button);
+    }
+    wrapper.appendChild(menu);
+  }
   wrapper._refreshLives = current => {
     // Partial stat publications must preserve stocks carried by the full entity.
     entite = { ...entite, ...current };
-    wrapper.replaceChildren(createCodexProfileResources(entite));
+    render();
   };
-  wrapper.appendChild(createCodexProfileResources(entite));
+  wrapper.appendChild(content);
+  render();
   return wrapper;
 }
 
@@ -1519,7 +1560,7 @@ function refreshCodexProfileSummary(entite) {
   summaries.forEach((summary) => {
     const codex = summary.closest('.codex-entity-scan');
     codex?.querySelector('.codex-profile-history')?.replaceWith(createCodexProfileHistory(entite));
-    codex?.querySelector('.codex-profile-resources')?.replaceWith(createCodexProfileResources(entite));
+    codex?.querySelector('.codex-profile-submenu')?._refreshLives?.(entite);
     summary.replaceWith(createCodexProfileSummary(entite));
   });
 
@@ -1662,6 +1703,15 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
       stage.appendChild(equipment);
       codexEntityView.prepend(stage);
       codexEntityView.appendChild(createCodexProfileSubmenu(entite, options));
+      const menu = codexEntityView.querySelector('.codex-profile-fixed-menu');
+      if (menu) {
+        menu.remove();
+        const body = document.createElement('div');
+        body.className = 'codex-profile-main';
+        body.append(...codexEntityView.childNodes);
+        codexEntityView.classList.add('codex-entity-view--fixed-menu');
+        codexEntityView.append(body, menu);
+      }
     }
 
     return codexEntityView;

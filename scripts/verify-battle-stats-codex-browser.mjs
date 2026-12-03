@@ -22,7 +22,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
   const reports = await page.evaluate(async () => {
-    const { entitesNestUp, entites } = await import("/js/entities/runtime.js");
+    const { entitesNestUp, entites, recomputeEntityStats } = await import("/js/entities/runtime.js");
     const { createCodexEntityScan } = await import("/js/ui/codex/index.js"), { createCodexCombatRecord } = await import("/js/ui/codex/profile.js");
     const { calculateStatsDisplay } = await import("/js/ui/statistics/details.js");
     const { createAttackNatureSignature } = await import("/js/ui/attacks.js");
@@ -30,7 +30,8 @@ try {
     const check = (condition, label) => { if (!condition) throw Error(label); return label; };
     const entity = structuredClone(entitesNestUp.find(entry => entry.name === 'Grouille-Doigt TEST 2A support'));
     entity.side = 'A'; entity.role = 'mage'; entity.type = 'sbire';
-    entity.stats.bloodFury = 10;
+    entity.baseStats = { ...(entity.baseStats || entity.stats), bloodFury: 10 };
+    recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
     entity.combatDetails = {
       damageByNature: {
         physicalDamage: { total: 10, physical: 10, magical: 0, piercing: 0 },
@@ -80,34 +81,84 @@ try {
       'Profile keeps the compact received-damage summary without the long record'));
     reports.push(check(!codex.querySelector('.ScanEntity .codex-combat-record'),
       'ScanEntity does not acquire the long record'));
+    const portrait = codex.querySelector('.codex-scan-image-container');
+    const healthBar = codex.querySelector('.codex-entite-HP');
+    const profileMenu = codex.querySelector('.codex-profile-fixed-menu');
+    const resources = codex.querySelector('.codex-profile-submenu');
+    reports.push(check(profileMenu?.children.length === 2
+      && profileMenu.querySelector('[data-mode="profile"][aria-pressed="true"]'),
+      'The portrait has a separate fixed menu with Profile selected initially'));
+    profileMenu.querySelector('[data-mode="resurrections"]').click();
+    resources._refreshLives({ stats: { ...entity.stats, extraLife: { current: 1, max: 2 }, fadedLife: 2, eternalLife: 0 } });
+    reports.push(check(resources.querySelector('.submenu-resurrections')
+      && resources.textContent.includes('Total disponible : 3')
+      && !resources.querySelector('.codex-profile-resources')
+      && codex.querySelector('.codex-scan-image-container') === portrait
+      && codex.querySelector('.codex-entite-HP') === healthBar,
+      'Resurrections replaces only the resources below the unchanged portrait and HP bar'));
+    resources._refreshLives({ stats: { ...entity.stats, extraLife: { current: 0, max: 2 }, fadedLife: 1, eternalLife: 0 } });
+    reports.push(check(resources.textContent.includes('Total disponible : 1')
+      && profileMenu.querySelector('[data-mode="resurrections"][aria-pressed="true"]'),
+      'Life updates refresh the resurrection view without losing its selected mode'));
+    resources._refreshLives({ stats: { ...entity.stats, extraLife: { current: 0, max: 0 }, fadedLife: 0, eternalLife: 0 } });
+    reports.push(check(resources.textContent.includes('Aucune résurrection disponible.'),
+      'An entity without lives has a readable empty state and keeps both controls'));
+    resources._refreshLives(entity);
+    profileMenu.querySelector('[data-mode="profile"]').click();
+    reports.push(check(resources.querySelector('.codex-profile-resources')
+      && !resources.querySelector('.submenu-resurrections'), 'Profile restores the resource summary'));
     codex.querySelector('.codex-stat').parentElement.click();
+    reports.push(check(codex.querySelector('.codex-profile-fixed-menu') === profileMenu
+      && codex.querySelector('.codex-scan-image-container') === portrait,
+      'Switching to Stats keeps the same portrait and its fixed controls'));
     const bloodFuryIcons = [
       ['bloodFuryExecutionChance', 'picto-bloodFury-chance.svg'],
       ['bloodFuryExecutionDamage', 'picto-bloodFury-damage.svg'],
       ['bloodFuryTargetThreshold', 'picto-bloodFury-hp.svg'],
     ];
-    reports.push(check(bloodFuryIcons.every(([stat, asset]) => {
+    for (const [stat, asset] of bloodFuryIcons) {
       const icon = codex.querySelector(`.section-content.stats .stat-container[data-stat="${stat}"] .picto-stat.${stat}`);
-      const helper = calculateStatsDisplay(stat, entity).helpContent;
-      return icon && getComputedStyle(icon).backgroundImage.includes(asset)
-        && helper.includes(`picto-stat ${stat}`);
-    }) && bloodFuryIcons.every(([stat]) =>
-      calculateStatsDisplay('bloodFury', entity).helpContent.includes(`picto-stat ${stat}`)),
-    'Blood Fury stats and their helpers use the three dedicated SVG pictograms'));
+      const calculated = calculateStatsDisplay(stat, entity);
+      reports.push(check(calculated.displayValue > 0 && icon && getComputedStyle(icon).backgroundImage.includes(asset),
+        `${stat}: the active Umbra supplies a positive parameter and its dedicated SVG in Characteristics`));
+      const helper = document.createElement('div'); helper.innerHTML = calculated.helpContent;
+      reports.push(check(helper.querySelector(`.picto-stat.${stat}`), `${stat}: the parameter helper retains its pictogram`));
+    }
+    const furyHelper = document.createElement('div');
+    furyHelper.innerHTML = calculateStatsDisplay('bloodFury', entity).helpContent;
+    reports.push(check(bloodFuryIcons.every(([stat]) => furyHelper.querySelector(`.picto-stat.${stat}`)),
+      'The full Blood Fury card retains all three dedicated parameter pictograms'));
     const statsToggle = codex.querySelector('.section-content.stats .codex-substat-toggle');
-    const statsToggleDisplay = getComputedStyle(statsToggle).display;
-    const statsTabMargin = getComputedStyle(statsToggle.querySelector('.codex-substat-tab')).marginBottom;
     reports.push(check(statsToggle.children.length === 2
       && !codex.querySelector('.section-content.stats .codex-substat-tab--soul, .section-content.stats .codex-substat-tab--archetype'),
       'Stats now contains only its stat and Umbra tabs'));
+    const statsContent = codex.querySelector('.codex-stats-content');
+    // Exercise overflow even when this entity has few characteristics.
+    const statsSection = statsContent.parentElement;
+    statsSection.style.height = '300px';
+    const rail = statsToggle.getBoundingClientRect();
+    const contentBounds = statsContent.getBoundingClientRect();
+    statsContent.scrollTop = statsContent.scrollHeight;
+    reports.push(check(statsContent.scrollTop > 0 && Math.abs(statsToggle.getBoundingClientRect().top - rail.top) < 1
+      && contentBounds.right <= rail.left + 1,
+      'Stats scrolls independently while its right menu remains fixed and never overlaps the content'));
+    statsSection.style.removeProperty('height');
+    statsToggle.querySelector('[data-mode="umbra"]').click();
+    reports.push(check(codex.querySelector('.codex-colomn-3.umbra')
+      && statsToggle.querySelector('[data-mode="umbra"][aria-pressed="true"]'), 'The fixed Umbra control opens the Umbra view'));
+    statsToggle.querySelector('[data-mode="stat"]').click();
     codex.querySelector('.codex-colomn-2 .codex-soul').parentElement.click();
     const soul = codex.querySelector('.section-content.soul');
     const soulTabs = soul.querySelector('.codex-soul-tabs');
-    reports.push(check(soulTabs.children.length === 3
-      && getComputedStyle(soulTabs).display === statsToggleDisplay
-      && getComputedStyle(soulTabs.firstElementChild).marginBottom === statsTabMargin
+    const soulTabMargin = getComputedStyle(soulTabs.firstElementChild).marginBottom;
+    const verticallyStacked = tabs => [...tabs.children].every((tab, index, siblings) => {
+      const bounds = tab.getBoundingClientRect();
+      return bounds.width > 0 && bounds.height > 0
+        && (!index || bounds.top >= siblings[index - 1].getBoundingClientRect().bottom);
+    });
+    reports.push(check(soulTabs.children.length === 3 && verticallyStacked(soulTabs)
       && soul.querySelector('.codex-substat-panel--progression:not([hidden]) .level-up-section'),
-      'Soul preserves the progression form and uses the same three-tab layout'));
+      'Soul preserves the progression form and its three vertically stacked icon tabs'));
     soulTabs.querySelector('[data-mode="archetype"]').click();
     reports.push(check(soul.querySelector('.codex-substat-panel--archetype:not([hidden])')?.childElementCount > 0
       && soul.querySelector('.codex-substat-panel--progression[hidden]'), 'Archetypes opens under Soul'));
@@ -132,11 +183,10 @@ try {
     codex.querySelector('.codex-lore').parentElement.click();
     const info = codex.querySelector('.section-content.informations');
     const infoToggle = info.querySelector('.codex-information-tabs');
-    const [historyButton, combatButton] = infoToggle.querySelectorAll('.codex-substat-tab');
-    reports.push(check(getComputedStyle(infoToggle).display === statsToggleDisplay
-      && getComputedStyle(historyButton).marginBottom === statsTabMargin
-      && combatButton.getBoundingClientRect().top >= historyButton.getBoundingClientRect().bottom,
-      'Information tabs inherit the same vertical layout and spacing as Stats tabs'));
+    const historyButton = infoToggle.querySelector('.codex-substat-tab--history');
+    reports.push(check(infoToggle.children.length === 2 && verticallyStacked(infoToggle)
+      && getComputedStyle(historyButton).marginBottom === soulTabMargin,
+      'Information retains two vertically stacked icon tabs with the same spacing as Soul'));
     reports.push(check(info.querySelector('.codex-information-history:not([hidden])')
       && info.querySelector('.codex-information-battle[hidden]'), 'Information starts on History'));
     info.querySelector('.codex-substat-tab--combat').click();

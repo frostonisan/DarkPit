@@ -45,7 +45,7 @@ function PlayerEssenceur(menuIcons) {
 
     const essenceurIconImg = document.createElement('img');
     essenceurIconImg.className = 'essenceur-icon';
-    essenceurIconImg.src = cachedResourceUrl('./media/assets/ui/picto-mysticism.svg');
+    essenceurIconImg.src = cachedResourceUrl('./media/assets/ui/picto-essence.svg');
     essenceurIconImg.alt = 'Encensseur';
     essenceurIconImg.addEventListener('click', () => {
         toggleWindowInMenuMap('essenceur-interface', (MenuMapContainer) => {

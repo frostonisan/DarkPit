@@ -788,7 +788,7 @@ if (section === "Stats") {
   const statsBlock = document.createElement("div");
   statsBlock.className = "codex-attack-stat-block";
   const subStatToggle = document.createElement("div");
-  subStatToggle.className = "codex-substat-toggle codex-stats-tabs";
+  subStatToggle.className = "codex-substat-toggle codex-stats-tabs codex-fixed-menu";
   subStatToggle.setAttribute('role', 'group');
   subStatToggle.setAttribute('aria-label', 'Caractéristiques et Umbras de l’entité');
 
@@ -806,8 +806,6 @@ if (section === "Stats") {
     text: ""
   });
 
-  statTab.append('Caractéristiques');
-  umbraTab.append('Umbras');
   subStatToggle.append(statTab, umbraTab);
 
   const subStatContainer = document.createElement("div");
@@ -1313,9 +1311,10 @@ statsBlock.append(statTitleAttribut, attributheader, statTitleStats, allStatBloc
 bindCodexStatGroupToggles(allStatBlock, statTitleStats, entite.id);
   }
 
-sectionDiv.appendChild(subStatToggle);
-sectionDiv.appendChild(subStatContainer);
-sectionDiv.appendChild(statsBlock);
+const statsContent = document.createElement('div');
+statsContent.className = 'codex-stats-content';
+statsContent.append(subStatContainer, statsBlock);
+sectionDiv.append(statsContent, subStatToggle);
 
 setStatsPanelMode(getCodexSubstatMode());
 }

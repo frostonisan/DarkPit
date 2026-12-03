@@ -48,7 +48,7 @@ try {
       check(Math.abs(totals.reduce((sum, source) => sum + source.value, 0) - before) < .00001
         && S.getStatSystemResult(sample, key).value === before, `${key}/${points}: absorbed crystal gains preserve total, shared ratios and cap`);
       check(JSON.stringify(totals.map(({category,value}) => ({category,value}))) === JSON.stringify(JSON.parse(sourcesBefore).map(({category,value}) => ({category,value}))) && !totals.some(source => source.category === 'crystal'),
-        `${key}/${points}: crystal gains display exactly like owned normal, plus and Umbra points`);
+        `${key}/${points}: crystal gains stay in their normal, plus or Umbra family without a separate total`);
     }
     const entity = { id: 987160, name: 'Malus audit', type: 'sbire', side: 'A', awakening: 1,
       level: { current: 30, max: 100 }, attacks: ['autoAttack'], stuff: {},
@@ -302,8 +302,14 @@ try {
     const stuff = detail.locator('[data-provenance="equipment"]');
     assert.equal(await stuff.count(), category === 'malus' ? 0 : 1);
     for (const source of await stuff.all()) assert.match(await source.innerText(), /Stuff · Anneau des trois voies/);
-    assert.equal(await provenance.count(), 0, `${category}: crystal is absorbed into the affected stat`);
-    assert.doesNotMatch(await detail.innerText(), /crystal/i, `${category}: no separate Crystal mention`);
+    assert.equal(await provenance.count(), category === 'umbra' ? 1 : 0,
+      `${category}: only threshold-limited Umbra points retain their exceptional crystal provenance`);
+    if (category === 'umbra') {
+      assert.match(await provenance.innerText(), /Cristaux.*Vigueur\s*\+\s*2/s,
+        'The two consumed Umbra points are shown once under their source');
+      assert.match(await provenance.innerText(), /Bonus exceptionnel/,
+        'Crystal provenance explains the distinct threshold yield');
+    }
   }
   const mixedValues = await page.evaluate(async () => {
     const { entity, D, S, U } = window.__malusAudit;
@@ -328,18 +334,21 @@ try {
   await mixedHelper.locator('[data-helper-source="fixed"]').hover();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]')].every(n => Number(getComputedStyle(n).opacity) >= .99));
   await page.screenshot({ path: resolve(output, 'mixed-stuff-sources.png') });
-  const compactResult = mixedHelper.locator('[data-autonomous-calculation]').first();
-  await compactResult.focus();
+  const compactResult = mixedHelper.locator('.helper-player-value .helper-figure').first();
+  await mixedHelper.locator('[data-helper-source="umbra"]').focus();
+  const calculationBefore = await page.locator('[data-umbra-detail]').innerText();
   await page.evaluate(() => {
     const { entity, U } = window.__malusAudit;
     entity.modifierStats.preview = { statLeveled: { strength: 10, vigueur: -5 } };
     U.refreshActiveStatPreview(entity, document.getElementById('malus-audit'));
   });
-  assert.equal(await page.locator('[data-umbra-detail]').count(), 1, 'Calculation subhelper survives a change in source detail');
   const previewTotal = await page.evaluate(() => {
     const { entity, S } = window.__malusAudit;
     return S.getStatSystemResult(entity, 'physicalDamage').value;
   });
+  await page.waitForFunction(value => Number(document.querySelector('[data-umbra-pinned="true"] .helper-player-value .helper-figure')?.textContent) === value, previewTotal);
+  assert.equal(await page.locator('[data-umbra-detail]').count(), 1, 'Calculation subhelper survives a change in source detail');
+  assert.notEqual(await page.locator('[data-umbra-detail]').innerText(), calculationBefore, 'Open Umbra calculation follows the preview');
   assert.equal(Number(await compactResult.innerText()), previewTotal, 'Pinned total follows both progressive curves during preview');
   await mixedHelper.locator('[data-helper-source="malus"]').hover();
   assert.equal(await page.locator('[data-umbra-detail] .stat-modifier-malus').count(), 2, 'Direct and Umbra penalties each appear once');
@@ -349,7 +358,7 @@ try {
     U.refreshActiveStatPreview(entity, document.getElementById('malus-audit'));
   });
   checks.push('Pinned calculation and Malus details refresh without closing, including inherited Umbra penalties');
-  checks.push('mixed sources: crystals absorbed into Umbra/normal/plus, equipment still named, saved gains and totals unchanged');
+  checks.push('mixed sources: crystals included once in family totals, exceptional Umbra provenance retained, equipment still named and saved gains unchanged');
   await page.keyboard.press('Escape');
   await setup('Level up');
   const umbraRow = page.locator('#malus-audit .umbra-submenu .stat-container[data-stat="vigueur"]').first();
