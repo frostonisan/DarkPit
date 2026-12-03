@@ -396,14 +396,83 @@ try {
       window.__profileSubmenuNodes = ['.codex-profile-portrait', '.codex-entite-HP', '.codex-profile-summary']
         .map(selector => root.querySelector(selector));
     });
+    const lifeFixture = await page.evaluate(async () => {
+      const { loadFromLocalStorage, saveToLocalStorage } = await import('/js/storage/gameStorage.js');
+      const { recomputeEntityStats } = await import('/js/entities/runtime.js');
+      const { addFadedLife } = await import('/js/items/resourceStocks.js');
+      const { updateBonusLifeCounters } = await import('/js/rendering/vitalFeedback.js');
+      const army = loadFromLocalStorage('selectedArmyA');
+      const original = structuredClone(army[0]);
+      Object.assign(army[0].baseStats, { extraLife: 2, eternalLife: 1 });
+      recomputeEntityStats(army[0], { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+      addFadedLife(army[0], 3);
+      saveToLocalStorage('selectedArmyA', army);
+      updateBonusLifeCounters(army[0]);
+      return original;
+    });
+    for (const key of ['extraLife', 'fadedLife', 'eternalLife']) {
+      assert.equal(await page.locator(`.codex-profile-resources .${key}-profile-stat`).count(), 1,
+        `${key}: owned lives appear in profile resources`);
+    }
+    await chooseProfileTab('resurrections');
+    assert.ok(await profileTabs.evaluate(async node => {
+      const { screenEffectRect } = await import('/js/ui/viewport.js');
+      const positions = [...node.children].map(button => screenEffectRect(button.getBoundingClientRect()).top);
+      return positions.every(top => Math.abs(top - positions[0]) < 1);
+    }), 'All four profile tabs remain on the same row');
+    const lives = page.locator('.codex-profile-submenu .submenu-resurrections');
+    assert.equal(await lives.locator('.resu-block--faded, .resu-block--extra, .resu-block--eternal').count(), 3);
+    assert.equal(await lives.evaluate(node => node.scrollWidth > node.clientWidth + 1), false);
+    assert.equal(await lives.evaluate(node => getComputedStyle(node).overflowY), 'visible',
+      'Resurrections has no nested scroll area');
+    assert.ok(await page.evaluate(() => window.__profileSubmenuNodes.every(node => node?.isConnected)),
+      'Opening lives keeps portrait, equipment, gauge and summary mounted');
+    await page.screenshot({ path: resolve(output, `${name}-profile-resurrections.png`) });
+    await page.evaluate(async () => {
+      const { loadFromLocalStorage, saveToLocalStorage } = await import('/js/storage/gameStorage.js');
+      const { consumeFadedLife, consumeRechargeableLife } = await import('/js/items/resourceStocks.js');
+      const { updateBonusLifeCounters } = await import('/js/rendering/vitalFeedback.js');
+      const army = loadFromLocalStorage('selectedArmyA');
+      consumeFadedLife(army[0]); consumeRechargeableLife(army[0], 'extraLife');
+      saveToLocalStorage('selectedArmyA', army); updateBonusLifeCounters(army[0]);
+    });
+    assert.match(await lives.locator('.resu-block--faded .resu-subtitle').textContent(), /2$/,
+      'Faded life consumption refreshes the open detail');
+    assert.ok(await lives.locator('.resu-block--extra .ex-slots-recharging .ex-slot').count() > 0,
+      'Consumed rechargeable lives appear in the recharge list');
+    const slotCounts = await lives.locator('.ex-slot').count();
+    await page.evaluate(async () => {
+      const { loadFromLocalStorage } = await import('/js/storage/gameStorage.js');
+      const { updateBonusLifeCounters } = await import('/js/rendering/vitalFeedback.js');
+      const entity = loadFromLocalStorage('selectedArmyA')[0];
+      updateBonusLifeCounters({ id: entity.id, stats: entity.stats });
+    });
+    assert.equal(await lives.locator('.ex-slot').count(), slotCounts,
+      'A partial stat update preserves the life recharge entries');
+    await page.evaluate(async original => {
+      const { loadFromLocalStorage, saveToLocalStorage } = await import('/js/storage/gameStorage.js');
+      const { refreshCodexUmbraPanel } = await import('/js/ui/codex/stats.js');
+      const army = loadFromLocalStorage('selectedArmyA');
+      army[0] = structuredClone(original);
+      delete army[0].stats.extraLife; delete army[0].stats.eternalLife; delete army[0].stats.fadedLife;
+      saveToLocalStorage('selectedArmyA', army); refreshCodexUmbraPanel(army[0]);
+    }, lifeFixture);
+    assert.match(await page.locator('.codex-profile-lives-empty').textContent(), /Aucune vie/,
+      'Removing all lives leaves a clear empty state in the selected tab');
+    await page.evaluate(async original => {
+      const { loadFromLocalStorage, saveToLocalStorage } = await import('/js/storage/gameStorage.js');
+      const { refreshCodexUmbraPanel } = await import('/js/ui/codex/stats.js');
+      const army = loadFromLocalStorage('selectedArmyA'); army[0] = original;
+      saveToLocalStorage('selectedArmyA', army); refreshCodexUmbraPanel(original);
+    }, lifeFixture);
     await chooseProfileTab('stuff');
     assert.equal(await page.locator('.codex-profile-resources').count(), 0, 'Equipment replaces only the lower resources panel');
     assert.match(await page.locator('.codex-profile-submenu').textContent(), /Aucun équipement disponible/);
-    assert.ok(await profileTabs.locator('[data-mode="stuff"] span').evaluate(node =>
+    assert.ok(await profileTabs.locator('[data-mode="stuff"] .codex-profile-tab-icon').evaluate(node =>
       getComputedStyle(node).backgroundImage.includes('picto-armor-menu.svg')));
     await chooseProfileTab('consumable');
     assert.match(await page.locator('.codex-profile-submenu').textContent(), /Aucun consommable disponible/);
-    assert.ok(await profileTabs.locator('[data-mode="consumable"] span').evaluate(node =>
+    assert.ok(await profileTabs.locator('[data-mode="consumable"] .codex-profile-tab-icon').evaluate(node =>
       getComputedStyle(node).backgroundImage.includes('picto-inventory.svg')));
     const items = await page.evaluate(async () => {
       const { acquireItem } = await import('/js/items/itemManager.js');
@@ -456,6 +525,8 @@ try {
         && document.querySelector(`.section-content .codex-substat-toggle [data-mode="${mode}"].active`), mode);
       const section = mode === 'combat' ? 'section-informations' : 'section-stats';
       assert.equal(await page.locator(`.codex-entity-scan.${section}`).count(), 1, 'Summary shortcut opens the correct section and subtab');
+      if (mode === 'stat') assert.equal(await page.locator('.codex-stat-group-toggle').first()
+        .evaluate(node => getComputedStyle(node).fontSize), '8px');
       const back = page.locator('.codex-inner-menu:has(.codex-profil)');
       if (options.hasTouch) await back.tap(); else await back.click();
       await page.locator('.section-profil .codex-profile-history').waitFor();

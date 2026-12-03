@@ -235,7 +235,7 @@ function codexUmbraPanelBelongsToEntity(panel, entityId) {
 
 function refreshCodexUmbraPanel(entite, options = {}) {
   if (!entite?.id || typeof document === "undefined") return false;
-  document.querySelectorAll('.codex-colomn-5[data-entity-id]').forEach(column => {
+  document.querySelectorAll('.codex-colomn-5[data-entity-id], .codex-profile-submenu[data-entity-id]').forEach(column => {
     if (column.dataset.entityId === String(entite.id)) column._refreshLives?.(entite);
   });
 
@@ -646,10 +646,10 @@ function createStatsSubmenu(codexColumn1, entite, { onOpenAttack = null, horizon
   };
 
   // ✅ condition extraLife OR fadedLife OR eternalLife
-  const showExtraLifeMenu =
+  const showExtraLifeMenu = !horizontal && (
     hasAtLeastOne(entite?.stats?.extraLife) ||
     hasAtLeastOne(entite?.stats?.fadedLife) ||
-    hasAtLeastOne(entite?.stats?.eternalLife);
+    hasAtLeastOne(entite?.stats?.eternalLife));
 
   // ✅ condition attack submenu
   const showAttackMenu =
@@ -843,7 +843,7 @@ updateProfilTitle();
 
   col5._refreshLives = current => {
     entite = current;
-    const visible = ['extraLife', 'fadedLife', 'eternalLife'].some(key => hasAtLeastOne(entite.stats?.[key]));
+    const visible = !horizontal && ['extraLife', 'fadedLife', 'eternalLife'].some(key => hasAtLeastOne(entite.stats?.[key]));
     const existing = submenu.querySelector('.picto-extralife');
     const active = existing?.classList.contains('active');
     if (visible && !existing) submenu.appendChild(makePictoItem('picto-extralife'));
@@ -1923,6 +1923,7 @@ export {
   renderCodexUmbraSubstatPanel,
   createSoulSubmenu,
   createStatsSubmenu,
+  createExtraLifeView,
   createSoulGraphPanel,
   createArchetypesList,
 };

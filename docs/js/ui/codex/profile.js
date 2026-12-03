@@ -834,13 +834,14 @@ function createCodexProfileResources(entite) {
   return resources;
 }
 
-function createCodexProfileSubmenu(entite) {
+function createCodexProfileSubmenu(entite, { createResurrections } = {}) {
   const wrapper = document.createElement('div');
   wrapper.className = 'codex-profile-submenu';
+  wrapper.dataset.entityId = entite.id;
   const tabs = document.createElement('div');
   tabs.className = 'codex-profile-tabs';
   tabs.setAttribute('role', 'tablist');
-  tabs.setAttribute('aria-label', 'Profil et inventaire');
+  tabs.setAttribute('aria-label', 'Profil, inventaire et résurrections');
   const body = document.createElement('div');
   body.className = 'codex-profile-tab-content';
   body.id = `codex-profile-panel-${entite.id}`;
@@ -849,7 +850,28 @@ function createCodexProfileSubmenu(entite) {
     ['profile', 'Profil', 'picto-entity'],
     ['stuff', 'Équipement', 'codex-profile-armor-icon'],
     ['consumable', 'Consommables', 'picto-equipment'],
+    ...(createResurrections ? [['resurrections', 'Résurrections', 'picto-extralife']] : []),
   ];
+  const render = current => {
+    const mode = wrapper.dataset.mode;
+    if (mode === 'profile') body.replaceChildren(createCodexProfileResources(current));
+    else if (mode === 'resurrections') {
+      const view = createResurrections(current);
+      if (view) body.replaceChildren(view);
+      else {
+        const empty = document.createElement('p');
+        empty.className = 'codex-profile-lives-empty';
+        empty.textContent = 'Aucune vie de résurrection possédée.';
+        body.replaceChildren(empty);
+      }
+    } else body.replaceChildren(createCodexInventoryPanel(current, mode));
+  };
+  wrapper._refreshLives = current => {
+    // Stat synchronization can publish only { id, stats }; keep the life stocks
+    // and recharge entries carried by the full entity until its next update.
+    entite = { ...entite, ...current };
+    if (['profile', 'resurrections'].includes(wrapper.dataset.mode)) render(entite);
+  };
   const select = mode => {
     if (wrapper.dataset.mode === mode) return;
     wrapper.dataset.mode = mode;
@@ -862,9 +884,7 @@ function createCodexProfileSubmenu(entite) {
     }
     const current = loadFromLocalStorage('selectedArmyA', [])
       .find(entity => String(entity.id) === String(entite.id)) || entite;
-    body.replaceChildren(mode === 'profile'
-      ? createCodexProfileResources(current)
-      : createCodexInventoryPanel(current, mode));
+    render(current);
   };
   for (const [mode, label, iconClass] of modes) {
     const button = document.createElement('button');
@@ -872,12 +892,16 @@ function createCodexProfileSubmenu(entite) {
     button.id = `codex-profile-tab-${mode}-${entite.id}`;
     button.dataset.mode = mode;
     button.title = label;
+    button.setAttribute('aria-label', label);
     button.setAttribute('role', 'tab');
     button.setAttribute('aria-controls', body.id);
     const icon = document.createElement('span');
     icon.className = `codex-profile-tab-icon ${iconClass}`;
     icon.setAttribute('aria-hidden', 'true');
-    button.append(icon, document.createTextNode(label));
+    const text = document.createElement('span');
+    text.className = 'codex-profile-tab-label';
+    text.textContent = label;
+    button.append(icon, text);
     button.addEventListener('click', () => select(mode));
     button.addEventListener('keydown', event => {
       const index = modes.findIndex(entry => entry[0] === mode);
@@ -1686,16 +1710,16 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
       });
       stage.appendChild(equipment);
       codexEntityView.prepend(stage);
-      codexEntityView.appendChild(createCodexProfileSubmenu(entite));
+      codexEntityView.appendChild(createCodexProfileSubmenu(entite, options));
     }
 
     return codexEntityView;
 }
 
-function ensureDirectEntityView(codexColumn1, entite) {
+function ensureDirectEntityView(codexColumn1, entite, options = {}) {
   let direct = codexColumn1.querySelector(':scope > .codex-entity-view');
   if (!direct) {
-    direct = createCodexEntityView(entite);
+    direct = createCodexEntityView(entite, options);
     codexColumn1.appendChild(direct);
   }
 }

@@ -57,6 +57,7 @@ import {
 import {
   createLevelUpForm, LevelupSignal, renderCodexUmbraSubstatPanel, createSoulSubmenu, createStatsSubmenu,
   createSoulGraphPanel, createArchetypesList,
+  createExtraLifeView,
 } from "./stats.js";
 import { applyCombatProfileView } from "../../rendering/hud.js";
 
@@ -461,7 +462,7 @@ function  createCodexEntityScan(entite, container, codexId, positionClass = '') 
     codexDiv.appendChild(closeButton);
 	let codexColumn1 = document.createElement('div');
     codexColumn1.className = 'codex-colomn-1';
-	const codexEntityView = createCodexEntityView(entite);
+	const codexEntityView = createCodexEntityView(entite, { createResurrections: createExtraLifeView });
     codexColumn1.appendChild(codexEntityView);
 
 function ensureCodexAuraContainer() {
@@ -748,7 +749,7 @@ if (section === "Informations") {
   // =========================
   if (section === "Profil") {
     if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
-    ensureDirectEntityView(codexColumn1, entite);
+    ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView });
     toggleCodexSideColumns(section, codexColumn1, entite, { onOpenAttack: openCodexAttackDetail });
 
     const entityStatsDiv = document.createElement("div");
@@ -812,7 +813,7 @@ if (section === "Informations") {
 // =========================
 if (section === "Stats") {
   if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
-  ensureDirectEntityView(codexColumn1, entite);
+  ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView });
   toggleCodexSideColumns("Profil", codexColumn1, entite);
 
   const statsBlock = document.createElement("div");
@@ -1367,7 +1368,7 @@ setStatsPanelMode(getCodexSubstatMode());
   // =========================
 if (section === 'Attaques') {
     if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
-    ensureDirectEntityView(codexColumn1, entite);
+    ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView });
     const attackContext = document.createElement('div');
     attackContext.className = 'codex-attack-context';
     toggleCodexSideColumns(section, codexColumn1, entite, { onOpenAttack: openCodexAttackDetail });

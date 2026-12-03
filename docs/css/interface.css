@@ -3290,11 +3290,11 @@ width: 330px;
 
 :is(.section-profil, .section-attaques, .section-stats) .codex-entite-HP .battle-stats { display: none; }
 
-.codex-profile-submenu { margin-top: 12px; min-width: 0; }
+.codex-profile-submenu { margin-top: 12px; min-width: 0; container-type: inline-size; }
 
-.codex-profile-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 0 12px; border-bottom: 1px solid #79613470; }
+.codex-profile-tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid #79613470; }
 
-.codex-profile-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 34px; padding: 5px 6px; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; background: transparent; color: #bfb79f; font: inherit; font-size: 12px; cursor: pointer; }
+.codex-profile-tabs button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 34px; padding: 5px 4px; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; background: transparent; color: #bfb79f; font: inherit; font-size: 12px; cursor: pointer; }
 
 .codex-profile-tabs button:hover { color: #fff4d0; background: #ffffff09; }
 
@@ -3307,6 +3307,28 @@ width: 330px;
 .codex-profile-tab-icon.codex-profile-armor-icon, .codex-equipment-inventory-icon.codex-profile-armor-icon { background-image: url('../media/assets/ui/picto-armor-menu.svg'); }
 
 .codex-profile-tab-content { min-width: 0; }
+
+.codex-profile-tab-icon.picto-extralife { background-image: url('../media/assets/ui/picto-menu-life.svg'); }
+.codex-profile-submenu .submenu-resurrections { box-sizing: border-box; width: auto; height: auto; overflow: visible; padding: 10px 12px; gap: 8px; font-size: 12px; }
+.codex-profile-submenu .submenu-resurrections > .entity-stats-title { display: none; }
+.codex-profile-submenu .resu-block { padding: 8px; border-color: #79613460; background: #ffffff04; border-radius: 4px; }
+.codex-profile-submenu .resu-bilan-section { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.codex-profile-submenu .resu-bilan { margin: 0; }
+.codex-profile-submenu .resu-bilan-text { align-self: center; margin: 0; }
+.codex-profile-submenu .resu-subtitle { margin: 0 0 4px; font-size: 12px; }
+.codex-profile-submenu .resu-block-marker { font-size: 11px; }
+.codex-profile-submenu .resu-block-subtitle { margin: 4px 0 8px; font-size: 11px; font-weight: normal; }
+.codex-profile-submenu .faded-lives { flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.codex-profile-submenu .ex-label, .codex-profile-submenu .ex-slot--mini .ex-label { font-size: 12px; }
+.codex-profile-lives-empty { padding: 14px 12px; margin: 0; color: #bfb79f; text-align: center; font-size: 12px; }
+@container (max-width: 400px) {
+  .codex-profile-tabs { padding: 0 6px; gap: 2px; }
+  .codex-profile-tabs button { font-size: 10px; padding: 4px 2px; gap: 3px; }
+  .codex-profile-tabs .codex-profile-tab-icon { flex-basis: 18px; width: 18px; height: 18px; }
+}
+@container (max-width: 300px) {
+  .codex-profile-tab-label { display: none; }
+}
 
 .codex-profile-submenu .codex-equipment-inventory-panel { min-height: 140px; max-height: none; margin: 10px 12px; border: 1px solid #79613460; border-radius: 4px; background: #ffffff04; overflow: visible; }
 

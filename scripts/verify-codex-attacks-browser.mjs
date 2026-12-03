@@ -877,7 +877,9 @@ try {
     await page.locator('.codex-inner-menu:has(.codex-stat)').click();
     await page.locator('.section-content.stats [data-mode="details"]').click();
     const rail = await page.locator('.section-stats > .codex-colomn-1 .codex-entity-view').elementHandle();
-    for (const picto of ['entity', 'equipment', 'attack', 'graph', 'extralife']) {
+    assert.equal(await page.locator('.codex-stats-detail-panel .picto-extralife').count(), 0,
+      'Resurrection details moved to the shared profile tabs');
+    for (const picto of ['entity', 'equipment', 'attack', 'graph']) {
       const tab = page.locator(`.codex-stats-detail-panel .profil-inner-menu:has(.picto-${picto})`);
       if (!await tab.count()) continue;
       await tab.click();

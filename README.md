@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.35-dev — 3 décembre 2026
+## Version actuelle : 0.93.35.1-dev — 3 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Codex : résurrections dans le profil — 0.93.35.1-dev — 3 décembre 2026
+
+L’onglet Résurrections rejoint Profil, Équipement et Consommables sous le portrait.
+Il reprend les vies fanées, supplémentaires et éternelles, leur disponibilité et
+leur recharge, avec actualisation lors des consommations et changements de stats.
+Seule la partie basse change ; le portrait, les équipements et la jauge restent en
+place. Le doublon disparaît de Stats → Détails. Les quatre onglets restent sur une
+ligne et les flèches des groupes de statistiques utilisent une taille de 8 px.
 
 ### Codex : profil partagé, attaques et statistiques — 0.93.35-dev — 3 décembre 2026
 

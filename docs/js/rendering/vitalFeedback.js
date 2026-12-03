@@ -524,7 +524,7 @@ eternalValues.forEach(node => {
     if (exMax > 0) node.textContent = `: ${exCurrent}/${exMax}`;
     else node.textContent = `: ${exCurrent}`;
   });
-  document.querySelectorAll('.codex-colomn-5[data-entity-id]').forEach(column => {
+  document.querySelectorAll('.codex-colomn-5[data-entity-id], .codex-profile-submenu[data-entity-id]').forEach(column => {
     if (column.dataset.entityId === String(id)) column._refreshLives?.(entite);
   });
   syncEntityAuras(entite, 'battle', { lifeOnly: true });

@@ -1651,7 +1651,7 @@ display: inline-block;
   color: #b7aca0;
   cursor: pointer;
 }
-.codex-stat-group-toggle { width: 26px; height: 26px; margin-left: auto; font-size: 11px; }
+.codex-stat-group-toggle { width: 26px; height: 26px; margin-left: auto; font-size: 8px; }
 .codex-stat-group-toggle::before { content: '\25B6'; }
 .codex-stat-group-toggle[aria-expanded="true"]::before { content: '\25BC'; }
 .codex-stat-groups-info {
