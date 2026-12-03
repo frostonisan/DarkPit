@@ -1904,12 +1904,6 @@ width: 100%;
 transform: scale(0.95);
 }
 
-.stat-hover .picto-stat.weaponMastery {    background-size: 29px;
-    width: 25px;
-    height: 30px;
-    transform: translateY(10px);
-}
-
 .stat-section-codex .picto-stat.weaponMastery{    background-size: 24px;}
 
 .picto-stat.weaponMastery, .picto-stat.armorSlot, .picto-stat.weaponOrfevre, .picto-stat.weaponCollector {background-size: 29px;
