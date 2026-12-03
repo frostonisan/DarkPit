@@ -38,6 +38,7 @@ export async function runEntityResetBrowserChecks() {
   check(!consumeFadedLife(entity) && !entity.stats.fadedLife, 'fixture exhausts the real faded stock');
   for (const key of ['extraLife', 'eternalLife']) {
     entity.stats[key].current = 0;
+    if (entity[`${key}Regen`]?.groups) for (const group of entity[`${key}Regen`].groups) { group.ready = false; group.progress = 0; delete group.readySince; }
     Object.entries(entity[`${key}Regen`]).forEach(([slot, value]) => {
       if (/^\d{3}$/.test(slot)) value.currentRegen = 0;
     });

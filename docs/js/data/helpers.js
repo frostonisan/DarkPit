@@ -1502,9 +1502,9 @@ function structuredUmbraHelper() {
   }
   if (key === 'transcendence') {
     entries.push({ id: 'improvedResurrection', stat: 'improvedResurrection', icon: 'extraLife', exclusive: true,
-      name: 'Résurrection améliorée', value: result.improvedResurrection.totalPercent, unit: ' %',
-      maximum: balanceData.extraLife.resurrect.maxPercent,
-      sentence: 'HP récupérés avec une vie supplémentaire.', description: buildResurrectionHealingHelper(result) });
+      name: 'Résurrection améliorée', value: result.improvedResurrection.intelPercent, unit: ' %',
+      maximum: result.improvedResurrection.curve.maximum, total: models.improvedResurrectionTotal,
+      sentence: 'Bonus de HP récupérés avec une vie supplémentaire.', description: buildResurrectionHealingHelper(result) });
     entries.push({ id: 'transcendentalCooldown', stat: 'transcendentalCooldown', icon: 'transcendentalCooldown',
       passiveOf: 'transcendenceTotal',
       name: 'Cooldown transcendantal', value: result.transcendentalCooldown.seconds, unit: ' s',

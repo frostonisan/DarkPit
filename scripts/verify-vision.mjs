@@ -118,7 +118,7 @@ for(const key of ['vision','precision','bullsEye','occultism','criticalPower','c
   if(key==='vision') {
     ok(r.helpContent.includes('Bull’s Eye') && r.helpContent.includes('data-helper-value="precisionUmbraGrant"'), 'Vision includes both abilities and inspectable ratios');
     for (const part of r.umbraHelperCalculations.precisionRatio.parts) {
-      if (Number.isFinite(part.coefficient)) ok(H.buildUmbraContributionHelper({parts:[part]},0).includes(String(part.coefficient)), 'Vision retains the exact coefficient in its calculation detail');
+      if (Number.isFinite(part.coefficient)) ok(H.buildUmbraContributionHelper({parts:[part]},0).includes(H.formatStatNumber(part.coefficient)), 'Vision formats the engine coefficient in its calculation detail');
     }
     ok(!r.helpContent.includes('avant arrondi'), 'Vision does not expose the verbose raw formula inline');
   }

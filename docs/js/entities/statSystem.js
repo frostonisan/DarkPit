@@ -552,7 +552,7 @@ export function buildStatSystemModel(row, entity = null) {
         : `Pénétration : ${p.max} × score / (${p.constant} + score) = ${p.generated} %. Plafond total ${p.max} % avant le premier palier.`;
       note = `${sourceName} ${p.points} × ${p.sourceRatio} + ${attributeName} ${row.umbra > 0 || row.plus > 0 ? p.attributePoints : 0} × ${p.attributeRatio} = ${score}. ${conversion} Limite de l’entité : ${p.limit} points. Les apports fixes s’ajoutent une seule fois.`;
     }
-    const component = (kind, input, value, parts, state = 'normal') => ({ kind, input, stat, value, parts, state, unit: row.unit, maximum: row.maximum,
+    const component = (kind, input, value, parts, state = 'normal') => ({ kind, input, stat, value, parts, state, unit: row.unit, maximum: kind === 'umbra' && w ? w.generationMax : row.maximum,
       ...(note && (kind === 'umbra' || kind === 'plus') ? { note } : {}),
       ...(kind === 'umbra' ? { umbra: row.origin } : {}) });
     const flat = value => [{ stat, value, unit: row.unit, fixed: true }];

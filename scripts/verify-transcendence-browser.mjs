@@ -111,7 +111,7 @@ try {
     while(stocks.consumeFadedLife(B)) {}
     Math.random=()=>0; ok(!V.attemptExtraLife(B,{pool:'fadedLife'}),'No resource cannot resurrect');
     ok(FX.transcendentalCooldownRemaining(B)===0,'No resource cannot start cooldown');
-    for (const [umbra, intelligence, healing] of [[0,1500,200],[1,20,400],[0,20,200]]) {
+    for (const [umbra, intelligence, healing] of [[0,1500,200],[1,20,392],[0,20,200]]) {
       other.baseStats.transcendence=umbra; other.baseStats.intelligence=intelligence;
       E.recomputeEntityStats(other,{equippedItems:[],persistEquipment:false,skipReverseArchetype:true});
       FX.clearTranscendentalCooldown(other); other.stats.HP.current=0;
@@ -195,7 +195,7 @@ try {
   assert.equal(await toggle('transcendenceExBonus').getAttribute('aria-expanded'),'false');
   await toggle('transcendenceExBonus').click();
   assert.equal(await toggle('transcendenceExBonus').getAttribute('aria-expanded'),'true');
-  assert.match(await card.locator('[data-umbra-calculation-details="transcendenceExBonus"]').innerText(), /0,0467/,
+  assert.match(await card.locator('[data-umbra-calculation-details="transcendenceExBonus"]').innerText(), /0,05/,
     'The compact life ratio keeps enough precision to remain nonzero');
   assert.equal(await toggle('transcendentalCooldown').getAttribute('aria-expanded'),'false');
   await ui.evaluate(()=>audit.open());
@@ -254,7 +254,7 @@ try {
   await resurrectionDetail.waitFor({state:'visible'});
   assert.match(await resurrectionDetail.locator('.stat-hover-header').innerText(),/Passive exclusive de Transcendance/);
   assert.equal(await resurrectionDetail.locator('[data-resurrection-pool]').count(),1,'Only the owned life type is listed');
-  assert.match(await resurrectionDetail.innerText(),/990 HP/);
+  assert.match(await resurrectionDetail.innerText(),/815 HP/);
   await ui.evaluate(async()=>{
     const E=await import('/js/entities/runtime.js'),R=await import('/js/items/resourceStocks.js');
     audit.e.baseStats.HP=1001; audit.e.baseStats.intelligence=20; audit.e.baseStats.eternalLife=1;
@@ -263,7 +263,7 @@ try {
     (await import('/js/storage/gameStorage.js')).saveToLocalStorage('selectedArmyA',[audit.e]);
     window.dispatchEvent(new CustomEvent('entityCombatStatsChanged',{detail:{entity:audit.e}}));
   });
-  await ui.waitForFunction(()=>document.querySelector('[data-umbra-detail][data-helper-picto-subject="improvedResurrection"]')?.textContent.includes('401 HP'));
+  await ui.waitForFunction(()=>document.querySelector('[data-umbra-detail][data-helper-picto-subject="improvedResurrection"]')?.textContent.includes('392 HP'));
   assert.equal(await resurrectionDetail.locator('[data-resurrection-pool]').count(),3);
   assert.match(await resurrectionDetail.locator('[data-resurrection-pool="fadedLife"]').innerText(),/501 HP/);
   assert.match(await resurrectionDetail.locator('[data-resurrection-pool="eternalLife"]').innerText(),/1001 HP/);
@@ -282,8 +282,8 @@ try {
   await card.locator('.umbra-effect-name.criticalResistance').click();
   const criticalDetail=ui.locator('[data-umbra-detail][data-helper-picto-subject="criticalResistance"]');
   await criticalDetail.waitFor({state:'visible'});
-  assert.match(await criticalDetail.innerText(),/Réduit énormément le bonus de dégâts des coups critiques/);
-  assert.equal(await criticalDetail.locator('.picto-stat.criticalChance').count(),1,'Critical-hit pictogram included in the description');
+  assert.match(await criticalDetail.innerText(),/Réduit (?:énormément )?le supplément des coups critiques/);
+  assert.equal(await criticalDetail.locator('.picto-stat.criticalHit').count(),1,'Critical-hit pictogram included in the description');
   await criticalDetail.screenshot({path:resolve(output,'critical-resistance.png'),animations:'disabled'});
   for(const key of ['vigueur','astrality','criticalPower']) {
     await ui.evaluate(key=>audit.open(key),key);

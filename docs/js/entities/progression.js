@@ -1,3 +1,4 @@
+import { refillNativeLife } from './lifeReserve.js';
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { applyStatSystemTotals, STAT_SYSTEM_ORIGINS, getPointLimitedStatKeys } from "./statSystem.js";
 import {
@@ -106,8 +107,10 @@ function restoreResetResources(entity, fadedLife) {
     const pool = entity.stats[key];
     if (!pool) continue;
     pool.current = pool.max;
-    for (const [slotKey, slot] of Object.entries(entity[`${key}Regen`] || {})) {
-      if (/^\d{3}$/.test(slotKey)) slot.currentRegen = slot.maxRegen;
+    const reserve = entity[`${key}Regen`];
+    if (reserve?.groups) refillNativeLife(reserve);
+    for (const [slotKey, slot] of Object.entries(reserve || {})) {
+      if (/^\d{3,}$/.test(slotKey)) slot.currentRegen = slot.maxRegen;
     }
     syncLifeCurrent(entity, key);
   }

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.37-dev — 3 décembre 2026
+## Version actuelle : 0.93.38-dev — 3 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,25 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Raccordement des effets des Umbras — 0.93.38-dev — 3 décembre 2026
+
+Astralité transmet maintenant la limite de l’entité aux déclenchements du cooldown
+et du Retour astral. Les soins dus sont calculés sans boucle par HP, avec les mêmes
+échéances et la même quantité totale, y compris après une pause.
+Résurrection améliorée suit la courbe d’Intelligence et la limite du propriétaire :
+son supplément tend vers 79 points de pourcentage, ajouté aux 20 % natifs.
+La carte affiche uniquement ce supplément ; le helper conserve le soin total.
+Précision et le pourcentage de départ de Mouvement ne sont plus arrondis dans le moteur.
+MAX utilise le plafond propre de Retraite agile et d’Orfèvre.
+
+Les vies supplémentaires utilisent des groupes de réserves ayant la même histoire
+pour éviter une allocation par vie. Consommation, ancienneté, recharge parallèle,
+recalcul, stockage et reset conservent leurs règles, y compris après la 999e vie.
+Le détail visuel présente jusqu’à 128 vies prêtes et 128 en recharge avec les totaux
+complets. Les puissances et dégâts critiques sont protégés contre le débordement
+numérique ; la limite de représentation de Number n’est pas un plafond de gameplay.
+Les barèmes validés de Hâte, Retraite agile et du nombre de vies sont conservés.
 
 ### Constitution et Intégrité : résistances unifiées — 0.93.37-dev — 3 décembre 2026
 

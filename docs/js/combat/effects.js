@@ -1,3 +1,4 @@
+import { astralReturnDue, astralReturnNextAt } from './astralReturn.js';
 import { resetInterruptedPreparationBar, updateSpectralTimingFeedback, clearSpectralTimingFeedback } from "../rendering/timers.js";
 import { updateScore } from "./score.js";
 import { advanceCombatTimerState } from "./timerState.js";
@@ -1188,7 +1189,7 @@ export function astralCooldownRemaining(entity) {
   return Math.max(0, (syncAstralityClock(entity)?.survivalReadyAt || 0) - clockNow()) / 1000;
 }
 export function startAstralCooldown(entity) {
-  const { seconds } = globalThis.umbraProgression.astralCooldownDetails(getSafe(entity, 'astrality', 0), getSafe(entity, 'agility', 0));
+  const { seconds } = globalThis.umbraProgression.astralCooldownDetails(getSafe(entity, 'astrality', 0), getSafe(entity, 'agility', 0), undefined, globalThis.umbraProgression.getUmbraThreshold(entity));
   if (!(seconds > 0) || !Number.isFinite(seconds)) return;
   const state = syncAstralityClock(entity) || {};
   state.survivalReadyAt = clockNow() + seconds * 1000;
@@ -1240,9 +1241,7 @@ function armAstrality(entity) {
     return;
   }
   const returning = state.return;
-  const healAt = returning && returning.delivered < returning.amount
-    ? returning.startedAt + returning.durationMs * Math.min(returning.amount, returning.delivered + returning.tickAmount) / returning.amount
-    : returning?.expiresAt;
+  const healAt = returning ? astralReturnNextAt(returning, clockNow()) : undefined;
   const next = Math.min(state.body?.expiresAt ?? state.nextCheckAt ?? Infinity, healAt ?? Infinity, state.survivalReadyAt ?? Infinity);
   if (Number.isFinite(next)) astralTasks.set(entity, scheduleCombatTask(() => tickAstrality(entity), Math.max(0, next - clockNow())));
 }
@@ -1260,15 +1259,7 @@ function tickAstrality(entity) {
   if (now >= state.survivalReadyAt) delete state.survivalReadyAt;
   const returning = state.return;
   if (returning) {
-    // Compare the same absolute deadline used by armAstrality. Deriving a tick
-    // count from elapsed / duration loses precision at epoch-sized dates and
-    // can endlessly reschedule the same instant in the virtual-time simulator.
-    let due = returning.delivered;
-    while (due < returning.amount) {
-      const next = Math.min(returning.amount, due + returning.tickAmount);
-      if (now < returning.startedAt + returning.durationMs * next / returning.amount) break;
-      due = next;
-    }
+    const due = astralReturnDue(returning, now);
     const portion = Math.max(0, due - returning.delivered);
     returning.delivered += portion;
     const actual = Math.max(0, Math.min(portion, entity.stats.HP.max - entity.stats.HP.current));
@@ -1309,7 +1300,7 @@ export function ensureAstralityEffects(entity) {
 export function startAstralReturn(entity) {
   if (!canEntityProc(entity)) return false;
   const P = globalThis.umbraProgression;
-  const result = P.astralReturnDetails(getSafe(entity, 'astrality', 0), getSafe(entity, 'strength', 0), entity.stats?.HP?.max, getSafe(entity, 'agility', 0));
+  const result = P.astralReturnDetails(getSafe(entity, 'astrality', 0), getSafe(entity, 'strength', 0), entity.stats?.HP?.max, getSafe(entity, 'agility', 0), undefined, P.getUmbraThreshold(entity));
   if (!(result.points > 0) || !(result.seconds > 0) || isAstralReturnActive(entity)) return false;
   const state = syncAstralityClock(entity) || {};
   if (!state.body && state.nextCheckAt == null) state.nextCheckAt = clockNow() + P.astrality.astralBody.checkSeconds * 1000;

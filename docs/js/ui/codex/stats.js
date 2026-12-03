@@ -1144,7 +1144,13 @@ function createExtraLifeBlock(entite, stat = 'extraLife') {
     (a.slot.maxRegen - a.slot.currentRegen) - (b.slot.maxRegen - b.slot.currentRegen));
   const precedingLife = Number(entite.stats.fadedLife) > 0 || (stat === 'eternalLife' && entite.stats.extraLife?.current > 0);
   for (const [entries, ready] of [[available, true], [recharging, false]]) {
-    block.appendChild(createBlockMarker(`${ready ? 'Prêtes' : 'En charge'} : ${entries.length}`));
+    const total = ready ? pool.current : pool.max - pool.current;
+    block.appendChild(createBlockMarker(`${ready ? 'Prêtes' : 'En charge'} : ${total}`));
+    if (total > entries.length) {
+      const summary = document.createElement('p');
+      summary.textContent = `${entries.length} vies affichées sur ${total}. Toutes les vies restent comptabilisées et suivent leur recharge.`;
+      block.appendChild(summary);
+    }
     const wrap = document.createElement('div');
     wrap.className = ready ? 'ex-slots-available' : 'ex-slots-recharging';
     for (const entry of entries) {

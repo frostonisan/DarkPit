@@ -1,3 +1,4 @@
+import { ensureNativeLifeReserve } from './lifeReserve.js';
 import { releaseEntityFootprint } from "../board/controller.js";
 import { corruptHealthCapacity } from './healthCapacity.js';
 import { removeCombatVisualAfter } from "../combat/clock.js";
@@ -264,52 +265,7 @@ export function ensureExtraLifeRegen(entite, extraLifeObj, config = {}) {
     return;
   }
 
-  const isNewBlock = !entite.extraLifeRegen || typeof entite.extraLifeRegen !== "object";
-
-if (isNewBlock) {
-  entite.extraLifeRegen = { firstUpdate: day, lastUpdate: day };
-} else {
-  entite.extraLifeRegen.firstUpdate ??= day;
-  entite.extraLifeRegen.lastUpdate ??= day;
-}
-
-for (let i = 1; i <= max; i++) {
-  const key = pad3(i);
-  const wantedMaxRegen = baseMaxRegen + (i - 1) * step; // 3,6,9,...
-
-  const prev = entite.extraLifeRegen[key];
-
-  // ✅ Si déjà présent et qu'on préserve, on garde currentRegen + order, on met à jour maxRegen
-  if (preserveExisting && prev && typeof prev === "object") {
-    const next = {
-      ...prev, // ✅ conserve order
-      currentRegen: toNonNegInt(prev.currentRegen),
-      maxRegen: wantedMaxRegen,
-    };
-
-    if (next.currentRegen > next.maxRegen) next.currentRegen = next.maxRegen;
-
-    entite.extraLifeRegen[key] = next;
-    continue;
-  }
-
-const prevObj = (prev && typeof prev === "object") ? prev : {};
-
-entite.extraLifeRegen[key] = {
-  ...prevObj,
-  currentRegen: (i <= cur) ? wantedMaxRegen : 0,
-  maxRegen: wantedMaxRegen,
-};
-}
-  // Prune des entrées > max
-  if (prune) {
-    for (const k of Object.keys(entite.extraLifeRegen)) {
-      if (/^\d{3,}$/.test(k)) {
-        const idx = Number.parseInt(k, 10);
-        if (idx > max) delete entite.extraLifeRegen[k];
-      }
-    }
-  }
+  ensureNativeLifeReserve(entite, max, cur, day, baseMaxRegen, step, preserveExisting);
 }
 export function ensureEternalLifeRegen(entite, eternalLifeObj, config = {}) {
   const { prune = true, preserveExisting = true } = config;
@@ -353,6 +309,7 @@ export function updateExtraLifeRegenOrders(entite) {
   const regen = entite?.extraLifeRegen;
   if (!regen || typeof regen !== "object") return false;
 
+  if (regen.groups) return false; // Ready ages are maintained by the compact reserve.
   const keys = Object.keys(regen).filter(isRegenKey).sort();
 
   // compteur = max(orderCounter, max(order existant))

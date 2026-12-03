@@ -1511,26 +1511,15 @@ export function calculateExtraLifeBasePercent(config = {}) {
   return parseFloat(toNumber(cfg.basePercent, balanceData.extraLife.resurrect.basePercent).toFixed(cfg.decimals));
 }
 
+export function calculateExtraLifeHealingDetails(entite, config = {}) {
+  const cfg = { ...balanceData.extraLife.resurrect, ...config };
+  cfg.intelligencePercentPerPoint = config.intelligencePercentPerPoint ?? config.perIntel ?? cfg.intelligencePercentPerPoint;
+  const P = globalThis.umbraProgression;
+  return P.resurrectionDetails(getSafe(entite, 'transcendence', 0), calculateIntelligence(entite), cfg, P.getUmbraThreshold(entite));
+}
+
 export function calculateExtraLifeIntelPercent(entite, config = {}) {
-  if (!(getSafe(entite, 'transcendence', 0) > 0)) return 0;
-  const cfg = {
-    ...balanceData.extraLife.resurrect,
-    ...config,
-  };
-  const intelligencePercentPerPoint =
-    config.intelligencePercentPerPoint ??
-    config.perIntel ??
-    cfg.intelligencePercentPerPoint;
-  const maxIntelligencePercent =
-    config.maxIntelligencePercent ??
-    config.maxIntelPercent ??
-    cfg.maxIntelligencePercent;
-
-  const intel = calculateIntelligence(entite);
-  const raw = intel * toNumber(intelligencePercentPerPoint, balanceData.extraLife.resurrect.intelligencePercentPerPoint);
-  const capped = Math.min(raw, toNumber(maxIntelligencePercent, balanceData.extraLife.resurrect.maxIntelligencePercent));
-
-  return parseFloat(capped.toFixed(cfg.decimals));
+  return calculateExtraLifeHealingDetails(entite, config).bonus;
 }
 
 // Y : 20% + Z%
@@ -1541,7 +1530,7 @@ export function calculateExtraLifeTotalPercent(entite, config = {}) {
   };
   const base = calculateExtraLifeBasePercent(config);
   const intelP = calculateExtraLifeIntelPercent(entite, config);
-  return Math.max(0, Math.min(cfg.maxPercent, parseFloat((base + intelP).toFixed(cfg.decimals))));
+  return Math.max(0, Math.min(cfg.maxPercent, base + intelP));
 }
 
 // X : maxHP * Y%
@@ -1560,11 +1549,11 @@ export function calculateExtraLifeResurrect(entite, config = {}) {
   const maxHP = calculateExtraLifeMaxHP(entite);
   const basePercent = calculateExtraLifeBasePercent(config);
   const intelPercent = calculateExtraLifeIntelPercent(entite, config);
-  const rawPercent = parseFloat((basePercent + intelPercent).toFixed(cfg.decimals));
+  const rawPercent = basePercent + intelPercent;
   const totalPercent = calculateExtraLifeTotalPercent(entite, config);
   const restoredHP = calculateExtraLifeRestoredHP(entite, config);
 
-  return { maxHP, basePercent, intelPercent, rawPercent, totalPercent, restoredHP };
+  return { maxHP, basePercent, intelPercent, rawPercent, totalPercent, restoredHP, curve: calculateExtraLifeHealingDetails(entite, config) };
 }
 
 const trunc2 = (n) => Math.trunc(n * 100) / 100;

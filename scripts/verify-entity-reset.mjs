@@ -56,7 +56,7 @@ for (const extraLife of [3, { current: 3, max: 3 }]) {
     lives.modifierStats.durable.adminLevel = { extraLife: desiredMax - 3 };
     statsApi.recomputeEntityStats(lives);
     assert.equal(lives.stats.extraLife?.max ?? 0, desiredMax, 'Admin can both increase and reduce native extra lives');
-    assert.equal(Object.keys(lives.extraLifeRegen || {}).filter(key => /^\d{3}$/.test(key)).length, desiredMax,
+    assert.equal(lives.extraLifeRegen?.capacity ?? 0, desiredMax,
       'Regeneration entries follow the reduced capacity');
     assert.ok((lives.stats.extraLife?.current ?? 0) <= desiredMax, 'Current lives never exceed the new maximum');
     const reloadedLives = JSON.parse(JSON.stringify(lives));
@@ -119,6 +119,7 @@ assert.equal(fadedCount, 3);
 for (let i = 0; i < fadedCount; i++) assert.equal(consumeFadedLife(entity), true);
 assert.equal(consumeFadedLife(entity), false, 'The faded life fixture exhausts its real stock');
 for (const key of ['extraLifeRegen', 'eternalLifeRegen']) {
+  if (entity[key]?.groups) for (const group of entity[key].groups) { group.ready = false; group.progress = 0; delete group.readySince; }
   Object.entries(entity[key]).forEach(([slot, value]) => { if (/^\d{3}$/.test(slot)) value.currentRegen = 0; });
 }
 entity.modifierStats.preview = { total: { will: 999 }, statLeveled: { strength: 7 } };

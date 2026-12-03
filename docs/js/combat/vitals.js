@@ -361,11 +361,8 @@ const DEFAULT_HEAL_RATIO_BY_POOL = {
   fadedLife: balanceData.resurrection.fadedLifeRatio,
   eternalLife: balanceData.resurrection.eternalLifeRatio,
   extraLife: (entite) => {
-    // totalPercent = 20 + (INT * 1)
-    const { totalPercent } = calculateExtraLifeResurrect(entite, {
-      basePercent: 20,
-      perIntel: 1
-    });
+    // Shared Intelligence curve, owner limit and native base.
+    const { totalPercent } = calculateExtraLifeResurrect(entite);
     return totalPercent / 100;
   }
 };
@@ -388,10 +385,7 @@ function resolveHealRatio({ entite, pool, healRatio, healRatioByPool }) {
 
   // 4) fallback solide : si extraLife et pas défini, on calcule quand même
   if (pool === "extraLife") {
-    const { totalPercent } = calculateExtraLifeResurrect(entite, {
-      basePercent: 20,
-      perIntel: 1
-    });
+    const { totalPercent } = calculateExtraLifeResurrect(entite);
     return totalPercent / 100;
   }
 

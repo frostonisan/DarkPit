@@ -59,9 +59,9 @@ for (const [origin, attribute, target] of [['vigueur', 'strength', 'physicalDama
         const index = ability.parts.findIndex(part => part.stat === stat && Number.isFinite(part.coefficient));
         const part = ability.parts[index];
         const text = H.buildUmbraContributionHelper(ability, index).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-        ok(text.includes(`× ${part.coefficient}`), `${stat}: displayed coefficient retains engine precision`);
-        ok(text.includes(`${part.raw} avant arrondi`), `${stat}: exact unrounded contribution is visible`);
-        ok(text.includes(`arrondi au plus proche : ${part.value}`), `${stat}: retained contribution is visible`);
+        ok(text.includes(`× ${H.formatStatNumber(part.coefficient)}`), `${stat}: coefficient display follows number formatting`);
+        ok(text.includes(`${H.formatStatNumber(part.raw)} avant arrondi`), `${stat}: unrounded contribution is formatted for display`);
+        ok(text.includes(`arrondi au plus proche : ${H.formatStatNumber(part.value)}`), `${stat}: retained contribution is visible`);
         ok(!text.includes('→'), `${stat}: source helper keeps the ratio without an intermediate result`);
       }
       eq(helper.umbraHelperCalculations[`${target}Total`].value, expected, `${origin}: compact helper keeps full precision and counts the fixed gift once`);
@@ -130,7 +130,7 @@ for (const [origin, attribute, target] of [['vigueur', 'strength', 'physicalDama
     `${origin}: nearest rounding still preserves tiny gains beyond the limit`);
   for (const part of [beyondLimit.progression.source, beyondLimit.bonuses[0]]) {
     const html = H.buildUmbraContributionHelper({ parts: [part] }, 0).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-    ok(html.includes(`${part.raw} avant arrondi`) && html.includes(`retenu : ${part.value}`)
+    ok(html.includes(`${H.formatStatNumber(part.raw)} avant arrondi`) && html.includes(`retenu : ${H.formatStatNumber(part.value)}`)
       && !/seuil|limite|Max atteint|supplément conservé/i.test(html), `${origin}: exact result stays visible without threshold explanations`);
   }
 }

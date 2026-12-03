@@ -2156,7 +2156,7 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       calculations.agileRetreatTotal = { stat: 'agileRetreat',
         value: globalThis.umbraProgression.retreatChance(calculations.velocityTotal.value), unit: ' %',
         maximum: globalThis.umbraProgression.vivacite.retreat.maxPercent };
-      calculations.agileRetreat = { stat: 'agileRetreat', value: bonus, unit: ' %', maximum: globalThis.umbraProgression.vivacite.retreat.maxPercent, parts: [
+      calculations.agileRetreat = { stat: 'agileRetreat', value: bonus, unit: ' %', maximum: globalThis.umbraProgression.vivacite.retreat.maxPercent - base, parts: [
         { stat: 'velocity', value: bonus, unit: ' %', fixed: true },
       ] };
       break;
@@ -2215,12 +2215,13 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
       calculations.transcendenceExBonus.parts[0].rounded = true;
       calculations.transcendenceExBonus.parts[0].rounding = 'nearest';
       const resurrection = result.improvedResurrection;
-      const baseHealing = resurrection.basePercent;
-      calculations.improvedResurrection = { stat: 'improvedResurrection', value: resurrection.totalPercent,
-        unit: ' %', maximum: balanceData.extraLife.resurrect.maxPercent, parts: [
-          { stat: 'extraLife', value: baseHealing, unit: ' %', fixed: true },
-          { stat: 'intelligence', value: resurrection.totalPercent - baseHealing, unit: ' %', fixed: true },
-        ], note: `Base : ${resurrection.basePercent} %. Apport d’Intelligence avant plafond : ${resurrection.intelPercent} %. Total limité à ${balanceData.extraLife.resurrect.maxPercent} % des HP maximum.` };
+      const curve = resurrection.curve;
+      calculations.improvedResurrectionTotal = { stat: 'improvedResurrection', value: resurrection.totalPercent, unit: ' %', maximum: balanceData.extraLife.resurrect.maxPercent };
+      calculations.improvedResurrection = { stat: 'improvedResurrection', value: curve.bonus,
+        unit: ' %', maximum: curve.maximum, parts: [
+          { stat: 'intelligence', value: curve.bonus, unit: ' %', compact: {
+            source: {stat: 'intelligence', value: curve.count}, multiplier: {stat: 'intelligence', value: curve.count > 0 ? curve.bonus / curve.count : 0, decimals: 6} } },
+        ], note: `Score : Intelligence × ${curve.ratio}. Bonus : ${curve.maximum} × score / (${curve.maximum} + score). Base native : ${curve.basePercent} %. Limite de l’entité : ${curve.limit}.` };
       const system = getStatSystemResult(entite, 'transcendenceTotal')
         || calculateStatSources({ transcendence: current, intelligence: read('intelligence') }, 'transcendenceTotal', { effective: true, seuilUmbra: life.limit });
       const total = buildStatSystemModel(system, entite);

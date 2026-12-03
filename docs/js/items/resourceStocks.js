@@ -1,3 +1,4 @@
+import { nativeLifeReadyCount, nativeLifePreview, firstNativeLife, consumeNativeLife, advanceNativeLife } from '../entities/lifeReserve.js';
 const RESOURCE_KEYS = ['shift', 'fadedLife', 'extraLife', 'eternalLife'];
 const RECHARGEABLE_LIVES = ['extraLife', 'eternalLife'];
 const integer = value => Number.isFinite(Number(value)) ? Math.round(Number(value)) : 0;
@@ -234,35 +235,43 @@ export function consumeFadedLife(entity) {
 
 export function getLifeSlots(entity, key) {
   const native = entity?.[`${key}Regen`];
-  const slots = regenKeys(native).map(id => ({ id, source: 'natural', slot: native[id] }));
+  const slots = native?.groups ? nativeLifePreview(native) : regenKeys(native).map(id => ({ id, source: 'natural', slot: native[id] }));
   getEquipmentResourceIds(entity).forEach((equippedId, position) => {
     const stock = entity?.resourceStocks?.[key]?.stuff?.[equippedId];
     for (const id of regenKeys(stock?.regen)) {
       slots.push({ id, source: 'stuff', equippedId, position, slot: stock.regen[id] });
     }
   });
-  return slots.sort((a, b) => {
+  return slots.sort((a, b) => compareLifeSlots(key, a, b));
+}
+
+function compareLifeSlots(key, a, b) {
     const age = key === 'extraLife' ? (a.slot.readySince ?? Infinity) - (b.slot.readySince ?? Infinity) : 0;
     return (Number.isNaN(age) ? 0 : age) || Number(b.source === 'stuff') - Number(a.source === 'stuff')
       || (a.position ?? Infinity) - (b.position ?? Infinity) || Number(a.id) - Number(b.id);
-  });
 }
 
 export function syncLifeCurrent(entity, key) {
   const life = entity.stats?.[key];
   if (!life) return false;
   const before = life.current;
-  const slots = getLifeSlots(entity, key);
+  const native = entity?.[`${key}Regen`];
+  const nativeReady = native?.groups ? nativeLifeReadyCount(native) : regenKeys(native).filter(id => ready(native[id])).length;
   for (const stock of Object.values(entity.resourceStocks?.[key]?.stuff || {})) {
     stock.current = Object.values(stock.regen).filter(ready).length;
   }
-  life.current = Math.min(positive(life.max), slots.filter(entry => ready(entry.slot)).length);
+  life.current = Math.min(positive(life.max), nativeReady + getEquipmentResourceCurrent(entity, key));
   return before !== life.current;
 }
 
 export function consumeRechargeableLife(entity, key) {
-  const chosen = getLifeSlots(entity, key).find(entry => ready(entry.slot));
+  const native = entity?.[`${key}Regen`];
+  const candidates = getLifeSlots(entity, key).filter(entry => ready(entry.slot) && (!native?.groups || entry.source === 'stuff'));
+  const natural = firstNativeLife(native);
+  if (natural) candidates.push(natural);
+  const chosen = candidates.sort((a,b) => compareLifeSlots(key,a,b))[0];
   if (!chosen) return false;
+  if (chosen.source === 'natural' && native?.groups) consumeNativeLife(native, chosen.index);
   chosen.slot.currentRegen = 0;
   delete chosen.slot.readySince;
   delete chosen.slot.order;
@@ -280,6 +289,7 @@ export function advanceLifeRegen(entity, key, deltaDays, day, alive) {
     const elapsed = Math.min(positive(deltaDays), Math.max(0, day - last));
     if (clock.lastUpdate !== day) { clock.lastUpdate = day; changed = true; }
     if (!alive || !elapsed) continue;
+    if (regen.groups) { changed = advanceNativeLife(regen, elapsed, day) || changed; continue; }
     for (const id of regenKeys(regen)) {
       const slot = regen[id];
       const before = positive(slot.currentRegen);

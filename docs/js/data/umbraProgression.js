@@ -73,7 +73,7 @@
     const base = enabled ? reserve ? cfg.reserveBase : starting ? cfg.baseStartingPercent
       : key === 'marathon' ? cfg.marathonBasePercent : cfg.trailerBasePercent : 0;
     const raw = base + (weight > 0 ? (maximum - base) / (1 + cfg.constant / weight) : 0);
-    const generated = reserve || starting ? Math.round(raw) : Math.min(maximum - Number.EPSILON * maximum, raw);
+    const generated = reserve ? Math.round(raw) : Math.min(maximum - Number.EPSILON * maximum, raw);
     // Only the Umbra reserve is capped at 100. Native and direct capacities add afterwards.
     const max = reserve ? undefined : maximum;
     const pool = value => reserve ? Math.max(0, Math.round(value)) : Math.max(0, Math.min(maximum, value));
@@ -484,6 +484,18 @@
     return { points, limit, raw, normal, residualRate, ...cfg,
       value: points > 0 ? Math.max(1, Math.round(raw)) : 0 };
   }
+  // Native healing is separate from the Umbra contribution. The old initial
+  // slope (one percentage point per Intelligence) calibrates the shared curve.
+  function resurrectionDetails(points, intelligence = 0, settings, limit = defaultUmbraThreshold) {
+    const {basePercent, maxPercent, intelligencePercentPerPoint = 1} = settings;
+    const maximum = Math.max(0, maxPercent - basePercent);
+    const count = Math.max(0, capacity(intelligence));
+    const ratio = Math.max(0, intelligencePercentPerPoint) * getProgressiveRatio(count, 'intelligence', limit);
+    const weight = points > 0 ? finite(count * ratio) : 0;
+    const bonus = maximum > 0 && weight > 0
+      ? Math.min(maximum - Number.EPSILON * maximum * 2, maximum / (1 + maximum / weight)) : 0;
+    return {points, count, ratio, weight, bonus, maximum, basePercent, totalPercent: basePercent + bonus, limit};
+  }
   function transcendenceCooldownDetails(points, intelligence = 0, settings = transcendence.cooldown, limit = defaultUmbraThreshold) {
     return passiveCooldownDetails(points, intelligence, 'intelligence', settings, limit);
   }
@@ -515,7 +527,7 @@
     const percent = points > 0 ? settings.basePercent + (settings.maxPercent - settings.basePercent) * progress : 0;
     const cooldown = astralCooldownDetails(points, agility, astrality.astralCooldown, limit);
     const seconds = points > 0 ? cooldown.seconds : 0;
-    const amount = Math.max(0, Math.round(Math.max(0, capacity(maxHP)) * percent / 100));
+    const amount = Math.max(0, Math.round(Math.max(0, capacity(maxHP)) * (percent / 100)));
     const tickAmount = [...settings.ticks].reverse().find(tier => amount >= tier.from)?.amount || 1;
     return { points, strength, attributeRatio, attributeWeight, weight, cooldown,
       progress, percent, seconds, amount, tickAmount, maxHP: Math.max(0, capacity(maxHP)),
@@ -671,7 +683,8 @@
       },
   };
   function capacity(value) { return Number(value?.max ?? value?.current ?? value) || 0; }
-  function round(value) { const n = Math.round(value * 1e6) / 1e6; return Object.is(n, -0) ? 0 : n; }
+  function finite(value) { return Math.max(-Number.MAX_VALUE, Math.min(Number.MAX_VALUE, value)); }
+  function round(value) { const v = finite(value); const n = Math.abs(v) > Number.MAX_VALUE / 1e6 ? v : Math.round(v * 1e6) / 1e6; return Object.is(n, -0) ? 0 : n; }
   function getResistanceConstant(stat) {
     return stat === 'magicalResistance' ? resistanceCurve.magicalConstant : resistanceCurve.physicalConstant;
   }
@@ -723,8 +736,8 @@
   function precisionPercent(points) {
     if (points <= 0) return 0;
     if (points === 1) return precisionCurve.firstPointPercent;
-    const { minPercent: min, maxPercent: max, growthK: k, decimals } = precisionCurve;
-    return Math.min(Number((min + (max - min) * (1 - Math.exp(-k * (points - 1)))).toFixed(decimals)), max);
+    const { minPercent: min, maxPercent: max, growthK: k } = precisionCurve;
+    return Math.min(min + (max - min) * -Math.expm1(-k * (points - 1)), max - Number.EPSILON * max);
   }
   let progressiveKeyInputs = [], progressiveKeys = [];
   function getProgressiveStatKeys() {
@@ -753,7 +766,7 @@
     const sourcePart = progressivePowerPart(origin, source, cfg.ratios.source, true, limit);
     const attributePart = progressivePowerPart(cfg.attribute, attribute, cfg.ratios.attribute, source > 0, limit);
     const value = Math.max(source > 0 ? cfg.minimumGenerated || 0 : 0,
-      sourcePart.value + attributePart.value + source * cfg.flatPerPoint);
+      finite(sourcePart.value + attributePart.value + source * cfg.flatPerPoint));
     return cfg.integerPool ? Math.round(value) : round(value);
   }
   function calculateStatPointLimit(natural, other = 0, crystal = 0, threshold = defaultUmbraThreshold) {
@@ -797,13 +810,13 @@
     const x = Math.max(0, capacity(points));
     limit = Math.max(0, capacity(limit));
     const gain = n => {
-      const cycles = Math.floor(n / width), t = (n - cycles * width) / width;
+      const cycles = Math.floor(n / width), t = (n % width) / width;
       const normalized = curve.profile === 'j' ? Math.expm1(k * t) / Math.expm1(k)
         : -Math.expm1(-k * t) / -Math.expm1(-k);
-      return (cycles + normalized) * curve.gainPercent / 100;
+      return finite((cycles + normalized) * (curve.gainPercent / 100));
     };
     const normal = gain(Math.min(x, limit));
-    return 1 + normal + (gain(x) - normal) * curve.residualPercent / 100;
+    return finite(1 + normal + (gain(x) - normal) * (curve.residualPercent / 100));
   }
   function progressivePowerPart(stat, points, base, enabled = true, limit = defaultUmbraThreshold) {
     limit = Math.max(0, capacity(limit));
@@ -811,9 +824,9 @@
     const normalPoints = Math.min(x, limit), multiplier = enabled ? getProgressiveRatio(x, stat, limit) : 1;
     const normalMultiplier = enabled ? getProgressiveRatio(normalPoints, stat, limit) : 1;
     const coefficient = base * multiplier, normalCoefficient = base * normalMultiplier;
-    const raw = x * coefficient, normalRaw = normalPoints * normalCoefficient;
+    const raw = finite(x * coefficient), normalRaw = finite(normalPoints * normalCoefficient);
     const epsilon = Number.EPSILON * Math.max(1, normalRaw) * 4;
-    const normalValue = Math.round(normalRaw + epsilon);
+    const normalValue = Math.round(finite(normalRaw + epsilon));
     const extra = Math.max(0, raw - normalRaw), value = round(normalValue + extra);
     const ratioNote = `Base ${base} × courbe ${multiplier} ; ${x} points propres. ${enabled ? 'Ratio progressif.' : 'Ratio autonome fixe.'}`;
     return { stat, value, base, points: x, multiplier, coefficient, raw, normalPoints, normalRaw, normalValue, extra,
@@ -824,7 +837,7 @@
   }
   globalThis.umbraProgression = Object.freeze({ progression, sources, resistanceCurve, getResistanceConstant, resistanceReductionRatio, dodgeCurve, dodgeChancePercent, bullsEyeCurve, bullsEyeDetails, bullsEyePercent, bullsEyeVision, bullsEyeTotal, precisionCurve, precisionPercent, vision, resilience, resilienceDetails, resilienceCancelDetails, critical, criticalChanceDetails, criticalDamageDetails,
     astrality, astralityChanceDetails, astralCooldownDetails, astralReturnDetails, astralBodyDetails,
-    transcendence, transcendenceDetails, transcendenceExtraLifeDetails, transcendenceCooldownDetails,
+    transcendence, transcendenceDetails, transcendenceExtraLifeDetails, transcendenceCooldownDetails, resurrectionDetails,
     hypercognition, hypercognitionExplosionDetails, hypercognitionEssenceDetails,
     indestructibility, indestructibilityChanceDetails, indestructibilityReductionDetails, indestructibilityRegenDetails, indestructibilityCooldownDetails,
     blood, bloodThirstyDetails, bloodFuryExecutionDetails,

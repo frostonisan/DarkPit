@@ -258,7 +258,6 @@ export const balanceData = {
       basePercent: 20,
       intelligencePercentPerPoint: 1,
       maxPercent: 99,
-      maxIntelligencePercent: 999,
       decimals: 1,
     },
   },
@@ -394,9 +393,9 @@ export function getBalanceConfig(path, fallback = {}) {
 }
 
 export function roundBalance(value, decimals = 0) {
-  const n = Number(value) || 0;
+  const n = Math.max(-Number.MAX_VALUE, Math.min(Number.MAX_VALUE, Number(value) || 0));
   const factor = 10 ** Math.max(0, Number(decimals) || 0);
-  const rounded = Math.round(n * factor) / factor;
+  const rounded = Math.abs(n) > Number.MAX_VALUE / factor ? n : Math.round(n * factor) / factor;
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
