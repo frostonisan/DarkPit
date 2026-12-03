@@ -294,6 +294,8 @@ try {
     await page.locator('.codex-profile-history').waitFor();
     const profile = await page.evaluate(async () => {
       const { screenEffectRect } = await import('/js/ui/viewport.js');
+      const { getSafe } = await import('/js/entities/rules.js');
+      const { loadFromLocalStorage } = await import('/js/storage/gameStorage.js');
       const root = document.querySelector('.codex-entity-scan.section-profil');
       const rect = node => screenEffectRect(node.getBoundingClientRect());
       const main = root.querySelector('.codex-profile-main-grid');
@@ -308,6 +310,10 @@ try {
         progression: root.querySelector('.codex-profile-progression').textContent,
         leftHP: root.querySelectorAll('.codex-profile-resources .HP-profile-stat').length,
         centralHP: main.querySelectorAll('.HP-profile-stat').length,
+        battleRegen: root.querySelectorAll('.codex-profile-resources [data-stat="hpBattleRegen"]').length,
+        dailyRegen: Number(root.querySelector('.dayHpRegen-profile-stat .entite-stat').textContent.replace(/[^\d,.-]/g, '').replace(',', '.')),
+        expectedDailyRegen: getSafe(loadFromLocalStorage('selectedArmyA')[0], 'dayHpRegen', 0),
+        vitalColumns: getComputedStyle(root.querySelector('.codex-profile-vitals')).gridTemplateColumns.split(' ').length,
         overflow: [...root.querySelectorAll('.codex-profile-main-grid, .codex-profile-resources, .codex-profile-portrait')]
           .some(node => node.scrollWidth > node.clientWidth + 1),
       };
@@ -317,10 +323,39 @@ try {
     assert.ok(profile.slots.every(slot => slot.right <= profile.portrait.left + 1 || slot.left >= profile.portrait.right - 1), 'Equipment surrounds the portrait without covering it');
     assert.equal(profile.leftHP, 1);
     assert.equal(profile.centralHP, 0, 'Consumables only appear in the sidebar');
+    assert.equal(profile.battleRegen, 0, 'Profile does not show combat regeneration');
+    assert.equal(profile.dailyRegen, profile.expectedDailyRegen, 'Daily regeneration uses the game calculation');
+    assert.equal(profile.vitalColumns, 2, 'Resources share the available width');
     assert.match(profile.history, /Jours possédés.*Combats menés.*Rôle principal en combat/);
     assert.match(profile.progression, /Éveil.*Poids.*XP possédée/);
     assert.equal(profile.overflow, false, 'Compact profile has no horizontal overflow');
     await page.screenshot({ path: resolve(output, `${name}-profile.png`) });
+    const equipmentLayouts = await page.evaluate(async () => {
+      const { createCodexEntityView } = await import('/js/ui/codex/profile.js');
+      const { loadFromLocalStorage } = await import('/js/storage/gameStorage.js');
+      const { screenEffectRect } = await import('/js/ui/viewport.js');
+      const root = document.querySelector('.codex-entity-scan.section-profil');
+      const source = loadFromLocalStorage('selectedArmyA')[0];
+      return [2, 6, 8, 10, 11, 19].map(count => {
+        const entity = { ...source, stuff: Object.fromEntries(Array.from({ length: count }, (_, i) => [`slot${i + 1}`, []])) };
+        root.querySelector('.codex-entity-view').replaceWith(createCodexEntityView(entity));
+        const portrait = screenEffectRect(root.querySelector('.codex-scan-image-container').getBoundingClientRect());
+        const slots = [...root.querySelectorAll('.codex-profile-portrait .stuff-slot')].map(node => ({
+          column: Number(node.style.getPropertyValue('--profile-slot-column')),
+          row: Number(node.style.getPropertyValue('--profile-slot-row')),
+          rect: screenEffectRect(node.getBoundingClientRect()),
+        }));
+        return { count, slots, portrait };
+      });
+    });
+    for (const { count, slots, portrait } of equipmentLayouts) {
+      assert.equal(slots.length, count);
+      assert.ok(slots.every(({ rect }) => rect.right <= portrait.left + 1 || rect.left >= portrait.right - 1), `${count} slots leave the portrait clear`);
+      const inner = slots.slice(0, Math.min(count, 10));
+      assert.equal(new Set(inner.map(slot => slot.column)).size, 2, 'Both inner columns fill before expanding sideways');
+      for (let i = 2; i < inner.length; i++) assert.ok(inner[i].rect.top < inner[i - 2].rect.top, 'New slots grow upwards on their side');
+      if (count > 10) assert.ok(slots.slice(10).every(slot => slot.column === 1 || slot.column === 5), 'Extra columns open after five rows per side');
+    }
     await page.locator('.section-profil .codex-attack-detail-link').first().click();
     await page.locator('.codex-entity-scan.section-attaques').waitFor();
     await page.reload({ waitUntil: 'load' });

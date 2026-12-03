@@ -729,7 +729,7 @@ function formatCodexLifePool(pool, fallback = null) {
   return value > 0 ? String(value) : fallback;
 }
 
-function appendCodexProfileBattleConsumables(panel, entite) {
+function appendCodexProfileVitals(panel, entite) {
   const displayEntity = getCodexProfileConfirmedEntity(entite);
   const hpCurrent = Math.max(0, Number(readCodexProfileValue(entite, "HP.current", 0)) || 0);
   const hpMax = Math.max(0, Number(readCodexProfileValue(entite, "HP.max", 0)) || 0);
@@ -770,9 +770,9 @@ function appendCodexProfileBattleConsumables(panel, entite) {
     if (row) panel.appendChild(row);
   });
 
-  const hpBattleRegen = Math.max(0, Number(readCodexProfileValue(entite, "hpBattleRegen", 0)) || 0);
-  const hpBattleRegenRow = createCodexProfileBattleRow(entite, "hpBattleRegen", getCodexProfileStatName("hpBattleRegen"), hpBattleRegen);
-  if (hpBattleRegenRow) panel.appendChild(hpBattleRegenRow);
+  const dayHpRegen = Math.max(0, Number(readCodexProfileValue(entite, "dayHpRegen", 0)) || 0);
+  panel.appendChild(createCodexProfileBattleRow(entite, "dayHpRegen", getCodexProfileStatName("dayHpRegen"), dayHpRegen,
+    { showZero: true, displayValue: `+ ${formatStatText(dayHpRegen)} HP` }));
 }
 
 function createCodexProfileBattlePanel(entite, { detailed = false } = {}) {
@@ -833,7 +833,7 @@ function createCodexProfileResources(entite) {
   resources.className = 'codex-profile-resources';
   const vitals = document.createElement('div');
   vitals.className = 'codex-profile-vitals';
-  appendCodexProfileBattleConsumables(vitals, entite);
+  appendCodexProfileVitals(vitals, entite);
   const progression = document.createElement('div');
   progression.className = 'codex-profile-progression codex-profile-meta';
   const awakened = entite.archetypeFrozen !== true && !!entite.Archetype?.current?.key && entite.Archetype.current.key !== 'egare';
@@ -1619,11 +1619,17 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
       if (portrait) stage.appendChild(portrait);
       const equipment = codexEntityView.querySelector('.entity-equipement');
       const dense = equipment.children.length > 6;
+      const rowsPerColumn = dense ? 5 : 3;
+      const rows = Math.min(rowsPerColumn, Math.ceil(equipment.children.length / 2));
       equipment.classList.toggle('codex-profile-equipment-dense', dense);
       [...equipment.children].forEach((slot, index) => {
-        const column = index % (dense ? 4 : 2);
-        slot.style.setProperty('--profile-slot-column', String(dense ? column + (column > 1 ? 2 : 1) : column * 2 + 1));
-        slot.style.setProperty('--profile-slot-row', String(Math.floor(index / (dense ? 4 : 2)) + 1));
+        const pair = Math.floor(index / 2);
+        const tier = Math.floor(pair / rowsPerColumn);
+        const right = index % 2 === 1;
+        const column = dense ? (right ? 4 + tier : 2 - tier) : (right ? 3 : 1);
+        // Fill upwards next to the portrait before adding the outer columns.
+        slot.style.setProperty('--profile-slot-column', String(column));
+        slot.style.setProperty('--profile-slot-row', String(rows - pair % rowsPerColumn));
       });
       stage.appendChild(equipment);
       codexEntityView.prepend(stage);
