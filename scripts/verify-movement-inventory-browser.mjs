@@ -86,8 +86,10 @@ try {
     equal(S.loadFromLocalStorage('IngameItems', []).filter(item => item.itemId === magicGear.itemId).length, 1, 'Repeated unequip never duplicates registry records');
     check(M.validateBattleInventoryState().ok, 'Repeated equip and unequip preserves inventory validity');
 
-    const listCounter = entry.querySelector('.life-bar-counter > .movement-counter');
-    check(Boolean(listCounter?.querySelector('.picto-stat.shift')), 'Army life-bar counter includes the HUD movement pictogram');
+    const listCounter = entry.querySelector('.entity-resource-summary > .movement-counter');
+    const movementPicto = listCounter?.querySelector('.picto-stat.shift');
+    check(Boolean(movementPicto) && getComputedStyle(movementPicto).backgroundImage.includes('picto-shift.svg'),
+      'Army resource summary includes the shared HUD movement pictogram');
     equal(entry.querySelectorAll('.movement-counter').length, 1, 'Army entry has one movement counter');
     const hud = document.createElement('div');
     hud.className = 'hud-ingame';
@@ -277,7 +279,7 @@ try {
   });
   for (const viewport of [{ width: 1600, height: 950 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
-    const counter = page.locator(`#CodexEntityList_${report.id} .life-bar-counter .movement-counter`);
+    const counter = page.locator(`#CodexEntityList_${report.id} .entity-resource-summary > .movement-counter`);
     await counter.waitFor({ state: 'visible' });
     const layout = await counter.evaluate(node => {
       const box = node.getBoundingClientRect();
