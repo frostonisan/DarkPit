@@ -2,7 +2,7 @@ import { balanceData as B, roundBalance } from '../data/balanceData.js';
 import { stats as STATS_DATA } from '../data/statsData.js';
 import * as D from "../combat/statistics.js";
 import * as E from "./runtime.js";
-import { calculatePenetrationPercent, calculateResistanceReductionPercent, getDisplayStatKey } from "./rules.js";
+import { calculatePenetrationPercent, getDisplayStatKey } from "./rules.js";
 import { calculateHypercognitionEssenceCount } from "../items/essenceInventory.js";
 
 // The existing entity catalogue is enriched while its module graph initializes.
@@ -143,15 +143,13 @@ function makeRules() {
         penetration: !!B.penetration.effects[cfg.target], vivacite: cfg.target === 'velocity' });
       continue;
     }
-    if (cfg.progressive) {
+    if (cfg.progressive || cfg.resistance) {
       addProgressive(cfg.target, origin, cfg);
       continue;
     }
     const convert = ({
       physicalPen: value => calculatePenetrationPercent(null, 'physicalPen', value),
       magicalPen: value => calculatePenetrationPercent(null, 'magicalPen', value),
-      physicalResistance: calculateResistanceReductionPercent,
-      magicalResistance: calculateResistanceReductionPercent,
       dodge: E.calculateDodgePercent,
     })[cfg.target];
     add(cfg.target, { base: c => c.umbra * cfg.ratios.source,

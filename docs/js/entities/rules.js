@@ -419,25 +419,17 @@ export function entityBattleBooste(entite, {
 const toPositiveNumber = (value) => Math.max(0, Number(value) || 0);
 
 function getResistanceConstant(override = null) {
-  return Number(override ?? balanceData.resistance.reductionCurve.constant) ||
-    balanceData.resistance.reductionCurve.constant;
+  return override ?? globalThis.umbraProgression.getResistanceConstant('physicalResistance');
 }
 
 function calculateResistanceReductionRatio(resistanceValue, resistanceConstant = null) {
-  const constant = getResistanceConstant(resistanceConstant);
-  const maxRatio = (Number(balanceData.resistance.reductionCurve.maxPercent) || 99) / 100;
-  const resistance = toPositiveNumber(resistanceValue);
-
-  if (resistance <= 0) return 0;
-
-  return Math.max(
-    0,
-    Math.min(maxRatio - Number.EPSILON * maxRatio, (resistance / (resistance + constant)) * maxRatio)
-  );
+  return globalThis.umbraProgression.resistanceReductionRatio(resistanceValue,
+    getResistanceConstant(resistanceConstant));
 }
 
+// Keep full precision; UI formatting owns the displayed rounding and MAX label.
 export function calculateResistanceReductionPercent(resistanceValue, resistanceConstant = null) {
-  return Math.ceil(calculateResistanceReductionRatio(resistanceValue, resistanceConstant) * 100);
+  return calculateResistanceReductionRatio(resistanceValue, resistanceConstant) * 100;
 }
 
 export function calculatePenetrationPercent(entite, statKey, valueOverride = null) {
@@ -467,13 +459,6 @@ export function calculateMagicalPenPercent(entite) {
   return calculatePenetrationPercent(entite, "magicalPen");
 }
 
-function reduceDamage(damage, resistance) {
-  const amount = toPositiveNumber(damage);
-  if (amount <= 0) return 0;
-
-  return Math.floor(amount * (1 - calculateResistanceReductionRatio(resistance)));
-}
-
 export function calculateResistances(target, totalDamageSources = {}, attacker = null, { inert = false, precise = false } = {}) {
   const physicalResistanceBase = toPositiveNumber(getSafe(target, "physicalResistance", 0));
   const magicalResistanceBase = toPositiveNumber(getSafe(target, "magicalResistance", 0));
@@ -489,16 +474,10 @@ export function calculateResistances(target, totalDamageSources = {}, attacker =
   const physical = P.penetratedResistanceDetails(physicalResistanceBase, physicalPenPercent, physicalPen.floor, P.getResistanceConstant('physicalResistance'));
   const magical = P.penetratedResistanceDetails(magicalResistanceBase, magicalPenPercent, magicalPen.floor, P.getResistanceConstant('magicalResistance'));
   const physicalResistance = physical.value, magicalResistance = magical.value;
-  const reduction = (key, penetration, detail) => {
-    const constant = globalThis.umbraProgression.getResistanceConstant(key);
-    const system = getStatSystemResult(target, key);
-    if (!system || system.resistancePoints || detail.floor < 0) return detail.reduction;
-    const retained = Math.max(0, 1 - penetration / 100);
-    const generated = calculateResistanceReductionRatio(system.generated * retained, constant);
-    return Math.min(balanceData.resistance.reductionCurve.maxPercent / 100, Math.max(0, generated + (system.normal + system.plusApplied + system.umbraFlat) * retained / 100));
-  };
-  const physicalRatio = reduction('physicalResistance', physicalPenPercent, physical);
-  const magicalRatio = reduction('magicalResistance', magicalPenPercent, magical);
+  // Every source is already pooled as resistance points. Penetration and
+  // the unlocked floor precede the single shared (signed) conversion.
+  const physicalRatio = physical.reduction;
+  const magicalRatio = magical.reduction;
   const round = precise ? value => value : Math.floor;
   const physicalDamageAfter = damage => round(toPositiveNumber(damage) * (1 - physicalRatio));
   const magicalDamageAfter = damage => round(toPositiveNumber(damage) * (1 - magicalRatio));

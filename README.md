@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.36-dev — 3 décembre 2026
+## Version actuelle : 0.93.37-dev — 3 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Constitution et Intégrité : résistances unifiées — 0.93.37-dev — 3 décembre 2026
+
+Les résistances normales, + et X partagent un total en points, puis une conversion
+commune en réduction des dégâts, qui approche 99 %. Constitution/Force et
+Intégrité/Intelligence conservent leurs ratios, leur bonus direct et les règles
+de limite et de dépassement de l’entité. Les points continuent de progresser
+sans plafond de jeu. Les anciens calculs de repli et les mélanges de points et
+de pourcentages sont retirés du jeu et du mode Maj du laboratoire.
+Les affichages initiaux, leurs actualisations et les helpers utilisent la même
+conversion, avec un paramètre distinct pour chaque nature et un arrondi visuel.
+La pénétration reste proportionnelle à la résistance de la cible, bornée par
+le palier débloqué de Brise-corps ou Brise-esprit. Les cartes conservent le total
+fourni par l’Umbra ; le total de l’entité reste dans les helpers.
 
 ### Codex : Objets, caractéristiques et profil — 0.93.36-dev — 3 décembre 2026
 

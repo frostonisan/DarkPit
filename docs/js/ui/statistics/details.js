@@ -438,8 +438,9 @@ if (['transcendence', 'transcendenceTotal', 'transcendentalCooldown'].includes(c
 // === Résistances ===
 if (["physicalResistance", "magicalResistance"].includes(canonicalStatKey)) {
   const value = Number(statValue ?? safe(canonicalStatKey, 0)) || 0;
-  result.reductionPercent = calculateResistanceReductionPercent(value);
-  result.displayValue = result.reductionPercent; // cohérent UI
+  result.reductionPercent = calculateResistanceReductionPercent(value,
+    globalThis.umbraProgression.getResistanceConstant(canonicalStatKey));
+  result.displayValue = value; // Resistance is a point pool; conversion belongs to its helper.
 }
 // === Pénétrations ===
 if (canonicalStatKey === "physicalPen") {

@@ -915,9 +915,11 @@ const hasValue =
 
   if (stat === "physicalResistance" || stat === "magicalResistance") {
     const resistance = getStatSystemResult(entite, normalizeStatKey(stat));
-    rawValue = resistance?.resistancePoints && valueTemplate?.includes('%')
-      ? Number((resistance.reductionRatio * 100).toFixed(2))
-      : resistance?.value ?? calculateResistanceReductionPercent(rawValue);
+    const points = resistance?.value ?? rawValue;
+    rawValue = valueTemplate?.includes('%')
+      ? Number(calculateResistanceReductionPercent(points,
+        globalThis.umbraProgression.getResistanceConstant(normalizeStatKey(stat))).toFixed(2))
+      : points;
   }
   if (['dodge', 'precision', 'bullsEye', 'criticalChance', 'criticalDamage', 'criticalResistance', 'alterationResistance', 'hindranceResistance', 'resilienceTotal', 'imposingPresence', 'equilibreAggroReduction', 'equilibreInvisibleDetection', 'equilibreBalancedAttackChance', 'velocity', 'controlledSpeed', 'agileRetreat'].includes(normalizeStatKey(stat)) && valueTemplate?.includes('%')) rawValue = Number(Number(rawValue).toFixed(2));
 
@@ -1938,7 +1940,10 @@ function resolveStatContainerValue(container, entite, statKey, fallback = 0) {
   const percent = container?.dataset?.valueTemplate?.includes('%');
   const conversion = percent && ['physicalResistance', 'magicalResistance', 'dodge', 'precision'].includes(sourceStat)
     ? getStatSystemResult(entite, sourceStat) : null;
-  const value = conversion?.resistancePoints ? conversion.reductionRatio * 100
+  const value = percent && ['physicalResistance', 'magicalResistance'].includes(sourceStat)
+    ? calculateResistanceReductionPercent(conversion?.value
+      ?? resolveStatSyncValue(entite, sourceStat, { calculatorName, fallback }),
+    globalThis.umbraProgression.getResistanceConstant(sourceStat))
     : conversion?.dodgePoints || conversion?.precisionPoints ? conversion.chancePercent
     : resolveStatSyncValue(entite, sourceStat, { calculatorName, fallback });
   const html = formatStatTemplate(container?.dataset?.valueTemplate, value, statDisplayMaximum(sourceStat, calculatorName, container?.dataset?.valueTemplate, entite));

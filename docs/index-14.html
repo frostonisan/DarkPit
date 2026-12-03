@@ -757,16 +757,7 @@ Changer cette valeur recalcule toutes les courbes du Concept. Tes points et les 
         continue;
       }
       const cfg=live.sources[spec.source];
-      if(!cfg?.progressive || cfg.target!==spec.key) {
-        if(spec.type==='resistance') {
-          const row=snapshot.results[spec.key];
-          row.generated=Math.ceil(live.resistanceReductionRatio(row.points,live.resistanceCurve.constant)*100);
-          row.uncapped=nearest(row.fixedApplied+row.plusApplied+row.generated,6);
-          row.total=Math.min(spec.cap??Infinity,row.uncapped);
-          row.capped=row.uncapped>row.total;row.capLoss=row.uncapped-row.total;
-        }
-        continue;
-      }
+      if(!(cfg?.progressive || cfg?.resistance) || cfg.target!==spec.key) continue;
       const row=snapshot.results[spec.key],used=umbras[spec.source]||0,a=attributes[cfg.attribute]||0;
       const active=used>0||row.plusApplied>0;
       const sourcePart=live.progressivePowerPart(spec.source,used,cfg.ratios.source,true,limit);

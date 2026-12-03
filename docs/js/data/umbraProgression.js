@@ -163,7 +163,7 @@
       curves: { weaponMastery: {}, haste: {}, mysticism: {}, esoterism: {}, ambidextry: {}, bloodFury: {}, strength: {}, vigueur: {}, intelligence: {}, esprit: {}, agility: {}, finesse: {}, constitution: {}, integrite: {}, adresse: {}, vision: {}, criticalPower: {}, resilience: {}, equilibre: {}, vivacite: {}, robustness: {}, astrality: {} },
     };
   // Conversions physique et magique indépendantes de la limite d'acquisition.
-  const resistanceCurve = { constant: 150, physicalConstant: 70, magicalConstant: 70, maxPercent: 99 };
+  const resistanceCurve = { physicalConstant: 70, magicalConstant: 70, maxPercent: 99 };
   const dodgeCurve = { constant: 98, maxPercent: 99 };
   // Direct passive percentage: the first Vision point grants 1%; Agility
   // accelerates the remaining progression without moving that first point.
@@ -686,7 +686,12 @@
     const amount = Math.max(0, capacity(points));
     const k = Math.max(Number.EPSILON, Number(constant) || resistanceCurve.physicalConstant);
     const maxPercent = Math.max(0, Math.min(99, resistanceCurve.maxPercent)), max = maxPercent / 100;
-    return amount > 0 ? Math.min(max - Number.EPSILON * max, amount / (amount + k) * maxPercent / 100) : 0;
+    if (amount <= 0) return 0;
+    const denominator = amount + k;
+    // Preserve ordinary arithmetic and damage rounding; avoid overflow for
+    // extremely large point pools/constants without a gameplay point ceiling.
+    const fraction = Number.isFinite(denominator) ? amount / denominator : 1 / (1 + k / amount);
+    return Math.min(max - Number.EPSILON * max, fraction * maxPercent / 100);
   }
   function bullsEyeDetails(visionPoints, agilityPoints = 0, settings = bullsEyeCurve, limit = defaultUmbraThreshold) {
     const points = Math.max(0, capacity(visionPoints)), agility = Math.max(0, capacity(agilityPoints));
@@ -723,20 +728,20 @@
   }
   let progressiveKeyInputs = [], progressiveKeys = [];
   function getProgressiveStatKeys() {
-    // Only source names, progressive flags and attributes determine this list.
+    // Only source names, progression/resistance flags and attributes determine this list.
     // Inspect them on every read so in-place balance edits remain immediate;
     // rebuild the projection only when those inputs actually change.
     let index = 0, changed = false;
     for (const source in sources) {
       if (!Object.hasOwn(sources, source)) continue;
-      const cfg = sources[source], enabled = !!cfg.progressive;
+      const cfg = sources[source], enabled = !!(cfg.progressive || cfg.resistance);
       const previous = progressiveKeyInputs[index++];
       if (!previous || previous.source !== source || previous.enabled !== enabled
         || (enabled && previous.attribute !== cfg.attribute)) changed = true;
     }
     if (changed || index !== progressiveKeyInputs.length) {
       progressiveKeyInputs = Object.entries(sources).map(([source, cfg]) => ({
-        source, enabled: !!cfg.progressive, attribute: cfg.attribute,
+        source, enabled: !!(cfg.progressive || cfg.resistance), attribute: cfg.attribute,
       }));
       progressiveKeys = [...new Set(progressiveKeyInputs
         .filter(input => input.enabled).flatMap(input => [input.source, input.attribute]))];
