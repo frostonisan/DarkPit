@@ -4293,6 +4293,33 @@ width: 22px;
 .section-content.attaques .attack-submenu-umbra .attack-umbra-panel {
   border: 0;
   padding: 0;
+  container: attack-contributions / inline-size;
+}
+
+/* Match the existing 260px auto-fit tracks and 18px gaps, up to the
+ * five columns that fit in the 1536px logical viewport. No outside border. */
+.attack-submenu-umbra .attack-applied-stats > .stat-container::before {
+  content: "";
+  display: none;
+  position: absolute;
+  inset-block: -1px;
+  left: -9px;
+  width: 1px;
+  background: var(--codex-attack-line);
+  pointer-events: none;
+}
+
+@container attack-contributions (538px <= width < 816px) {
+  .attack-submenu-umbra .attack-applied-stats > .stat-container:not(:nth-child(2n + 1))::before { display: block; }
+}
+@container attack-contributions (816px <= width < 1094px) {
+  .attack-submenu-umbra .attack-applied-stats > .stat-container:not(:nth-child(3n + 1))::before { display: block; }
+}
+@container attack-contributions (1094px <= width < 1372px) {
+  .attack-submenu-umbra .attack-applied-stats > .stat-container:not(:nth-child(4n + 1))::before { display: block; }
+}
+@container attack-contributions (width >= 1372px) {
+  .attack-submenu-umbra .attack-applied-stats > .stat-container:not(:nth-child(5n + 1))::before { display: block; }
 }
 
 .section-content.attaques .attack-submenu-umbra .attack-umbra-content:not([hidden]) {
@@ -4306,12 +4333,24 @@ width: 22px;
   margin: 0 0 4px;
 }
 
-.section-content.attaques .attack-submenu-umbra .attack-umbra-group { min-width: 0; }
+.section-content.attaques .attack-submenu-umbra .attack-umbra-group { position: relative; min-width: 0; }
 
 .section-content.attaques .attack-submenu-umbra .attack-umbra-group + .attack-umbra-group {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+@container attack-contributions (width > 520px) {
+  .attack-submenu-umbra .attack-umbra-group + .attack-umbra-group::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: -20px;
+    width: 1px;
+    background: var(--codex-attack-line);
+    pointer-events: none;
+  }
 }
 
 .section-content.attaques .attack-submenu-umbra .attack-umbra-entry {
@@ -4326,8 +4365,8 @@ width: 22px;
 .section-content.attaques .attack-details--codex .attack-progression { width: min(100%, 360px); }
 }
 
-@container (max-width: 520px) {
-.section-content.attaques .attack-submenu-umbra .attack-umbra-content {
+@container attack-contributions (max-width: 520px) {
+.section-content.attaques .attack-submenu-umbra .attack-umbra-content:not([hidden]) {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
