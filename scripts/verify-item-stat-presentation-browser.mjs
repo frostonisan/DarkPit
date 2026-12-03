@@ -66,11 +66,20 @@ try {
           U.ComputeStatPreview(entity);
         }
         const calculated = D.calculateStatsDisplay(key, entity);
-        // Generated introductions include live points and fixed grants.
+        // The card separates its presentation from the live "Confère" grants.
         const content = document.createElement('div'); content.innerHTML = calculated.helpContent;
-        check(content.querySelector('.short-descri')?.dataset.statDescription === key && content.querySelector('.short-descri').textContent.startsWith('Confère'), `${key}/${preview}: shared introduction precedes the calculations`);
-        check(content.querySelectorAll('.short-descri').length === 1, `${key}/${preview}: exactly one introduction wrapper`);
-        check(content.querySelector('[data-umbra-calculation]'), `${key}/${preview}: detailed calculation preserved`);
+        const presentation = content.querySelector('[data-umbra-section="presentation"]');
+        const grants = content.querySelector('[data-umbra-section="introduction"]');
+        const calculation = content.querySelector('[data-umbra-calculation-details]');
+        check(presentation?.textContent === H.UMBRA_PRESENTATIONS[key]
+          && presentation.querySelector(`[data-helper-picto-stat="${key}"]`), `${key}/${preview}: card uses the shared presentation and its description helper`);
+        check(grants?.querySelector('.short-descri')?.textContent.startsWith('Confère')
+          && grants.querySelector(`.helper-figure[data-helper-stat="${key}"] .picto-stat.${key}`), `${key}/${preview}: grants retain live Umbra points and their pictogram`);
+        check(content.querySelectorAll('[data-umbra-section="presentation"]').length === 1
+          && content.querySelectorAll('[data-umbra-section="introduction"]').length === 1
+          && content.querySelectorAll('.short-descri').length === 1, `${key}/${preview}: presentation and grants appear once each`);
+        check(calculation && (presentation.compareDocumentPosition(grants) & Node.DOCUMENT_POSITION_FOLLOWING)
+          && (grants.compareDocumentPosition(calculation) & Node.DOCUMENT_POSITION_FOLLOWING), `${key}/${preview}: presentation and grants precede the detailed calculation`);
         check(!textOf(description).includes('X HP'), `${key}: no unresolved value in the introduction`);
         check(JSON.stringify(entity.stats) === before, `${key}/${preview}: presentation does not mutate committed stats`);
       }
