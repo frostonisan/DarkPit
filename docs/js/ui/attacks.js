@@ -502,12 +502,15 @@ function createAttackRatePreview(attack, owner) {
 }
 
 function createAdminAttackCardControls(owner, attack) {
-  const controls = document.createElement('div');
+  const controls = document.createElement('details');
   controls.className = 'admin-attack-card-controls';
   controls.hidden = !isAdminMode();
-  const title = document.createElement('strong');
+  const title = document.createElement('summary');
   title.textContent = 'Réglages Admin';
   controls.append(title);
+  const fieldset = document.createElement('div');
+  fieldset.className = 'admin-attack-card-fields';
+  controls.append(fieldset);
   const fields = [
     ['essenceSlotCount', 'Châsses', attack.essenceSlots?.length || 0, 1, ATTACK_ESSENCE_MAX_SLOTS],
     ['physicalRatio', 'Ratio physique', attack.physicalRatio || 0, 'any'],
@@ -529,7 +532,7 @@ function createAdminAttackCardControls(owner, attack) {
       applyAdminAttackCardChange(owner, attack, key, Number(input.value));
     });
     row.append(name, input);
-    controls.append(row);
+    fieldset.append(row);
   }
   controls.addEventListener('click', event => event.stopPropagation());
   return controls;
@@ -786,6 +789,8 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
     if (!descriptionOnly) {
       timingSettingsRow.append(attackMoreDetailsReveal);
       attackMoreDetails.appendChild(timingSettingsRow);
+      const adminControls = attackMoreDetails.querySelector('.admin-attack-card-controls');
+      if (adminControls) attackMoreDetails.appendChild(adminControls);
     }
     attackDetailsColumn.appendChild(attackImageContainer);
     if (progressionView) attackImageContainer.appendChild(progressionView);
@@ -1467,6 +1472,10 @@ function createAttackSubmenu(entite, attackDetails, { compact = true, contextHos
         || attackSelectionKey(detail.attack) !== attackSelectionKey(wrapper._attack)) return;
     const replacement = createAttackSubmenu(detail.entite || entite, attackDetails, { compact, contextHost,
       contributionMode: umbraHost?.querySelector('.attack-umbra-panel')?.dataset.contributionView || contributionMode });
+    if (wrapper.querySelector('.admin-attack-card-controls[open]')) {
+      const controls = replacement.querySelector('.admin-attack-card-controls');
+      if (controls) controls.open = true;
+    }
     wrapper._dispose();
     wrapper.replaceWith(replacement);
   };
@@ -2229,6 +2238,7 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
     }
     panel.dataset.contributionView = mode;
     heading.textContent = descriptions[mode];
+    heading.hidden = mode === 'effects';
     if (mode === 'umbra') heading.append(document.createElement('br'),
       'La nature de l’attaque détermine quelles Umbras sont actives.');
     if (effects) effects.hidden = mode !== 'effects';

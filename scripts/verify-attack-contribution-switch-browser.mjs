@@ -104,7 +104,7 @@ try {
     for (const [mode, label] of [['effects', 'Effets'], ['umbra', 'Umbras'], ['stats', 'Caractéristiques']]) {
       await livePanel.getByRole('button', { name: label, exact: true }).click();
       const heading = livePanel.locator(':scope > .attack-umbra-heading');
-      assert.equal(await heading.isVisible(), true);
+      assert.equal(await heading.isVisible(), mode !== 'effects');
       const selectedName = await currentPage.evaluate(async () => {
         const { entites } = await import('/js/entities/runtime.js');
         const { readAttackDefinitionsForEntity } = await import('/js/combat/attackResolution.js');
@@ -123,7 +123,7 @@ try {
         if (style.maskImage !== 'none') { const img = new Image(); img.src = style.maskImage.slice(5, -2); await img.decode(); }
         return { mask: style.maskImage, content: percent.content, weight: percent.fontWeight };
       });
-      if (mode === 'stats') { assert.equal(visual.content, '"%"'); assert.equal(visual.weight, '700'); }
+      if (mode === 'stats') { assert.ok(visual.mask.includes('picto-statistiques.svg')); assert.notEqual(visual.content, '"%"'); }
       else assert.ok(visual.mask.includes(mode === 'effects' ? 'picto-proc-effect-neutral.svg' : 'picto-umbras.svg'));
       assert.ok(await icon.evaluate(n => { const a = n.getBoundingClientRect(), b = n.parentElement.getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom; }), 'Icon stays inside its button');
       await currentPage.screenshot({path: resolve(output, name + '-' + mode + '.png')});

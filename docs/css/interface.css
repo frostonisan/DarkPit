@@ -3498,7 +3498,7 @@ display: inline-flex;
 
 .codex-information-tabs .picto-histoire { background-image: url('../media/assets/ui/picto-histoire.svg'); }
 
-.codex-information-tabs .picto-battlestat { background-image: url('../media/assets/ui/picto-battlestat.svg'); }
+.codex-information-tabs .picto-battlestat { background-image: url('../media/assets/ui/picto-statistiques.svg'); }
 
 .codex-information-history { padding-right: 54px; box-sizing: border-box; }
 
@@ -3699,7 +3699,7 @@ filter: drop-shadow(0 0px 21px rgba(0, 0, 0, 0.4));
 .codex-soul{background-image: url("../media/assets/ui/picto-soul.svg");
   background-size: 23px;}
 
-.codex-stat{background-image: url("../media/assets/ui/picto-stats.svg");
+.codex-stat{background-image: url("../media/assets/ui/picto-statistiques.svg");
   background-size: 23px;}
 
 .codex-attacks{background-image: url("../media/assets/ui/picto-attack-stats.svg");
@@ -4363,7 +4363,7 @@ padding: 5%;}
 .attack-contribution-icon { display: inline-grid; place-items: center; flex: 0 0 20px; width: 20px; height: 20px; }
 .attack-contribution-icon--effects { background: currentColor; mask: url('../media/assets/ui/picto-proc-effect-neutral.svg') center / contain no-repeat; }
 .attack-contribution-icon--umbra { background: currentColor; mask: url('../media/assets/ui/picto-umbras.svg') center / contain no-repeat; }
-.attack-contribution-icon--stats::before { content: '%'; font: bold 19px/1 Georgia, serif; }
+.attack-contribution-icon--stats { background: currentColor; mask: url('../media/assets/ui/picto-statistiques.svg') center / contain no-repeat; }
 .attack-umbra-heading.attack-contribution-intro { cursor: auto; line-height: 1.5; margin-bottom: 12px; }
 
 .codex-combat-record {
@@ -5638,9 +5638,7 @@ body.admin-level-active .scoring-ui #admin-reset-level-button {
 body.admin-level-active .menu-player-icons { bottom: 0px; left: 300px; right: auto; }
 
 .admin-attack-card-controls {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
+  display: block;
   margin: 10px 0;
   padding: 10px;
   border: 1px solid #8c6a2f;
@@ -5650,14 +5648,16 @@ body.admin-level-active .menu-player-icons { bottom: 0px; left: 300px; right: au
 
 .admin-attack-card-controls[hidden] { display: none; }
 
-.admin-attack-card-controls > strong { grid-column: 1 / -1; color: #ffd46b; }
+.admin-attack-card-controls > summary { color: #c5c1b9; cursor: pointer; }
+.admin-attack-card-controls > summary:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
+.admin-attack-card-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding-top: 10px; }
 
 .admin-attack-card-controls label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 .admin-attack-card-controls input { width: 74px; min-width: 0; color: #fff4d6; background: #141414; border: 1px solid #8c6a2f; padding: 4px; }
 
 @media (max-width: 600px) {
-.admin-attack-card-controls { grid-template-columns: 1fr; }
+.admin-attack-card-fields { grid-template-columns: 1fr; }
 }
 
 .admin-tab-button {
@@ -9481,18 +9481,17 @@ display: flex;
  * sheet tokens here so child pictograms keep their own semantic colours. */
 .section-content.attaques .attack-submenu.attack-sheet {
   --attack-sheet-accent: var(--stat-color);
-  --codex-attack-gold: color-mix(in srgb, var(--attack-sheet-accent) 70%, #e8dfcd);
+  --codex-attack-gold: color-mix(in srgb, var(--attack-sheet-accent) 45%, #e8dfcd);
   --codex-attack-ink: color-mix(in srgb, var(--attack-sheet-accent) 12%, #f5f0e5);
   --codex-attack-muted: #c5c1b9;
-  --codex-attack-edge: color-mix(in srgb, var(--attack-sheet-accent) 24%, #77746e);
-  --codex-attack-line: color-mix(in srgb, var(--attack-sheet-accent) 19%, #292b2e);
+  --codex-attack-edge: color-mix(in srgb, var(--attack-sheet-accent) 12%, #484a4c);
+  --codex-attack-line: color-mix(in srgb, var(--attack-sheet-accent) 8%, #292b2e);
   box-sizing: border-box;
-  padding: 0 18px 22px;
+  padding: 0 18px 14px;
   border: 1px solid var(--codex-attack-edge);
-  border-radius: 17px 4px 4px;
+  border-radius: 6px;
   color: #eeeae2;
-  background: radial-gradient(ellipse at 30% 0, color-mix(in srgb, var(--attack-sheet-accent) 4%, transparent), transparent 60%), #0b0d0f;
-  box-shadow: inset 3px 0 0 #070809, inset 4px 0 0 var(--codex-attack-line), 0 5px 14px #0006;
+  background: #0b0d0f;
 }
 
 .section-content.attaques .attack-details,
@@ -9832,26 +9831,19 @@ display: -webkit-box;
 
 .section-content.attaques .attack-heading {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
-  margin: 0 0 16px; padding: 12px 0;
+  margin: 0 0 12px; padding: 10px 0;
   border-bottom: 1px solid var(--codex-attack-line);
-  background: repeating-linear-gradient(130deg, #ffffff02 0 1px, transparent 1px 3px);
 }
 .section-content.attaques .attack-heading .attack-loot-name {
   display: flex; align-items: center; justify-content: center; gap: 14px;
-  min-width: 0; font-size: 19px; letter-spacing: .12em; text-align: center;
-}
-.section-content.attaques .attack-heading .attack-loot-name::before,
-.section-content.attaques .attack-heading .attack-loot-name::after {
-  content: '◇'; color: var(--codex-attack-gold); font-size: 12px; letter-spacing: -.2em;
+  min-width: 0; font-size: 18px; letter-spacing: .08em; text-align: center;
 }
 .section-content.attaques .attack-heading .attack-enabled-control { flex-shrink: 0; margin: 0; }
 .section-content.attaques .attack-details--codex .attack-text-container {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(110px, .75fr); gap: 6px 16px;
 }
 .section-content.attaques .attack-text-container > .attack-attribute-row {
-  margin: 0; padding: 3px 10px; min-width: 0; box-sizing: border-box;
-  border: 1px solid var(--codex-attack-line); border-radius: 6px;
-  background: linear-gradient(110deg, color-mix(in srgb, var(--attack-sheet-accent) 5%, #1a1b1b), #17191a);
+  margin: 0; padding: 2px 0; min-width: 0; box-sizing: border-box;
 }
 .section-content.attaques .attack-text-container > .attack-attribute-row:nth-child(-n + 2) { grid-column: 1; }
 .section-content.attaques .attack-text-container > .attack-attribute-row:nth-child(3) { grid-column: 2; grid-row: 1; }
@@ -9883,15 +9875,11 @@ display: -webkit-box;
   grid-column: 3;
   grid-row: 1 / 3;
   align-self: start;
-  min-height: 48px;
+  min-height: 36px;
   margin: 0;
-  padding: 7px 10px;
+  padding: 5px 0;
   box-sizing: border-box;
-  border: 1px solid var(--codex-attack-gold);
-  border-radius: 9px;
   color: var(--codex-attack-ink);
-  background: linear-gradient(130deg, color-mix(in srgb, var(--attack-sheet-accent) 10%, #1b1c1d), #111315);
-  box-shadow: inset 0 1px #ffffff12, 0 2px 6px #0005;
   font-size: 14px;
   cursor: help;
 }
@@ -9944,18 +9932,17 @@ display: -webkit-box;
 }
 
 .section-content.attaques .admin-attack-card-controls {
-  margin: 14px 0;
-  border-color: var(--codex-attack-edge);
-  border-radius: 5px;
-  background: linear-gradient(135deg, #30271d44, #10100f66);
+  margin: 10px 0 0;
+  padding: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--codex-attack-line);
+  background: none;
   font-size: 12px;
 }
 
-.section-content.attaques .admin-attack-card-controls > strong {
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--codex-attack-line);
-  color: var(--codex-attack-ink);
-  font: 400 14px/1.4 Georgia, 'Times New Roman', serif;
+.section-content.attaques .admin-attack-card-controls > summary {
+  color: var(--codex-attack-muted);
+  font: 400 12px/1.4 Georgia, 'Times New Roman', serif;
 }
 
 .section-content.attaques .admin-attack-card-controls label { justify-content: space-between; }
@@ -10079,12 +10066,9 @@ display: -webkit-box;
   gap: 3px;
   align-items: center;
   min-width: 0;
-  padding: 8px;
+  padding: 6px 0 0;
   margin: 0;
-  border: 1px solid var(--codex-attack-line);
-  border-radius: 10px;
-  background: linear-gradient(#17191a, #101214);
-  box-shadow: 0 3px 8px #0009;
+  border-top: 1px solid var(--codex-attack-line);
   color: var(--codex-attack-ink);
 }
 
@@ -10092,7 +10076,6 @@ display: -webkit-box;
 
 .section-content.attaques .attack-details--codex .timers-detail {
   position: relative;
-  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -10100,14 +10083,13 @@ display: -webkit-box;
   gap: 2px;
   min-width: 0;
   width: 100%;
-  height: 58px;
-  min-height: 58px;
+  height: 52px;
+  min-height: 52px;
   justify-self: stretch;
-  padding: 6px 11px 6px 7px;
+  padding: 4px 6px;
   box-sizing: border-box;
-  border: 1px solid var(--codex-attack-edge);
-  background: linear-gradient(180deg, #252627, #141617);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  border: 0;
+  background: none;
   font-size: 10px;
   line-height: 1.25;
   text-align: left;
@@ -10115,30 +10097,8 @@ display: -webkit-box;
   margin: 0;
 }
 
-.section-content.attaques .attack-details--codex .timers-detail {
-  border: 0;
-  padding-left: 14px;
-  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 0 100%, 13px 50%);
-}
-
-.section-content.attaques .attack-details--codex .timers-detail::before,
-.section-content.attaques .attack-details--codex .timers-detail::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  clip-path: inherit;
-}
-
-.section-content.attaques .attack-details--codex .timers-detail::before {
-  z-index: -2;
-  inset: 0;
-  background: var(--codex-attack-edge);
-}
-
-.section-content.attaques .attack-details--codex .timers-detail::after {
-  z-index: -1;
-  inset: 1px;
-  background: linear-gradient(130deg, color-mix(in srgb, var(--attack-sheet-accent) 4%, #232527), #141617);
+.section-content.attaques .attack-details--codex .timers-detail:not(.attack-timing-cooldown) {
+  border-left: 1px solid var(--codex-attack-line);
 }
 
 .section-content.attaques .attack-details--codex .attack-timing-step--first {
@@ -10151,17 +10111,11 @@ display: -webkit-box;
 
 .section-content.attaques .attack-details--codex .attack-timing-step--last {
   grid-column: 5;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 13px 50%);
-  border-radius: 0 8px 8px 0;
 }
 
 .section-content.attaques .attack-details--codex .attack-timing-cooldown {
   grid-column: 1;
   grid-row: 1;
-  padding-right: 8px;
-  padding-left: 7px;
-  border-radius: 8px 0 0 8px;
-  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 0 100%);
 }
 
 .section-content.attaques .attack-details--codex .attack-timing-separator {

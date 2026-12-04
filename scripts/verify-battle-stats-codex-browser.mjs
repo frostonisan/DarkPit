@@ -474,7 +474,7 @@ try {
       'The battle record fills the Codex while hiding the entity image column'));
     reports.push(`Record layout: top=${Math.round(recordRect.top)}, height=${Math.round(recordRect.height)}, color=${getComputedStyle(record).color}`);
     reports.push(check(getComputedStyle(info.querySelector('.picto-histoire')).backgroundImage.includes('picto-histoire.svg')
-      && getComputedStyle(info.querySelector('.picto-battlestat')).backgroundImage.includes('picto-battlestat.svg'),
+      && getComputedStyle(info.querySelector('.picto-battlestat')).backgroundImage.includes('picto-statistiques.svg'),
       'Both supplied SVG pictograms render through CSS'));
     const viewport = codex.querySelector('.codex-colomn-3');
     const backdrop = codex.querySelector('.codex-information-battle > .entity-lore-ambiance');

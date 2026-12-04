@@ -654,12 +654,12 @@ try {
       check(themedSheet.dataset.attackNature === getAttackNatureRules(attack).stat
         && getComputedStyle(themedSheet).getPropertyValue('--attack-sheet-accent').trim()
           === getComputedStyle(sheet).getPropertyValue('--property-accent').trim()
-        && getComputedStyle(themedSheet).borderTopColor
-          === getComputedStyle(sheet.querySelector('.attack-property-group')).borderTopColor
+        && getComputedStyle(themedSheet.querySelector('.attack-more-details-reveal')).borderTopColor
+          === getComputedStyle(sheet.querySelector('.attack-property-heading')).borderBottomColor
         && [...sheet.querySelectorAll('.attack-property-body')].every(body => getComputedStyle(body).backgroundImage === 'none')
         && sheet.querySelectorAll('.attack-property-heading > .attack-property-icon').length
           === sheet.querySelectorAll('.attack-property-group').length,
-        `${label}: essence changes update the full sheet and panel frames from the shared nature palette`);
+        `${label}: essence changes update the sheet and discreet separators from the shared nature palette`);
       const presentGroups = propertyOrder(sheet).split('|');
       check(sheet.dataset.attackNature === key
         && presentGroups.join('|') === ['nature', 'modifiers', 'criticals'].filter(group => presentGroups.includes(group)).join('|')
@@ -844,6 +844,8 @@ try {
         const scale = game.getBoundingClientRect().width / game.offsetWidth;
         return {
           display: getComputedStyle(root).display,
+          characteristicIcons: [...root.querySelectorAll('.codex-stat, .picto-stat-percent, .picto-battlestat')]
+            .every(icon => getComputedStyle(icon).backgroundImage.includes('picto-statistiques.svg')),
           columnDisplay: getComputedStyle(root.querySelector('.codex-colomn-4')).display,
           sideOrder: getComputedStyle(root.querySelector('.codex-colomn-1')).order,
           panelRect: { left: panel.left, top: panel.top, width: panel.width, height: panel.height },
@@ -873,6 +875,7 @@ try {
         };
       });
       assert.equal(frame.display, 'flex', `${width}px/${section}: the original Codex container is restored`);
+      assert.ok(frame.characteristicIcons, `${width}px/${section}: all characteristic entries share the statistics pictogram`);
       assert.notEqual(frame.columnDisplay, 'contents', 'Content columns keep their original boxes');
       if (section === 'soul') assert.equal(frame.sideOrder, '2', 'Soul keeps its original right-hand Umbra column');
       if (section === 'profil') { profilePanel = frame.panelRect; profileMenu = frame.labels; }
@@ -993,7 +996,7 @@ try {
         overflow: card.scrollWidth - card.clientWidth,
       };
     });
-    assert.ok(compactLayout.columns && compactLayout.separator === '1px' && compactLayout.activation && compactLayout.overflow <= 1,
+    assert.ok(compactLayout.columns && compactLayout.separator === '0px' && compactLayout.activation && compactLayout.overflow <= 1,
       JSON.stringify({ viewport, compactLayout }));
     await page.screenshot({ path: `outputs/codex-attacks-tests/properties-piercing-${viewport.width}.png` });
     if (viewport.width === 1812) {

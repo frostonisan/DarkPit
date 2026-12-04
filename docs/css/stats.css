@@ -658,7 +658,7 @@ width: 85px;
   height: 25px;
   background-size: contain;
   background-repeat: no-repeat;
-  background-position: center;background-image:url('../media/assets/ui/picto-stat-percent.svg');cursor: pointer;}
+  background-position: center;background-image:url('../media/assets/ui/picto-statistiques.svg');cursor: pointer;}
 
 .codex-colomn-3.stat .codex-attack-stat-block {display:none;}
 
@@ -3300,24 +3300,23 @@ width: 15px;
 .attack-contribution-switch button { flex: 1; padding: 4px 9px; font-size: 12px; border: 1px solid #796134; background: #10100ed9; color: #b6ad98; cursor: pointer; }
 .attack-contribution-switch button[aria-pressed="true"] { color: #ffe0a2; background: #59451d80; border-color: #d3a847; }
 .attack-contribution-switch button:focus-visible { outline: 2px solid #ffe0a2; outline-offset: 2px; }
-.section-attaques .attack-umbra-panel { border-color: var(--codex-attack-line); padding-top: 16px; }
+.section-attaques .attack-umbra-panel { border-color: var(--codex-attack-line); padding-top: 8px; }
 .section-attaques .attack-contribution-switch {
-  gap: 6px; width: 100%; margin-bottom: 16px; padding: 0 8px;
-  box-sizing: border-box; border-bottom: 1px solid var(--codex-attack-gold);
+  gap: 8px; width: 100%; margin-bottom: 12px; padding: 0;
+  box-sizing: border-box; border-bottom: 1px solid var(--codex-attack-line);
 }
 .section-attaques .attack-contribution-switch button {
-  min-width: 108px;
-  padding: 8px 14px;
-  border-color: var(--codex-attack-edge);
-  border-radius: 5px 5px 0 0;
-  background: linear-gradient(#292b2d, #131516);
+  min-width: 90px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
   color: var(--codex-attack-muted);
   font: 12px/1.2 Georgia, 'Times New Roman', serif;
 }
 .section-attaques .attack-contribution-switch button[aria-pressed="true"] {
-  border-color: var(--codex-attack-gold);
-  background: linear-gradient(color-mix(in srgb, var(--attack-sheet-accent) 25%, #2a2a27), #17191a);
-  box-shadow: inset 0 1px #ffffff20, 0 2px 6px color-mix(in srgb, var(--attack-sheet-accent) 30%, transparent);
+  border-bottom-color: var(--codex-attack-gold);
   color: var(--codex-attack-ink);
 }
 .attack-applied-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 2px 18px; }
@@ -4045,7 +4044,7 @@ width: 15px;
 
 .section-attaques .attack-nature-signature p { color: #c5c1bd; font-size: 12px; line-height: 1.4; }
 
-/* Selected attack: three framed panels, tinted by the shared nature palette. */
+/* Selected attack: three compact groups, with discreet nature accents. */
 .section-attaques .codex-attack-context .attack-submenu-infos.attack-property-sheet {
   --property-accent: var(--stat-color, #b9b9b9);
   --property-bright: var(--codex-attack-ink);
@@ -4066,16 +4065,12 @@ width: 15px;
 .codex-attack-context[hidden] { display: none; }
 .section-attaques .codex-attack-context .attack-property-header { display: none; }
 .section-attaques .codex-attack-context .attack-property-group {
-  min-width: 0; margin: 0; border: 1px solid var(--property-edge); border-radius: 7px;
-  background: repeating-linear-gradient(130deg, #ffffff01 0 1px, transparent 1px 3px), linear-gradient(140deg, #121416, #090b0d);
-  box-shadow: inset 0 1px #ffffff0a, 0 4px 8px #0008;
+  min-width: 0; margin: 0;
 }
 .section-attaques .codex-attack-context .attack-property-heading {
-  justify-content: flex-start; margin: 0; padding: 7px 12px; min-height: 36px;
-  box-sizing: border-box; border-bottom: 1px solid var(--property-edge);
-  border-radius: 6px 6px 0 0;
-  background: linear-gradient(110deg, color-mix(in srgb, var(--property-accent) 7%, #252729), #17191b);
-  font-size: 13px; letter-spacing: .08em;
+  justify-content: flex-start; margin: 0; padding: 5px 0; min-height: 30px;
+  box-sizing: border-box; border-bottom: 1px solid var(--property-line);
+  font-size: 12px; letter-spacing: .06em;
 }
 .section-attaques .attack-property-heading::before,
 .section-attaques .attack-property-heading::after { content: none; }
@@ -4093,14 +4088,11 @@ width: 15px;
     linear-gradient(currentColor, currentColor) 3px 18px / 19px 2px no-repeat;
 }
 .section-attaques .codex-attack-context .attack-property-body {
-  padding: 14px 10px 16px; min-height: 210px; box-sizing: border-box;
+  padding: 8px 0 0; box-sizing: border-box;
   border: 0; background: none; box-shadow: none;
 }
 .section-attaques .attack-property-sheet .attack-property-body > .stat-container {
-  margin: 0 0 10px; padding: 7px 8px;
-  border: 1px solid var(--property-line); border-radius: 5px;
-  background: linear-gradient(115deg, color-mix(in srgb, var(--property-accent) 4%, #202224), #131517);
-  box-shadow: inset 0 1px #ffffff05;
+  margin: 0; padding: 7px 0;
 }
 .section-attaques .codex-attack-context .attack-critical-metrics { gap: 8px; }
 .section-attaques .codex-attack-context .stat-container .stat-picto-valeur { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 5px; }
@@ -4292,15 +4284,11 @@ width: 15px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  padding: 17px 0 12px;
+  padding: 4px 0 10px;
 }
 
 .attack-property-sheet .attack-critical-metrics .stat-container {
-  padding: 0 5px 12px;
-  border: 1px solid var(--property-edge);
-  border-radius: 5px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--property-accent) 9%, #242628), #141617);
-  box-shadow: inset 0 1px #ffffff08;
+  padding: 0 5px 4px;
 }
 
 .attack-property-sheet .attack-critical-metrics .stat-picto-valeur {
@@ -4309,28 +4297,27 @@ width: 15px;
   gap: 7px;
 }
 
-.attack-property-sheet .attack-critical-metrics .picto-stat { margin-top: -13px; }
+.attack-property-sheet .attack-critical-metrics .picto-stat { margin-top: 0; }
 .attack-property-sheet .attack-critical-metrics .entite-stat { grid-row: 2; justify-content: center; font-size: 18px; }
 .attack-property-sheet .attack-critical-metrics .stat-name { grid-row: 3; text-align: center; font-size: 12px; }
 
 .attack-property-sheet .attack-critical-panel {
   margin: 0;
-  padding: 0 10px 6px;
-  border: 1px solid var(--property-edge);
-  border-radius: 6px;
-  background: linear-gradient(130deg, color-mix(in srgb, var(--property-accent) 8%, #191b1d), #111315);
+  padding: 8px 0 0;
+  border: 0;
+  background: none;
 }
 
-.attack-property-sheet .attack-critical-metrics + .attack-critical-panel { border-top: 1px solid var(--property-edge); }
+.attack-property-sheet .attack-critical-metrics + .attack-critical-panel { border-top: 1px solid var(--property-line); }
 .attack-property-sheet .attack-critical-panel > strong {
-  margin: 0 -10px; padding: 4px 8px; border-bottom: 1px solid var(--property-edge);
+  margin: 0; padding: 0;
   color: var(--property-bright); font: 600 15px/1.2 Georgia, 'Times New Roman', serif;
 }
 .attack-property-sheet .attack-critical-panel > strong .picto-stat { width: 32px; height: 32px; flex-basis: 32px; }
 .attack-property-sheet .attack-critical-bonus { display: table; padding: 4px 8px; border: 1px solid var(--property-edge); border-radius: 5px 1px; color: var(--property-bright); font-size: 12px; }
 .attack-property-sheet .attack-critical-panel ul { padding-left: 16px; color: #e4dfce; font: 12px/1.5 Arial, sans-serif; }
 .attack-property-sheet .attack-critical-panel > ul { list-style: none; padding: 0; }
-.attack-property-sheet .attack-critical-details { margin-top: 12px; }
+.attack-property-sheet .attack-critical-details { margin-top: 4px; }
 .attack-property-sheet .attack-critical-details summary { padding: 6px 0; color: var(--property-bright); text-align: right; cursor: pointer; font-size: 12px; }
 .attack-property-sheet .attack-critical-details summary:focus-visible { outline: 1px solid var(--property-bright); outline-offset: 3px; }
 .attack-property-sheet .attack-critical-details[open] summary { border-bottom: 1px solid var(--property-line); }

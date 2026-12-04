@@ -99,7 +99,18 @@ try {
   });
   const surface = page.locator('#codex-entity_991810 .section-content.attaques');
   const field = key => surface.locator(`[data-admin-attack-field="${key}"]`);
+  const settings = surface.locator('.admin-attack-card-controls');
+  assert.equal(await settings.getAttribute('open'), null, 'Admin settings are collapsed by default');
+  assert.equal(await field('essenceSlotCount').isVisible(), false, 'Collapsed settings leave only their summary visible');
+  await settings.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await field('essenceSlotCount').isVisible(), true, 'Admin settings open from the keyboard');
   const edit = async (key, value) => {
+    // A freshly reopened Codex can put an essence helper under the last combat
+    // pointer position. Dismiss that transient hover before operating its form.
+    await page.mouse.move(0, 0);
+    await page.evaluate(async () => (await import('/js/ui/statistics/helpers.js')).closeOpenHelpers());
+    if (await settings.getAttribute('open') === null) await settings.locator('summary').click();
     await field(key).fill(String(value));
     await field(key).press('Tab');
     await page.waitForFunction(({ key, value }) => {
@@ -108,6 +119,7 @@ try {
       return (key === 'essenceSlotCount' ? attack.essenceSlots.length : attack[key]) === value;
     }, { key, value });
     await field(key).waitFor({ state: 'visible' });
+    assert.equal(await settings.getAttribute('open'), '', 'Editing preserves the expanded settings after rebuilding');
   };
   assert.equal(await page.locator('#Box_Entite_991810.admin-selected-entity').count(), 1, 'Marker survives opening codex');
   await edit('essenceSlotCount', 10);
