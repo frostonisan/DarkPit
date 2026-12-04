@@ -54,7 +54,7 @@ const helperTimers = new Map();
 const CONSULTATION_SCOPE = '.codex-entity-scan, .codex-information-battle, .entite-details';
 const consultationHelpers = new Set();
 const CONSULTATION_DELAY = 3000;
-const CONSULTATION_RESET_DELAY = 2000;
+const CONSULTATION_RESET_DELAY = 1000;
 const CONSULTATION_FADE_DURATION = 500;
 // Only the three most recent outgoing cards survive for their finite fade.
 // They are inert, excluded from active lookup and cleared on view/drag cleanup.
@@ -80,6 +80,7 @@ function cancelConsultationOpening() {
 }
 
 function syncConsultationCooldown() {
+  // Closing cards still count as visible: start only after the last fade finishes.
   if (consultationHelpers.size || closingConsultationHelpers.size || !consultationInstant) {
     clearTimeout(consultationCooldown);
     consultationCooldown = null;
@@ -223,9 +224,11 @@ function removeHelperElement(helper, { animate = true } = {}) {
 
 function resetConsultation({ animate = false } = {}) {
   cancelConsultationOpening();
-  clearTimeout(consultationCooldown);
-  consultationCooldown = null;
-  consultationInstant = false;
+  if (!animate) {
+    clearTimeout(consultationCooldown);
+    consultationCooldown = null;
+    consultationInstant = false;
+  }
   consultationHover = null;
   for (const helper of [...consultationHelpers]) {
     if (helper.hasAttribute('data-umbra-detail')) closeUmbraDetail(helper, { animate });

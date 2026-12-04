@@ -82,15 +82,15 @@ try {
     await advance(4000);
     await move(name('strength'));
     assert.equal(await main.getAttribute('data-stat'), 'strength', 'Visible helper keeps quick mode alive');
-    await move(null); await advance(2190);
+    await move(null); await advance(1190);
     assert.equal(await helpers.count(), 0);
     await move(name('agility'));
-    assert.equal(await main.count(), 1, 'Quick mode is retained just before two empty seconds');
-    await move(null); await advance(2201);
+    assert.equal(await main.count(), 1, 'Quick mode is retained just before one empty second');
+    await move(null); await advance(1201);
     await move(name('agility')); await advance(2900);
-    assert.equal(await helpers.count(), 0, 'Two empty seconds reset quick mode');
+    assert.equal(await helpers.count(), 0, 'One empty second resets quick mode');
     await advance(110); assert.equal(await main.count(), 1);
-    checks.push(className + ': 3-second opening delay, same-source travel, instant mode and 2-second reset');
+    checks.push(className + ': 3-second opening delay, same-source travel, instant mode and 1-second reset');
   }
 
   await reset(); await move(icon('strength'));
@@ -197,6 +197,64 @@ try {
     assert.equal(await main.locator('.stat-hover-body').textContent(), text, 'Pinning preserves custom helper content');
   }
   checks.push('Attack role, target, range and nature pictograms use the same rules');
+
+  // Keep the UI clock paused but use real Web Animations. Stagger two actual
+  // fade completions so the reset must start at the last one, not the close click.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const finishVisibleAnimations = () => page.evaluate(async () => {
+    await Promise.all([...document.querySelectorAll('.stat-hover')].flatMap(node => node.getAnimations()).map(animation => {
+      const finished = new Promise(resolve => animation.addEventListener('finish', resolve, { once: true }));
+      animation.finish();
+      return finished;
+    }));
+  });
+  for (const closeMethod of ['outside', 'escape']) for (const companion of ['hover', 'nested']) for (const elapsed of [999, 1001]) {
+    await reset(); await move(name('strength')); await advance(3050);
+    if (companion === 'hover') {
+      await click(source('strength'));
+      await move(name('agility'));
+    } else {
+      await click(source('resilience'));
+      await advance(50); await finishVisibleAnimations();
+      await move(nestedIcon);
+      await click(nestedIcon);
+    }
+    await advance(50); await finishVisibleAnimations();
+    assert.equal(await helpers.count(), 2, companion + ': two visible helpers before closing');
+    await page.evaluate(closeMethod => {
+      if (closeMethod === 'escape') document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      else document.body.click();
+      audit.outgoing = [...document.querySelectorAll('.stat-hover[data-helper-closing]')];
+      for (const helper of audit.outgoing) {
+        const animation = helper.getAnimations()[0];
+        if (!animation) throw Error('Expected an outgoing fade');
+        animation.pause(); animation.currentTime = animation.effect.getTiming().duration / 2;
+      }
+    }, closeMethod);
+    assert.equal(await page.locator('[data-helper-closing]').count(), 2);
+    await advance(2000);
+    const finishOutgoing = index => page.evaluate(async index => {
+      const helper = audit.outgoing[index], animation = helper.getAnimations()[0];
+      const finished = new Promise(resolve => animation.addEventListener('finish', resolve, { once: true }));
+      animation.finish(); await finished;
+      if (helper.isConnected) throw Error('Finished fade must remove its helper');
+    }, index);
+    await finishOutgoing(0);
+    await advance(2000);
+    assert.equal(await page.locator('[data-helper-closing]').count(), 1, 'The last fading helper remains visible');
+    await finishOutgoing(1);
+    assert.equal(await helpers.count(), 0);
+    await advance(elapsed);
+    await move(name('agility'));
+    if (elapsed < 1000) {
+      assert.equal(await main.count(), 1, companion + ': still instant 999 ms after the final fade');
+    } else {
+      assert.equal(await main.count(), 0, companion + ': reset 1001 ms after the final fade');
+      await advance(2900); assert.equal(await main.count(), 0, 'Reset restores the full opening wait');
+      await advance(110); assert.equal(await main.count(), 1);
+    }
+    checks.push(`${closeMethod}/${companion}: staggered fades, instant at 999 ms / reset at 1001 ms (checked ${elapsed} ms)`);
+  }
   await page.clock.resume();
 
   // Measure rendered opacity, not just the presence of a transition declaration.
