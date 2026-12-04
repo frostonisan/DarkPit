@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.47.1-dev — 4 décembre 2026
+## Version actuelle : 0.93.48-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Helpers : consultation progressive — 0.93.48-dev — 4 décembre 2026
+
+Dans le Codex et les fiches Battle Infos, les pictogrammes ouvrent leur aide
+immédiatement au survol. Noms et chiffres affichent le curseur d’aide et attendent
+3 secondes, ou s’ouvrent directement au clic. Une attente accomplie active les
+survols instantanés ; ce mode persiste tant qu’une aide reste affichée, même
+épinglée, et cesse après 3 secondes sans aide. Les sous-aides suivent ces règles.
+
+Cliquer sur un déclencheur ou sur l’aide la maintient ouverte. Une croix discrète
+ferme l’aide et ses détails ; le clic extérieur ferme les aides et Échap les ferme
+toutes en annulant les ouvertures en attente. Le clavier et le tap restent directs.
+Les menus inventaire, boutique, essenceur et les autres vues gardent leurs survols.
+Les temporisations sont annulées au retrait de la vue et pendant un déplacement.
 
 ### Vitesse et DPS réunis — 0.93.47.1-dev — 4 décembre 2026
 

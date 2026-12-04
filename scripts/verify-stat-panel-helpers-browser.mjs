@@ -78,13 +78,12 @@ try {
         G.setAdminMode(admin); window.statPanelAudit.rebuild();
         const before = JSON.stringify(entity);
         const results = [];
-        // The left summary uses ordinary hovers, not autonomous pinned cards.
-        // It must still explain base and Umbra contributions without equipment.
+        // The summary's pictograms open immediately and preserve contribution details.
         for (const stat of ['HP', 'armor', 'dayHpRegen', 'speed']) {
           H.closeOpenHelpers();
           const row = host.querySelector(`.codex-profile-vitals .codex-profile-battle-stat[data-stat="${stat}"]`);
           if (!row) throw Error(`Missing profile resource ${stat}`);
-          row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+          row.querySelector('.picto-stat').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
           const helper = document.querySelector(`.stat-hover[data-stat="${stat}"]`);
           const sources = [...(helper?.querySelectorAll('[data-helper-source]') || [])];
           if (!sources.length) throw Error(`${stat}: profile helper lost its sources`);

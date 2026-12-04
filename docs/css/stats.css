@@ -3486,6 +3486,33 @@ width: 15px;
 
 .umbra-helper-card[data-umbra-focus="leaving"] > .umbra-close-button { visibility: hidden; }
 
+:is(.codex-entity-scan, .codex-information-battle, .entite-details) [data-hover]:not([data-hover="false"]):not(.item-description-card *, .section-content.inventaire *),
+.stat-hover[data-helper-consultation] :is([data-helper-entry], [data-helper-value], [data-helper-stat-value], [data-helper-picto-stat], [data-helper-source]) {
+  cursor: help;
+}
+
+.stat-hover[data-helper-consultation] > .helper-close-button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 3px;
+  background: #101010c9;
+  color: #d3c8b5;
+  font: 18px/1 Arial, sans-serif;
+  cursor: pointer;
+  opacity: .7;
+}
+
+.stat-hover[data-helper-consultation] > .helper-close-button:is(:hover, :focus-visible) { opacity: 1; }
+.stat-hover[data-helper-consultation]:has(> .helper-close-button) > .stat-hover-header { padding-inline: 14px; }
+.stat-hover.umbra-helper-card[data-umbra-focus="leaving"] > .helper-close-button { visibility: hidden; }
+
 .umbra-helper-card:has(.umbra-resilience-grid) { width: 600px; }
 
 .umbra-helper-card > .stat-hover-header { flex-shrink: 0; }

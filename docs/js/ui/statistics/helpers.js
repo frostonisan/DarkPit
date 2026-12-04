@@ -48,6 +48,159 @@ const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
 const helperTimers = new Map();
 
+// Codex/Battle Infos only. One pending opening and one cooldown, on the UI
+// clock. At most one pinned card, one hover card and one current detail. It is
+// released on closure, source removal, view changes and drag cleanup.
+const CONSULTATION_SCOPE = '.codex-entity-scan, .codex-information-battle, .entite-details';
+const consultationHelpers = new Set();
+const CONSULTATION_DELAY = 3000;
+let pendingConsultation = null;
+let consultationInstant = false;
+let consultationCooldown = null;
+let consultationHover = null;
+
+function consultationRoot(target) {
+  if (!(target instanceof Element)) return null;
+  const helper = target.closest('.stat-hover');
+  const source = helper?._helperHost || target;
+  if (source.closest('.item-description-card, .section-content.inventaire')) return null;
+  return source.closest(CONSULTATION_SCOPE);
+}
+
+function cancelConsultationOpening() {
+  clearTimeout(pendingConsultation?.timer);
+  pendingConsultation = null;
+  syncHelperObserver();
+}
+
+function syncConsultationCooldown() {
+  if (consultationHelpers.size || !consultationInstant) {
+    clearTimeout(consultationCooldown);
+    consultationCooldown = null;
+  } else if (consultationCooldown === null) {
+    consultationCooldown = setTimeout(() => {
+      consultationInstant = false;
+      consultationCooldown = null;
+    }, CONSULTATION_DELAY);
+  }
+  syncHelperObserver();
+}
+
+function forgetConsultationHelper(helper) {
+  clearTimeout(helperTimers.get(helper));
+  helperTimers.delete(helper);
+  consultationHelpers.delete(helper);
+  if (consultationHover?.target && helper.contains(consultationHover.target)) consultationHover = null;
+  syncConsultationCooldown();
+}
+
+function trackConsultationHelper(helper) {
+  if (!helper || !consultationRoot(helper._helperHost)) return;
+  consultationHelpers.add(helper);
+  helper.dataset.helperConsultation = 'true';
+  helper.style.pointerEvents = 'auto';
+  helper.style.transition = 'opacity 120ms ease';
+  activateHelperPictograms(helper);
+  syncConsultationCooldown();
+}
+
+function addConsultationClose(helper) {
+  if (!consultationRoot(helper._helperHost) || helper.querySelector(':scope > [data-helper-close]')) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'close-button helper-close-button';
+  button.dataset.helperClose = '';
+  button.setAttribute('aria-label', 'Fermer cette aide');
+  button.textContent = '×';
+  helper.append(button);
+}
+
+function consultationSource(target) {
+  if (!consultationRoot(target) || target.closest('[data-helper-close], [data-umbra-close], [data-umbra-info-toggle], [data-umbra-detail-toggle]')) return null;
+  const parent = target.closest('.stat-hover');
+  const anchor = parent ? target.closest(DETAIL_ANCHOR_SELECTOR) : getStatHost(target);
+  if (!anchor || (!parent && !isHelperHoverEnabled(anchor))) return null;
+  const icon = target.closest('.picto-stat, .picto-ui, .umbra-passive-icon, .attack-attribute-picto, .attack-timing-icon, img');
+  return { anchor, target, parent, immediate: Boolean(icon && anchor.contains(icon)) };
+}
+
+function sameConsultationSource(a, b) {
+  return a?.anchor === b?.anchor && a?.immediate === b?.immediate;
+}
+
+function isHelperSourceVisible(source) {
+  return Boolean(source?.isConnected && source.getClientRects().length
+    && !source.closest('.entite-details-Container:not(.active), .entite-lore-Container:not(.active)')
+    && getComputedStyle(source).visibility !== 'hidden');
+}
+
+function openConsultation(source) {
+  if (!isHelperSourceVisible(source.anchor) || isDragDropActive()) return;
+  if (source.parent) return showUmbraDetail(source.target);
+  // A pinned card remains available while another statistic is consulted.
+  return showStatHelper({ target: source.anchor });
+}
+
+function hoverConsultation(target, { focus = false } = {}) {
+  if (focus && restoringHelperFocus) return;
+  const source = consultationSource(target);
+  // Keep a deeper keyboard link in place until Enter/Space activates it.
+  if (focus && source?.parent?.hasAttribute('data-umbra-detail')) return;
+  if (sameConsultationSource(source, consultationHover) && !focus) return;
+  consultationHover = source;
+  cancelConsultationOpening();
+  if (!source || (!focus && umbraCalculationHoverSuspended)) return;
+  if (focus || source.immediate || consultationInstant) {
+    openConsultation(source);
+    return;
+  }
+  pendingConsultation = { ...source, timer: setTimeout(() => {
+    pendingConsultation = null;
+    const helper = openConsultation(source);
+    // Only completing the requested wait starts the quick consultation mode.
+    if (helper) consultationInstant = true;
+    syncConsultationCooldown();
+  }, CONSULTATION_DELAY) };
+  syncHelperObserver();
+}
+
+function consultationContains(helper, target) {
+  if (!(target instanceof Element)) return false;
+  if (helper.contains(target) || (helper._sourceAnchor || helper._helperHost)?.contains(target)) return true;
+  for (let child = target.closest('.stat-hover'); child; child = child._parentHelper) {
+    if (child === helper) return true;
+  }
+  return false;
+}
+
+function updateConsultationExit(target) {
+  for (const helper of consultationHelpers) {
+    clearTimeout(helperTimers.get(helper));
+    helperTimers.delete(helper);
+    if (helper.dataset.umbraPinned === 'true' || consultationContains(helper, target)) continue;
+    // A small bridge lets the pointer cross the gap between a source and its aid.
+    helperTimers.set(helper, setTimeout(() => {
+      helperTimers.delete(helper);
+      if (helper.dataset.umbraPinned === 'true') return;
+      if (helper.hasAttribute('data-umbra-detail')) closeUmbraDetail(helper);
+      else removePinnedUmbra(helper);
+    }, 200));
+  }
+}
+
+function resetConsultation() {
+  cancelConsultationOpening();
+  clearTimeout(consultationCooldown);
+  consultationCooldown = null;
+  consultationInstant = false;
+  consultationHover = null;
+  for (const helper of [...consultationHelpers]) {
+    if (helper.hasAttribute('data-umbra-detail')) closeUmbraDetail(helper);
+    else removePinnedUmbra(helper);
+  }
+  syncHelperObserver();
+}
+
 const essenceHoverHelpers = new Set();
 
 const essenceHelperHostObserver = new MutationObserver(mutations => {
@@ -432,6 +585,10 @@ function getStatHost(target) {
   if (!(target instanceof Element)) return null;
   const orfevreDetail = target.closest('[data-stat="orfevre-detail"]');
   if (orfevreDetail) return orfevreDetail;
+  if (consultationRoot(target)) {
+    return target.closest('.stat-container, .codex-profile-battle-stat, .codex-profile-umbra-stat')
+      || target.closest('[data-stat][data-hover]');
+  }
   return target.closest(".stat-container") || target.closest("[data-stat]");
 }
 
@@ -548,8 +705,11 @@ function readStatHelperContent(host, statKey, entity) {
   }
   // Autonomous helpers need the live model, including sources and preview states.
   const directHelperHTML = host.dataset.autonomousHelper === 'true' ? '' : String(host.dataset.helperText || '').trim();
-  const liveStat = isPinnableUmbraHost(host) || (host.closest(LEVEL_UP_HELPER_SCOPE)
-    && stats.some(stat => normalizeStatKey(stat.key) === normalizeStatKey(statKey)));
+  const knownStat = stats.some(stat => normalizeStatKey(stat.key) === normalizeStatKey(statKey));
+  // Pinning is now available to custom attack/role helpers too. Their supplied
+  // content must not be replaced by a calculation for an unknown statistic.
+  const liveStat = (isPinnableUmbraHost(host) && (knownStat || host.hasAttribute('data-timing-detail')))
+    || (host.closest(LEVEL_UP_HELPER_SCOPE) && knownStat);
   const attributeHelper = liveStat && ATTRIBUTE_HELPER_STATS.has(normalizeStatKey(statKey));
   let calculated = directHelperHTML && !liveStat
     ? { helpContent: directHelperHTML, ambianceContent: String(host.dataset.helperAmbiance || '').trim() }
@@ -721,10 +881,11 @@ function refreshStatHelper(helper, host, entity, content = readStatHelperContent
     umbraHTML: statHelperHeader(host, host.dataset.stat, calculated, entity),
     helperHTML, ambianceHTML: calculated?.ambianceContent || '',
   });
-  if (framed && helper.dataset.umbraPinned === 'true') {
+  if (framed && helper.dataset.umbraPinned === 'true' && !consultationRoot(host)) {
     html += '<button type="button" class="close-button umbra-close-button" data-umbra-close aria-label="Fermer la fiche Umbra">×</button>';
   }
   updateHelperContent(helper, html);
+  if (helper.dataset.umbraPinned === 'true') addConsultationClose(helper);
   applyUmbraCalculationVisibility(helper);
   if (helper.isConnected && host.isConnected) placeHelperInBounds(helper, host);
 }
@@ -739,7 +900,7 @@ function showStatHelper(e) {
 
   // Ignore le tooltip lui-même
   if (e.target.closest(".stat-hover")) return;
-  if (pinnedUmbraHelpers.length) return;
+  if (pinnedUmbraHelpers.length && !consultationRoot(e.target)) return;
 
   const host = getStatHost(e.target);
   if (!host) return;
@@ -791,14 +952,19 @@ function showStatHelper(e) {
   const sel = helperKey
     ? `.stat-hover[data-helper-key="${cssEscape(helperKey)}"]`
     : `.stat-hover[data-stat="${cssEscape(statKey)}"][data-entity-uid="${cssEscape(entityUid)}"]`;
-  if (document.querySelector(sel)) return;
+  const existing = document.querySelector(sel);
+  if (existing) return existing;
 
   const { calculated, helperHTML } = readStatHelperContent(host, statKey, entity);
 
   if (!helperHTML || !helperHTML.trim()) return;
 
   // Un seul hover à la fois
-  document.querySelectorAll('.stat-hover:not([data-umbra-pinned="true"]):not([data-umbra-detail])').forEach(el => el.remove());
+  document.querySelectorAll('.stat-hover:not([data-umbra-pinned="true"]):not([data-umbra-detail])').forEach(el => {
+    closeUmbraDetailChildren(el);
+    el.remove();
+    forgetConsultationHelper(el);
+  });
 
   if (helperTimers) {
     helperTimers.forEach(timer => clearTimeout(timer));
@@ -846,6 +1012,7 @@ function showStatHelper(e) {
   });
 
   container.appendChild(statHelper);
+  trackConsultationHelper(statHelper);
   if (statHelper.matches('.essence-universal-hover, .essence-linked-hover')) {
     essenceHoverHelpers.add(statHelper);
     essenceHelperHostObserver.observe(document.documentElement, { childList: true, subtree: true });
@@ -853,6 +1020,7 @@ function showStatHelper(e) {
   placeHelperInBounds(statHelper, host);
 
   revealPositionedHelper(statHelper, { nextFrame: true });
+  return statHelper;
 }
 
 const pinnedUmbraHelpers = [];
@@ -869,6 +1037,7 @@ let umbraObserver = null;
 
 let umbraCalculationDetailsVisible = false;
 let umbraCalculationHoverSuspended = false;
+let restoringHelperFocus = false;
 
 function applyUmbraCalculationVisibility(helper) {
   const preferences = readStatisticCalculationPreferences();
@@ -893,6 +1062,7 @@ function applyUmbraCalculationVisibility(helper) {
 }
 
 function isPinnableUmbraHost(host) {
+  if (consultationRoot(host)) return isHelperHoverEnabled(host);
   if (host?.closest('.item-description-card')) return false;
   if (host?.matches('[data-timing-detail]') && host.closest('.attack-details')) return isHelperHoverEnabled(host);
   if (!host?.matches('.stat-container, [data-attribute-helper]') || !host.closest(`.codex-entity-scan, ${LEVEL_UP_HELPER_SCOPE}`) || !isHelperHoverEnabled(host)) return false;
@@ -910,6 +1080,7 @@ function closeUmbraDetail(detail = null) {
   closeUmbraDetailChildren(detail);
   detail._sourceAnchor?.removeAttribute('aria-expanded');
   detail.remove();
+  forgetConsultationHelper(detail);
   const index = umbraDetailHelpers.indexOf(detail);
   if (index >= 0) umbraDetailHelpers.splice(index, 1);
 }
@@ -921,6 +1092,9 @@ function closeUmbraDetailChildren(parent) {
 function updateHelperContent(helper, html) {
   const children = umbraDetailHelpers.filter(detail => detail._parentHelper === helper);
   if (helper._helperRenderedHTML !== html) {
+    // Rebuilding a live aid may put a different link under an unmoved pointer.
+    // Preserve the inspected detail until actual pointer movement or activation.
+    if (helper.isConnected && consultationHelpers.has(helper)) umbraCalculationHoverSuspended = true;
     const bindings = children.map(detail => {
       const anchor = detail._sourceAnchor;
       const attributes = DETAIL_ANCHOR_ATTRIBUTES
@@ -940,7 +1114,11 @@ function updateHelperContent(helper, html) {
       if (!anchor) { closeUmbraDetail(detail); continue; }
       detail._sourceAnchor = anchor;
       if (detail.dataset.umbraPinned === 'true') anchor.setAttribute('aria-expanded', 'true');
-      if (focused) anchor.focus({ preventScroll: true });
+      if (focused) {
+        restoringHelperFocus = true;
+        try { anchor.focus({ preventScroll: true }); }
+        finally { restoringHelperFocus = false; }
+      }
     }
   }
   for (const child of children) {
@@ -1052,17 +1230,36 @@ function removePinnedUmbra(helper) {
   closeUmbraDetailChildren(helper);
   helper._helperHost?.removeAttribute('aria-expanded');
   helper.remove();
+  forgetConsultationHelper(helper);
   const index = pinnedUmbraHelpers.indexOf(helper);
   if (index >= 0) pinnedUmbraHelpers.splice(index, 1);
-  if (!pinnedUmbraHelpers.length) {
+  syncHelperObserver();
+}
+
+function syncHelperObserver() {
+  const roots = [...pinnedUmbraHelpers.map(helper => helper._umbraRoot),
+    ...[...consultationHelpers].map(helper => consultationRoot(helper._helperHost)),
+    consultationRoot(pendingConsultation?.anchor)].filter(Boolean);
+  if (!roots.length) {
     umbraObserver?.disconnect();
     umbraObserver = null;
     cancelAnimationFrame(umbraRefreshFrame);
     umbraRefreshFrame = 0;
+  } else if (!umbraObserver) {
+    umbraObserver = new MutationObserver(records => {
+      const helpers = [...new Set([...pinnedUmbraHelpers, ...consultationHelpers])];
+      const sources = [...helpers.map(helper => helper._helperHost), pendingConsultation?.anchor].filter(Boolean);
+      if (records.some(record => sources.some(source => source.contains(record.target)
+        || (record.type === 'attributes' && record.target.contains(source)))
+        || [...record.removedNodes].some(node => [...sources, ...helpers].some(source => node.contains(source))))) scheduleUmbraRefresh();
+    });
+    umbraObserver.observe(document.body, { subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
   }
 }
 
 function closeOpenHelpers() {
+  resetConsultation();
   [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
   closeUmbraDetail();
   helperTimers.forEach(timer => clearTimeout(timer));
@@ -1082,6 +1279,18 @@ function layoutPinnedUmbras() {
 
 function refreshPinnedUmbras() {
   umbraRefreshFrame = 0;
+  if (pendingConsultation && !isHelperSourceVisible(pendingConsultation.anchor)) {
+    cancelConsultationOpening();
+    consultationHover = null;
+  }
+  for (const helper of [...consultationHelpers]) {
+    const anchor = helper._sourceAnchor || helper._helperHost;
+    if (helper.dataset.umbraPinned === 'true' && !helper.hasAttribute('data-umbra-detail')) continue;
+    if (!helper.isConnected || !isHelperSourceVisible(anchor)) {
+      if (helper.hasAttribute('data-umbra-detail')) closeUmbraDetail(helper);
+      else removePinnedUmbra(helper);
+    }
+  }
   for (const helper of [...pinnedUmbraHelpers]) {
     const root = helper._umbraRoot;
     if (!helper.isConnected || !root?.isConnected || !root.getClientRects().length) {
@@ -1090,23 +1299,24 @@ function refreshPinnedUmbras() {
     }
     let host = helper._helperHost;
     if (!host.isConnected) {
-      host = [...root.querySelectorAll('.stat-container[data-stat], [data-attribute-helper], [data-timing-detail]')]
+      host = [...root.querySelectorAll('.stat-container[data-stat], [data-attribute-helper], [data-timing-detail], [data-hover][data-stat]')]
         .find(node => node.dataset.stat === helper.dataset.stat
           && node.dataset.statEffect === helper.dataset.statEffect && node.getClientRects().length);
       if (!host) { removePinnedUmbra(helper); continue; }
       helper._helperHost = host;
     }
-    if (!host.getClientRects().length) { removePinnedUmbra(helper); continue; }
+    if (!isHelperSourceVisible(host)) { removePinnedUmbra(helper); continue; }
     const entity = getBoundHelperEntity(host) || findEntityById(ArmyACache.get(), helper.dataset.entityId);
     refreshStatHelper(helper, host, entity);
     activateHelperPictograms(helper);
     host.setAttribute('aria-expanded', 'true');
   }
   layoutPinnedUmbras();
+  syncHelperObserver();
 }
 
 function scheduleUmbraRefresh() {
-  if (pinnedUmbraHelpers.length && !umbraRefreshFrame) umbraRefreshFrame = requestAnimationFrame(refreshPinnedUmbras);
+  if ((pinnedUmbraHelpers.length || consultationHelpers.size || pendingConsultation) && !umbraRefreshFrame) umbraRefreshFrame = requestAnimationFrame(refreshPinnedUmbras);
 }
 
 function togglePinnedUmbra(host) {
@@ -1120,22 +1330,23 @@ function togglePinnedUmbra(host) {
   showStatHelper({ target: host });
   const helper = [...document.querySelectorAll('.stat-hover')].find(node => node._helperHost === host);
   if (!helper) return;
+  pinStatHelper(helper);
+}
+
+function pinStatHelper(helper) {
+  if (helper.dataset.umbraPinned === 'true') return;
+  const host = helper._helperHost;
+  [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
+  cancelConsultationOpening();
   clearTimeout(helperTimers.get(helper._helperTimerId));
   helperTimers.delete(helper._helperTimerId);
+  clearTimeout(helperTimers.get(helper));
+  helperTimers.delete(helper);
   helper.dataset.umbraPinned = 'true';
-  helper._umbraRoot = host.closest(`${LEVEL_UP_HELPER_SCOPE}, .codex-substat-panel--umbra, .codex-entity-scan, .attack-details`);
+  helper._umbraRoot = consultationRoot(host) || host.closest(`${LEVEL_UP_HELPER_SCOPE}, .codex-substat-panel--umbra, .codex-entity-scan, .attack-details`);
   host.setAttribute('aria-expanded', 'true');
   pinnedUmbraHelpers.push(helper);
-  // Observe only while cards are pinned; refresh on Codex changes, not on tooltip mutations.
-  if (!umbraObserver) {
-    umbraObserver = new MutationObserver(records => {
-      if (pinnedUmbraHelpers.some(card => !card.isConnected || !card._umbraRoot.isConnected
-        || records.some(record => card._umbraRoot.contains(record.target)
-          || (record.type === 'attributes' && record.target.contains(card._umbraRoot))))) scheduleUmbraRefresh();
-    });
-    umbraObserver.observe(document.body, { subtree: true, childList: true, characterData: true,
-      attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
-  }
+  syncHelperObserver();
   refreshPinnedUmbras();
   if (helper.classList.contains('umbra-helper-card')) focusUmbraAtCenter(helper);
 }
@@ -1332,7 +1543,7 @@ function readDetailRoute(root, anchor, route, entity) {
 function showUmbraDetail(target, { refresh = false } = {}) {
   if (target.closest('[data-umbra-info-toggle], [data-umbra-detail-toggle]')) return;
   const requestedAnchor = target.closest(DETAIL_ANCHOR_SELECTOR);
-  const owner = requestedAnchor?.closest('.stat-hover[data-umbra-pinned="true"]');
+  const owner = requestedAnchor?.closest('.stat-hover[data-umbra-pinned="true"], .stat-hover[data-helper-consultation]');
   if (!owner) return;
   const nested = owner.hasAttribute('data-umbra-detail');
   const parent = nested ? owner._parentHelper : owner;
@@ -1368,6 +1579,7 @@ function showUmbraDetail(target, { refresh = false } = {}) {
   detail._parentHelper = parent;
   detail._sourceAnchor = anchor;
   updateHelperContent(detail, view.html);
+  if (detail.dataset.umbraPinned === 'true') addConsultationClose(detail);
   applyUmbraCalculationVisibility(detail);
   if (!existing) {
     Object.assign(detail.style, { position: 'fixed', visibility: 'hidden', pointerEvents: 'none', opacity: '0',
@@ -1376,6 +1588,7 @@ function showUmbraDetail(target, { refresh = false } = {}) {
     umbraDetailHelpers.push(detail);
     revealPositionedHelper(detail);
   }
+  trackConsultationHelper(detail);
   placeHelperInBounds(detail, anchor);
   return detail;
 }
@@ -1383,7 +1596,7 @@ function showUmbraDetail(target, { refresh = false } = {}) {
 function togglePinnedUmbraDetail(target) {
   if (target.closest('[data-umbra-info-toggle], [data-umbra-detail-toggle]')) return false;
   const anchor = target.closest(DETAIL_ANCHOR_SELECTOR);
-  if (!anchor?.closest('.stat-hover[data-umbra-pinned="true"]')) return false;
+  if (!anchor?.closest('.stat-hover[data-umbra-pinned="true"], .stat-hover[data-helper-consultation]')) return false;
   const existing = umbraDetailHelpers.find(detail => detail._sourceAnchor === anchor);
   if (existing?.dataset.umbraPinned === 'true') {
     closeUmbraDetail(existing);
@@ -1391,10 +1604,19 @@ function togglePinnedUmbraDetail(target) {
   }
   const detail = showUmbraDetail(anchor);
   if (!detail) return false;
+  pinUmbraDetail(detail);
+  return true;
+}
+
+function pinUmbraDetail(detail) {
+  cancelConsultationOpening();
+  if (consultationRoot(detail._helperHost)) pinStatHelper(detail._parentHelper);
   detail.dataset.umbraPinned = 'true';
   detail.style.pointerEvents = 'auto';
   detail._sourceAnchor.setAttribute('aria-expanded', 'true');
-  return true;
+  clearTimeout(helperTimers.get(detail));
+  helperTimers.delete(detail);
+  addConsultationClose(detail);
 }
 
 function layoutOpenStatHelpers() {
@@ -1502,6 +1724,7 @@ export function initializeStatHelpers() {
 
   if (typeof document !== "undefined") {
     document.addEventListener(DRAG_HELPER_CLEANUP_EVENT, () => {
+      resetConsultation();
       helperTimers.forEach(timer => clearTimeout(timer));
       helperTimers.clear();
       [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
@@ -1531,13 +1754,38 @@ export function initializeStatHelpers() {
     hideDestroyedLootHelper();
   }, true);
 
-  document.addEventListener('mouseover', showStatHelper);
+  document.addEventListener('mouseover', event => {
+    updateConsultationExit(event.target);
+    if (consultationRoot(event.target)) hoverConsultation(event.target);
+    else {
+      consultationHover = null;
+      cancelConsultationOpening();
+      showStatHelper(event);
+    }
+  });
+  document.addEventListener('mouseout', event => {
+    if (pendingConsultation && !sameConsultationSource(pendingConsultation, consultationSource(event.relatedTarget))) {
+      cancelConsultationOpening();
+      consultationHover = null;
+      syncHelperObserver();
+    }
+    updateConsultationExit(event.relatedTarget);
+  });
+  document.addEventListener('focusin', event => {
+    if (consultationRoot(event.target)) hoverConsultation(event.target, { focus: true });
+  });
+  window.addEventListener('blur', resetConsultation);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetConsultation(); });
 
   umbraCalculationDetailsVisible = readStatisticCalculationPreferences().expanded;
 
   window.addEventListener('adminModeChanged', () => {
+    cancelConsultationOpening();
     closeUmbraDetail();
-    for (const helper of document.querySelectorAll('.stat-hover:not([data-umbra-pinned])')) helper.remove();
+    for (const helper of document.querySelectorAll('.stat-hover:not([data-umbra-pinned])')) {
+      helper.remove();
+      forgetConsultationHelper(helper);
+    }
     refreshPinnedUmbras();
   });
 
@@ -1574,11 +1822,31 @@ export function initializeStatHelpers() {
 
   document.addEventListener('click', event => {
     if (!(event.target instanceof Element)) return;
+    const consultationClose = event.target.closest('[data-helper-close]');
+    if (consultationClose) {
+      cancelConsultationOpening();
+      umbraCalculationHoverSuspended = true;
+      const helper = consultationClose.closest('.stat-hover');
+      if (helper?.hasAttribute('data-umbra-detail')) closeUmbraDetail(helper);
+      else if (helper) removePinnedUmbra(helper);
+      return;
+    }
     const close = event.target.closest('[data-umbra-close]');
     if (close) {
       const helper = close.closest('.stat-hover[data-umbra-pinned="true"]');
       if (helper) removePinnedUmbra(helper);
       return;
+    }
+    if (consultationRoot(event.target)) {
+      cancelConsultationOpening();
+      const helper = event.target.closest('.stat-hover');
+      if (helper) {
+        if (helper.hasAttribute('data-umbra-detail')) pinUmbraDetail(helper);
+        else pinStatHelper(helper);
+        if (event.target.closest('[data-umbra-info-toggle], [data-umbra-detail-toggle]')) return;
+        if (!togglePinnedUmbraDetail(event.target)) closeUmbraDetailChildren(helper);
+        return;
+      }
     }
     if (event.target.closest('[data-umbra-info-toggle], [data-umbra-detail-toggle]')) return;
     const parent = event.target.closest('.stat-hover[data-umbra-pinned="true"], .stat-hover[data-umbra-detail]');
@@ -1590,18 +1858,31 @@ export function initializeStatHelpers() {
     }
     const host = getStatHost(event.target);
     if (isPinnableUmbraHost(host)) togglePinnedUmbra(host);
-    else [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
+    else {
+      cancelConsultationOpening();
+      for (const helper of [...consultationHelpers]) {
+        if (helper.hasAttribute('data-umbra-detail')) closeUmbraDetail(helper);
+        else removePinnedUmbra(helper);
+      }
+      [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
+    }
   }, true);
 
   document.addEventListener('dblclick', event => {
+    if (consultationRoot(event.target)) return;
     if (isPinnableUmbraHost(getStatHost(event.target))) [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
   });
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
-      const detail = umbraDetailHelpers.at(-1);
-      if (detail) closeUmbraDetail(detail);
-      else [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
+      if (consultationHelpers.size || pendingConsultation || consultationRoot(event.target)) {
+        closeOpenHelpers();
+        umbraCalculationHoverSuspended = true;
+      } else {
+        const detail = umbraDetailHelpers.at(-1);
+        if (detail) closeUmbraDetail(detail);
+        else [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
+      }
     }
     if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof Element && togglePinnedUmbraDetail(event.target)) {
       event.preventDefault();
@@ -1614,6 +1895,8 @@ export function initializeStatHelpers() {
   });
 
   for (const name of ['mouseover', 'focusin']) document.addEventListener(name, event => {
+    if (restoringHelperFocus) return;
+    if (consultationRoot(event.target)) return;
     if (name === 'mouseover' && umbraCalculationHoverSuspended) return;
     // A deeper link replaces this panel on click/keyboard activation, not while
     // the pointer is travelling across its text or the user is moving focus.
@@ -1622,12 +1905,20 @@ export function initializeStatHelpers() {
 
   document.addEventListener('pointermove', event => {
     if (!umbraCalculationHoverSuspended) return;
+    if (!event.movementX && !event.movementY) return;
     umbraCalculationHoverSuspended = false;
+    if (consultationRoot(event.target)) {
+      consultationHover = null;
+      hoverConsultation(event.target);
+      return;
+    }
     if (event.target instanceof Element && !event.target.closest('[data-umbra-detail]')) showUmbraDetail(event.target);
   });
 
   for (const name of ['mouseout', 'focusout']) document.addEventListener(name, event => {
+    if (name === 'focusout' && consultationRoot(event.target)) updateConsultationExit(event.relatedTarget);
     for (const detail of [...umbraDetailHelpers]) {
+      if (consultationHelpers.has(detail)) continue;
       const anchor = detail._sourceAnchor;
       if (!anchor || detail.dataset.umbraPinned === 'true') continue;
       const stillInside = event.relatedTarget instanceof Node
@@ -1679,6 +1970,7 @@ export function initializeStatHelpers() {
 
     const host = getStatHost(e.target);
   if (!host) return;
+  if (consultationRoot(host)) return;
 
   if (!isHelperHoverEnabled(host)) return;
 

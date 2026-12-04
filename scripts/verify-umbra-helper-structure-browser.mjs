@@ -84,7 +84,7 @@ try {
   const checkSubhelperPosition = async (detail, label) => {
     assert.doesNotMatch(await detail.innerText(), /\d+[.,]\d{3,}/, label + ': subhelper has at most two decimals');
     await checkSubhelperColor(detail, label);
-    assert.equal(await detail.locator('[data-helper-close], .helper-close-button').count(), 0, label + ': no close cross');
+    assert.equal(await detail.locator('[data-helper-close]').count(), await detail.getAttribute('data-umbra-pinned') === 'true' ? 1 : 0, label + ': pinned detail has one close cross');
     const placement = await detail.evaluate(async node => {
       const { overlayRect, overlayBounds } = await import('/js/ui/viewport.js');
       const rect = overlayRect(node, node), anchor = overlayRect(node, node._sourceAnchor), bounds = overlayBounds(node);
@@ -189,7 +189,7 @@ try {
       assert.ok((await details.last().innerText()).length > 10, key + ': value has a helper');
       assert.equal(await details.locator('[data-helper-technical]').count(), 0);
       await checkSubhelperPosition(details.last(), key);
-      await page.keyboard.press('Escape');
+      await details.last().locator('[data-helper-close]').click();
       assert.ok(actual);
       const auditResult = await card.evaluate(root => {
         const selector = '[data-helper-entry], [data-helper-value], [data-helper-source], [data-helper-picto-stat], [data-helper-stat-value]';
@@ -202,7 +202,7 @@ try {
           if (!detail?.isConnected || !text || /undefined|NaN/.test(text)) failed.push({ label: anchor.textContent, data: { ...anchor.dataset } });
           if (detail?.querySelector('[data-helper-technical]')) failed.push({ label: anchor.textContent, reason: 'Player technical leak' });
           if (detail?.querySelector('[data-helper-close], .helper-close-button')) failed.push({ label: anchor.textContent, reason: 'Unexpected close cross' });
-          if (detail) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          if (detail) root.querySelector('.stat-hover-header').click();
           anchor.blur();
         }
         return { count: anchors.length, failed };
@@ -233,7 +233,7 @@ try {
     assert.match(await directGrant.innerText(), /50/);
     await directGrant.locator('.picto-stat').click();
     assert.equal(await details.last().locator('[data-helper-technical], .helper-player-value').count(), 0, 'Confère pictogram describes its statistic');
-    await page.keyboard.press('Escape');
+    await details.last().locator('[data-helper-close]').click();
     await directGrant.locator('.helper-figure > span:last-child').click();
     assert.match(await details.last().innerText(), /Puissance [Pp]hysique/);
     assert.doesNotMatch(await details.last().innerText(), /Bonus direct|Total de l’entité|50/);
@@ -242,7 +242,7 @@ try {
     await page.mouse.move(2, 2);
     await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover')].every(node => Number(getComputedStyle(node).opacity) >= .99));
     await page.screenshot({ path: resolve(output, `vigueur-subhelper-${width}.png`) });
-    await page.keyboard.press('Escape');
+    await details.last().locator('[data-helper-close]').click();
     await page.evaluate(() => audit.show('astrality'));
     await page.mouse.move(2, 2);
     await card.evaluate(node => new Promise(resolve => { const check = () => Number(getComputedStyle(node).opacity) >= .99 ? resolve() : requestAnimationFrame(check); check(); }));
@@ -250,18 +250,18 @@ try {
     await card.locator('[data-helper-entry="astralReturn"].umbra-effect-name .picto-stat').click();
     assert.match(await details.last().innerText(), /Passive exclusive d’Astralité/);
     assert.doesNotMatch(await details.last().innerText(), /Force|ratio|10 % vers/);
-    await page.keyboard.press('Escape');
+    await details.last().locator('[data-helper-close]').click();
     await card.locator('[data-helper-value="astralReturn"]').focus();
     await page.keyboard.press('Enter');
     const healingPercent = await page.evaluate(() => audit.D.calculateStatsDisplay('astrality', audit.e).astralReturn.percent);
     assert.equal(parseFloat(await details.last().locator('.helper-score-total .helper-figure').innerText()), Math.round(healingPercent * 100) / 100,
       'Astral healing helper shows the current engine percentage');
     assert.equal(await details.locator('[data-helper-technical]').count(), 0);
-    await page.keyboard.press('Escape');
+    await details.last().locator('[data-helper-close]').click();
     await card.locator('.umbra-title-content').click();
     assert.match(await details.last().innerText(), /Umbra : Astralité/);
     assert.equal(await details.locator('[data-umbra-layout="card"]').count(), 0, 'Umbra subhelper stays compact');
-    await page.keyboard.press('Escape');
+    await details.last().locator('[data-helper-close]').click();
     assert.ok(await page.locator('#game-version').isVisible());
 
     await page.evaluate(() => audit.G.setAdminMode(true));
@@ -269,13 +269,13 @@ try {
       await page.evaluate(key => audit.show(key), key);
       await card.locator('.umbra-effect-name').first().click();
       assert.equal(await details.last().locator('[data-helper-technical], .helper-player-value').count(), 0, key + ': name explains the statistic even in admin');
-      await page.keyboard.press('Escape');
+      await details.last().locator('[data-helper-close]').click();
       await card.locator('[data-umbra-capacity] [data-helper-value]').first().click();
       assert.equal(await details.last().locator('[data-helper-technical]').count(), 1, key + ': number opens the calculation');
       assert.equal(await details.last().locator('.helper-player-description').count(), 0, key + ': number helper is dedicated to the calculation');
       assert.match(await details.last().locator('[data-helper-technical]').innerText(), /[×=]/, key + ': number helper contains the formula');
       await checkSubhelperPosition(details.last(), key + ' admin value');
-      await page.keyboard.press('Escape');
+      await details.last().locator('[data-helper-close]').click();
       const toggle = card.locator('[data-umbra-info-toggle]');
       const formulas = card.locator('[data-umbra-inline-detail]');
       assert.ok(await formulas.count(), key + ': calculation lines restored');
@@ -344,7 +344,7 @@ try {
         await page.mouse.move(2, 2);
         await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover')].every(node => Number(getComputedStyle(node).opacity) >= .99));
         await page.screenshot({ path: resolve(output, `critical-passive-raised-${width}.png`) });
-        await page.keyboard.press('Escape');
+        await details.last().locator('[data-helper-close]').click();
       }
       await toggle.click();
       assert.ok(await formulas.evaluateAll(nodes => nodes.every(node => node.hidden)), key + ': second click collapses all formulas');
@@ -370,19 +370,19 @@ try {
             }));
             await details.last().screenshot({ path: resolve(output, `${attribute}-ratio.png`) });
           }
-          await page.keyboard.press('Escape');
+          await details.last().locator('[data-helper-close]').click();
         }
         const ratio = card.locator('[data-helper-ratio][data-ratio-stat="intelligence"]').first();
         await card.locator('[data-umbra-inline-detail] .picto-stat.intelligence').first().click();
         assert.equal(await details.last().locator('[data-helper-technical]').count(), 0, 'A ratio pictogram describes the attribute');
         assert.match(await details.last().innerText(), /Intelligence/);
-        await page.keyboard.press('Escape');
+        await details.last().locator('[data-helper-close]').click();
         await ratio.locator('.helper-figure > span:not(.picto-stat)').click();
         assert.match(await details.last().innerText(), /Ratio|ratio/);
         await checkSubhelperPosition(details.last(), 'Ratio subhelper');
         assert.equal(await details.last().locator('.helper-score-total').count(), 0, 'A coefficient helper has no entity total');
-        await page.keyboard.press('Escape');
-        assert.equal(await details.count(), 0, 'Escape closes the only detail and keeps the card');
+        await details.last().locator('[data-helper-close]').click();
+        assert.equal(await details.count(), 0, 'The cross closes the detail and keeps the card');
         await toggle.click();
         assert.equal(await details.count(), 0, 'Collapsing calculations closes their pinned subhelpers');
         await toggle.click();
@@ -425,11 +425,11 @@ try {
   await card.locator('[data-helper-value="fatalSurvivalHP"]').click();
   assert.match(await details.last().innerText(), /1 HP/);
   assert.doesNotMatch(await details.last().innerText(), /Valeur actuelle/);
-  await page.keyboard.press('Escape');
+  await details.last().locator('[data-helper-close]').click();
   await card.locator('[data-helper-value="astralBodyCheck"]').click();
   assert.match(await details.last().innerText(), /Intervalle d’activation/);
   assert.match(await details.last().innerText(), /3 s/);
-  await page.keyboard.press('Escape');
+  await details.last().locator('[data-helper-close]').click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.evaluate(() => { audit.G.setAdminMode(true); audit.show('astrality'); });
   await card.locator('[data-umbra-info-toggle]').click();
@@ -527,7 +527,7 @@ try {
   }
   await page.evaluate(() => audit.show('astrality'));
   await card.locator('[data-helper-value="astralReturn"]').click();
-  await page.keyboard.press('Escape');
+  await details.last().locator('[data-helper-close]').click();
   assert.equal(await details.count(), 0);
   assert.equal(await card.count(), 1);
   await page.keyboard.press('Escape');

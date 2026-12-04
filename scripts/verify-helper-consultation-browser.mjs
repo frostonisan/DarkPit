@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { chromium } from 'playwright';
+import { dismissStarterForFixture } from './browser-test-fixture.mjs';
+
+const root = resolve('docs');
+const output = resolve(`outputs/helper-consultation-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+await mkdir(output, { recursive: true });
+const server = createServer(async (req, res) => {
+  const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
+  if (!file.startsWith(root + sep)) return res.writeHead(403).end();
+  try {
+    res.setHeader('Content-Type', ({ '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml' })[extname(file)] || 'application/octet-stream');
+    res.end(await readFile(file));
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const checks = [], errors = [];
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
+  await dismissStarterForFixture(page);
+  await page.evaluate(async () => {
+    const E = await import('/js/entities/runtime.js'), G = await import('/js/storage/gameStorage.js');
+    const C = await import('/js/ui/statistics/components.js'), H = await import('/js/ui/statistics/helpers.js');
+    const e = structuredClone(E.entitesNestUp.find(entity => entity.sprite && entity.type === 'sbire'));
+    Object.assign(e, { id: 986754, side: 'A', name: 'Consultation HELPER', attacks: ['autoAttack'], stuff: {},
+      baseStats: { HP: 1000, strength: 50, agility: 50, intelligence: 50, resilience: 50, physicalDamage: 30, vitality: 50 } });
+    E.recomputeEntityStats(e, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+    E.entites.splice(0, E.entites.length, e);
+    G.saveToLocalStorage('selectedArmyA', [e]); G.saveToLocalStorage('equippedItems', []);
+    G.setAdminMode(false); window.levelRunning = 'worldmap';
+    const host = document.createElement('main'); host.id = 'consultation-audit';
+    host.style.cssText = 'position:fixed;inset:30px;background:#141211;padding:30px;overflow:auto';
+    document.getElementById('game-shell').append(host);
+    window.audit = { e, E, C, H, G, host, baseline: JSON.stringify(e), rebuild(className = 'codex-entity-scan') {
+      H.closeOpenHelpers(); host.replaceChildren(); host.className = className; host.style.display = 'block';
+      H.bindHelperEntity(host, e);
+      for (const [stat, label] of [['strength', 'Force'], ['agility', 'Agilité']]) {
+        const row = C.createFullStatDom({ stat, label, entite: e, showZero: true });
+        row.tabIndex = 0; H.bindHelperEntity(row, e); host.append(row);
+      }
+      C.createUmbraBlock(host, 'Résilience', () => e.stats.resilience, e, 'resilience');
+      host.querySelectorAll('.stat-container').forEach(row => H.bindHelperEntity(row, e));
+    }, move(selector) {
+      const next = selector ? document.querySelector(selector) : document.body;
+      if (!next) throw Error('Missing target ' + selector);
+      this.pointer?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: next }));
+      next.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, movementX: 1, pointerType: 'mouse' }));
+      next.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: this.pointer || document.body }));
+      this.pointer = next;
+    } };
+    audit.rebuild(); await document.fonts.ready;
+  });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const advance = ms => page.clock.runFor(ms);
+  const move = selector => page.evaluate(selector => audit.move(selector), selector);
+  const reset = async className => { await move(null); await page.evaluate(className => audit.rebuild(className), className); };
+  const source = key => `#consultation-audit .stat-container[data-stat="${key}"]`;
+  const name = key => `${source(key)} .stat-name`;
+  const value = key => `${source(key)} .entite-stat`;
+  const icon = key => `${source(key)} .picto-stat`;
+  const helpers = page.locator('.stat-hover'), main = page.locator('.stat-hover:not([data-umbra-detail])');
+  const details = page.locator('[data-umbra-detail]');
+  const click = selector => page.locator(selector).dispatchEvent('click');
+  const escape = () => page.keyboard.press('Escape');
+
+  for (const className of ['codex-entity-scan', 'entite-details', 'codex-information-battle']) {
+    await reset(className);
+    await move(name('strength')); await advance(2900);
+    assert.equal(await helpers.count(), 0, className + ': no name hover before 3 seconds');
+    await move(value('strength')); await advance(110);
+    assert.equal(await main.count(), 1, className + ': moving from name to number in the same row preserves the wait');
+    await move(name('agility'));
+    assert.equal(await main.getAttribute('data-stat'), 'agility', 'Next name opens instantly after the wait');
+    await advance(4000);
+    await move(name('strength'));
+    assert.equal(await main.getAttribute('data-stat'), 'strength', 'Visible helper keeps quick mode alive');
+    await move(null); await advance(3201);
+    assert.equal(await helpers.count(), 0);
+    await move(name('agility')); await advance(2900);
+    assert.equal(await helpers.count(), 0, 'Three empty seconds reset quick mode');
+    await advance(110); assert.equal(await main.count(), 1);
+    checks.push(className + ': 3-second delay, same-source travel, instant mode and cooldown');
+  }
+
+  await reset(); await move(icon('strength'));
+  assert.equal(await main.count(), 1, 'Pictogram opens immediately');
+  await move(name('agility')); await advance(201);
+  assert.equal(await helpers.count(), 0, 'Pictogram alone does not activate quick mode');
+  await advance(1000); await move(null); await advance(3100);
+  assert.equal(await helpers.count(), 0, 'Leaving cancels pending opening');
+  await move(name('strength')); await escape(); await advance(3100);
+  assert.equal(await helpers.count(), 0, 'Escape cancels pending opening');
+  await page.locator(name('strength')).dispatchEvent('mouseover'); await advance(3100);
+  assert.equal(await helpers.count(), 0, 'A stationary pointer cannot reopen after Escape');
+  checks.push('Immediate pictograms, cancelled waits and Escape suppression');
+
+  await reset(); await move(name('strength')); await advance(3010);
+  await click(`${source('strength')} .entite-stat`);
+  assert.equal(await main.getAttribute('data-umbra-pinned'), 'true');
+  assert.equal(await main.locator('[data-helper-close]').count(), 1);
+  await move(null); await advance(7000);
+  assert.equal(await main.count(), 1, 'Click pins the aid away from the source');
+  await move(name('agility'));
+  assert.equal(await main.count(), 2, 'Quick mode still opens another statistic beside a pinned aid');
+  await move(null); await advance(201);
+  assert.equal(await main.count(), 1, 'Leaving removes the new hover while retaining the pinned aid');
+  await main.locator('[data-helper-close]').dispatchEvent('click');
+  await move(name('agility'));
+  assert.equal(await main.getAttribute('data-stat'), 'agility', 'Pinned visible helper kept quick mode alive');
+  await escape(); assert.equal(await helpers.count(), 0);
+
+  await reset(); await move(icon('strength')); await advance(200);
+  await move('.stat-hover .stat-hover-header'); await advance(500);
+  assert.equal(await main.count(), 1, 'Pointer can enter the transient aid');
+  await main.locator('.stat-hover-header').dispatchEvent('click'); await move(null); await advance(500);
+  assert.equal(await main.getAttribute('data-umbra-pinned'), 'true', 'Clicking the aid itself pins it');
+  await page.locator('body').dispatchEvent('click'); assert.equal(await helpers.count(), 0, 'Outside click closes aids');
+  checks.push('Pinning by source or aid, close cross, hover bridge and outside click');
+
+  await reset(); await click(source('resilience')); await advance(600);
+  const nestedIcon = '.stat-hover [data-helper-picto-stat="hindranceResistance"] .picto-stat';
+  await move(nestedIcon); assert.equal(await details.count(), 1, 'Nested pictogram is immediate');
+  await click(nestedIcon); assert.equal(await details.getAttribute('data-umbra-pinned'), 'true');
+  await escape(); assert.equal(await helpers.count(), 0, 'One Escape closes main and nested aid');
+  await advance(4000); assert.equal(await helpers.count(), 0);
+  await click(source('resilience')); await advance(600);
+  await move('.stat-hover [data-helper-value="hindranceResistanceUmbraGrant"]');
+  await advance(2900); assert.equal(await details.count(), 0, 'Nested value waits too');
+  await advance(110); assert.equal(await details.count(), 1);
+  await details.locator('.stat-hover-header').dispatchEvent('click');
+  assert.equal(await details.locator('[data-helper-close]').count(), 1);
+  await details.locator('[data-helper-close]').dispatchEvent('click');
+  assert.equal(await main.count(), 1, 'Detail cross keeps the main aid');
+  assert.equal(await details.count(), 0);
+  checks.push('Nested timing, pinning, independent close and Escape closes everything');
+
+  await reset(); await move(name('strength'));
+  await page.evaluate(() => audit.host.style.display = 'none'); await advance(3100);
+  assert.equal(await helpers.count(), 0, 'Hidden source cancels its pending wait');
+  await page.evaluate(() => audit.host.style.display = 'block');
+  await reset(); await click(source('strength'));
+  await page.evaluate(() => {
+    const previous = audit.host.querySelector('[data-stat="strength"]');
+    const replacement = previous.cloneNode(true); previous.replaceWith(replacement);
+    audit.H.bindHelperEntity(replacement, audit.e);
+  });
+  await advance(50);
+  assert.equal(await main.evaluate(node => node._helperHost.isConnected), true, 'Pinned aid rebinds after source replacement');
+  await page.evaluate(() => audit.host.style.display = 'none'); await advance(50);
+  assert.equal(await helpers.count(), 0, 'Hiding the view removes pinned aids');
+  await page.evaluate(() => audit.host.style.display = 'block');
+  await reset(); await move(name('strength'));
+  await page.evaluate(async () => (await import('/js/ui/drag.js')).beginDragHelperCleanup());
+  await advance(3100); assert.equal(await helpers.count(), 0, 'Drag cancels waits');
+  await page.evaluate(async () => (await import('/js/ui/drag.js')).endDragHelperCleanup());
+  await reset(); await move(name('strength'));
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await advance(3100); assert.equal(await helpers.count(), 0, 'Window blur cancels waits');
+  checks.push('Reconstruction, hidden view, drag and blur cleanup');
+
+  for (const exempt of ['inventory', 'shop', 'essenceur', 'level-up-section', 'codex-entity-scan section-content inventaire', 'item-description-card']) {
+    await reset(exempt); await move(name('strength'));
+    assert.equal(await main.count(), 1, exempt + ': existing instant hover is preserved');
+    assert.equal(await main.getAttribute('data-helper-consultation'), null);
+  }
+  await reset();
+  await page.locator(source('strength')).dispatchEvent('focusin');
+  assert.equal(await main.count(), 1, 'Keyboard focus exposes the aid');
+  await page.locator(source('strength')).focus(); await page.keyboard.press('Enter');
+  assert.equal(await main.getAttribute('data-umbra-pinned'), 'true');
+  await escape(); assert.equal(await helpers.count(), 0);
+  assert.equal(await page.evaluate(() => JSON.stringify(audit.e) === audit.baseline), true, 'Consultation never changes entity data');
+  checks.push('Exempt menus, keyboard and read-only entity data');
+  await reset();
+  await page.evaluate(async () => {
+    const A = await import('/js/ui/attacks.js'), { attackDetails } = await import('/js/data/attackList.js');
+    audit.host.append(A.AttackDetailInfos(attackDetails.find(attack => attack.functionName === 'autoAttack'), audit.e, false, 0, { codexLayout: true }));
+  });
+  for (const selector of ['.attack-role-picto', '.attack-target-picto', '.attack-range .picto-stat', '.attack-nature .picto-stat']) {
+    await page.evaluate(() => audit.H.closeOpenHelpers());
+    await move('#consultation-audit ' + selector);
+    assert.equal(await main.count(), 1, selector + ': real attack pictogram opens immediately');
+    const text = await main.locator('.stat-hover-body').textContent();
+    await click('#consultation-audit ' + selector);
+    assert.equal(await main.getAttribute('data-umbra-pinned'), 'true');
+    assert.equal(await main.locator('.stat-hover-body').textContent(), text, 'Pinning preserves custom helper content');
+  }
+  checks.push('Attack role, target, range and nature pictograms use the same rules');
+  await page.clock.resume();
+
+  // Real Codex, real pointer/tap and portrait auto-landscape, without simulated time.
+  for (const [width, height] of [[1440, 1000], [390, 844]]) {
+    const visual = await browser.newPage({ viewport: { width, height }, hasTouch: width === 390, isMobile: width === 390 });
+    visual.on('pageerror', error => errors.push(error.message));
+    await visual.goto(`http://127.0.0.1:${server.address().port}/index.html`); await dismissStarterForFixture(visual);
+    await visual.evaluate(async e => {
+      const E = await import('/js/entities/runtime.js'), G = await import('/js/storage/gameStorage.js');
+      const C = await import('/js/ui/codex/index.js');
+      E.entites.splice(0, E.entites.length, e); G.saveToLocalStorage('selectedArmyA', [e]);
+      const host = document.createElement('main'); host.className = 'menu-map-container';
+      host.style.cssText = 'position:fixed;inset:0;background:#141211';
+      document.getElementById('game-shell').append(host); C.createCodexEntityScan(e, host, `codex-entity_${e.id}`);
+    }, await page.evaluate(() => audit.e));
+    const row = visual.locator('.codex-profile-vitals [data-stat="HP"]').first();
+    if (width === 390) await row.tap(); else await row.click();
+    const aid = visual.locator('.stat-hover[data-umbra-pinned="true"]');
+    await aid.waitFor({ state: 'visible' });
+    await visual.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover[data-umbra-pinned="true"]')).opacity) >= .99);
+    assert.equal(await aid.locator('[data-helper-close]').count(), 1);
+    const bounds = await aid.boundingBox();
+    assert.ok(bounds.x >= -1 && bounds.y >= -1 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1);
+    assert.equal(await visual.locator('#game-shell').getAttribute('data-rotated'), String(width === 390));
+    const release = JSON.parse(await readFile('package.json', 'utf8'));
+    assert.match(await visual.locator('#game-version').innerText(), new RegExp(release.gameVersion.replaceAll('.', '\\.')));
+    await visual.screenshot({ path: resolve(output, `codex-${width}.png`) });
+    await aid.locator('[data-helper-close]').click(); assert.equal(await visual.locator('.stat-hover').count(), 0);
+    await visual.evaluate(async () => {
+      const { entites } = await import('/js/entities/runtime.js');
+      const R = await import('/js/rendering/entities.js');
+      const codex = document.querySelector('.codex-entity-scan'), host = codex.parentElement;
+      codex.remove();
+      if (!document.querySelector('.AllEntitiesHud')) {
+        const hud = document.createElement('div'); hud.className = 'AllEntitiesHud'; host.append(hud);
+      }
+      const created = R.createEntiteInDOM(entites[0]);
+      host.append(created.element); await created.spriteReady;
+      R.createHeadUpInDom(entites[0].id);
+      R.createEntiteScanInDOM(entites[0].id);
+      (await import('/js/ui/display.js')).toggleScanEntity(`ScanEntity_${entites[0].id}`, false);
+      const scan = document.getElementById(`ScanEntity_${entites[0].id}`);
+      host.append(scan); scan.style.cssText = 'display:block;position:absolute;inset:10px;overflow:auto';
+    });
+    const battleRow = visual.locator('.entite-details .stat-container[data-stat="physicalDamage"]').first();
+    if (width === 390) await battleRow.tap(); else await battleRow.click();
+    await aid.waitFor({ state: 'visible' });
+    await visual.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover[data-umbra-pinned="true"]')).opacity) >= .99);
+    assert.match(await aid.innerText(), /physique/i);
+    await visual.screenshot({ path: resolve(output, `battle-infos-${width}.png`) });
+    await visual.locator('.entite-details-Container').evaluate(node => node.classList.remove('active'));
+    await aid.waitFor({ state: 'detached' });
+    await visual.locator('.entite-details-Container').evaluate(node => node.classList.add('active'));
+    if (width === 390) await battleRow.tap(); else await battleRow.click();
+    await aid.waitFor({ state: 'visible' });
+    await aid.locator('[data-helper-close]').click();
+    assert.equal(await visual.locator('.stat-hover').count(), 0);
+    await visual.reload();
+    assert.ok(await visual.locator('#game-version').isVisible());
+    await visual.close();
+    checks.push(`Real Codex and Battle Infos ${width}: ${width === 390 ? 'touch and auto-landscape' : 'mouse'}, close, bounds and version reload`);
+  }
+  assert.deepEqual(errors, []);
+  await writeFile(resolve(output, 'report.json'), JSON.stringify({ checks, errors }, null, 2));
+  console.log('PASS helper consultation: ' + checks.join('; '));
+} finally { await browser.close(); await new Promise(done => server.close(done)); }

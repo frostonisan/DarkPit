@@ -60,7 +60,7 @@ try {
   const link = (card, key) => card.locator(`[data-helper-entry="${key}UmbraGrant"], .picto-stat[data-helper-picto-stat="${key}"]`).first();
   await page.evaluate(() => { audit.mode('Stats'); audit.open('resilience'); });
   const resistanceLink = link(root, 'hindranceResistance');
-  await resistanceLink.hover();
+  await resistanceLink.locator('.picto-stat').hover();
   await detail('hindranceResistance').waitFor({ state: 'visible' });
   await page.mouse.move(2, 2);
   await detail('hindranceResistance').waitFor({ state: 'detached' });
@@ -71,7 +71,7 @@ try {
   await page.mouse.move(2, 2);
   assert.equal(await resistance.getAttribute('data-umbra-pinned'), 'true');
   assert.equal(await resistance.evaluate(node => getComputedStyle(node).pointerEvents), 'auto');
-  await link(resistance, 'entrave').click();
+  await link(resistance, 'entrave').hover();
   const entrave = detail('entrave');
   await entrave.waitFor({ state: 'visible' });
   assert.equal(await entrave.locator('.umbra-description').innerText(), 'Type de malus : Entrave');
@@ -91,7 +91,7 @@ try {
   });
   await page.waitForFunction(() => document.querySelector('[data-umbra-pinned="true"]:not([data-umbra-detail]) [data-helper-source="umbra-grant"]')?.textContent.replace(/\s/g, '').includes('+13'));
   assert.equal(await page.locator('[data-umbra-detail]').count(), 1);
-  assert.equal(await entrave.count(), 1);
+  assert.equal(await entrave.count(), 1, JSON.stringify(await page.locator('[data-umbra-detail]').evaluateAll(nodes => nodes.map(node => ({ subject: node.dataset.helperPictoSubject, route: node._detailRoute, pinned: node.dataset.umbraPinned, anchor: node._sourceAnchor?.outerHTML })))));
   assert.equal(await page.evaluate(() => nestedAuditNodes.every(node => node.isConnected && node.dataset.umbraPinned === 'true' && node._sourceAnchor.isConnected)), true);
   checks.push('Live refresh keeps the single detail and rebinds its source on the main card');
   await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-detail]')].every(node => getComputedStyle(node).opacity === '1'));
@@ -99,8 +99,9 @@ try {
 
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('[data-umbra-detail]').count(), 0);
-  assert.equal(await root.count(), 1);
-  checks.push('Escape closes the detail without closing the main card');
+  assert.equal(await root.count(), 0);
+  checks.push('Escape closes the detail and the main card in one action');
+  await page.evaluate(() => audit.open('resilience'));
   await resistanceLink.click();
   await resistanceLink.click();
   assert.equal(await page.locator('[data-umbra-detail]').count(), 0);
@@ -108,7 +109,7 @@ try {
   checks.push('Clicking the pinned source again closes its detail');
 
   await resistanceLink.click();
-  await link(resistance, 'entrave').click();
+  await link(resistance, 'entrave').hover();
   await root.locator('.umbra-description').click();
   assert.equal(await page.locator('[data-umbra-detail]').count(), 0);
   assert.equal(await root.count(), 1);
@@ -145,7 +146,7 @@ try {
   await resistanceLink.focus();
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('[data-umbra-detail]').count(), 1);
-  await alterationLink.hover();
+  await alterationLink.locator('.picto-stat').hover();
   assert.equal(await resistance.count(), 0);
   assert.equal(await page.locator('[data-umbra-detail]').count(), 1, 'Hovering another source also replaces a pinned detail');
   await alterationLink.click();
