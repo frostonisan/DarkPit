@@ -21,6 +21,7 @@ import {
 } from "../data/helpers.js";
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { attackDetails } from "../data/attackList.js";
+import { EFFECT_VISUALS } from "../data/effectVisuals.js";
 import { balanceData } from "../data/balanceData.js";
 import { criticalNaturePlan } from "../combat/damageRules.js";
 import { isAdminMode } from "../storage/gameStorage.js";
@@ -295,6 +296,17 @@ function renderAttackEffects(root, attack, entity) {
       row.dataset.effectTarget = self ? 'self' : 'target';
       const heading = document.createElement('strong');
       heading.textContent = `${effect.effectDisplay}${self ? ' (sur soi)' : ''}`;
+      const visual = EFFECT_VISUALS[effect.effectName];
+      if (visual) {
+        const thumbnail = document.createElement('img');
+        thumbnail.className = 'attack-effect-thumbnail';
+        thumbnail.src = cachedResourceUrl(visual.src);
+        thumbnail.alt = '';
+        thumbnail.draggable = false;
+        thumbnail.width = thumbnail.height = 24;
+        thumbnail.style.setProperty('--effect-color', visual.color);
+        heading.prepend(thumbnail);
+      }
       const categories = effect.type.map(type => EFFECT_TYPES[type] || type).join(' · ');
       row.append(heading, document.createTextNode(categories ? ` — ${categories}` : ''));
       if (effect.effectDescription) {

@@ -2143,6 +2143,13 @@ button.attack-light-thumbnail { cursor: pointer; }
 
 .attack-light-display--starter .attack-effects-list { display: flex; flex-wrap: wrap; gap: 4px; }
 
+.attack-effect-thumbnail {
+  display: inline-block; width: 24px; height: 24px; margin-right: 6px;
+  vertical-align: middle; object-fit: cover; box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--effect-color) 30%, transparent);
+  border-radius: 3px;
+}
+
 .attack-light-display--starter .effect-description { padding: 3px 6px; border: 1px solid #665634; border-radius: 3px; font-size: 12px; cursor: help; }
 
 .attack-light-display--starter .attack-description { margin: 0; font-size: inherit; }

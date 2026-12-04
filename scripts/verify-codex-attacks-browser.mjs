@@ -1251,6 +1251,47 @@ try {
     label + ': all five speed rows and the other themes fit without horizontal overflow');
     await view.locator('.attack-submenu-umbra').screenshot({ path: `outputs/codex-attacks-tests/grouped-stats-${label}.png` });
   }
+  for (const [view, label] of [[page, 'desktop'], [touchPage, 'mobile']]) {
+    await view.evaluate(async () => {
+      const { entites, enrichEntityStats } = await import('/js/entities/runtime.js');
+      const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
+      const owner = enrichEntityStats({ id: 777030, name: 'Altérations', side: 'A', type: 'sbire', level: 1,
+        attacks: ['venin'], baseStats: { HP: 100, will: 1 }, stuff: {} });
+      entites.splice(0, entites.length, owner);
+      window.selectedArmyA = [owner];
+      const host = document.querySelector('#game-windows .Game-UI');
+      const menu = document.createElement('div'); menu.className = 'menu-map-container'; host.replaceChildren(menu);
+      const codex = createCodexEntityScan(owner, menu, `codex-entity_${owner.id}`);
+      codex.querySelector('.codex-attacks').parentElement.click();
+      const { createAttackLightDescription } = await import('/js/ui/attacks.js');
+      const { EFFECT_VISUALS } = await import('/js/data/effectVisuals.js');
+      const compact = createAttackLightDescription({ ...owner.attackDetails[0], effets: ['poison', 'brulure', 'silence', 'heal'] }, owner, { compact: true });
+      for (const row of compact.querySelectorAll('.effect-description')) {
+        const visual = EFFECT_VISUALS[row.dataset.effectName];
+        const image = row.querySelector('strong > .attack-effect-thumbnail');
+        if (Boolean(image) !== Boolean(visual)) throw Error('Effect thumbnail follows the shared artwork catalogue');
+        if (image && (!row.dataset.helperText.includes('attack-effect-thumbnail')
+          || image.style.getPropertyValue('--effect-color') !== visual.color)) throw Error('Compact helper keeps its effect image and color');
+      }
+    });
+    const poison = view.locator('.attack-details--codex .effect-description[data-effect-name="poison"]');
+    const thumbnail = poison.locator('strong > .attack-effect-thumbnail');
+    await thumbnail.evaluate(image => image.decode());
+    const frame = await thumbnail.evaluate(async image => {
+      const { EFFECT_VISUALS } = await import('/js/data/effectVisuals.js');
+      const { cachedResourceUrl } = await import('/js/data/loaderList.js');
+      return { correctSource: image.getAttribute('src') === cachedResourceUrl(EFFECT_VISUALS.poison.src),
+        color: image.style.getPropertyValue('--effect-color'),
+        width: image.offsetWidth, height: image.offsetHeight, border: getComputedStyle(image).borderTopWidth,
+        first: image === image.parentElement.firstChild, loaded: image.naturalWidth > 0 };
+    });
+    assert.ok(frame.loaded && frame.first && frame.width === 24 && frame.height === 24 && frame.border === '1px'
+      && frame.color === '#9be83c' && frame.correctSource, label + ': Poison has its small framed artwork before the name');
+    assert.ok(await poison.evaluate(row => row.scrollWidth <= row.clientWidth + 1), label + ': effect description fits');
+    await poison.scrollIntoViewIfNeeded();
+    await view.screenshot({ path: `outputs/codex-attacks-tests/venin-effects-${label}.png` });
+    if (label === 'desktop') await view.locator('.attack-sheet').screenshot({ path: 'outputs/codex-attacks-tests/venin-effect-sheet.png' });
+  }
   await touchPage.close();
   assert.deepEqual(errors, [], 'No browser runtime errors');
   console.log(reports.join('\n'));
