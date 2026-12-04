@@ -67,7 +67,7 @@ try {
   const form = page.locator('#admin-entity-form');
   const row = key => form.locator(`.admin-stat-editor-row[data-stat-key="${key}"]`);
   const field = key => row(key).locator('input');
-  await form.getByRole('tab', { name: 'Stats', exact: true }).click();
+  await form.getByRole('tab', { name: 'Carac', exact: true }).click();
   await form.getByRole('tab', { name: 'All', exact: true }).click();
   await field('physicalDamagePlus').waitFor({ state: 'visible' });
   check(await form.locator('.admin-stat-editor-header').filter({ hasText: /^Stats \+$/ }).isVisible(), 'Stats + has its own section');
@@ -143,7 +143,7 @@ try {
   const baseMode = form.getByLabel('BaseStats', { exact: true });
   await form.getByRole('tab',{name:'Général',exact:true}).click();
   await baseMode.check();
-  await form.getByRole('tab',{name:'Stats',exact:true}).click();
+  await form.getByRole('tab',{name:'Carac',exact:true}).click();
   equal(await field('physicalDamagePlus').inputValue(), '0', 'Base mode does not invent PP+ from fixed PP');
   equal(await field('HPPlus').inputValue(), '0', 'Base mode keeps HP+ separate from HP');
   await field('physicalDamagePlus').fill('4');
@@ -152,7 +152,7 @@ try {
   equal(edited.base, before.base, 'BaseStats plus edit preserves fixed PP');
   await form.getByRole('tab',{name:'Général',exact:true}).click();
   await baseMode.uncheck();
-  await form.getByRole('tab',{name:'Stats',exact:true}).click();
+  await form.getByRole('tab',{name:'Carac',exact:true}).click();
   equal(await field('physicalDamagePlus').inputValue(), '0', 'Added-points mode stays separate from the existing base plus source');
   await field('physicalDamagePlus').fill('7');
   edited = await read();
@@ -181,7 +181,7 @@ try {
     && window.__actor.modifierStats.durable.adminLevel.physicalDamagePlus === 7), 'Validation applies separate fixed and plus sources to the selected entity');
   check(await page.evaluate(() => JSON.stringify(window.__other) === window.__otherBefore), 'Other entities remain unchanged');
   await page.locator('#Box_Entite_991801').dispatchEvent('click', { detail: 1 });
-  await form.getByRole('tab', { name: 'Stats', exact: true }).click();
+  await form.getByRole('tab', { name: 'Carac', exact: true }).click();
   await form.getByRole('tab', { name: 'All', exact: true }).click();
   await field('physicalDamagePlus').waitFor({ state: 'visible' });
   for (const key of resilienceStats) {

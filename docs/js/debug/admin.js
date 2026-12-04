@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.93.42.4-dev';
+export const GAME_VERSION = '0.93.43-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { ENTITY_SIZE_OPTIONS, entitySizeInCells, setEntitySizeInCells, planEntityPlacements, releaseEntityFootprint, hexCoordonne, syncEntityFootprints } from "../board/controller.js";
@@ -73,6 +73,7 @@ import { syncEntityLinkedEssenceInventory } from "../items/essences.js";
 import { closePlayerArmyCodex } from "../ui/codex/index.js";
 import { mountCombatSimulation, unmountCombatSimulation } from "./simulation.js";
 import { clearBattleTargetDisplays } from "../rendering/hud.js";
+import { ADMIN_STATUS_GROUPS, createAdminStatusRows, applyAdminStatusAction } from './entityStatus.js';
 
 function displayGameVersion() {
     let label = document.getElementById('game-version');
@@ -4213,6 +4214,26 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
     const viewStack = [];
     let currentRows = [];
     let activeAdminLiveEntityContext = null;
+    const statusSnapshots = new WeakMap();
+    const syncStatusDraft = (draft, target) => {
+        const before = statusSnapshots.get(draft);
+        if (!before || !target) return;
+        const after = cloneAdminEntityForStorage(target);
+        const merge = (previous, next, destination) => {
+            for (const key of new Set([...Object.keys(previous || {}), ...Object.keys(next || {})])) {
+                if (JSON.stringify(previous?.[key]) === JSON.stringify(next?.[key])
+                    || JSON.stringify(destination[key]) !== JSON.stringify(previous?.[key])) continue;
+                if (Object.hasOwn(next, key)) destination[key] = cloneAdminPlainData(next[key], next[key]);
+                else delete destination[key];
+            }
+        };
+        // Keep explicit draft edits; refresh effects/resources changed by later ticks.
+        merge(before.stats, after.stats, draft.stats);
+        const { stats: oldStats, ...oldRest } = before;
+        const { stats: newStats, ...newRest } = after;
+        merge(oldRest, newRest, draft);
+        statusSnapshots.set(draft, after);
+    };
     let navigationKey = null;
     let pendingListScroll = null;
     let restoringNavigation = false;
@@ -5185,7 +5206,10 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             || ADMIN_NAVIGATION.lastEntity || [];
         const savedTabs = savedViews.find(saved => saved.route.type === 'stats')?.route;
         const navigation = { type: 'stats',
-            section: (options.section ?? savedTabs?.section) === 'stats' ? 'stats' : 'general',
+            section: (liveEdit ? ['stats', 'status'] : ['stats']).includes(options.section ?? savedTabs?.section)
+                ? (options.section ?? savedTabs.section) : 'general',
+            statusGroup: ADMIN_STATUS_GROUPS.some(group => group.key === (options.statusGroup ?? savedTabs?.statusGroup))
+                ? (options.statusGroup ?? savedTabs.statusGroup) : 'resources',
             filter: (options.filter ?? savedTabs?.filter) === 'entity' ? 'entity' : 'all' };
         const backRow = { ...createAdminStatsBackRow(entity), alwaysVisible: true };
         let view;
@@ -5196,7 +5220,8 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             rememberNavigation();
         };
         const sectionTabs = createAdminEntityEditorTabs('Éditeur de l’entité', [
-            { key: 'general', label: 'Général' }, { key: 'stats', label: 'Stats' }
+            { key: 'general', label: 'Général' }, { key: 'stats', label: 'Carac' },
+            ...(liveEdit ? [{ key: 'status', label: 'Statut' }] : [])
         ], () => view.navigation.section, value => selectTab('section', value));
         const filterTabs = createAdminEntityEditorTabs('Statistiques affichées', [
             { key: 'all', label: 'All' }, { key: 'entity', label: 'This entity' }
@@ -5208,13 +5233,17 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             createAdminEntitySizeRow(entity, liveEdit ? liveTarget : null),
             ...(liveEdit ? [createAdminEntitySideRow(entity, editorKey, liveTarget)] : []),
             createAdminLevelEditorRow(entity, editorKey),
-            ...(liveEdit ? [
-                createAdminCurrentResourceRow(entity, editorKey, 'HP', 'HP actuels'),
-                createAdminCurrentResourceRow(entity, editorKey, 'armor', 'Armure actuelle'),
-                createAdminCurrentResourceRow(entity, editorKey, 'shift', 'Déplacements actuels'),
-            ] : []),
             createAdminStatsActionRow(entity, editorKey, { liveEdit, liveTarget })
         ];
+        const resourceRows = liveEdit ? [
+            createAdminCurrentResourceRow(entity, editorKey, 'HP', 'HP actuels'),
+            createAdminCurrentResourceRow(entity, editorKey, 'armor', 'Armure actuelle'),
+            createAdminCurrentResourceRow(entity, editorKey, 'shift', 'Déplacements actuels'),
+        ] : [];
+        const statusTabs = createAdminEntityEditorTabs('Actions de statut', ADMIN_STATUS_GROUPS,
+            () => view.navigation.statusGroup, value => selectTab('statusGroup', value));
+        statusTabs.element.classList.add('admin-status-tabs');
+        const actionRows = new Map();
         const definitions = getAdminStatEditorDefinitions(entity);
         const groups = ADMIN_STAT_EDITOR_GROUPS.map(group => ({
             header: createAdminStatsGroupRow(group.label),
@@ -5226,6 +5255,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             adminStatsEditor: true, adminLiveEntityEditor: liveEdit, adminLiveEntityTarget: liveTarget,
             entity, editorKey, navigation,
             getRows() {
+                if (liveEdit) syncStatusDraft(entity, liveTarget);
                 const totalMode = view.navigation.section === 'stats' && view.navigation.filter === 'entity';
                 for (const group of groups) for (const row of group.rows) {
                     row.element.dataset.statValueMode = totalMode ? 'total' : 'raw';
@@ -5236,14 +5266,38 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
                 refreshAdminVisibleAllStatInputs(editorKey, entity);
                 sectionTabs.update();
                 filterTabs.update();
+                statusTabs.update();
                 backRow.element.lastElementChild.textContent = entity.name || entity.class || '';
+                // Search belongs below the entity tabs, not above the whole editor.
+                const header = [backRow, sectionTabs, { element: searchTools, alwaysVisible: true }];
+                if (view.navigation.section === 'status') {
+                    view.placeholder = 'Rechercher une ressource ou un effet…';
+                    const group = view.navigation.statusGroup;
+                    resourceRows.forEach(row => row.refresh?.());
+                    if (group !== 'resources' && !actionRows.has(group)) actionRows.set(group, createAdminStatusRows(group, {
+                        getTarget: () => liveTarget,
+                        onError: error => { eventStatus.textContent = error.message; eventStatus.hidden = false; },
+                        onApply: (target, key, values) => {
+                            if (getActiveAdminLiveEntityContext()?.draft !== entity) return;
+                            syncStatusDraft(entity, target);
+                            statusSnapshots.set(entity, cloneAdminEntityForStorage(target));
+                            const message = applyAdminStatusAction(target, key, values);
+                            syncStatusDraft(entity, target);
+                            saveAdminEntityToOriginalStorage(target);
+                            updateAdminEntityHud(target);
+                            eventStatus.textContent = `${target.name} : ${message}`; eventStatus.hidden = false;
+                            updateResurrectButton();
+                        },
+                    }));
+                    return [...header, statusTabs, ...(group === 'resources' ? resourceRows : actionRows.get(group))];
+                }
                 if (view.navigation.section === 'general') {
                     generalRows.forEach(row => row.refresh?.());
                     view.placeholder = 'Rechercher un réglage…';
-                    return [backRow, sectionTabs, ...generalRows];
+                    return [...header, ...generalRows];
                 }
                 view.placeholder = 'Rechercher une stat…';
-                const rows = [backRow, sectionTabs, filterTabs];
+                const rows = [...header, filterTabs];
                 for (const group of groups) {
                     const entries = view.navigation.filter === 'entity'
                         ? group.rows.filter(row => hasAdminEntityStat(entity, row.statKey)) : group.rows;
@@ -5265,6 +5319,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
 
         setAdminSelectedEntity(entity.id);
         const draft = cloneAdminEntityForStorage(entity);
+        statusSnapshots.set(draft, cloneAdminPlainData(draft));
         const editorKey = getAdminLiveEntityEditorKey(draft);
         window.__adminActiveLiveEntityId = String(entity.id);
         window.__adminActiveLiveEntityDraft = draft;
@@ -5320,9 +5375,11 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             return false;
         }
 
+        syncStatusDraft(draft, liveTarget);
         applyAdminLiveEntityDraft(liveTarget, draft);
 
         replaceAdminEntityData(draft, liveTarget);
+        statusSnapshots.set(draft, cloneAdminEntityForStorage(liveTarget));
         refreshAdminEntityAttackState(draft, liveTarget.currentAttackId || liveTarget.currentAttack);
         recomputeEntityStats(draft);
         window.__adminActiveLiveEntityId = String(liveTarget.id);
@@ -7059,6 +7116,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
 
     function renderCurrentView() {
         activateNavigation();
+        if (!viewStack.at(-1)?.adminStatsEditor) form.insertBefore(searchTools, eventStatus);
         if (viewStack.length > 0) {
             const view = viewStack[viewStack.length - 1];
             currentRows = view.getRows ? view.getRows() : view.rows;

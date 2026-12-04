@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.42.4-dev — 4 décembre 2026
+## Version actuelle : 0.93.43-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Admin : ressources et commandes de statut — 0.93.43-dev — 4 décembre 2026
+
+La recherche et les commandes de l’entité passent sous Général, Carac et Statut.
+Statut regroupe les HP, l’armure et les déplacements actuels, puis les commandes
+Dégâts, Soins, Altérations et Entraves. Dégâts et soins utilisent 10 % des HP maximum
+par défaut, ou le dernier montant configuré pour cette action. Les options
+permettent aussi de régler les paramètres des effets issus du catalogue du jeu.
+Les impacts, protections, effets temporaires, pause, décès et résurrection utilisent
+les mécanismes existants ; la validation conserve les changements survenus depuis
+l’ouverture du formulaire, notamment les dégâts des effets périodiques.
+
+La jauge de vie de la liste d’armée est légèrement plus fine (11 px) et la colonne
+de l’entité du Codex passe de 29 % à 31 % de largeur.
 
 ### Fiches d’attaque : présentation et teintes de nature — 0.93.42.4-dev — 4 décembre 2026
 

@@ -53,7 +53,7 @@ try {
   const field = form.locator('.admin-stat-editor-row[data-stat-key="criticalPower"] input');
   const openEditor = async () => {
     await page.locator('#Box_Entite_991801').dispatchEvent('click', { detail: 1 });
-    await form.getByRole('tab', { name: 'Stats', exact: true }).click();
+    await form.getByRole('tab', { name: 'Carac', exact: true }).click();
   };
   await openEditor();
   equal(await field.getAttribute('aria-label'), 'Puissance critique', 'Admin uses the current Umbra name');

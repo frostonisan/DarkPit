@@ -71,7 +71,10 @@ try {
       list: document.querySelector('#admin-entity-list').getBoundingClientRect().height,
       iconsLeft: getComputedStyle(document.querySelector('.menu-player-icons')).left };
   });
-  assert.deepEqual(layout, { top: 0, right: 1536, height: 960, background: 'rgba(0, 0, 0, 0.39)', list: 460, iconsLeft: '300px' });
+  const shell = await page.locator('#game-shell').evaluate(node => {
+    const { top, right, height } = node.getBoundingClientRect(); return { top, right, height };
+  });
+  assert.deepEqual(layout, { ...shell, background: 'rgba(0, 0, 0, 0.39)', list: 460, iconsLeft: '300px' }, 'Admin fills the game shell, including viewport letterboxing');
   await search.press('Enter');
   assert.equal(await page.locator('#admin-event-launch-status').innerText(), '', 'Enter without a selected entity has no effect');
   await search.fill('porc');
@@ -83,7 +86,7 @@ try {
   assert.equal(await list.evaluate(node => node.scrollTop), catalogScroll, 'Catalog position is restored');
   await select(991901);
   const generalTab = form.getByRole('tab', { name: 'Général', exact: true });
-  const statsTab = form.getByRole('tab', { name: 'Stats', exact: true });
+  const statsTab = form.getByRole('tab', { name: 'Carac', exact: true });
   const allTab = form.getByRole('tab', { name: 'All', exact: true });
   const entityTab = form.getByRole('tab', { name: 'This entity', exact: true });
   assert.equal(await generalTab.getAttribute('aria-selected'), 'true', 'General opens first');
@@ -175,7 +178,7 @@ try {
       actionsInTabs: Boolean(node.querySelector('.admin-editor-side-tabs > .admin-live-entity-actions')) };
   });
   assert.equal(actionLayout.validate.top, actionLayout.duplicate.top, 'Validate and duplicate share one row');
-  assert.ok(actionLayout.actionsInTabs && actionLayout.validate.top < 20 && actionLayout.validate.left >= actionLayout.tabs.left && actionLayout.duplicate.right <= actionLayout.tabs.right, 'Actions are in the editor toolbar');
+  assert.ok(actionLayout.actionsInTabs && actionLayout.validate.top - actionLayout.panel.top < 20 && actionLayout.validate.left >= actionLayout.tabs.left && actionLayout.duplicate.right <= actionLayout.tabs.right, 'Actions are in the editor toolbar');
   assert.ok(actionLayout.close.right < actionLayout.panel.left, 'Close cross is on the left of the panel');
   assert.ok(actionLayout.invincible.left > actionLayout.clear.right && Math.abs(actionLayout.invincible.top - actionLayout.clear.top) < 5, 'Invincible sits beside Clear');
   assert.ok(actionLayout.caption.top >= actionLayout.checkbox.bottom, 'Invincible label sits below its checkbox');
@@ -318,7 +321,7 @@ try {
   };
   await waitForCodex();
   const codex = page.locator('.codex-entity-scan');
-  const mainScroll = codex.locator('.codex-colomn-3');
+  const mainScroll = codex.locator('.codex-stats-content');
   const codexScroll = await setScroll(mainScroll, 20);
   if (!codexScroll) {
     console.log(await codex.evaluate(root => [...root.querySelectorAll('*')].filter(node => node.clientHeight > 0 && node.scrollHeight > node.clientHeight + 10)

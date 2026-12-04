@@ -3137,7 +3137,7 @@ display: flex;}
 }
 .army-codex-list .entity-power-name-row > .entity-power-value { flex-shrink: 0; line-height: 12px; }
 .army-codex-list .codex-entite-infos.entity-resource-summary > .headsup-HP-container {
-  height: 13px;
+  height: 11px;
   border: 1px solid transparent;
 }
 .army-codex-list .entity-resource-summary .HP-counter.hu {
@@ -5571,6 +5571,21 @@ body.admin-level-active .admin-live-entity-actions[hidden] { display: none; }
 }
 
 .admin-entity-editor-tabs button { flex: 1; padding: 6px 8px; }
+
+.admin-status-tabs { flex-wrap: wrap; position: static; gap: 4px; }
+.admin-status-tabs button { flex: 1 1 28%; font-size: 11px; }
+.admin-status-action { padding: 5px 0; border-bottom: 1px solid #79613455; }
+.admin-status-action-line { display: flex; align-items: stretch; gap: 5px; }
+.admin-status-action-line button { color: #eee8d8; background: #191714; border: 1px solid #79613470; border-radius: 3px; cursor: pointer; }
+.admin-status-action-line button:hover { border-color: #c3a86e; background: #2b251c; }
+.admin-status-trigger { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; padding: 7px; text-align: left; font-size: 12px; }
+.admin-status-trigger .picto-stat { flex: 0 0 22px; width: 22px; height: 22px; margin: 0; object-fit: contain; background-size: contain; }
+.admin-status-trigger small { margin-left: auto; font-size: 10px; white-space: nowrap; color: #cbb98c; }
+.admin-status-options-toggle { width: 30px; flex: 0 0 30px; }
+.admin-status-options { padding: 8px; display: grid; gap: 6px; color: #cbb98c; font-size: 11px; }
+.admin-status-options[hidden] { display: none; }
+.admin-status-options label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.admin-status-options :is(input, select) { width: 105px; min-width: 0; color: #eee8d8; background: #100e0b; border: 1px solid #79613470; padding: 4px; }
 
 .admin-entity-name-row { gap: 8px; cursor: default; }
 
@@ -9421,7 +9436,7 @@ display: flex;
 .helper-ratio:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) > .codex-colomn-1 {
-  width: calc(29% + var(--codex-profile-extra-width, 0px)); min-width: 0; flex: 0 0 calc(29% + var(--codex-profile-extra-width, 0px)); margin: 0; align-self: stretch;
+  width: calc(31% + var(--codex-profile-extra-width, 0px)); min-width: 0; flex: 0 0 calc(31% + var(--codex-profile-extra-width, 0px)); margin: 0; align-self: stretch;
   max-height: 100%; overflow-y: auto; scrollbar-gutter: stable;
 }
 
@@ -9441,7 +9456,7 @@ display: flex;
 .section-attaques .codex-attack-context .attack-submenu-infos .attack-context-section-title { margin-bottom: 12px; }
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) > .codex-colomn-4 {
-  width: calc(71% - var(--codex-profile-extra-width, 0px)); min-width: 0; flex: 1 1 calc(71% - var(--codex-profile-extra-width, 0px)); display: flex; flex-direction: column; gap: 8px;
+  width: calc(69% - var(--codex-profile-extra-width, 0px)); min-width: 0; flex: 1 1 calc(69% - var(--codex-profile-extra-width, 0px)); display: flex; flex-direction: column; gap: 8px;
 }
 
 .section-attaques .codex-colomn-2 {
