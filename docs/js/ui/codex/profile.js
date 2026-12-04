@@ -1580,7 +1580,7 @@ function refreshCodexProfileSummary(entite) {
 
 // Measure only when this portrait image loads, at most 256² pixels. No retained
 // canvas, cache, resize observer or animation loop: CSS fits the measured silhouette.
-function fitCodexPortrait(image, frame) {
+function fitCodexPortrait(image, frame, entity) {
   const fit = () => {
     if (!image.naturalWidth || !image.naturalHeight) return;
     let left = 0, top = 0, right = image.naturalWidth, bottom = image.naturalHeight;
@@ -1603,6 +1603,16 @@ function fitCodexPortrait(image, frame) {
     } catch { left = top = 0; right = width; bottom = height; }
     if (right <= left || bottom <= top) { left = top = 0; right = width; bottom = height; }
     const bodyWidth = right - left, bodyHeight = bottom - top;
+    // The beetle's antennae extend below its feet; the torch rests on its fire.
+    // These are illustration anchors, independent of combat size or statistics.
+    const support = {
+      'cockroach-king': { footY: .79, groundRatio: 1.05 },
+      'torche-noire': { footY: .98, groundRatio: .85 },
+    }[entity.class] || { footY: 1, groundRatio: 1.12 };
+    const portrait = frame.closest('.codex-scan-image-container');
+    portrait.style.setProperty('--portrait-aspect', String(bodyWidth / bodyHeight));
+    portrait.style.setProperty('--portrait-foot-y', String(support.footY));
+    portrait.style.setProperty('--portrait-ground-ratio', String(support.groundRatio));
     for (const [key, value] of Object.entries({
       '--portrait-aspect': bodyWidth / bodyHeight,
       '--portrait-image-width': `${100 * width / bodyWidth}%`,
@@ -1727,8 +1737,10 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
         const pedestal = document.createElement('img'); pedestal.className = 'codex-portrait-pedestal';
         pedestal.src = cachedResourceUrl('./media/assets/misc/entity-socle.png');
         pedestal.alt = ''; pedestal.setAttribute('aria-hidden', 'true');
-        portrait.append(pedestal, figure);
-        fitCodexPortrait(sprite.querySelector('.codex-scan-image'), sprite);
+        const ground = document.createElement('div'); ground.className = 'codex-portrait-ground';
+        ground.appendChild(pedestal);
+        portrait.append(ground, figure);
+        fitCodexPortrait(sprite.querySelector('.codex-scan-image'), sprite, entite);
         stage.appendChild(portrait);
       }
       const frame = document.createElement('div'); frame.className = 'codex-portrait-frame';
@@ -1747,6 +1759,7 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
       // layout on its owner; inventory transactions reuse it without a resize loop.
       equipment._layoutProfileEquipment = () => {
         const count = equipment.children.length;
+        stage.classList.toggle('codex-profile-portrait--unequipped', count === 0);
         const columnsPerSide = count > 10 ? 2 : 1;
         stage.classList.toggle('codex-profile-portrait--double', columnsPerSide === 2);
         equipment.style.setProperty('--profile-row-count', String(Math.max(1, Math.ceil(count / (2 * columnsPerSide)))));

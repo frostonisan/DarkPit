@@ -24,14 +24,14 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
     await page.evaluate(() => document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove()));
-    let firstBase;
-    for (const model of ['mouche-asticoteuse', 'grouille-doigt', 'porc-des-bas-fond', 'torche-noire']) {
+    const sizes = {};
+    for (const model of ['mouche-asticoteuse', 'grouille-doigt', 'porc-des-bas-fond', 'torche-noire', 'cockroach-king', 'profanateur-engoulmort']) {
       await page.evaluate(async model => {
         const E = await import('/js/entities/runtime.js'), S = await import('/js/storage/gameStorage.js');
         const UI = await import('/js/ui/codex/index.js'), G = await import('/js/app/state.js');
         window.levelRunning = 'worldmap'; G.setGameOver(false);
         document.querySelectorAll('.codex-entity-scan').forEach(node => node.remove());
-        const actor = structuredClone(E.entitesNestUp.find(entity => entity.sprite?.includes(model)));
+        const actor = structuredClone(E.entitesNestUp.find(entity => entity.class === model || entity.sprite?.includes(model)));
         actor.id = 999761; actor.side = 'A';
         E.entites.splice(0, E.entites.length, actor);
         S.saveToLocalStorage('selectedArmyA', [actor]); window.selectedArmyA = [actor];
@@ -43,9 +43,16 @@ try {
       const sample = () => page.evaluate(() => {
         const card = document.querySelector('.codex-profile-portrait');
         const base = card.querySelector('.codex-portrait-pedestal');
+        const ground = card.querySelector('.codex-portrait-ground');
         const figure = card.querySelector('.codex-portrait-figure'), sprite = card.querySelector('.codex-portrait-sprite');
-        return { base: { top: base.offsetTop, width: base.clientWidth, height: base.clientHeight },
-          foot: figure.offsetTop + sprite.offsetTop + sprite.clientHeight,
+        const frame = card.querySelector('.codex-scan-image-container');
+        const style = getComputedStyle(frame), aura = sprite.querySelector('.aura-container');
+        return { base: { top: ground.offsetTop + base.offsetTop, width: base.clientWidth, height: base.clientHeight },
+          frame: { width: frame.clientWidth, height: frame.clientHeight },
+          body: { width: sprite.clientWidth, height: sprite.clientHeight, top: sprite.offsetTop },
+          aspect: Number(style.getPropertyValue('--portrait-aspect')),
+          foot: sprite.offsetTop + sprite.clientHeight * Number(style.getPropertyValue('--portrait-foot-y')),
+          aura: aura ? { width: aura.clientWidth, height: aura.clientHeight, left: aura.offsetLeft, top: aura.offsetTop } : null,
           hasAsset: base.naturalWidth > 0, ornaments: card.querySelectorAll('.codex-portrait-corner').length,
           overflow: card.scrollWidth > card.clientWidth + 4,
           animations: base.getAnimations().length, calibration: sprite.style.cssText };
@@ -54,12 +61,26 @@ try {
       assert.ok(before.hasAsset); assert.equal(before.ornaments, 4); assert.equal(before.animations, 0);
       assert.equal(before.overflow, false);
       assert.ok(before.foot > before.base.top + before.base.height * .4 && before.foot < before.base.top + before.base.height * .7, `${model}: feet rest on the top surface`);
-      if (firstBase) assert.deepEqual(before.base, firstBase, 'Changing silhouette never moves or resizes the pedestal');
-      else firstBase = before.base;
+      assert.ok(Math.abs(before.base.top + before.base.height - before.frame.height - 15) <= 1, 'Pedestal stays lowered by 15px');
+      assert.ok(Math.abs(before.body.width / before.body.height - before.aspect) < .02, 'Silhouette keeps its proportions');
+      assert.ok(before.body.top >= 0 && before.body.width <= before.frame.width + 1, 'Silhouette fits in the portrait');
+      if (before.aura) {
+        assert.ok(Math.abs(before.aura.width - before.body.width) <= 1 && Math.abs(before.aura.height - before.body.height) <= 1, `${model}: aura follows the displayed silhouette`);
+        assert.equal(before.aura.left, 0); assert.equal(before.aura.top, 0);
+      }
+      sizes[model] = before.base.width;
+      if (['torche-noire', 'profanateur-engoulmort'].includes(model)) assert.ok(before.body.height > before.frame.height * .8, `${model}: uses available portrait height`);
+      const attack = page.locator('.section-profil .attack-readonly-entry').first();
+      if (await attack.count()) {
+        assert.equal(await attack.locator('.attack-image-corner').count(), 4, 'Profile attack uses the shared ornament');
+        assert.equal(await attack.locator('.attack-image-ornament').getAttribute('aria-hidden'), 'true');
+        const socket = attack.locator('.attack-essence-socket').first();
+        if (await socket.count()) assert.ok(await attack.locator('.attack-image-frame').evaluate((node, size) => node.clientWidth > size * 3, await socket.evaluate(node => node.clientWidth)), 'Illustration remains larger than the essence');
+      }
       await page.locator('.codex-profile-portrait > .codex-scan-name').evaluate(node => { node.textContent += ' avec un nom beaucoup plus long sur plusieurs lignes'; });
       assert.deepEqual((await sample()).base, before.base, 'Wrapping the caption does not raise the pedestal');
       await page.screenshot({ path: resolve(output, `${model}-${mobile ? 'mobile' : 'desktop'}.png`) });
-      if (model === 'torche-noire') {
+      if (model === 'profanateur-engoulmort') {
         await page.setViewportSize(mobile ? { width: 915, height: 412 } : { width: 1152, height: 800 });
         const after = await sample();
         assert.equal(after.calibration, before.calibration, 'Resize reuses the measured silhouette without a new pixel scan');
@@ -67,10 +88,11 @@ try {
         assert.ok(after.foot > after.base.top && after.foot < after.base.top + after.base.height, 'Feet stay on the pedestal after resize');
       }
     }
+    assert.ok(sizes['grouille-doigt'] < sizes['mouche-asticoteuse'], 'Pedestal adapts to a narrow silhouette');
     if (mobile) await page.setViewportSize({ width: 390, height: 844 });
     if (mobile) assert.equal(await page.locator('#game-shell').getAttribute('data-rotated'), 'true');
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS Codex portraits: four silhouettes, fixed pedestal, feet, caption wrapping, resize and mobile landscape.');
+  console.log('PASS Codex portraits: six silhouettes, adaptive lowered pedestal, feet, centered auras, profile attack frame, caption wrapping, resize and mobile landscape.');
 } finally { await browser.close(); await new Promise(done => server.close(done)); }

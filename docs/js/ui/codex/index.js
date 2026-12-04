@@ -942,7 +942,8 @@ if (bloodFuryValue > 0 || bloodFuryTargetThresholdValue > 0 || getStatMalusSourc
     stat: "bloodFuryTargetThreshold",
     originKey: bloodFuryTargetThresholdValue > 0 ? "bloodFuryTargetThreshold" : "bloodFury",
     label: "Vulnérabilité de la cible :",
-    value: "${value} % de ses HP",
+    value: "${value} % HP",
+    unitNote: 'HP max de la cible',
     entite,
     calculatorName: "calculateBloodFuryTargetThreshold",
     dataStat: "bloodFuryTargetThreshold"
@@ -989,8 +990,9 @@ frag.appendChild(createValideStatDom({
 defenceBlock.appendChild(createValideStatDom({
   stat: "hpBattleRegen",
   originKey: "indestructibility",
-  label: "Régénération de Combat : ",
-  value: "${value} % des HP max / tour",
+  label: "Régénération de combat : ",
+  value: "${value} % HP",
+  unitNote: 'HP max / tour',
   entite,
   calculatorName: "calculateHpBattleRegenPercent",
   dataStat: "hpBattleRegen"
@@ -1192,7 +1194,8 @@ utilitaireBlock.appendChild(createValideStatDom({
 utilitaireBlock.appendChild(createValideStatDom({
   stat: "mysticism",
   label: "Bonus attaque mystique :",
-  value: "+ ${value} % de dégâts de l'attaque",
+  value: "+ ${value} %",
+  unitNote: 'Dégâts de l’attaque',
   entite,
   calculatorName: "calculateMysticismTotalDamageBonus"
 }));

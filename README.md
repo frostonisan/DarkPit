@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.46.2-dev — 4 décembre 2026
+## Version actuelle : 0.93.46.3-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Portraits et unités du Codex — 0.93.46.3-dev — 4 décembre 2026
+
+Le socle descend de 15 px et adapte sa largeur à la silhouette. Les portraits
+utilisent davantage la hauteur disponible, sans étirement ; leurs auras suivent
+le corps affiché, y compris celui du Souverain des Blattes. Les entités sans
+emplacement d’équipement récupèrent les marges latérales inutilisées.
+L’aperçu d’attaque du profil reçoit les coins dorés et une illustration plus grande,
+accompagnée de châsses plus discrètes.
+
+Les unités longues de régénération en combat, de seuil d’exécution et de bonus
+mystique passent sous leur libellé. Les valeurs restent sur une ligne et les helpers
+conservent les explications complètes.
 
 ### Cadre des illustrations d’attaque — 0.93.46.2-dev — 4 décembre 2026
 

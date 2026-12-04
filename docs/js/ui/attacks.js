@@ -545,6 +545,7 @@ function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null
   showActivation = true,
   onSocketClick = null,
   codexLayout = false,
+  ornamentFrame = codexLayout,
 } = {}) {
   if (!attack) return document.createElement("div");
   const owner = entity;
@@ -610,7 +611,7 @@ function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null
   }
 
   attackImageFrame.appendChild(attackImg);
-  if (codexLayout) {
+  if (ornamentFrame) {
     const ornament = document.createElement('span');
     ornament.className = 'attack-image-ornament';
     ornament.setAttribute('aria-hidden', 'true');
@@ -1395,6 +1396,7 @@ function createAttackReadOnlyOverview(entite, { variant = 'profile', onOpenAttac
       descriptionOnly: false,
       showProgression: false,
       showActivation: false,
+      ornamentFrame: variant === 'profile',
       onSocketClick: ({ slotIndex }) => onOpenAttack?.(attack, attackIndex, slotIndex),
     });
     card.classList.add('attack-readonly-entry');

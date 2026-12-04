@@ -855,6 +855,14 @@ function syncStatImprovement(container, entite, statKey) {
   }
 }
 
+function appendStatUnitNote(wrap, text) {
+  if (!text) return;
+  const note = document.createElement('small');
+  note.className = 'stat-unit-note';
+  note.textContent = text;
+  wrap.appendChild(note);
+}
+
 function createFullStatDom({
   stat,
   label,
@@ -866,6 +874,7 @@ function createFullStatDom({
   showZero = false,
   dataStat = null, // override data-stat
   helperEffect = null,
+  unitNote = '',
 }) {
   const entityId = entite?.id != null ? String(entite.id) : "";
 
@@ -988,6 +997,7 @@ const hasValue =
   }
 
   wrap.append(picto, name, mainVal);
+  appendStatUnitNote(wrap, unitNote);
   root.appendChild(wrap);
   syncStatCurseMarker(root, entite, stat);
 
@@ -1717,8 +1727,9 @@ const STATS_PANEL_DYNAMIC_ROWS = {
   hpBattleRegen: {
     sectionClass: "defence",
     sourceStat: "hpBattleRegen",
-    label: "Régénération de Combat :",
-    value: value => `${formatDynamicStatValue(value)} % des HP max / tour`,
+    label: "Régénération de combat :",
+    value: value => `${formatDynamicStatValue(value)} % HP`,
+    unitNote: 'HP max / tour',
     beforeStats: ["astrality"],
   },
   marathon: {
@@ -2413,6 +2424,7 @@ function createStatsPanelDynamicRow({
   mainVal.dataset.entityId = String(entityId);
 
   wrap.append(picto, name, mainVal);
+  appendStatUnitNote(wrap, config.unitNote);
   root.appendChild(wrap);
 
   updateStatsPanelDynamicRow(root, {

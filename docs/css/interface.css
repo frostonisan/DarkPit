@@ -3268,19 +3268,30 @@ width: 330px;
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) > .codex-colomn-1 { align-self: stretch; margin-block: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 
-:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait { --profile-column-width: 72px; --profile-column-count: 1; --profile-slot-max: 64px; --profile-equipment-height: 344px; position: relative; display: grid; grid-template-columns: var(--profile-column-width) minmax(0, 1fr) var(--profile-column-width); grid-template-rows: 280px minmax(64px, auto) auto; column-gap: 6px; align-items: end; min-height: 392px; padding: 40px 4px 8px; box-sizing: border-box; }
+:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait { --profile-column-width: 72px; --profile-column-count: 1; --profile-slot-max: 64px; --profile-equipment-height: 344px; position: relative; display: grid; grid-template-columns: var(--profile-column-width) minmax(0, 1fr) var(--profile-column-width); grid-template-rows: 304px minmax(64px, auto) auto; column-gap: 6px; align-items: end; min-height: 392px; padding: 16px 4px 8px; box-sizing: border-box; }
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait--double { --profile-column-width: 120px; --profile-column-count: 2; --profile-slot-max: 56px; }
+:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait--unequipped { --profile-column-width: 8px; }
 
-:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) > .codex-colomn-1 .codex-scan-image-container { grid-column: 2; grid-row: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0 auto; container-type: inline-size; filter: none; }
+:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) > .codex-colomn-1 .codex-scan-image-container { grid-column: 2; grid-row: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0 auto; container-type: size; filter: none; }
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) > .codex-colomn-1 .codex-scan-image { max-width: 100%; max-height: 100%; object-fit: contain; }
 
-.codex-portrait-pedestal { position: absolute; bottom: 0; left: 0; width: 100%; height: auto; aspect-ratio: 459 / 165; pointer-events: none; }
-.codex-portrait-figure { position: absolute; inset: 36px 0 16cqw; container-type: size; z-index: 1; }
-.codex-portrait-sprite { --portrait-aspect: 1; position: absolute; bottom: 0; left: 50%; width: min(100cqw, calc(100cqh * var(--portrait-aspect))); aspect-ratio: var(--portrait-aspect); transform: translateX(-50%); }
+.codex-profile-portrait .codex-scan-image-container {
+  --portrait-aspect: 1; --portrait-foot-y: 1; --portrait-ground-ratio: 1.12; --portrait-headroom: 8px;
+  /* Fit the opaque body between the aura clearance and its support point.
+   * The top surface is 16% of the pedestal width above its bottom edge. */
+  --portrait-body-width: min(100cqw, calc((100cqh - var(--portrait-headroom) + 15px) * var(--portrait-aspect) / (var(--portrait-foot-y) + var(--portrait-aspect) * var(--portrait-ground-ratio) * .16)));
+  --portrait-ground-width: min(100cqw, calc(var(--portrait-body-width) * var(--portrait-ground-ratio)));
+}
+.codex-profile-portrait .codex-scan-image-container:has(.life-sup) { --portrait-headroom: 44px; }
+.codex-portrait-ground { position: absolute; bottom: 0; left: 50%; width: var(--portrait-ground-width); aspect-ratio: 459 / 165; transform: translateX(-50%); pointer-events: none; }
+.codex-portrait-pedestal { position: absolute; bottom: -15px; left: 0; width: 100%; height: auto; aspect-ratio: 459 / 165; pointer-events: none; }
+.codex-portrait-figure { position: absolute; inset: 0; z-index: 1; }
+.codex-portrait-sprite { position: absolute; bottom: calc(var(--portrait-ground-width) * .16 - 15px - var(--portrait-body-width) / var(--portrait-aspect) * (1 - var(--portrait-foot-y))); left: 50%; width: var(--portrait-body-width); aspect-ratio: var(--portrait-aspect); transform: translateX(-50%); }
 .codex-profile-portrait .codex-portrait-sprite > .codex-scan-image { position: absolute; left: var(--portrait-image-left, 0%); bottom: var(--portrait-image-bottom, 0%); width: var(--portrait-image-width, 100%); height: var(--portrait-image-height, 100%); max-width: none; max-height: none; transform-origin: center bottom; }
-.codex-profile-portrait .codex-portrait-sprite > .aura-container > .life-sup { top: -24px; }
+.codex-profile-portrait .codex-portrait-sprite > .aura-container { inset: 0; width: 100%; height: 100%; margin: 0; transform: none; }
+.codex-profile-portrait .codex-portrait-sprite > .aura-container > .life-sup { inset: -24px 0 auto; width: 100%; height: 0; transform: none; }
 .codex-portrait-frame { position: absolute; inset: 2px 0; border: 1px solid #9c89534d; pointer-events: none; }
 :is(.codex-portrait-corner, .attack-image-corner) { position: absolute; width: 22px; height: 20px; background: url('../media/assets/misc/entity-corner.png') center / contain no-repeat; }
 :is(.codex-portrait-corner, .attack-image-corner).top-left { top: -1px; left: -1px; }
@@ -3302,7 +3313,7 @@ width: 330px;
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait .inventory-item-icon { display: block; position: static; box-sizing: border-box; width: 82%; height: 82%; max-width: 100%; max-height: 100%; object-fit: contain; padding: 0; margin: 0; }
 
-:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait > .codex-scan-name { grid-column: 2; grid-row: 2; align-self: start; min-width: 0; overflow-wrap: anywhere; }
+:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait > .codex-scan-name { grid-column: 2; grid-row: 2; align-self: start; min-width: 0; margin-top: 24px; overflow-wrap: anywhere; }
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait > .nickname-form-container { grid-column: 2; grid-row: 3; min-width: 0; flex-wrap: wrap; }
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait .nickname-input { min-width: 0; max-width: 100%; box-sizing: border-box; }
 
@@ -4334,7 +4345,9 @@ padding: 5%;}
 
 .section-profil .attack-details-colomne > .attack-more-details { width: auto; min-width: 0; margin: 0; font-size: 12px; }
 
-.section-profil .attack-readonly-entry .attack-image-frame { transform: none; margin: 0; }
+.section-profil .attack-readonly-entry .attack-image-frame { --attack-image-frame-size: 94px; transform: none; margin: 0; }
+.section-profil .attack-readonly-entry .attack-img-complete.with-essence-sockets { grid-template-columns: repeat(2, 22px) max-content repeat(2, 22px); grid-template-rows: repeat(3, 26px); gap: 7px; }
+.section-profil .attack-readonly-entry .attack-essence-socket { width: 22px; height: 22px; }
 
 .section-profil .attack-loot-name { font-size: 14px; text-align: left; margin: 0 0 8px; }
 
