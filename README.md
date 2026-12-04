@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.50-dev — 4 décembre 2026
+## Version actuelle : 0.93.51-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Helpers : fondus et remise à zéro — 0.93.51-dev — 4 décembre 2026
+
+Dans le Codex et Battle Infos, les helpers et leurs sous-aides apparaissent et
+disparaissent progressivement en 200 ms. La fermeture attend la fin du fondu
+avant de retirer la carte, qui cesse immédiatement de capter les interactions.
+Le mode de survol instantané se réinitialise après 2 secondes sans aide visible ;
+l’attente initiale sur les noms et chiffres reste de 3 secondes. Les fondus
+respectent la préférence de réduction des animations.
 
 ### Popups d’équipement sur les portraits — 0.93.50-dev — 4 décembre 2026
 

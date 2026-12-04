@@ -88,8 +88,8 @@ try {
     window.__timingAudit = { UI, D, E, U, R, fixture, attackFor, fields };
     return count;
   });
-  const helper = page.locator('[data-umbra-pinned="true"]');
-  const detail = page.locator('[data-umbra-detail]');
+  const helper = page.locator('[data-umbra-pinned="true"]:not([data-helper-closing])');
+  const detail = page.locator('[data-umbra-detail]:not([data-helper-closing])');
   const setup = async (range, preview, corner = 'bottom-right', base = 1001, amount = 2) => page.evaluate(({ range, preview, corner, base, amount }) => {
     const { UI, D, U, R, fixture, attackFor } = window.__timingAudit;
     UI.closeOpenHelpers();
@@ -180,7 +180,7 @@ try {
         await inBounds(detail);
       }
       if (preview && key === 'preparationTimeDetail') {
-        await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]')].every(node => Number(getComputedStyle(node).opacity) >= .99));
+        await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned]:not([data-helper-closing]), [data-umbra-detail]:not([data-helper-closing])')].every(node => Number(getComputedStyle(node).opacity) >= .99));
         await page.screenshot({ path: resolve(output, `${range}-preview-source.png`) });
       }
       await page.keyboard.press('Escape');
@@ -205,7 +205,7 @@ try {
       progression: timing.sources.filter(source => (source.family || source.category) === 'stat').reduce((sum, source) => sum + source.value, 0),
     };
   });
-  await page.waitForFunction(value => parseFloat(document.querySelector('[data-umbra-pinned] .helper-calculation-result')?.textContent) === value, Math.round(refreshed.seconds * 100) / 100);
+  await page.waitForFunction(value => parseFloat(document.querySelector('[data-umbra-pinned]:not([data-helper-closing]) .helper-calculation-result')?.textContent) === value, Math.round(refreshed.seconds * 100) / 100);
   await helper.locator('[data-helper-source="stat"]').hover();
   await detail.waitFor({ state: 'visible' });
   assert.ok(refreshed.progression > 0, 'Live preview contributes to the projectile timing');

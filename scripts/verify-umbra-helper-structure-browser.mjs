@@ -66,8 +66,8 @@ try {
     if (before !== JSON.stringify(e)) throw Error('Helper changed gameplay state');
     return umbras.map(stat => stat.key);
   });
-  const card = page.locator('.stat-hover[data-umbra-pinned="true"]:not([data-umbra-detail])');
-  const details = page.locator('[data-umbra-detail]');
+  const card = page.locator('.stat-hover[data-umbra-pinned="true"]:not([data-helper-closing]):not([data-umbra-detail])');
+  const details = page.locator('[data-umbra-detail]:not([data-helper-closing])');
   const checkSubhelperColor = async (detail, label, expectedAttribute = null) => {
     const colors = await detail.evaluate(node => {
       const attribute = node.dataset.helperAttribute;
@@ -197,7 +197,7 @@ try {
         const failed = [];
         for (const anchor of anchors) {
           anchor.focus();
-          const detail = [...document.querySelectorAll('[data-umbra-detail]')].find(node => node._sourceAnchor === anchor);
+          const detail = [...document.querySelectorAll('[data-umbra-detail]:not([data-helper-closing])')].find(node => node._sourceAnchor === anchor);
           const text = detail?.querySelector('.stat-hover-body')?.textContent.trim();
           if (!detail?.isConnected || !text || /undefined|NaN/.test(text)) failed.push({ label: anchor.textContent, data: { ...anchor.dataset } });
           if (detail?.querySelector('[data-helper-technical]')) failed.push({ label: anchor.textContent, reason: 'Player technical leak' });
@@ -240,7 +240,7 @@ try {
     const directPosition = await checkSubhelperPosition(details.last(), 'PP direct bonus');
     assert.ok(directPosition.rect.top <= directPosition.anchor.top + 1, 'A low anchor can lift its helper without clipping it');
     await page.mouse.move(2, 2);
-    await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover')].every(node => Number(getComputedStyle(node).opacity) >= .99));
+    await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover:not([data-helper-closing])')].every(node => Number(getComputedStyle(node).opacity) >= .99));
     await page.screenshot({ path: resolve(output, `vigueur-subhelper-${width}.png`) });
     await details.last().locator('[data-helper-close]').click();
     await page.evaluate(() => audit.show('astrality'));
@@ -342,7 +342,7 @@ try {
         const placement = await checkSubhelperPosition(details.last(), 'Critical passive near bottom');
         assert.ok(placement.rect.top < placement.anchor.top - 10, 'Low critical passive helper is raised to remain readable');
         await page.mouse.move(2, 2);
-        await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover')].every(node => Number(getComputedStyle(node).opacity) >= .99));
+        await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover:not([data-helper-closing])')].every(node => Number(getComputedStyle(node).opacity) >= .99));
         await page.screenshot({ path: resolve(output, `critical-passive-raised-${width}.png`) });
         await details.last().locator('[data-helper-close]').click();
       }
@@ -404,7 +404,7 @@ try {
     const firstCalculation = card.locator('[data-umbra-detail-toggle]').first();
     // The entrance animation temporarily disables focus, even once the card is visible.
     await page.waitForFunction(() => {
-      const card = document.querySelector('.stat-hover[data-umbra-pinned="true"]:not([data-umbra-detail])');
+      const card = document.querySelector('.stat-hover[data-umbra-pinned="true"]:not([data-helper-closing]):not([data-umbra-detail])');
       return card && !card.inert;
     });
     await firstCalculation.press('Enter');
@@ -444,7 +444,7 @@ try {
     return `Soin : ${f(r.basePercent)} + (${f(r.maxPercent)} − ${f(r.basePercent)}) × ${f(r.weight)} / (${f(r.constant)} + ${f(r.weight)})`;
   });
   assert.ok((await details.last().innerText()).includes(healingFormula), 'Healing formula uses current engine parameters');
-  await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover')].every(node => Number(getComputedStyle(node).opacity) >= .99));
+  await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover:not([data-helper-closing])')].every(node => Number(getComputedStyle(node).opacity) >= .99));
   await page.screenshot({ path: resolve(output, 'astralite-admin-value.png') });
   const prior = await card.locator('[data-helper-value="astralReturn"]').innerText();
   await page.evaluate(() => {
@@ -533,7 +533,7 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(await card.count(), 0);
   await page.evaluate(() => { audit.show('astrality'); audit.host.remove(); });
-  await page.waitForFunction(() => !document.querySelector('[data-umbra-pinned]'));
+  await page.waitForFunction(() => !document.querySelector('[data-umbra-pinned]:not([data-helper-closing])'));
   await page.reload();
   await page.waitForFunction(version => document.querySelector('#game-version')?.textContent.includes(version), expectedVersion);
   assert.ok(await page.locator('#game-version').isVisible());

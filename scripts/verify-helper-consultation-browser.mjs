@@ -18,9 +18,10 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
-const checks = [], errors = [];
+const checks = [], errors = [], fadeSamples = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  // Timers are checked with a virtual clock; real fades are checked separately below.
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
   await dismissStarterForFixture(page);
@@ -81,12 +82,15 @@ try {
     await advance(4000);
     await move(name('strength'));
     assert.equal(await main.getAttribute('data-stat'), 'strength', 'Visible helper keeps quick mode alive');
-    await move(null); await advance(3201);
+    await move(null); await advance(2190);
     assert.equal(await helpers.count(), 0);
+    await move(name('agility'));
+    assert.equal(await main.count(), 1, 'Quick mode is retained just before two empty seconds');
+    await move(null); await advance(2201);
     await move(name('agility')); await advance(2900);
-    assert.equal(await helpers.count(), 0, 'Three empty seconds reset quick mode');
+    assert.equal(await helpers.count(), 0, 'Two empty seconds reset quick mode');
     await advance(110); assert.equal(await main.count(), 1);
-    checks.push(className + ': 3-second delay, same-source travel, instant mode and cooldown');
+    checks.push(className + ': 3-second opening delay, same-source travel, instant mode and 2-second reset');
   }
 
   await reset(); await move(icon('strength'));
@@ -195,6 +199,84 @@ try {
   checks.push('Attack role, target, range and nature pictograms use the same rules');
   await page.clock.resume();
 
+  // Measure rendered opacity, not just the presence of a transition declaration.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await reset();
+  const active = page.locator('.stat-hover:not([data-helper-closing])');
+  const sampleFade = async (card, label, closing = false) => {
+    await page.waitForFunction(({ node, closing }) => {
+      const animation = node.getAnimations().find(animation => animation.playState === 'running');
+      if (!animation || node.hasAttribute('data-helper-closing') !== closing) return false;
+      animation.pause();
+      return true;
+    }, { node: card, closing });
+    const samples = await card.evaluate(node => {
+      const animation = node.getAnimations()[0];
+      animation.pause();
+      const duration = animation.effect.getTiming().duration;
+      const values = [.1, .5, .9].map(progress => {
+        animation.currentTime = duration * progress;
+        return Number(getComputedStyle(node).opacity);
+      });
+      animation.play();
+      return values;
+    });
+    assert.ok(samples.every(value => value > 0 && value < 1), label + ': intermediate opacity is visible');
+    assert.ok(closing ? samples[0] > samples[1] && samples[1] > samples[2]
+      : samples[0] < samples[1] && samples[1] < samples[2], label + ': opacity progresses in the right direction');
+    fadeSamples.push({ label, samples });
+    await page.waitForFunction((node) => !node.isConnected || !node.getAnimations().length, card);
+  };
+  await move(icon('strength'));
+  await sampleFade(await active.elementHandle(), 'Main helper appears');
+  await active.locator('.stat-hover-header').dispatchEvent('click');
+  let outgoing = await active.elementHandle();
+  await active.locator('[data-helper-close]').dispatchEvent('click');
+  assert.equal(await outgoing.evaluate(node => node.isConnected && node.inert && getComputedStyle(node).pointerEvents === 'none'), true);
+  await sampleFade(outgoing, 'Cross closes the pinned helper', true);
+  assert.equal(await outgoing.evaluate(node => node.isConnected), false);
+
+  await move(icon('strength'));
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover')).opacity) === 1);
+  outgoing = await active.elementHandle();
+  await move(null);
+  await sampleFade(outgoing, 'Hover exit fades out', true);
+  assert.equal(await outgoing.evaluate(node => node.isConnected), false);
+
+  await click(source('resilience'));
+  await page.waitForFunction(() => document.querySelector('.stat-hover')?.dataset.umbraFocus === 'centered'
+    && !document.querySelector('.stat-hover').getAnimations().length);
+  await move(nestedIcon);
+  await sampleFade(await details.elementHandle(), 'Nested helper appears');
+  await details.locator('.stat-hover-header').dispatchEvent('click');
+  outgoing = await details.elementHandle();
+  await details.locator('[data-helper-close]').dispatchEvent('click');
+  await sampleFade(outgoing, 'Nested cross fades out', true);
+  assert.equal(await active.count(), 1, 'Closing a detail preserves its parent');
+  outgoing = await active.elementHandle();
+  await escape();
+  await sampleFade(outgoing, 'Escape fades out', true);
+  assert.equal(await helpers.count(), 0);
+
+  await move(icon('strength'));
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover')).opacity) === 1);
+  outgoing = await active.elementHandle();
+  await page.locator('body').dispatchEvent('click');
+  await move(icon('strength'));
+  assert.equal(await active.count(), 1, 'Reopening during fade creates an active helper');
+  assert.equal(await active.evaluate((node, previous) => node !== previous, outgoing), true);
+  assert.equal(await outgoing.evaluate(node => node.inert), true, 'The outgoing helper never intercepts the reopened helper');
+  await sampleFade(await active.elementHandle(), 'Rapid reopening fades in');
+  await page.locator('body').dispatchEvent('click');
+  await sampleFade(await helpers.last().elementHandle(), 'Outside click fades out', true);
+  await page.waitForFunction(() => !document.querySelector('.stat-hover'), null, { timeout: 2000 });
+  assert.equal(await helpers.count(), 0, 'All finished fades release their DOM nodes');
+  await reset(); await move(icon('strength'));
+  await page.evaluate(async () => (await import('/js/ui/drag.js')).beginDragHelperCleanup());
+  assert.equal(await helpers.count(), 0, 'Drag cancels an active fade immediately');
+  await page.evaluate(async () => (await import('/js/ui/drag.js')).endDragHelperCleanup());
+  checks.push('Rendered fade-in/fade-out, nested aids, Escape, cross, hover exit, outside click, rapid reopening and animation cleanup');
+
   // Real Codex, real pointer/tap and portrait auto-landscape, without simulated time.
   for (const [width, height] of [[1440, 1000], [390, 844]]) {
     const visual = await browser.newPage({ viewport: { width, height }, hasTouch: width === 390, isMobile: width === 390 });
@@ -220,7 +302,8 @@ try {
     const release = JSON.parse(await readFile('package.json', 'utf8'));
     assert.match(await visual.locator('#game-version').innerText(), new RegExp(release.gameVersion.replaceAll('.', '\\.')));
     await visual.screenshot({ path: resolve(output, `codex-${width}.png`) });
-    await aid.locator('[data-helper-close]').click(); assert.equal(await visual.locator('.stat-hover').count(), 0);
+    await aid.locator('[data-helper-close]').click(); await aid.waitFor({ state: 'detached' });
+    assert.equal(await visual.locator('.stat-hover').count(), 0);
     await visual.evaluate(async () => {
       const { entites } = await import('/js/entities/runtime.js');
       const R = await import('/js/rendering/entities.js');
@@ -249,6 +332,7 @@ try {
     if (width === 390) await battleRow.tap(); else await battleRow.click();
     await aid.waitFor({ state: 'visible' });
     await aid.locator('[data-helper-close]').click();
+    await aid.waitFor({ state: 'detached' });
     assert.equal(await visual.locator('.stat-hover').count(), 0);
     await visual.reload();
     assert.ok(await visual.locator('#game-version').isVisible());
@@ -256,6 +340,6 @@ try {
     checks.push(`Real Codex and Battle Infos ${width}: ${width === 390 ? 'touch and auto-landscape' : 'mouse'}, close, bounds and version reload`);
   }
   assert.deepEqual(errors, []);
-  await writeFile(resolve(output, 'report.json'), JSON.stringify({ checks, errors }, null, 2));
+  await writeFile(resolve(output, 'report.json'), JSON.stringify({ checks, fadeSamples, errors }, null, 2));
   console.log('PASS helper consultation: ' + checks.join('; '));
 } finally { await browser.close(); await new Promise(done => server.close(done)); }

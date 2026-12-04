@@ -84,7 +84,7 @@ try {
           const row = host.querySelector(`.codex-profile-vitals .codex-profile-battle-stat[data-stat="${stat}"]`);
           if (!row) throw Error(`Missing profile resource ${stat}`);
           row.querySelector('.picto-stat').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-          const helper = document.querySelector(`.stat-hover[data-stat="${stat}"]`);
+          const helper = document.querySelector(`.stat-hover:not([data-helper-closing])[data-stat="${stat}"]`);
           const sources = [...(helper?.querySelectorAll('[data-helper-source]') || [])];
           if (!sources.length) throw Error(`${stat}: profile helper lost its sources`);
           if (stat === 'HP' && !['fixed', 'umbra'].every(category => sources.some(node => node.dataset.helperSource === category))) {
@@ -127,10 +127,10 @@ try {
           H.closeOpenHelpers();
           row.scrollIntoView({ block: 'center' });
           row.click();
-          const card = document.querySelector('.stat-hover[data-umbra-pinned="true"]');
+          const card = document.querySelector('.stat-hover[data-umbra-pinned="true"]:not([data-helper-closing])');
           const value = card?.querySelector('[data-autonomous-calculation]');
           if (row.dataset.statEffect && value) value.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-          const detail = document.querySelector('[data-umbra-detail]');
+          const detail = document.querySelector('[data-umbra-detail]:not([data-helper-closing])');
           results.push({ stat: row.dataset.stat, effect: row.dataset.statEffect,
             label: H.readStatLabel(row), value: row.querySelector('.entite-stat')?.textContent,
             header: card?.querySelector('.umbra-description')?.textContent,
@@ -180,8 +180,8 @@ try {
         host.querySelector('[data-stat-effect="ambidextryDamageBonus"]').scrollIntoView({ block: 'center' });
       });
       await page.locator('.stat-container[data-stat-effect="ambidextryDamageBonus"]').first().click();
-      const card = page.locator('.stat-hover[data-umbra-pinned="true"]');
-      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover[data-umbra-pinned="true"]')).opacity) > .99);
+      const card = page.locator('.stat-hover[data-umbra-pinned="true"]:not([data-helper-closing])');
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover[data-umbra-pinned="true"]:not([data-helper-closing])')).opacity) > .99);
       const bounds = await card.boundingBox();
       assert.ok(bounds.x >= -1 && bounds.y >= -1 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1, 'Helper stays within the visible viewport');
       await page.screenshot({ path: resolve(output, `statistics-${width}-${admin ? 'admin' : 'player'}.png`) });
@@ -196,7 +196,7 @@ try {
         window.dispatchEvent(new Event('selectedArmyAUpdated'));
         return value;
       });
-      await page.waitForFunction(value => document.querySelector('.stat-hover[data-umbra-pinned="true"]')?._umbraCalculations?.ambidextryDamageBonus?.value === value, expected);
+      await page.waitForFunction(value => document.querySelector('.stat-hover[data-umbra-pinned="true"]:not([data-helper-closing])')?._umbraCalculations?.ambidextryDamageBonus?.value === value, expected);
       assert.equal(await card.locator('[data-umbra-layout="card"]').count(), 0, 'Live preview keeps the selected statistic helper');
       await page.evaluate(() => {
         const { H, host } = window.statPanelAudit;
