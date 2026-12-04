@@ -1304,6 +1304,12 @@ function syncEntityAuraGlow(entite, container, ctxKey) {
 
   style.id = styleId;
 
+  // A single silhouette glow supplies its own opacity at each pulse stop.
+  // Use its RGB color so an existing hex alpha is not appended a second time.
+  const portraitGlowAuras = portraitBackdrop && activeAuras.length === 1
+    ? [{ ...activeAuras[0], color: activeAuras[0].color.slice(0, 7) }]
+    : activeAuras;
+
   // The portrait backdrop shares the aura's colors, lifecycle and animation.
   // Its pseudo-element disappears with this class/style; no extra view state.
   style.textContent = `
@@ -1334,6 +1340,15 @@ function syncEntityAuraGlow(entite, container, ctxKey) {
     activeAuras,
     portraitBackdrop
   )}
+
+  ${portraitBackdrop ? `
+  /* Keep the colored silhouette glow alongside the diffuse background.
+   * Both effects share this view's signature, timing and cleanup. */
+  .${className} > .codex-portrait-figure > .codex-portrait-sprite {
+    animation: ${animationName}_entity 5s ease-in-out infinite;
+  }
+  ${buildAuraGlowKeyframes(`${animationName}_entity`, portraitGlowAuras)}
+  ` : ""}
 `;
 
   document.head.appendChild(style);
