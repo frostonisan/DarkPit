@@ -610,6 +610,17 @@ function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null
   }
 
   attackImageFrame.appendChild(attackImg);
+  if (codexLayout) {
+    const ornament = document.createElement('span');
+    ornament.className = 'attack-image-ornament';
+    ornament.setAttribute('aria-hidden', 'true');
+    for (const position of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
+      const corner = document.createElement('span');
+      corner.className = `attack-image-corner ${position}`;
+      ornament.appendChild(corner);
+    }
+    attackImageFrame.appendChild(ornament);
+  }
   attackImageFrame.appendChild(pictoTarget);
   if (detailPriorityBadge) attackImageFrame.appendChild(detailPriorityBadge);
   attackImgComplete.appendChild(attackImageFrame);

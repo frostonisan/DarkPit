@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.46.1-dev — 4 décembre 2026
+## Version actuelle : 0.93.46.2-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,12 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Cadre des illustrations d’attaque — 0.93.46.2-dev — 4 décembre 2026
+
+L’illustration principale de la fiche d’attaque reprend les quatre coins dorés du
+portrait, reliés par un trait discret. Le cadre laisse accessibles les châsses,
+la priorité et les commandes de l’attaque sur ordinateur et mobile.
 
 ### Socle des entités dans le Codex — 0.93.46.1-dev — 4 décembre 2026
 
