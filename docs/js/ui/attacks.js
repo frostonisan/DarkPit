@@ -155,7 +155,7 @@ function syncAttackActivationPresentation(root, owner, attack, frame = null, pha
   const disabled = getAttackControlValue(owner, 'disabled', key, owner.attackSelection?.disabled?.[key] === true);
   const imageFrame = frame || root.querySelector('.attack-image-frame');
   const title = root.matches('.attack-details--codex')
-    ? root.querySelector('.attack-more-details .attack-loot-name')
+    ? root.querySelector('.attack-heading .attack-loot-name')
     : root.querySelector('.attack-loot-name, .attack-readonly-title');
   root.classList.toggle('is-attack-disabled', disabled);
   imageFrame?.classList.toggle('attack-image-frame--disabled', disabled);
@@ -631,7 +631,7 @@ function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null
   if (!descriptionOnly) attackMoreDetails.appendChild(createAdminAttackCardControls(owner, attack));
   if (codexLayout && !descriptionOnly) {
     const rate = createAttackRatePreview(attack, owner);
-    if (rate) attackMoreDetails.appendChild(rate);
+    if (rate) attackMoreDetails.querySelector('.attack-text-container').appendChild(rate);
   }
 
   // ===========================================================
@@ -780,7 +780,7 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
     const title = attackMoreDetails.querySelector(':scope > .attack-loot-name');
     const heading = document.createElement('div');
     heading.className = 'attack-heading';
-    title.replaceWith(heading);
+    attackDetailsDiv.appendChild(heading);
     heading.append(title);
     if (activationControl) heading.append(activationControl);
     if (!descriptionOnly) {
@@ -1444,6 +1444,12 @@ function createAttackSubmenu(entite, attackDetails, { compact = true, contextHos
   if (umbraHost) umbraHost.className = 'attack-submenu-umbra';
   const renderContext = (selected, owner = entite) => {
     if (!contextHost) return false;
+    // Theme only the inspected sheet, using the shared stat palette. Replaced on
+    // selection / essence changes; no DOM reads or work in the combat frame loop.
+    if (wrapper.dataset.attackNature) wrapper.classList.remove(wrapper.dataset.attackNature);
+    const natureStat = getAttackNatureRules(selected).stat || 'neutral';
+    wrapper.classList.add('attack-sheet', natureStat);
+    wrapper.dataset.attackNature = natureStat;
     const mode = umbraHost.querySelector('.attack-umbra-panel')?.dataset.contributionView || contributionMode;
     const infos = createAttackSubmenuInfos(owner, attackDetails, { compact, attack: selected, grouped: true });
     contextHost.replaceChildren();
@@ -1898,7 +1904,7 @@ function createAttackPropertyHeader(owner, attack, nature) {
 
 // Reuse the calculated rows and their helper metadata. This runs only when the
 // selected attack / its stats are published, never from the combat frame loop.
-function groupAttackPropertyRows(fragment) {
+function groupAttackPropertyRows(fragment, nature) {
   const groups = new Map([
     ['nature', ['Effet de nature', document.createDocumentFragment()]],
     ['modifiers', ['Modificateurs', document.createDocumentFragment()]],
@@ -1988,6 +1994,11 @@ function groupAttackPropertyRows(fragment) {
     const heading = document.createElement('h3');
     heading.className = 'attack-property-heading';
     heading.textContent = label;
+    const icon = document.createElement('span');
+    icon.className = `picto-stat attack-property-icon ${key === 'nature' ? nature.stat
+      : key === 'criticals' ? 'criticalChance' : 'attack-modifiers-icon'}`;
+    icon.setAttribute('aria-hidden', 'true');
+    heading.prepend(icon);
     const body = document.createElement('div');
     body.className = 'attack-property-body';
     body.append(rows);
@@ -2020,7 +2031,7 @@ function createAttackSubmenuInfos(entite, attackDetails, { compact = true, attac
       root.replaceChildren(createAttackPropertyHeader(owner, selected, nature));
     } else root.replaceChildren(header);
     if (frag.childNodes.length) {
-      root.appendChild(grouped ? groupAttackPropertyRows(frag) : frag);
+      root.appendChild(grouped ? groupAttackPropertyRows(frag, getAttackNatureRules(selected)) : frag);
       if (detailsOpen) {
         const details = root.querySelector('.attack-critical-details');
         if (details) details.open = true;

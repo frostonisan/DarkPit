@@ -170,19 +170,18 @@ try {
     check(attributePictos.every(picto => picto && getComputedStyle(picto).backgroundImage !== 'none')
       && attributePictos.every(picto => picto.tagName !== 'IMG'),
     'Every attack attribute uses a CSS pictogram before its value');
-    const detailTitle = surface.querySelector('.attack-details .attack-more-details .attack-loot-name');
+    const detailTitle = surface.querySelector('.attack-details > .attack-heading .attack-loot-name');
     const attributeLabelColors = attackAttributes.map(row => getComputedStyle(row.querySelector('.attack-info-type')).color);
     check(attackAttributes.every(row => getComputedStyle(row.querySelector('.attack-info-type')).fontWeight === '400')
       && attributeLabelColors.every(color => color === 'rgb(232, 227, 216)')
-      && getComputedStyle(surface.querySelector('.attack-details .attack-target-value')).color === 'rgb(255, 232, 157)'
-      && getComputedStyle(surface.querySelector('.attack-details .attack-range-type')).color === 'rgb(255, 232, 157)'
-      && getComputedStyle(detailTitle).color === 'rgb(232, 227, 216)',
-    'Attack title and attribute labels stay neutral while target and range qualifications use gold');
+      && getComputedStyle(surface.querySelector('.attack-details .attack-target-value')).color === getComputedStyle(detailTitle).color
+      && getComputedStyle(surface.querySelector('.attack-details .attack-range-type')).color === getComputedStyle(detailTitle).color,
+    'Attribute labels remain neutral while title and qualifications share the light nature tint');
     const renderedAttackDefinitions = readAttackDefinitionsForEntity(entity);
     check([...surface.querySelectorAll('.attack-details--codex, .attack-browser-thumb')].every(container => {
       const attack = renderedAttackDefinitions.find(candidate => candidate.attackKey === container.dataset.attackKey);
       const title = container.querySelector(container.matches('.attack-details--codex')
-        ? '.attack-more-details .attack-loot-name' : '.attack-loot-name');
+        ? '.attack-heading .attack-loot-name' : '.attack-loot-name');
       return title.textContent.includes('sublime') === isAttackSublime(attack);
     }), 'Detail and multi-attack titles share the current sublime classification');
     check([...surface.querySelectorAll('.attack-details--codex, .attack-browser-thumb')].every(container => {
@@ -651,6 +650,16 @@ try {
       } }));
       const panel = ratioCodex.querySelector('.codex-attack-context .attack-critical-panel');
       const sheet = ratioCodex.querySelector('.attack-property-sheet');
+      const themedSheet = sheet.closest('.attack-sheet');
+      check(themedSheet.dataset.attackNature === getAttackNatureRules(attack).stat
+        && getComputedStyle(themedSheet).getPropertyValue('--attack-sheet-accent').trim()
+          === getComputedStyle(sheet).getPropertyValue('--property-accent').trim()
+        && getComputedStyle(themedSheet).borderTopColor
+          === getComputedStyle(sheet.querySelector('.attack-property-group')).borderTopColor
+        && [...sheet.querySelectorAll('.attack-property-body')].every(body => getComputedStyle(body).backgroundImage === 'none')
+        && sheet.querySelectorAll('.attack-property-heading > .attack-property-icon').length
+          === sheet.querySelectorAll('.attack-property-group').length,
+        `${label}: essence changes update the full sheet and panel frames from the shared nature palette`);
       const presentGroups = propertyOrder(sheet).split('|');
       check(sheet.dataset.attackNature === key
         && presentGroups.join('|') === ['nature', 'modifiers', 'criticals'].filter(group => presentGroups.includes(group)).join('|')
@@ -968,8 +977,8 @@ try {
     assert.equal(restored.directAttributes, 4, 'All four attack characteristics remain present');
     assert.ok(restored.framedMetrics, 'Critical statistics retain their original two-column cards');
     assert.equal(restored.leftTitle, 14);
-    assert.equal(restored.mainTitle, 14);
-    assert.ok(restored.values.every(size => size === 12), 'Compact typography remains consistent');
+    assert.ok(restored.mainTitle >= 16, 'Attack title leads the sheet');
+    assert.ok(restored.values.every(size => size === 12 || size === 18), 'Critical metrics stand out from effect row values');
     const compactLayout = await sheet.evaluate(root => {
       const card = root.closest('.section-attaques').querySelector('.attack-details--codex');
       const rect = node => node.getBoundingClientRect();
@@ -987,7 +996,10 @@ try {
     assert.ok(compactLayout.columns && compactLayout.separator === '1px' && compactLayout.activation && compactLayout.overflow <= 1,
       JSON.stringify({ viewport, compactLayout }));
     await page.screenshot({ path: `outputs/codex-attacks-tests/properties-piercing-${viewport.width}.png` });
-    if (viewport.width === 1812) await sheet.screenshot({ path: 'outputs/codex-attacks-tests/properties-piercing-panel.png' });
+    if (viewport.width === 1812) {
+      await sheet.screenshot({ path: 'outputs/codex-attacks-tests/properties-piercing-panel.png' });
+      await page.locator('.attack-sheet').screenshot({ path: 'outputs/codex-attacks-tests/attack-sheet-piercing.png' });
+    }
     const details = sheet.locator('.attack-critical-details');
     if (await details.count()) {
       await details.locator('summary').click();

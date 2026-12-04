@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.42.3-dev — 4 décembre 2026
+## Version actuelle : 0.93.42.4-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Fiches d’attaque : présentation et teintes de nature — 0.93.42.4-dev — 4 décembre 2026
+
+Le titre et l’activation surplombent le portrait et la maîtrise, les quatre
+caractéristiques, le DPS/HPS et les cinq durées en chevrons. Les onglets Effets,
+Umbras et Caractéristiques précèdent les panneaux encadrés Effet de nature,
+Modificateurs et Critiques. Le pictogramme de temps global utilise `picto-globalTime.svg`.
+Les accents des cadres, fonds et onglets reprennent la palette de la nature
+affichée et se mettent à jour lors du choix d’attaque ou d’un changement d’essence.
+Les valeurs, helpers et commandes existants sont conservés.
 
 ### Jauge de vie : zones manquantes côté HP — 0.93.42.3-dev — 4 décembre 2026
 
