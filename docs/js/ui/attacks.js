@@ -551,6 +551,18 @@ function createAdminAttackCardControls(owner, attack) {
   return controls;
 }
 
+function createAttackImageOrnament() {
+  const ornament = document.createElement('span');
+  ornament.className = 'attack-image-ornament';
+  ornament.setAttribute('aria-hidden', 'true');
+  for (const position of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
+    const corner = document.createElement('span');
+    corner.className = `attack-image-corner ${position}`;
+    ornament.appendChild(corner);
+  }
+  return ornament;
+}
+
 function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null, {
   showUmbraPanel = true,
   descriptionOnly = false,
@@ -624,17 +636,7 @@ function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null
   }
 
   attackImageFrame.appendChild(attackImg);
-  if (ornamentFrame) {
-    const ornament = document.createElement('span');
-    ornament.className = 'attack-image-ornament';
-    ornament.setAttribute('aria-hidden', 'true');
-    for (const position of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
-      const corner = document.createElement('span');
-      corner.className = `attack-image-corner ${position}`;
-      ornament.appendChild(corner);
-    }
-    attackImageFrame.appendChild(ornament);
-  }
+  if (ornamentFrame) attackImageFrame.appendChild(createAttackImageOrnament());
   attackImageFrame.appendChild(pictoTarget);
   if (detailPriorityBadge) attackImageFrame.appendChild(detailPriorityBadge);
   attackImgComplete.appendChild(attackImageFrame);
@@ -951,6 +953,7 @@ function createEntityAttackDisplay(entity, { presentation } = {}) {
     image.alt = attack.displayName || 'Attaque';
     image.draggable = false;
     thumbnail.append(image);
+    if (presentation === 'starter') thumbnail.append(createAttackImageOrnament());
     if (selectable) {
       thumbnail.type = 'button';
       thumbnail.setAttribute('aria-label', attack.displayName || 'Attaque');
