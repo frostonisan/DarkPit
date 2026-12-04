@@ -2,7 +2,7 @@ import { ItemDetails } from '../data/itemList.js';
 import { loadFromLocalStorage, saveToLocalStorage } from "../storage/gameStorage.js";
 import { generateUniqueID } from "../entities/runtime.js";
 import { getDisplayStatKey, normalizeStatKey } from "../entities/rules.js";
-import { POWER_RULES, evaluateItemPower, qualityFromPower, getPowerStatDefinition } from '../procedural/proc-bareme.js';
+import { POWER_RULES, evaluateItemPower, qualityFromPower, getPowerStatDefinition, isPowerCalculationAllowed } from '../procedural/proc-bareme.js';
 
 // Compatibility entry points used by item helpers and equipment.
 export const ITEM_POWER_BALANCE = POWER_RULES;
@@ -13,12 +13,12 @@ export function getItemStatPowerConfig(stat) {
     return { ...row, power: row.coefficient, level: row.rank };
 }
 export function applyItemPower(item) {
-    if (!item || typeof item !== 'object') return item;
+    if (!item || typeof item !== 'object' || !isPowerCalculationAllowed()) return item;
     const result = evaluateItemPower(item);
     item.power = result.score;
     item.powerQuality = result.quality;
     if (item.itemQuality == null && !Number.isFinite(item.generatedPowerQuality)) {
-        item.generatedPowerQuality = evaluateItemPower(item, { fullReserve: true }).quality;
+        item.generatedPowerQuality = result.quality;
     }
     Object.defineProperty(item, 'powerDetails', {
         value: result, enumerable: false, configurable: true, writable: true,

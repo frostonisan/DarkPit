@@ -3401,12 +3401,14 @@ export function buildPowerUncertaintyHelper(rates, { roundPower }) {
 export function buildPowerBreakdownHelper(result, context) {
   const { roundPower, powerLabels, metadata, describePowerUncertainty, TACTICAL_RULES } = context;
   if (!result) return [];
+  if (result.deferred) return [result.reason];
   const lines = [
     `Power : ${roundPower(result.score)}`,
-    `Niveau équivalent : ${result.equivalentLevel}`,
+    `Niveau indicatif : ${result.equivalentLevel} (conversion du barème)`,
     `Bonus : ${result.positiveScore} ; malus : ${result.negativeScore}`,
     `Barème provisoire v${result.version}`,
   ];
+  if (result.incomplete) lines.push('Prix incomplet : propriétés à tarifer avant utilisation pour la génération.');
   if (result.categories) lines.push(`Attaque : ${result.categories.attack} ; défense : ${result.categories.defense} ; utilitaire : ${result.categories.utility}`);
   for (const detail of result.details || []) {
     if (detail.tactical) {
@@ -3415,11 +3417,15 @@ export function buildPowerBreakdownHelper(result, context) {
       for (const path of row.sources) lines.push(`  Source : ${path.join(' > ')}`);
       continue;
     }
-    const label = powerLabels[detail.stat] || metadata.get(detail.stat)?.name || detail.stat;
+    const label = detail.label || powerLabels[detail.stat] || metadata.get(detail.stat)?.name || detail.stat;
     const quantity = roundPower(detail.quantity);
     const unit = detail.unit === 'percent' ? ' %' : '';
-    const fallback = detail.fallback ? ` [repli : ${(detail.path || []).join(' > ')}]` : '';
-    lines.push(`${label} : ${quantity}${unit} × ${roundPower(detail.coefficient)} = ${roundPower(detail.score)}${fallback}`);
+    const fallback = detail.fallback ? ` [tarif incomplet : ${(detail.path || []).join(' > ')}]` : '';
+    lines.push(`${label} : ${detail.calculation || `${quantity}${unit} × ${roundPower(detail.coefficient)}`} = ${roundPower(detail.score)}${fallback}`);
+    if (detail.sources?.length > 1) {
+      const labels = { base: 'Base', level: 'Niveaux', adminLevel: 'Niveaux admin', archetype: 'Archétype', statLeveled: 'Progression' };
+      lines.push(`  Sources : ${detail.sources.map(source => `${labels[source.source] || source.source} ${roundPower(source.quantity)}`).join(' + ')}`);
+    }
     if (detail.breakdown) lines.push(...buildPowerBreakdownHelper(detail.breakdown, context).map(line => `  ${line}`));
   }
   if (result.rates) {

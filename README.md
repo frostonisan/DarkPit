@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.54.1-dev — 4 décembre 2026
+## Version actuelle : 0.94.0-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,31 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Power : barème indépendant et export de partie — 0.94.0-dev — 4 décembre 2026
+
+Le fichier `docs/js/data/powerBareme.js` centralise les tarifs : déblocage puis
+valeur par point pour les 27 Umbras et 91 statistiques, variantes renforcées
+comprises, prix des objets, des effets et des 20 attaques du catalogue.
+Modifier une valeur puis recharger le jeu suffit. Par exemple, Fureur sanguinaire
+utilise `deblocage: 500, valeur_par_point: 5` ; mettre le déblocage à 100 donnera
+150 Power pour 10 points. Une quantité nulle ne paie aucun déblocage.
+
+L’entité additionne ses sources propres, ses attaques et ses équipements ; les
+gains dérivés des Umbras et les bonus d’équipement ne sont pas recomptés dans les
+statistiques. Chaque équipement conserve son prix nominal, usure et consommation
+comprises. Les attaques ont un prix indépendant du porteur ; une variante est
+comparée à sa définition sur un profil fixe, sans synergie avec l’entité.
+L’exemple PP 10 + 5, PP+ 4, Vigueur 5 vaut **747 Power**, hors autres propriétés.
+
+Les lignes administrateur affichent leur détail au survol. Aucun calcul Power ni
+rafraîchissement périodique ne s’exécute pendant un combat, reprise comprise.
+Le bouton **Télécharger Power de la partie** produit `PowerPartie.json` hors combat :
+barème, entités, attaques, équipements et objets conservés dans la partie, sources,
+totaux par armée et propriétés sans tarif. Objets et attaques sont déjà inclus
+dans leur entité ; aucun grand total entre armées ne les additionne deux fois.
+Les prix restent des conventions d’équilibrage. Les niveaux indicatifs et seuils
+de qualité ne remplacent pas la génération actuelle de difficulté.
 
 ### Choix d’entité : cadre des attaques — 0.93.54.1-dev — 4 décembre 2026
 

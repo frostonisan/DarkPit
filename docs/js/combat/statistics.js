@@ -1,3 +1,5 @@
+import { evaluateAttackComponents, evaluateIndependentAttackPower } from '../procedural/powerAttack.js';
+import { previewAttackEffects } from './effectParameters.js';
 import { reportAttackDamage, presentDodgeResult, presentIndestructibilityResult, presentEsoterismResult,
   presentEsoterismInactive, reportCriticalRoll, reportConsumedCriticalBoost, presentExecutionImpact,
   presentBrokenSpell, showResilienceCancellation } from "../rendering/damageFeedback.js";
@@ -20,7 +22,7 @@ import { balanceData, easeOutPowerRatio, roundBalance } from "../data/balanceDat
 import { isUmbraRestricted, POWER_RULES, evaluateActionRates, evaluateEntityPower, buildPowerAction,
   readOwnedPowerAttacks, getProfanationTemplate, summarizePowerSamples, createPowerRandom, getPowerStatDefinition,
   evaluateEncounterPower, TACTICAL_RULES, collectTacticalConsequences, evaluateTacticalPower,
-  evaluateAttackPowerFromRates } from "../procedural/proc-bareme.js";
+  evaluateAttackPowerFromRates, POWER_BAREME, isPowerCalculationAllowed, deferredPower } from "../procedural/proc-bareme.js";
 import { getAttackEffectHandler } from "./vitals.js";
 import { inheritSummonEssences } from "./summons.js";
 import { buildReverseArchetypePlan, getAutoReverseArchetypeCandidates } from "../entities/archetypes.js";
@@ -1276,7 +1278,7 @@ const profanationPowerSamples = new Map();
 
 export function getPowerConfigurationSignature() {
   const seen = new WeakSet();
-  return JSON.stringify([POWER_RULES, TACTICAL_RULES, powerAttackCatalog, attackEffects,
+  return JSON.stringify([POWER_BAREME, TACTICAL_RULES, powerAttackCatalog, attackEffects,
     attackEffects.map(effect => {
       const handler = getAttackEffectHandler(effect.effectName) || getAttackEffectHandler(effect.effectName, { self: true });
       return [handler?.tacticalConsequence, handler?.tacticalEffects, handler?.tacticalScope, handler?.tacticalMechanics];
@@ -1298,7 +1300,7 @@ function estimateProfanationPowerRates(entity, attack, context) {
     return { dps: 0, hps: 0, nonRatePower: 0, inheritedTacticalPower: 0, samples: 0, level, incomplete: true,
       convention: POWER_RATE_HELPER_TEXT.summonLimit };
   }
-  const key = `${getPowerConfigurationSignature()}:${definitionKey}`;
+  const key = `${isPowerCalculationAllowed() ? getPowerConfigurationSignature() : 'rates-only'}:${definitionKey}`;
   if (profanationPowerSamples.has(key)) return profanationPowerSamples.get(key);
   const candidates = level > 1 ? getAutoReverseArchetypeCandidates(template, level - 1) : [];
   const samples = (candidates.length ? candidates : [null]).map(archetype => {
@@ -1312,7 +1314,7 @@ function estimateProfanationPowerRates(entity, attack, context) {
     const projected = projectEntityForPower(clone);
     const rates = calculateEntityRates(projected, { depth: context.depth + 1,
       path: [...context.path, definitionKey], budget: context.budget });
-    const own = evaluateEntityPower(projected);
+    const own = isPowerCalculationAllowed() ? evaluateEntityPower(projected) : { details: [] };
     const nonRatePower = own.details.filter(row => row.unit !== 'premium').reduce((sum, row) => sum + row.score, 0);
     const fixedPower = own.details.filter(row => row.unit === 'premium').reduce((sum, row) => sum + row.score, 0);
     return { ...rates, archetype: archetype || 'egare',
@@ -1378,8 +1380,8 @@ export function calculateEntityRates(entity, { depth = 0, path = [], budget = { 
       const { effective } = getEffectiveAttackTimings(attack, view);
       const action = buildPowerAction(attack, rate, effective, getSafe(view, 'speed', 1000), getAttackResolutionFlags(attack));
       action.order = index;
-      const collected = collectTacticalConsequences(attack, { effects: attackEffects, mechanicFor: getAttackEffectHandler,
-        inferred: inferredAttackConsequences(attack, rate), source: action.key });
+      const collected = isPowerCalculationAllowed() ? collectTacticalConsequences(attack, { effects: attackEffects, mechanicFor: getAttackEffectHandler,
+        inferred: inferredAttackConsequences(attack, rate), source: action.key }) : { rows: [], diagnostics: [], incomplete: false };
       tacticalResults.set(action.key, collected);
       const effects = normArr(attack.effets);
       if (effects.includes('rez')) resurrectionCount++;
@@ -1422,7 +1424,7 @@ export function calculateEntityRates(entity, { depth = 0, path = [], budget = { 
   const tactical = { floor: 0, bonus: 0, rows: [], diagnostics: [], incomplete: false };
   let summonNonRatePower = 0;
   let inheritedTacticalPower = 0;
-  for (const action of actions) {
+  for (const action of isPowerCalculationAllowed() ? actions : []) {
     const contribution = result.actions.find(entry => entry.key === action.key) || {};
     const nonRatePower = (action.summon?.nonRatePower || 0) * (contribution.summonPresence || 0);
     summonNonRatePower += nonRatePower;
@@ -1432,7 +1434,7 @@ export function calculateEntityRates(entity, { depth = 0, path = [], budget = { 
       summon: (contribution.summonDps || 0) * POWER_RULES.dpsCoefficient
         + (contribution.summonHps || 0) * POWER_RULES.hpsCoefficient + nonRatePower };
     basis.attack = basis.damage + basis.healing + basis.summon;
-    const evaluated = evaluateTacticalPower(tacticalResults.get(action.key), basis, { covered: ['dps', 'hps'] });
+    const evaluated = isPowerCalculationAllowed() ? evaluateTacticalPower(tacticalResults.get(action.key), basis, { covered: ['dps', 'hps'] }) : { floor: 0, bonus: 0, rows: [], diagnostics: [], incomplete: false };
     tactical.floor += evaluated.floor;
     tactical.bonus += evaluated.bonus;
     tactical.rows.push(...evaluated.rows);
@@ -1447,21 +1449,35 @@ export function calculateEntityRates(entity, { depth = 0, path = [], budget = { 
 }
 
 export function calculateEntityPower(entity, { equipment = null } = {}) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
   const ownedIds = new Set(Object.values(entity?.stuff || {}).flat().filter(id => typeof id === 'string'));
   const equipped = (equipment || loadEquippedItems()).filter(item => ownedIds.has(item?.equippedId));
-  const rates = calculateEntityRates(entity);
-  const intrinsicEntity = entity.baseStats ? projectEntityForPower(entity) : entity;
-  rates.intrinsic = calculateEntityRates(intrinsicEntity);
-  return evaluateEntityPower(entity, { equipment: equipped, rates });
+  const attacks = readOwnedPowerAttacks(entity, powerAttackCatalog).map(attack => ({ attack, power: calculateAttackPower(attack) }));
+  return evaluateEntityPower(entity, { equipment: equipped, attacks });
 }
 
-export function calculateAttackPower(attack, entity) {
-  const projected = { ...entity, attackDetails: [attack] };
-  const rates = calculateEntityRates(projected);
-  return evaluateAttackPowerFromRates(rates);
+export function calculateAttackPower(attack) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
+  const reference = { stats: Object.fromEntries(stats.map(stat => [normalizeStatKey(stat.key), 0])) };
+  Object.assign(reference.stats, POWER_BAREME.attaque_reference);
+  reference.stats.HP = { current: POWER_BAREME.attaque_reference.HP, max: POWER_BAREME.attaque_reference.HP };
+  const measure = original => {
+    const copy = structuredClone(original);
+    initializeAttackPowerRatios(copy, { random: createPowerRandom(copy.functionName || 'power-reference') });
+    const direct = { ...copy, effets: ['none'], selfEffects: [], resolvedEffects: [], resolvedSelfEffects: [] };
+    return evaluateAttackComponents(copy, {
+      dps: calculateDirectAttackDps(direct, reference)?.dps || 0,
+      hps: calculateDirectAttackHps(direct, reference)?.hps || 0,
+      effects: previewAttackEffects(copy, reference), selfEffects: previewAttackEffects(copy, reference, true),
+      nature: getAttackNatureRules(copy), flags: getAttackResolutionFlags(copy),
+    });
+  };
+  const template = powerAttackCatalog.find(row => row.functionName === attack.functionName);
+  return evaluateIndependentAttackPower(attack, measure(attack), template ? measure(template) : null);
 }
 
 export function calculateArmyPower(army = []) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
   const equipment = loadEquippedItems();
   return evaluateEncounterPower(army.map(entity => ({ entity, power: calculateEntityPower(entity, { equipment }) })));
 }

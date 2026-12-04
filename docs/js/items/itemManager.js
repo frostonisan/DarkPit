@@ -1,3 +1,4 @@
+import { isPowerCalculationAllowed } from '../procedural/proc-bareme.js';
 import { overlayBounds, overlayRect } from '../ui/viewport.js';
 import { clockNow, isCombatInteractionBlocked, trackCombatAction, notifyCombatAction } from "../combat/clock.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
@@ -77,13 +78,14 @@ export function createItemPowerValue(item) {
   value.dataset.adminPower = 'item-value';
   value.dataset.refreshPower = 'true';
   value._refreshPower = () => {
-    value.hidden = !isAdminMode();
-    if (value.hidden) return;
+    value.hidden = !isAdminMode() || (!isPowerCalculationAllowed() && !value._powerResult);
+    if (value.hidden || !isPowerCalculationAllowed()) return;
     const live = readCurrentPowerItem(item);
     const result = cachedDisplayPower(value, 'item', live, () => calculateItemPower(live));
-    const text = formatStuffNumber(result.score);
+    const text = `Power : ${formatStuffNumber(result.score)}${result.incomplete ? ' *' : ''}`;
     if (value.textContent !== text) value.textContent = text;
-    value.setAttribute('aria-label', `Power : ${value.textContent}`);
+    value.setAttribute('aria-label', value.textContent);
+    value.title = getPowerBreakdownLines(result).join('\n');
   };
   value._refreshPower();
   schedulePowerRefresh();
@@ -2010,8 +2012,8 @@ function createItemPowerDebugBlock(item) {
   const content = document.createElement('pre');
   line.append(heading, content);
   line._refreshPower = () => {
-    line.hidden = !isAdminMode();
-    if (line.hidden) return;
+    line.hidden = !isAdminMode() || (!isPowerCalculationAllowed() && !line._powerResult);
+    if (line.hidden || !isPowerCalculationAllowed()) return;
     const live = readCurrentPowerItem(item);
     const result = cachedDisplayPower(line, 'item', live, () => calculateItemPower(live));
     const title = `Power : ${formatStuffNumber(result.score)} · Niveau équivalent ${result.equivalentLevel}`;

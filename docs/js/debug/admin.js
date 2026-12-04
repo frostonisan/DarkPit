@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.93.54.1-dev';
+export const GAME_VERSION = '0.94.0-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { ENTITY_SIZE_OPTIONS, entitySizeInCells, setEntitySizeInCells, planEntityPlacements, releaseEntityFootprint, hexCoordonne, syncEntityFootprints } from "../board/controller.js";
@@ -3157,6 +3157,21 @@ window.onload = function() {
 };
 
 export function JsonInfosDL() {
+    const sessionPower = document.getElementById('downloadSessionPower');
+    sessionPower?.addEventListener('click', async () => {
+        if (!isAdminMode() || sessionPower.dataset.exporting) return;
+        sessionPower.dataset.exporting = 'true';
+        sessionPower.disabled = true;
+        try {
+            const { createSessionPowerReport } = await import('../procedural/powerReport.js');
+            if (isAdminMode()) downloadAdminJson('PowerPartie.json', { gameVersion: GAME_VERSION, ...createSessionPowerReport() });
+        } catch (error) {
+            window.alert(error.message || 'Impossible de télécharger le détail Power.');
+        } finally {
+            delete sessionPower.dataset.exporting;
+            sessionPower.disabled = !isAdminMode();
+        }
+    });
     for (const side of ['A', 'B']) {
         const button = document.getElementById(`PowerArmy${side}`);
         button?.addEventListener('click', async () => {
@@ -3586,6 +3601,7 @@ export function AdminButtons() {
         { id: 'downloadArmyB', label: 'Télécharger Armée B' },
         { id: 'PowerArmyA', label: 'PowerArmyA' },
         { id: 'PowerArmyB', label: 'PowerArmyB' },
+        { id: 'downloadSessionPower', label: 'Télécharger Power de la partie' },
         { id: 'downloadItems', label: 'Télécharger Items' },
         { id: 'downloadChestLoot', label: 'Télécharger Coffres / Loot' },
         { id: 'downloadEntityLoot', label: 'Télécharger Entity Loot' },

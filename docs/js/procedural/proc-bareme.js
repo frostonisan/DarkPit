@@ -1,52 +1,32 @@
 import { POWER_HELPER_LABELS, buildPowerUncertaintyHelper, buildPowerBreakdownHelper } from '../data/helpers.js';
 import { stats as definitions } from '../data/statsData.js';
 import { balanceData } from '../data/balanceData.js';
-import { getStuffResourceStocks } from '../items/resourceStocks.js';
+import { POWER_BAREME } from '../data/powerBareme.js';
+export { POWER_BAREME };
 
 // This module is pure: evaluation never creates items, restores pools or saves.
+// Compatibility settings for the independent rate preview; all Power prices
+// come from the editable tariff. No fallback price is invented for unknown data.
 export const POWER_RULES = {
-  version: 2,
-  percentMultiplier: 10,
-  unknownCoefficient: 10,
-  pointsPerLevel: 100,
-  maxLevel: 250,
-  maxDepth: 8,
-  rateActions: 100,
-  maxRateActions: 10000,
-  minimumHorizonMs: 60000,
-  dpsCoefficient: 10,
-  hpsCoefficient: 10,
-  unitScales: { speed: 0.001, cooldownTime: 0.001, preparationTime: 0.001, executionTime: 0.001, projectileTime: 0.001, recuperationTime: 0.001 },
-  premiums: {
-    equipment: 10,
-    additionalAttack: 10,
-    umbra2: 10,
-    umbra3: 10,
-    fadedLife: 10,
-    extraLife: 10,
-    eternalLife: 10,
-    resurrectionItem: 10,
-    resurrectionSpell: 10,
-  },
-  tierCoefficients: { 1: 3, 2: 12, 3: 27 },
-  qualityByPower: [0, 6, 14, 28, 48, 80, 120],
-  lowerIsBetter: ['speed', 'weight', 'cooldownTime', 'preparationTime', 'executionTime', 'projectileTime', 'recuperationTime'],
-  coefficients: {
-    strength: 20, agility: 20, intelligence: 20, will: 20,
-    HP: 1, armor: 4, physicalDamage: 1, magicalDamage: 1, piercingDamage: 1,
-    physicalPen: 4, magicalPen: 4, physicalResistance: 4, magicalResistance: 4,
-    velocity: 4, dodge: 4, speed: 4, weight: 12, hybridalDamage: 4,
-    extraLife: 30, fadedLife: 16, eternalLife: 40, rangeAttack: 16,
-    lifesteal: 16, charge: 45, weaponOrfevre: 9, weaponCollector: 9,
-    bloodThirsty: 9, trailer: 9, marathon: 9, hpBattleRegen: 9, dayHpRegen: 2,
-    shift: 9, bloodFuryExecutionChance: 9, bloodFuryExecutionDamage: 9,
-    bloodFuryTargetThreshold: 9, cooldownTime: 4, preparationTime: 4,
-    executionTime: 4, projectileTime: 4, recuperationTime: 4,
-    attackCooldownReduc: 4, attackPreparationReduc: 4, attackExecutionReduc: 4,
-    attackRecoveryReduc: 4, attackProjectileSpeed: 4,
-    heal: 1, damage: 1, battleSlotBonus: 10, bagSlotBonus: 10,
-  },
+  get version() { return POWER_BAREME.version; },
+  get pointsPerLevel() { return POWER_BAREME.conversion.points_par_niveau; },
+  get maxLevel() { return POWER_BAREME.conversion.niveau_max; },
+  get qualityByPower() { return POWER_BAREME.conversion.qualites; },
+  get dpsCoefficient() { return POWER_BAREME.attaque_nouvelle.valeur_par_DPS; },
+  get hpsCoefficient() { return POWER_BAREME.attaque_nouvelle.valeur_par_HPS; },
+  maxDepth: 8, rateActions: 100, maxRateActions: 10000, minimumHorizonMs: 60000,
+  unknownCoefficient: 0, premiums: { additionalAttack: 0 },
 };
+
+// Set synchronously by the existing battle lifecycle, including restored fights.
+// Deferred results never masquerade as zero Power and are never persisted.
+let powerCombatActive = false;
+export function setPowerCombatActive(active) { powerCombatActive = !!active; }
+export function isPowerCalculationAllowed() { return !powerCombatActive; }
+export function deferredPower() {
+  return { score: null, details: [], fallbacks: [], deferred: true, incomplete: true,
+    eligibleForGeneration: false, reason: 'Calcul Power suspendu pendant le combat.' };
+}
 
 // Reglage : floor = points fixes hors multiplicateur ; coefficient = bonus additif.
 // Exemple : 100 points quantitatifs, socle 50, coefficient 0.25 => 175 points.
@@ -173,6 +153,7 @@ export function collectTacticalConsequences(root = {}, { effects = [], mechanicF
 }
 
 export function evaluateTacticalPower(collected, basis = {}, { covered = [] } = {}) {
+  if (!isPowerCalculationAllowed()) return { ...deferredPower(), floor: 0, bonus: 0, rows: [], diagnostics: [] };
   const diagnostics = [...collected.diagnostics];
   const coveredSet = new Set(covered);
   const rows = collected.rows.map(row => {
@@ -233,46 +214,28 @@ export function filterRestrictedUmbras(entity, values) {
   return result;
 }
 
-export function getPowerStatDefinition(stat, hints = {}, visited = new Set()) {
+export function getPowerStatDefinition(stat, hints = {}) {
   const key = powerStatKey(stat);
-  const meta = metadata.get(key) || hints;
-  const rank = Number(String(meta.type || '').split('-').pop()) || Number(meta.rank) || 0;
+  const meta = metadata.get(key) || metadata.get(key.replace(/Plus$/, '')) || hints;
+  const tariff = own(POWER_BAREME.umbras, key) ? POWER_BAREME.umbras[key]
+    : own(POWER_BAREME.statistiques, key) ? POWER_BAREME.statistiques[key] : null;
+  const valid = tariff && Number.isFinite(tariff.valeur_par_point) && tariff.valeur_par_point >= 0
+    && Number.isFinite(tariff.deblocage) && tariff.deblocage >= 0;
+  const excluded = POWER_BAREME.champs_derives_exclus.includes(key);
+  const rank = Number(String(meta.type || '').split('-').pop()) || 0;
   const category = String(meta.type || '').startsWith('defense') || ['HP', 'armor', 'physicalResistance', 'magicalResistance', 'dodge'].includes(key) ? 'defense'
     : String(meta.type || '').startsWith('attaque') || ['physicalDamage', 'magicalDamage', 'piercingDamage', 'physicalPen', 'magicalPen'].includes(key) ? 'attack' : 'utility';
-  const attribute = powerStatKey(meta.attribut || meta.attribute || '');
-  const common = { stat: key, rank, category, attribute, nature: meta.nature || 'statistic' };
-  if (own(POWER_RULES.coefficients, key)) {
-    return { ...common, coefficient: POWER_RULES.coefficients[key], path: [key], fallback: false };
-  }
-  if (meta.nature === 'umbra' && POWER_RULES.tierCoefficients[rank]) {
-    return { ...common, coefficient: POWER_RULES.tierCoefficients[rank], path: [key, `umbra-${rank}`], fallback: false };
-  }
-  if (visited.has(key) || visited.size >= POWER_RULES.maxDepth) {
-    return { ...common, coefficient: POWER_RULES.unknownCoefficient, path: [key, 'bounded-fallback'], fallback: true };
-  }
-  visited.add(key);
-  const generated = Object.entries(balanceData.generatedUmbraStats?.sources || {})
-    .find(([, entry]) => powerStatKey(entry.target) === key);
-  const source = meta.sourceStat || meta.parentStat;
-  if (source) {
-    const parent = getPowerStatDefinition(source, {}, visited);
-    const conversion = Math.max(0, powerNumber(meta.powerConversion, 1));
-    return { ...common, coefficient: parent.coefficient * conversion, path: [key, ...parent.path], fallback: true };
-  }
-  const parentAttribute = attribute || powerStatKey(generated?.[1]?.attribute);
-  if (parentAttribute && own(POWER_RULES.coefficients, parentAttribute)) {
-    // A lineage identifies a family, not a one-for-one conversion of units.
-    const coefficient = POWER_RULES.tierCoefficients[rank] || POWER_RULES.unknownCoefficient;
-    return { ...common, attribute: parentAttribute, coefficient,
-      path: [key, ...(generated ? [generated[0]] : []), parentAttribute, 'family-tariff'], fallback: true };
-  }
-  return { ...common, coefficient: POWER_RULES.unknownCoefficient, path: [key, 'unclassified'], fallback: true };
+  return { stat: key, rank, category, nature: meta.nature || 'statistic',
+    coefficient: valid ? tariff.valeur_par_point : 0, unlock: valid ? tariff.deblocage : 0,
+    label: tariff?.nom || meta.name || key, excluded,
+    fallback: !excluded && (!valid || tariff.eligible_generation === false),
+    path: [key, excluded ? 'derive-non-recompte' : !tariff ? 'non-tarife' : tariff.statut || 'bareme'] };
 }
 
 function valuesByUnit(value, stat, mode) {
   if (!value || typeof value !== 'object') return [{ unit: mode, quantity: powerNumber(value) }];
   if (own(value, 'current') || own(value, 'max')) {
-    const amount = stat === 'armor' ? value.current : value.max ?? value.current;
+    const amount = value.max ?? value.current;
     return [{ unit: 'flat', quantity: powerNumber(amount) }];
   }
   return ['flat', 'percent'].filter(unit => own(value, unit))
@@ -289,7 +252,7 @@ export function normalizePowerEffects(effects = []) {
     for (const [rawKey, value] of entries) {
       if (!rawKey) continue;
       const stat = powerStatKey(rawKey);
-      const mode = effect.mode === 'percent' || effect.valueType === 'percent' || effect.percent === true ? 'percent' : 'flat';
+      const mode = effect.mode === 'speed-percent' ? 'speed-percent' : effect.mode === 'percent' || effect.valueType === 'percent' || effect.percent === true ? 'percent' : 'flat';
       for (const entry of valuesByUnit(value, stat, mode)) {
         const quantity = type === 'stat-malus' ? -Math.abs(entry.quantity) : entry.quantity;
         const condition = JSON.stringify([effect.condition ?? null, effect.trigger ?? null, effect.duration ?? effect.effectDuration ?? null,
@@ -297,7 +260,7 @@ export function normalizePowerEffects(effects = []) {
         const id = JSON.stringify([stat, entry.unit, condition]);
         const group = groups.get(id) || { stat, unit: entry.unit, quantity: 0, hints: effect, condition, sources: [] };
         group.quantity += quantity;
-        group.sources.push(type);
+        group.sources.push({ type, source: effect.source || 'propriete', quantity, unit: entry.unit });
         groups.set(id, group);
       }
     }
@@ -310,31 +273,49 @@ function premiumDetail(stat, score, source = stat) {
     score, category: 'utility', fallback: false, path: [source], iterations: 1 };
 }
 
-export function evaluatePowerEffects(effects, { premiums = true } = {}) {
-  const details = normalizePowerEffects(effects).map(entry => {
+export function evaluatePowerEffects(effects) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
+  const unlocked = new Set();
+  const details = normalizePowerEffects(effects).flatMap(entry => {
     const definition = getPowerStatDefinition(entry.stat, entry.hints);
-    const sign = POWER_RULES.lowerIsBetter.includes(entry.stat) ? -1 : 1;
-    const coefficient = definition.coefficient * (entry.unit === 'percent' ? POWER_RULES.percentMultiplier : POWER_RULES.unitScales[entry.stat] ?? 1);
-    return { ...definition, ...entry, kind: definition.nature, coefficient, power: coefficient,
-      score: roundPower(entry.quantity * coefficient * sign), iterations: 1 };
-  });
-  if (premiums) {
-    const granted = new Set();
-    for (const detail of [...details]) {
-      if (detail.quantity <= 0 || detail.unit === 'percent' || granted.has(detail.stat)) continue;
-      let premium;
-      if (detail.nature === 'umbra' && detail.hints?.grantsUmbra !== false && detail.rank >= 2) premium = POWER_RULES.premiums[`umbra${detail.rank}`];
-      if (own(POWER_RULES.premiums, detail.stat)) premium = POWER_RULES.premiums[detail.stat];
-      if (premium !== undefined) {
-        details.push(premiumDetail(`${detail.stat}:access`, premium, detail.stat));
-        granted.add(detail.stat);
+    if (definition.excluded) return [];
+    let quantity = entry.quantity;
+    let fallback = definition.fallback;
+    if (entry.stat === 'speed') {
+      // Positive quoted speed points mean a faster frequency. The engine's
+      // signed millisecond and relative-delay modifiers use the fixed reference.
+      const delay = entry.unit === 'speed-percent' ? null : entry.unit === 'percent'
+        ? POWER_BAREME.references.speed * (1 + quantity / 100) : POWER_BAREME.references.speed + quantity;
+      if (delay !== null) {
+        fallback ||= !(delay > 0);
+        quantity = delay > 0 ? (POWER_BAREME.references.speed / delay - 1) * 100 : 0;
       }
+    } else if (entry.unit === 'percent') {
+      const reference = own(POWER_BAREME.references, entry.stat) ? POWER_BAREME.references[entry.stat] : null;
+      fallback ||= !Number.isFinite(reference);
+      quantity *= Number.isFinite(reference) ? reference / 100 : 0;
     }
-  }
+    if (entry.stat === 'weight') quantity = -quantity;
+    const unlock = quantity > 0 && !unlocked.has(entry.stat) ? definition.unlock : 0;
+    if (quantity > 0) unlocked.add(entry.stat);
+    const coefficient = definition.coefficient;
+    return [{ ...definition, ...entry, quantity: roundPower(quantity), rawQuantity: entry.quantity,
+      kind: definition.nature, coefficient, power: coefficient, unlock,
+      score: roundPower(unlock + quantity * coefficient), fallback,
+      calculation: `${unlock} + ${roundPower(quantity)} × ${coefficient}`, iterations: 1 }];
+  });
   return finishPower(details);
 }
 
+export function pricedPowerLine(stat, quantity, tariff, extra = {}) {
+  const unlock = quantity > 0 ? powerNumber(tariff?.deblocage ?? tariff?.valeur_fixe) : 0;
+  const coefficient = powerNumber(tariff?.valeur_par_point);
+  return { ...premiumDetail(stat, unlock + quantity * coefficient), quantity, coefficient, unlock,
+    label: tariff?.nom || stat, calculation: `${unlock} + ${roundPower(quantity)} × ${coefficient}`, ...extra };
+}
+
 export function finishPower(details, extra = {}) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
   const exact = details.reduce((sum, row) => sum + row.score, 0);
   const valued = details.filter(row => row.stat !== 'rounding' && row.stat !== 'scoreCap');
   const positiveScore = integerPower(valued.reduce((sum, row) => sum + (row.breakdown?.positiveScore ?? Math.max(0, row.score)), 0));
@@ -343,10 +324,12 @@ export function finishPower(details, extra = {}) {
   const score = integerPower(exact);
   const correction = score - details.reduce((sum, row) => sum + row.score, 0);
   if (correction) details.push({ ...premiumDetail(Math.abs(exact) > TACTICAL_RULES.maxScore ? 'scoreCap' : 'rounding', correction) });
+  const fallbacks = details.flatMap(row => row.breakdown?.fallbacks || (row.fallback ? [{ stat: row.stat, path: row.path }] : []));
   return {
+    incomplete: fallbacks.length > 0, eligibleForGeneration: fallbacks.length === 0,
     version: POWER_RULES.version, score, positiveScore, negativeScore, details,
     quality: qualityFromPower(score), equivalentLevel: equivalentPowerLevel(score),
-    provisional: true, fallbacks: details.flatMap(row => row.breakdown?.fallbacks || (row.fallback ? [{ stat: row.stat, path: row.path }] : [])),
+    provisional: true, fallbacks,
     categories: groupPowerByCategory(details), negativeDiscount: 0, lineMixMultiplier: 1,
     saturated: Math.abs(exact) > TACTICAL_RULES.maxScore, ...extra,
   };
@@ -363,127 +346,104 @@ export function qualityFromPower(score) {
 export function getScoredItemQuality(item, result = null) {
   if (item?.itemQuality !== undefined && item?.itemQuality !== null && Number.isFinite(Number(item.itemQuality))) return Number(item.itemQuality);
   if (Number.isFinite(item?.generatedPowerQuality)) return item.generatedPowerQuality;
+  if (!isPowerCalculationAllowed()) return Number.isFinite(item?.powerQuality) ? item.powerQuality : 0;
   return (result || evaluateItemPower(item)).quality;
 }
 
-export function evaluateItemPower(item = {}, { fullReserve = false } = {}) {
+export function evaluateItemPower(item = {}) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
   const effects = (Array.isArray(item.Stuffeffets) ? item.Stuffeffets : []).flatMap(effect =>
     effect?.stats && typeof effect.stats === 'object'
       ? Object.entries(effect.stats).map(([stat, value]) => ({ ...effect, stats: undefined, stat, value })) : [effect]).filter(Boolean);
-  const armorEntries = effects.filter(effect => effect.type === 'stat-buff' && powerStatKey(effect.stat) === 'armor');
-  const stocks = getStuffResourceStocks(item);
-  const remaining = effects.filter(effect => !armorEntries.includes(effect)).flatMap(effect => {
-    if (effect.type !== 'stat-buff') return [effect];
-    if (effect.stat === 'fadedLife' && stocks.fadedLife && powerNumber(effect.value?.current ?? effect.value?.max ?? effect.value?.flat ?? effect.value) > 0) return [];
-    if (['extraLife', 'eternalLife'].includes(effect.stat) && stocks[effect.stat]) return [];
+  const details = [];
+  const permanent = [];
+  const types = POWER_BAREME.types_objets;
+  const add = (stat, q, tariff) => { if (q) details.push(pricedPowerLine(stat, q, tariff)); };
+  for (const effect of effects) {
     if (effect.stat === 'shift' && effect.value && typeof effect.value === 'object' && 'current' in effect.value) {
-      return [{ ...effect, value: effect.value.max || 0 }];
+      add('movementCharges', powerNumber(effect.value.current), types.charge_deplacement_ponctuelle);
+      permanent.push({ ...effect, value: powerNumber(effect.value.max) });
+    } else if (effect.stat === 'fadedLife') {
+      permanent.push({ ...effect, value: effect.value?.current ?? effect.value?.max ?? effect.value?.flat ?? effect.value });
+    } else permanent.push(effect);
+    if (effect.stat === 'extraLife') {
+      const q = powerNumber(effect.value?.max ?? effect.value?.flat ?? effect.value);
+      const rule = types.recharge_vie_supplementaire;
+      const days = Math.max(1, powerNumber(effect.rechargeDays, 3));
+      add('rechargeExtraLife', q * Math.max(0, rule.reference_jours - days), { valeur_par_point: rule.valeur_par_jour_gagne_par_vie });
     }
-    return [effect];
-  });
-  for (const [stat, stock] of Object.entries(stocks)) {
-    remaining.push({ type: 'stat', stat, value: fullReserve ? stock.max : stock.current });
+    if (!effect.stat && !effect.umbra && !effect.umbraKey && effect.type !== 'none')
+      details.push({ ...premiumDetail(effect.type || 'unknown-effect', 0), fallback: true, path: ['objet', 'non-tarife'] });
   }
-  if (armorEntries.length) {
-    const initial = armorEntries.reduce((sum, effect) => {
-      const value = effect.value ?? effect.amount ?? 0;
-      return sum + Math.max(0, powerNumber(typeof value === 'object' ? value.max ?? value.current ?? value.flat : value));
-    }, 0);
-    const current = !fullReserve && item.armorReserve ? powerNumber(item.armorReserve.current) : initial;
-    remaining.push({ type: 'stat', stat: 'armor', value: Math.max(0, current) });
+  const grant = item.permanentStat;
+  if ([].concat(item.itemType || []).includes('permanent') && grant) {
+    add('crystalAccess', 1, types.cristal_permanent);
+    if (Number.isSafeInteger(grant.amount) && grant.amount > 0 && !getPowerStatDefinition(grant.key).excluded) {
+      permanent.push({ stat: grant.key, value: grant.key === 'weight' ? -grant.amount : grant.amount,
+        mode: grant.key === 'speed' ? 'speed-percent' : 'flat' });
+    } else details.push({ ...premiumDetail('permanentStat', 0), fallback: true, path: ['cristal-invalide'] });
   }
-  const result = evaluatePowerEffects(remaining);
-  const details = [...result.details];
-  for (const effect of remaining) {
-    if (effect.stat || effect.umbra || effect.umbraKey || effect.type === 'none') continue;
-    const definition = getPowerStatDefinition(effect.type, effect);
-    details.push({ ...premiumDetail(effect.type || 'unknown-effect', definition.coefficient),
-      fallback: true, path: definition.path });
-  }
-  const types = Array.isArray(item.itemType) ? item.itemType : [item.itemType];
-  if (types.includes('stuff') || effects.length) details.push(premiumDetail('equipment', POWER_RULES.premiums.equipment));
-  const itemEffects = new Set(Array.isArray(item.effets) ? item.effets : []);
-  const amounts = [];
-  if (itemEffects.has('itemHeal') || itemEffects.has('itemRez')) amounts.push({ stat: 'heal', value: item.HealAmount ?? 0 });
-  if (itemEffects.has('itemMovement')) amounts.push({ stat: 'shift', value: item.MovementAmount ?? 0 });
-  if (itemEffects.has('itemFadedLife')) amounts.push({ stat: 'fadedLife', value: item.FadedLifeAmount ?? 0 });
-  if (itemEffects.has('itemExtraLife')) amounts.push({ stat: 'fadedLife', value: item.ExtraLifeAmount ?? 0 });
-  if (itemEffects.has('itemEternalLife')) amounts.push({ stat: 'fadedLife', value: item.EternalLifeAmount ?? 0 });
+  details.push(...evaluatePowerEffects(permanent).details);
+  if ([].concat(item.itemType || []).includes('stuff') || effects.length) add('equipment', 1, types.equipement);
+  const itemEffects = new Set([].concat(item.effets || []));
+  if (itemEffects.has('itemRez')) {
+    add('itemRez', 1, types.resurrection_ponctuelle);
+    add('heal', powerNumber(item.HealAmount), { valeur_par_point: types.resurrection_ponctuelle.valeur_par_HP_rendu });
+  } else if (itemEffects.has('itemHeal')) add('heal', powerNumber(item.HealAmount), types.soin_ponctuel);
+  if (itemEffects.has('itemMovement')) add('movementCharges', powerNumber(item.MovementAmount), types.charge_deplacement_ponctuelle);
+  for (const [effect, field] of [['itemFadedLife','FadedLifeAmount'],['itemExtraLife','ExtraLifeAmount'],['itemEternalLife','EternalLifeAmount']])
+    if (itemEffects.has(effect)) details.push(...evaluatePowerEffects([{ stat: 'fadedLife', value: item[field] || 0 }]).details);
   if (itemEffects.has('itemDamage')) {
-    for (const key of ['physicalDamage', 'MagicDamage', 'magicalDamage', 'piercingDamage', 'hybridalDamage']) {
-      if (own(item, key)) amounts.push({ stat: key, value: item[key] });
-    }
+    const q = ['physicalDamage', 'piercingDamage', 'hybridalDamage'].reduce((sum, key) => sum + powerNumber(item[key]), 0)
+      + powerNumber(item.magicalDamage ?? item.MagicDamage);
+    add('damage', q, types.degats_ponctuels);
   }
-  for (const key of ['battleSlotBonus', 'bagSlotBonus']) if (item[key]) amounts.push({ stat: key, value: item[key] });
-  details.push(...evaluatePowerEffects(amounts).details);
+  add('battleSlotBonus', powerNumber(item.battleSlotBonus), types.emplacement_sacoche_combat);
+  add('bagSlotBonus', powerNumber(item.bagSlotBonus), types.emplacement_sac);
   for (const effect of itemEffects) {
-    if (['none', 'itemHeal', 'itemDamage', 'itemMovement', 'itemFadedLife', 'itemExtraLife', 'itemEternalLife'].includes(effect)) continue;
-    const score = effect === 'itemRez' ? POWER_RULES.premiums.resurrectionItem : POWER_RULES.unknownCoefficient;
-    details.push({ ...premiumDetail(effect, score), fallback: effect !== 'itemRez', path: [effect, effect === 'itemRez' ? 'resurrectionItem' : 'effect-fallback'] });
+    if (['none','itemHeal','itemRez','itemDamage','itemMovement','itemFadedLife','itemExtraLife','itemEternalLife','itemPermanentStat'].includes(effect)) continue;
+    if (effect === 'itemResetProgression') add(effect, 1, types.reinitialisation_progression);
+    else details.push({ ...premiumDetail(effect, 0), fallback: true, path: [effect, 'non-tarife'] });
   }
-  if (item.tacticalConsequence || item.tacticalEffects || effects.some(effect => effect.tacticalConsequence || effect.tacticalEffects)) {
-    const collected = collectTacticalConsequences({ ...item, effets: [], selfEffects: [],
-      tacticalEffects: [...(Array.isArray(item.tacticalEffects) ? item.tacticalEffects : []), ...effects] }, { source: `item:${item.itemId || item.serial || 'anonymous'}` });
-    if (item.tacticalEffects && !Array.isArray(item.tacticalEffects)) collected.diagnostics.push({ reason: 'groupes-invalides', path: ['item'] });
-    const quantitative = details.filter(row => row.unit !== 'premium').reduce((sum, row) => sum + row.score, 0);
-    const amountScore = stat => amounts.filter(row => row.stat === stat).reduce((sum, row) => sum + powerNumber(row.value) * getPowerStatDefinition(stat).coefficient, 0);
-    const tactical = evaluateTacticalPower(collected, { attack: quantitative, healing: amountScore('heal'),
-      damage: ['physicalDamage', 'MagicDamage', 'magicalDamage', 'piercingDamage', 'hybridalDamage'].reduce((sum, stat) => sum + amountScore(stat), 0) },
-      { covered: ['dps', 'hps'] });
-    if (itemEffects.has('itemRez') && tactical.rows.some(row => row.keyword === 'resurrection')) {
-      const index = details.findIndex(row => row.stat === 'itemRez');
-      if (index >= 0) details.splice(index, 1);
-    }
-    details.push(...tacticalPowerDetails(tactical, 'item'));
-    if (tactical.incomplete) details.push({ ...premiumDetail('attackEffect', POWER_RULES.unknownCoefficient, 'item:tactical'), fallback: true });
-    return finishPower(details, { tactical });
-  }
+  if (own(POWER_BAREME.objets_a_verifier, item.serial)) details.push({
+    ...premiumDetail('itemReview', 0), fallback: true, path: [item.serial, POWER_BAREME.objets_a_verifier[item.serial]],
+  });
   return finishPower(details);
 }
 
-export function evaluateEntityPower(entity, { equipment = [], rates = null } = {}) {
+export function evaluateEntityPower(entity, { equipment = [], attacks = [] } = {}) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
   const base = entity?.baseStats || entity?.stats || {};
-  // Base speed is an action duration, already priced through DPS/HPS, not a penalty.
-  const effects = Object.entries(base).filter(([key]) => !['armor', 'speed'].includes(key) && !isUmbraRestricted(entity, key))
+  const effects = Object.entries(base).filter(([key]) => key !== 'speed' && !isUmbraRestricted(entity, key))
     .filter(([, value]) => typeof value === 'number' || (value && typeof value === 'object' && ('current' in value || 'max' in value)))
-    .map(([stat, value]) => ({ stat, value }));
+    .map(([stat, value]) => ({ stat, value, source: 'base' }));
   const durable = entity?.modifierStats?.durable || {};
-  // Match the combat engine's durable sources; archetypeMeta is bookkeeping,
-  // while equipment and derived effects are already valued separately.
+  let speed = powerNumber(base.speed, POWER_BAREME.references.speed);
   for (const source of ['level', 'adminLevel', 'archetype', 'statLeveled']) {
-    const modifier = durable[source];
-    if (!modifier || typeof modifier !== 'object') continue;
-    for (const [stat, value] of Object.entries(modifier)) {
-      if (stat !== 'armor' && !isUmbraRestricted(entity, stat) && (typeof value === 'number' || value?.flat !== undefined || value?.percent !== undefined)) effects.push({ stat, value });
+    for (const [stat, value] of Object.entries(durable[source] || {})) {
+      if (isUmbraRestricted(entity, stat)) continue;
+      if (stat === 'speed') {
+        speed += powerNumber(value?.flat ?? value);
+        if (value?.percent) effects.push({ stat, value: { percent: value.percent }, source });
+      } else if (typeof value === 'number' || value?.flat !== undefined || value?.percent !== undefined) effects.push({ stat, value, source });
     }
   }
-  const externalArmor = entity?.armorLayers?.external?.current
-    ?? (equipment.length ? 0 : entity?.stats?.armor?.current ?? (typeof base.armor === 'number' ? base.armor : base.armor?.current)) ?? 0;
-  const orfevreArmor = Object.values(entity?.armorLayers?.stuff || {}).reduce((sum, layer) => sum + Math.max(0, powerNumber(layer.current) - powerNumber(layer.reserve?.current)), 0);
-  if (externalArmor || orfevreArmor) effects.push({ stat: 'armor', value: externalArmor + orfevreArmor });
-  const ownResult = evaluatePowerEffects(effects);
-  const details = [...ownResult.details];
-  const ownRates = rates?.intrinsic || rates;
-  if (ownRates) {
-    if (ownRates.dps) details.push({ ...premiumDetail('dps', ownRates.dps * POWER_RULES.dpsCoefficient), quantity: ownRates.dps, coefficient: POWER_RULES.dpsCoefficient, category: 'attack' });
-    if (ownRates.hps) details.push({ ...premiumDetail('hps', ownRates.hps * POWER_RULES.hpsCoefficient), quantity: ownRates.hps, coefficient: POWER_RULES.hpsCoefficient, category: 'utility' });
-    const count = Math.max(0, (ownRates.attackCount || 0) - 1);
-    if (count) details.push({ ...premiumDetail('additionalAttack', count * POWER_RULES.premiums.additionalAttack), quantity: count, coefficient: POWER_RULES.premiums.additionalAttack });
-    if (ownRates.tactical) details.push(...tacticalPowerDetails(ownRates.tactical, 'attacks'));
-    if (ownRates.summonNonRatePower) details.push(premiumDetail('summonPotential', ownRates.summonNonRatePower));
-    if (ownRates.inheritedTacticalPower) details.push(premiumDetail('summonTactical', ownRates.inheritedTacticalPower));
-    if (!ownRates.tactical && ownRates.resurrectionCount) details.push({ ...premiumDetail('resurrectionSpell', ownRates.resurrectionCount * POWER_RULES.premiums.resurrectionSpell), quantity: ownRates.resurrectionCount, coefficient: POWER_RULES.premiums.resurrectionSpell });
-    for (const key of ownRates.unmeasured || []) details.push({ ...premiumDetail('attackEffect', POWER_RULES.unknownCoefficient, key), fallback: true });
-  }
+  if (speed > 0) effects.push({ stat: 'speed', mode: 'speed-percent', value: (POWER_BAREME.references.speed / speed - 1) * 100 });
+  const details = [...evaluatePowerEffects(effects).details];
+  for (const { attack, power } of attacks) details.push({ ...premiumDetail('ownedAttack', power.score,
+    attack.entityAttackId || attack.attackKey || attack.functionName), label: attack.displayName || attack.functionName, breakdown: power, category: 'attack' });
   const seen = new Set();
   for (const item of equipment) {
     const id = item?.equippedId || item?.itemId || item;
     if (!item || seen.has(id)) continue;
     seen.add(id);
     const result = evaluateItemPower(item);
-    details.push({ ...premiumDetail('equippedItem', result.score, String(id)), itemId: id, breakdown: result });
+    details.push({ ...premiumDetail('equippedItem', result.score, String(id)), itemId: id, label: item.displayName, breakdown: result });
   }
-  return finishPower(details, { intrinsicScore: integerPower(details.filter(row => row.stat !== 'equippedItem').reduce((sum, row) => sum + row.score, 0)), rates });
+  for (const id of new Set(Object.values(entity?.stuff || {}).flat().filter(id => typeof id === 'string'))) {
+    if (!seen.has(id)) details.push({ ...premiumDetail('missingEquipment', 0, id), fallback: true });
+  }
+  return finishPower(details, { intrinsicScore: integerPower(details.filter(row => row.stat !== 'equippedItem').reduce((sum, row) => sum + row.score, 0)) });
 }
 
 export function tacticalPowerDetails(tactical, source) {
@@ -494,6 +454,7 @@ export function tacticalPowerDetails(tactical, source) {
 }
 
 export function evaluateAttackPowerFromRates(rates) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
   const details = [
     { ...premiumDetail('dps', rates.dps * POWER_RULES.dpsCoefficient), quantity: rates.dps, coefficient: POWER_RULES.dpsCoefficient, category: 'attack' },
     { ...premiumDetail('hps', rates.hps * POWER_RULES.hpsCoefficient), quantity: rates.hps, coefficient: POWER_RULES.hpsCoefficient, category: 'utility' },
@@ -655,6 +616,7 @@ export function summarizePowerSamples(samples) {
 }
 
 export function evaluateEncounterPower(entries) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
   const ids = new Set((entries || []).map(entry => String(entry.entity?.id)));
   const included = (entries || []).filter(entry => {
     const owner = entry.entity?.summonOrigin?.casterId;

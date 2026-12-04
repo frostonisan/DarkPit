@@ -1,3 +1,4 @@
+import { setPowerCombatActive } from '../procedural/proc-bareme.js';
 import { ensureGameShell } from '../ui/viewport.js';
 import { clearCombatClock, clearInterval, setTimeout, clearTimeout, clockNow } from "../combat/clock.js";
 import { isResolvingCombatImpacts } from "../combat/timeline.js";
@@ -451,6 +452,7 @@ export function startGame() {
         // A post-victory event can start another fight on the same board.
         // Release the previous battle's stop flags before dispatching any turns.
         initFightEntites();
+        setPowerCombatActive(true);
         gameStarted = true;
         const participants = entites.filter(entity =>
             (entity?.side === 'A' || entity?.side === 'B')
@@ -476,6 +478,7 @@ export function startGame() {
     }
 }
 export function StopGame({ preserveScene = false } = {}) {
+    setPowerCombatActive(false);
     gameStarted = false;
     window.dispatchEvent(new Event('battleStopped'));
     console.warn("🛑 Arrêt total du combat déclenché.");
@@ -546,6 +549,7 @@ function lockBattle(outcome) {
     battleOutcome = outcome;
     gameOver = true;
     isGameOverHandled = true;
+    setPowerCombatActive(false);
     gameStarted = false;
     stopAllIntervals();
     freezeBattleEntities();
@@ -1018,6 +1022,7 @@ function addLastBattleReportButton(container) {
 
 // Restore flags without resetting cooldowns or counting another battle.
 export function restoreRunningBattle(orderSide = null) {
+    setPowerCombatActive(true);
     gameStarted = true; gameOver = false; isGameOverHandled = false;
     battleOutcome = null; battleResolutionInProgress = false;
     setOrderSide(orderSide); refreshStageAccess();

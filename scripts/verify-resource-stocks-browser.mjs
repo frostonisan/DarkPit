@@ -229,7 +229,10 @@ try {
     window.selectedArmyA = [];
     E.entites.splice(E.entites.indexOf(multi), 1);
     const emptyGear = S.loadEquippedItems()[0];
-    check(Q.evaluateItemPower(emptyGear).score < Q.evaluateItemPower(emptyGear, { fullReserve: true }).score, 'Depleted resource does not contribute its original equipment power');
+    const nominalGear = structuredClone(emptyGear);
+    delete nominalGear.resourceStocks;
+    check(Q.evaluateItemPower(emptyGear).score === Q.evaluateItemPower(nominalGear).score,
+      'Depleting a resource preserves the independent nominal equipment price');
     S.removeFromEquippedItemsStorage(emptyGear.equippedId);
     const inventoryItem = M.getIngameItemById(emptyGear.itemId);
     equal(inventoryItem.resourceStocks.shift.current, 0, 'Real unequip storage keeps the exhausted stock in inventory');
@@ -707,7 +710,7 @@ try {
     assert.match(await helper.innerText(), /Déplacements max/);
     assert.match(await helper.innerText(), /Déplacements sup\./);
     await helper.locator('[data-helper-source="umbra"]').hover();
-    let detail = page.locator('[data-umbra-detail]');
+    let detail = page.locator('[data-umbra-detail]:not([data-helper-closing])');
     await detail.waitFor({ state: 'visible' });
     assert.match(await detail.innerText(), /Déplacements max.*\+\s*4/s);
     await helper.locator('[data-helper-source="fixed"]').hover();
@@ -716,7 +719,7 @@ try {
     await helper.locator('[data-helper-source="equipment"]').hover();
     await detail.waitFor({ state: 'visible' });
     assert.match(await detail.innerText(), new RegExp(`Déplacements sup\\.[^\\n]*\\+\\s*${preview ? 10 : 6}`));
-    await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]')]
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]:not([data-helper-closing])')]
       .every(node => Number(getComputedStyle(node).opacity) > .99));
     for (const node of [helper, detail]) {
       const box = await node.boundingBox();
@@ -1009,16 +1012,16 @@ try {
       if (stage !== 'full') await page.evaluate(all => window.__stockSources.spend(all), stage === 'empty');
       const { expected } = await page.evaluate(() => window.__stockSources.inspect());
       await page.waitForFunction(({ stat, expected }) => {
-        const detail = document.querySelector('[data-umbra-detail]');
+        const detail = document.querySelector('[data-umbra-detail]:not([data-helper-closing])');
         const figures = [...(detail?.querySelectorAll(`.helper-figure[data-helper-stat="${stat}"]`) || [])];
         const last = figures.at(-1);
         return last && Number(last.textContent.replace(/\s/g, '')) === expected;
       }, { stat, expected });
       assert.equal(await page.locator('[data-umbra-pinned="true"]').count(), 1, 'Stats helper stays pinned during consumption');
       await page.waitForTimeout(250);
-      assert.equal(await page.locator('[data-umbra-detail]').count(), 1, `${mode}/${stat}/${stage}: source stays open with the pointer untouched`);
+      assert.equal(await page.locator('[data-umbra-detail]:not([data-helper-closing])').count(), 1, `${mode}/${stat}/${stage}: source stays open with the pointer untouched`);
       if (stat === 'shift') {
-        const text = await page.locator('[data-umbra-detail]').innerText();
+        const text = await page.locator('[data-umbra-detail]:not([data-helper-closing])').innerText();
         assert.doesNotMatch(text, /Déplacements max/); assert.match(text, /Déplacements sup\./);
         assert.equal(await parent.locator('[data-helper-source="fixed"]').count(), 1, 'Maximum equipment gain belongs to the normal stat family');
         if (mode === 'preview' && stage === 'spent') {
@@ -1147,11 +1150,11 @@ try {
         for (const owner of [0, 1]) await page.evaluate(owner => window.__swapSources.inspect(owner), owner);
         const expected = await page.evaluate(index => window.__swapSources.inspect(index), index);
         await page.waitForFunction(({ stat, expected }) => {
-          const figures = [...document.querySelectorAll(`[data-umbra-detail] .helper-figure[data-helper-stat="${stat}"]`)];
+          const figures = [...document.querySelectorAll(`[data-umbra-detail]:not([data-helper-closing]) .helper-figure[data-helper-stat="${stat}"]`)];
           return figures.length && Number(figures.at(-1).textContent.replace(/\s/g, '')) === expected;
         }, { stat, expected });
         if (stat === 'shift') {
-          const sourceText = await page.locator('[data-umbra-detail]').innerText();
+          const sourceText = await page.locator('[data-umbra-detail]:not([data-helper-closing])').innerText();
           assert.doesNotMatch(sourceText, /Déplacements max/); assert.match(sourceText, /Déplacements sup\./);
           assert.equal(await page.locator('[data-umbra-pinned="true"] [data-helper-source="fixed"]').count(), 1, 'Swapped maximum keeps its stat family');
           if (mode === 'preview' && index === 0) {

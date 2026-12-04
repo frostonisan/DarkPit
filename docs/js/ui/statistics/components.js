@@ -53,7 +53,7 @@ import {
   refreshStatHelper, escape,
 } from "./helpers.js";
 import { attackDetails } from "../../data/attackList.js";
-import { getPowerBreakdownLines, roundPower, readOwnedPowerAttacks } from "../../procedural/proc-bareme.js";
+import { getPowerBreakdownLines, roundPower, readOwnedPowerAttacks, isPowerCalculationAllowed, deferredPower } from "../../procedural/proc-bareme.js";
 import { isAdminMode, loadFromLocalStorage, loadEquippedItems } from "../../storage/gameStorage.js";
 import { attackSelectionKey } from "../../combat/attackResolution.js";
 import { EFFECT_VISUALS } from "../../data/effectVisuals.js";
@@ -1196,7 +1196,6 @@ export {
 
 // Shared power and rate displays with one refresh cache per pass.
 
-let powerRefreshTimer = null;
 
 let powerRefreshFrame = null;
 
@@ -1223,6 +1222,7 @@ function resolvePowerOwner(owner, update) {
 }
 
 function cachedDisplayPower(node, kind, inputs, calculate) {
+  if (!isPowerCalculationAllowed()) return node._powerResult || deferredPower();
   const signature = JSON.stringify([kind, powerPassConfiguration || getPowerConfigurationSignature(), inputs]);
   if (node._powerSignature === signature) return node._powerResult;
   const result = powerPassCache?.get(signature) || calculate();
@@ -1232,18 +1232,18 @@ function cachedDisplayPower(node, kind, inputs, calculate) {
   return result;
 }
 
+// One event-driven refresh, never a polling loop. Reuses the existing RAF pass.
 function schedulePowerRefresh() {
-  if (powerRefreshTimer !== null || !isAdminMode()) return;
-  powerRefreshTimer = setTimeout(() => {
-    powerRefreshTimer = null;
-    if (document.hidden || !isAdminMode()) return;
-    if (!document.querySelector('[data-refresh-power]')) return;
-    refreshDisplayedPowers();
-    schedulePowerRefresh();
-  }, 250);
+  if (isAdminMode() && isPowerCalculationAllowed()) queuePowerRefresh();
 }
 
 function refreshDisplayedPowers(entity = null, onlyOwner = false) {
+  if (!isPowerCalculationAllowed()) {
+    document.querySelectorAll('[data-refresh-power]').forEach(node => {
+      node.hidden = !isAdminMode() || !node._powerResult;
+    });
+    return;
+  }
   const nodes = [...document.querySelectorAll('[data-refresh-power]')].filter(node =>
     !onlyOwner || !node.dataset.entityId || node.dataset.entityId === String(entity.id));
   // Combat events can arrive while every power view is closed.
@@ -1265,20 +1265,16 @@ function refreshDisplayedPowers(entity = null, onlyOwner = false) {
 }
 
 function queuePowerRefresh(event) {
+  if (!isPowerCalculationAllowed()) return;
   const entity = event?.detail?.entite || event?.detail?.entity;
-  if (event?.type === 'attackMasteryChanged' && entity) {
-    // Mastery changes this owner's attacks. Refresh them and aggregate reports
-    // now; unrelated owners and a second whole-document RAF pass add no work
-    // visible to the player. The ordinary periodic/configuration refresh stays.
-    if (refreshDisplayedPowers(entity, true)) schedulePowerRefresh();
+  if (entity) {
+    refreshDisplayedPowers(entity, true);
     return;
   }
-  if (entity) refreshDisplayedPowers(entity);
   if (powerRefreshFrame !== null) return;
   powerRefreshFrame = requestAnimationFrame(() => {
     powerRefreshFrame = null;
-    refreshDisplayedPowers();
-    schedulePowerRefresh();
+    if (isPowerCalculationAllowed()) refreshDisplayedPowers();
   });
 }
 
@@ -1290,16 +1286,16 @@ function createAttackPowerValue(attack, owner) {
   line.dataset.refreshPower = 'true';
   line.dataset.attackKey = attackSelectionKey(attack);
   const refresh = currentOwner => {
-    line.hidden = !isAdminMode();
-    if (line.hidden) return true;
+    line.hidden = !isAdminMode() || (!isPowerCalculationAllowed() && !line._powerResult);
+    if (line.hidden || !isPowerCalculationAllowed()) return true;
     owner = resolvePowerOwner(owner, currentOwner);
     const attacks = readOwnedPowerAttacks(owner, attackDetails);
     attack = attacks.find(candidate => attack.entityAttackId && candidate.entityAttackId === attack.entityAttackId)
       || attacks.find(candidate => attackSelectionKey(candidate) === line.dataset.attackKey) || attack;
     const result = cachedDisplayPower(line, 'attack', [powerEntityInputs(owner), attack], () => calculateAttackPower(attack, owner));
-    const value = roundPower(result.score).toLocaleString('fr-FR');
+    const value = `Power : ${roundPower(result.score).toLocaleString('fr-FR')}${result.incomplete ? ' *' : ''}`;
     if (line.textContent !== value) line.textContent = value;
-    line.setAttribute('aria-label', `Power : ${value}`);
+    line.setAttribute('aria-label', value);
     line.title = getPowerBreakdownLines(result).join('\n');
     return true;
   };
@@ -1316,15 +1312,16 @@ function createEntityPowerValue(entity) {
   panel.dataset.entityId = String(entity.id);
   panel.dataset.refreshPower = 'true';
   const refresh = currentEntity => {
-    panel.hidden = !isAdminMode();
-    if (panel.hidden) return;
+    panel.hidden = !isAdminMode() || (!isPowerCalculationAllowed() && !panel._powerResult);
+    if (panel.hidden || !isPowerCalculationAllowed()) return;
     entity = resolvePowerOwner(entity, currentEntity);
     const ids = new Set(Object.values(entity.stuff || {}).flat());
     const equipment = (powerPassEquipment || loadEquippedItems()).filter(item => ids.has(item.equippedId));
     const power = cachedDisplayPower(panel, 'entity', [powerEntityInputs(entity), equipment], () => calculateEntityPower(entity, { equipment }));
-    const value = roundPower(power.score).toLocaleString('fr-FR');
+    const value = `Power : ${roundPower(power.score).toLocaleString('fr-FR')}${power.incomplete ? ' *' : ''}`;
+    panel.title = getPowerBreakdownLines(power).join('\n');
     if (panel.textContent !== value) panel.textContent = value;
-    panel.setAttribute('aria-label', `Power : ${panel.textContent}`);
+    panel.setAttribute('aria-label', panel.textContent);
   };
   panel._refreshPower = refresh;
   refresh();
@@ -1333,6 +1330,7 @@ function createEntityPowerValue(entity) {
 }
 
 function createArmyPowerReport(army, side) {
+  if (!isPowerCalculationAllowed()) throw new Error('Export Power disponible hors combat.');
   const power = calculateArmyPower(army);
   const counted = new Map(power.details.map(row => [row.path[0], row.breakdown]));
   return {
@@ -1379,8 +1377,8 @@ function createArmyPowerSummary(readArmy, label = 'Power de l’armée') {
   const content = document.createElement('pre');
   panel.append(heading, content);
   panel._refreshPower = () => {
-    panel.hidden = !isAdminMode();
-    if (panel.hidden || !panel.open) return;
+    panel.hidden = !isAdminMode() || (!isPowerCalculationAllowed() && !panel._powerResult);
+    if (panel.hidden || !panel.open || !isPowerCalculationAllowed()) return;
     const army = readArmy();
     if (!Array.isArray(army) || !army.length) {
       content.textContent = 'Aucune armée générée.';
@@ -1414,8 +1412,6 @@ export function initializePowerViews() {
   if (initialized) return;
   initialized = true;
   window.addEventListener('adminModeChanged', () => {
-    if (powerRefreshTimer !== null) clearTimeout(powerRefreshTimer);
-    powerRefreshTimer = null;
     refreshDisplayedPowers();
     document.querySelectorAll('.attack-dps-preview').forEach(row => row._refreshRate?.());
     document.querySelectorAll('.admin-attack-card-controls').forEach(row => { row.hidden = !isAdminMode(); });
@@ -1428,8 +1424,13 @@ export function initializePowerViews() {
   });
 
   ['selectedArmyAUpdated', 'inventoryItemsUpdated', 'equippedItemsUpdated', 'attackEssenceSocketUpdated',
-    'linkedEssenceInventoryUpdated', 'attackMasteryChanged', 'entityProgressionReset']
+    'linkedEssenceInventoryUpdated', 'attackMasteryChanged', 'entityProgressionReset', 'battleStopped', 'battleResolved']
     .forEach(name => window.addEventListener(name, queuePowerRefresh));
+
+  window.addEventListener('battleStarted', () => {
+    if (powerRefreshFrame !== null) cancelAnimationFrame(powerRefreshFrame);
+    powerRefreshFrame = null;
+  });
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) queuePowerRefresh(); });
 }

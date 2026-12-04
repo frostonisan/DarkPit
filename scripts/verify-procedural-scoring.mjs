@@ -21,7 +21,7 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
   const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', error => errors.push(error.stack || error.message));
   page.on('dialog', dialog => dialog.dismiss());
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
   const result = await page.evaluate(async () => {
@@ -42,210 +42,47 @@ try {
     const check = (condition, label) => { if (!condition) throw new Error(label); checks.push(label); };
     const equal = (a, b, label) => check(Math.abs(a - b) < 0.00001, `${label}: ${a} / ${b}`);
     const buff = (stat, value, extra = {}) => ({ type: 'stat-buff', stat, value, ...extra });
-    equal(P.evaluatePowerEffects([buff('vitality', 3)]).score,
-      P.evaluatePowerEffects([buff('vitality', 1), buff('vitality', 1), buff('vitality', 1)]).score, 'Equivalent lines have the same linear score');
-    equal(P.evaluatePowerEffects([buff('strength', 3)]).score, 60, 'Linear attribute cost');
-    equal(P.evaluatePowerEffects([buff('strength', 3, { mode: 'percent' })]).score, 600, 'Percent cost is distinct and configurable');
-    equal(P.evaluatePowerEffects([buff('strength', 3), { type: 'stat-malus', stat: 'strength', value: 2 }]).score, 20, 'Full malus subtraction');
-    equal(P.normalizePowerEffects([buff('strength', 1), buff('strength', 1, { condition: 'night' })]).length, 2, 'Different conditions are not merged');
-    const durableStats = { level: { strength: 1 }, adminLevel: { agility: 1 },
-      archetype: { intelligence: 1 }, statLeveled: { will: 1, unknown: 2 } };
-    const durableEntity = { baseStats: { HP: 10 }, modifierStats: { durable: durableStats } };
-    const durableScore = P.evaluateEntityPower(durableEntity);
-    equal(durableScore.score, 110, 'All four gameplay modifier sources are valued, including unknown actual stats');
-    const withMetadata = structuredClone(durableEntity);
-    withMetadata.modifierStats.durable.archetypeMeta = {
-      source: 'reverseArchetype', requestedLevel: 35, level: 35, budget: 34,
-      pointsSpent: 34, awakeningSteps: 10,
-    };
-    withMetadata.modifierStats.durable.audit = { level: 999 };
-    const metadataBefore = JSON.stringify(withMetadata);
-    const metadataScore = P.evaluateEntityPower(withMetadata);
-    equal(metadataScore.score, durableScore.score, 'Generation metadata never contributes phantom power');
-    check(!metadataScore.details.some(row => ['requestedLevel', 'level', 'budget', 'pointsSpent', 'awakeningSteps'].includes(row.stat)),
-      'Exported breakdown excludes generation bookkeeping');
-    check(JSON.stringify(withMetadata) === metadataBefore, 'Metadata remains intact after scoring');
-    check(P.getPowerStatDefinition('unknown', { parentStat: 'strength' }).path.includes('strength'), 'Fallback follows explicit lineage');
-    check(P.getPowerStatDefinition('unknown').fallback && P.getPowerStatDefinition('unknown').coefficient > 0, 'Unknown effect is diagnosed and never free');
-    const armor = { equippedId: 'e-armor', itemType: ['stuff'], Stuffeffets: [buff('armor', 80)], armorReserve: { max: 80, current: 20 } };
-    equal(P.evaluateItemPower(armor).score, 90, 'Armor scores current reserve plus one equipment premium');
-    equal(P.evaluateItemPower({ ...armor, armorReserve: { max: 80, current: 0 } }).score, 10, 'Destroyed armor scores zero armor, not its max');
-    equal(P.evaluateItemPower({ ...armor, Stuffeffets: [{ type: 'stat-buff', stats: { armor: 80 } }] }).score, 90, 'Armor map and line formats agree');
-    equal(P.getScoredItemQuality({ ...armor, itemQuality: 0 }), 0, 'Explicit quality zero wins');
-    const qualityItem = I.applyItemPower(structuredClone(armor));
-    const quality = P.getScoredItemQuality(qualityItem);
-    qualityItem.armorReserve.current = 0;
-    I.applyItemPower(qualityItem);
-    equal(P.getScoredItemQuality(qualityItem), quality, 'Wear changes power, not creation quality');
-    const baseAction = { key: 'hit', damage: 10, healing: 0, busyMs: 1000, impactMs: 500, cooldownMs: 0 };
-    equal(P.evaluateActionRates([baseAction]).dps, 10, 'Single action shares one clock');
-    equal(P.evaluateActionRates([baseAction, { ...baseAction, key: 'hit2' }]).dps, 10, 'Two attacks do not double the actor clock');
-    check(P.evaluateActionRates([{ ...baseAction, impactMs: 2000 }]).dps > 9, 'Projectile travels while subsequent actions run');
-    const bounded = P.evaluateActionRates([{ ...baseAction, busyMs: 1, impactMs: 0 }, { ...baseAction, cooldownMs: 1e9 }]);
-    check(bounded.incomplete && bounded.durationMs < bounded.requestedDurationMs && bounded.dps > 100, 'Bounded evaluation uses the evaluated duration');
-    const rank2 = stats.find(stat => stat.nature === 'umbra' && stat.type.endsWith('-2'));
-    check(!!rank2, 'Rank two fixture exists');
-    const entity = { id: 99101, name: 'Scoring', type: 'sbire', level: { current: 10 },
+    const Report = await import('/js/procedural/powerReport.js');
+    const State = await import('/js/app/state.js');
+    const entity = { id: 99101, name: 'Scoring', type: 'sbire', side: 'A', level: { current: 10 },
       baseStats: { HP: 100, physicalDamage: 20, piercingDamage: 20, speed: 1000, strength: 10, agility: 5, intelligence: 4 },
       Archetype: { current: { key: 'egare', step: 0 }, achieve: [], inProgress: {} },
       attacks: ['autoAttack'], stuff: {}, modifierStats: {} };
-    equal(P.filterRestrictedUmbras(entity, { [rank2.key]: 20, physicalDamage: 20 })[rank2.key], 0, 'Egare blocks rank two Umbras');
-    equal(P.filterRestrictedUmbras(entity, { [rank2.key]: 20, physicalDamage: 20 }).physicalDamage, 20, 'Direct stats stay allowed');
-    check(!P.isUmbraRestricted({ ...entity, Archetype: { current: { key: 'tank' } } }, rank2.key), 'Awakening unlocks original Umbra sources');
-    const frozen = { ...entity, level: { current: 250 }, reverseArchetype: 'tank', archetypeFrozen: true };
-    const plan = R.buildReverseArchetypePlan(frozen, { preview: true });
-    check(plan?.archetypeState?.current?.key === 'egare', 'Frozen reverse progression remains Egare at 250');
-    const bad = Object.keys(plan.delta).filter(key => P.isUmbraRestricted(frozen, key));
-    check(bad.length === 0, 'Frozen reverse progression never grants rank two or three Umbras');
     const projected = E.projectEntityForPower(entity);
-    const prof = attackDetails.find(attack => attack.functionName === 'profanation');
-    check(!!prof, 'Profanation fixture exists');
-    const summoner = { ...projected, attackDetails: [prof] };
-    const before = JSON.stringify([projected, summoner, armor]);
+    const example = { id: 99111, baseStats: { physicalDamage: 10, physicalDamagePlus: 4, vigueur: 5 },
+      modifierStats: { durable: { level: { physicalDamage: 5 }, derived: { physicalDamage: 999 } } }, attacks: [] };
+    equal(D.calculateEntityPower(example, { equipment: [] }).score, 747, 'Accepted 747 example through production API');
     const saved = JSON.stringify({ ...localStorage });
+    const before = JSON.stringify([projected, E.entitesNestUp, attackDetails]);
     const random = Math.random;
-    Math.random = () => { throw new Error('Scoring consumed a random roll'); };
-    let score, summonScore;
+    Math.random = () => { throw new Error('Power consumed gameplay randomness'); };
     try {
-      score = D.calculateEntityPower(projected, { equipment: [] });
-      summonScore = D.calculateEntityPower(summoner, { equipment: [] });
-      equal(D.calculateEntityPower(projected, { equipment: [] }).score, score.score, 'Repeated evaluation is deterministic');
-    } finally { Math.random = random; }
-    check(score.score > 0 && score.rates.dps > 0, 'Entity receives positive power and DPS');
-    check(summonScore.rates.summonNonRatePower > 0 && summonScore.rates.assumptions[0].samples > 0, 'Profanation includes deterministic reverse-archetype potential, even without usable damage ratios');
-    check(JSON.stringify([projected, summoner, armor]) === before, 'Scoring does not mutate entities or armor');
-    check(JSON.stringify({ ...localStorage }) === saved, 'Scoring does not write storage');
-    const catalogSaved = JSON.stringify({ ...localStorage });
-    const catalogBefore = JSON.stringify(E.entitesNestUp);
-    Math.random = () => { throw new Error('Catalog scoring consumed a random roll'); };
-    try {
-      for (const candidate of E.entitesNestUp) {
-        const evaluated = D.calculateEntityPower(candidate);
-        check(Number.isFinite(evaluated.score), `Catalog entity has a finite score: ${candidate.name}`);
+      for (const candidate of E.entitesNestUp) check(Number.isFinite(D.calculateEntityPower(candidate, { equipment: [] }).score), `Catalog entity ${candidate.name}`);
+      for (const attack of attackDetails) {
+        const score = D.calculateAttackPower(attack, projected);
+        equal(score.score, P.POWER_BAREME.attaques[attack.functionName].valeur_fixe, `Fixed catalogue attack ${attack.functionName}`);
+        equal(score.score, D.calculateAttackPower(attack, { stats: { physicalDamage: 99999 } }).score, 'Owner cannot change attack price');
+        equal(score.details.reduce((sum, row) => sum + row.score, 0), score.score, 'Attack ledger matches total');
       }
     } finally { Math.random = random; }
-    check(JSON.stringify(E.entitesNestUp) === catalogBefore && JSON.stringify({ ...localStorage }) === catalogSaved, 'Full catalog evaluation is read-only');
-    const { attackEffects } = await import('/js/data/attackEffects.js');
-    const { getAttackEffectHandler } = await import("/js/combat/vitals.js");
-    const { inheritSummonEssences } = await import("/js/combat/summons.js");
-    const tacticalBefore = JSON.stringify([attackDetails, attackEffects, projected]);
-    for (const attack of attackDetails) {
-      const power = D.calculateAttackPower(attack, projected);
-      check(Array.isArray(attack.tacticalConsequence) || attack.effets.every(key => Array.isArray(attackEffects.find(effect => effect.effectName === key)?.tacticalConsequence)), `Tactical metadata exists on the attack or its composed effects: ${attack.functionName}`);
-      check(Number.isInteger(power.score) && power.details.every(row => Number.isInteger(row.score)), `Integer attack score and ledger: ${attack.functionName}`);
-      equal(power.details.reduce((sum, row) => sum + row.score, 0), power.score, `Ledger matches total: ${attack.functionName}`);
-      check(!power.rates.tactical.incomplete, `All effect mechanics are recognized: ${attack.functionName}`);
-    }
-    check(JSON.stringify([attackDetails, attackEffects, projected]) === tacticalBefore, 'All attack evaluations preserve the original definitions');
-    const profPower = D.calculateAttackPower(prof, projected);
-    equal(profPower.rates.tactical.floor, 150, 'Profanation adds corpse suppression and reinforcement floors once');
-    equal(profPower.rates.tactical.rows.find(row => row.keyword === 'suppression').coefficient, 0.95, 'Corpse denial multiplier');
-    equal(profPower.rates.tactical.rows.find(row => row.keyword === 'generation_entite').coefficient, 0.25, 'Reinforcement multiplier');
-    check(P.getPowerBreakdownLines(profPower).some(line => line.includes('mechanic:summonProfanation')), 'Profanation trace reaches its real mechanic');
-    const weakSummoner = E.projectEntityForPower({ ...entity, level: { current: 1 },
-      baseStats: { HP: 45, intelligence: 0, speed: 1000 }, attacks: ['profanation'] });
-    const weakPower = D.calculateAttackPower(prof, weakSummoner);
-    equal(weakPower.rates.summonDps, 0, 'No fictitious piercing damage after inheriting magical essences');
-    check(weakPower.score >= 150, 'Tactical potential remains valued with zero DPS');
-    const inherited = E.projectEntityForPower(inheritSummonEssences(P.getProfanationTemplate(1), prof));
-    equal(D.calculateEntityRates(inherited).dps, weakPower.rates.assumptions[0].dps, 'Summon estimate uses the actual essence inheritance');
-    const rezPower = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'resurrection'), projected);
-    equal(rezPower.score, P.TACTICAL_RULES.consequences.resurrection.floor, 'Resurrection has exactly one source premium');
-    check(!rezPower.details.some(row => row.stat === 'resurrectionSpell'), 'Legacy resurrection tariff is not added again');
-    const healPower = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'soin'), projected);
-    equal(healPower.score, P.integerPower(healPower.rates.hps * P.POWER_RULES.hpsCoefficient), 'Healing keyword does not duplicate HPS');
-    const poisonPower = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'venin'), projected);
-    check(poisonPower.rates.dps > 0 && poisonPower.rates.unmeasured.some(key => key.endsWith(':poison')), 'Poison impact is measured and its DOT is explicitly provisional');
-    const collect = root => P.collectTacticalConsequences(root, { effects: attackEffects, mechanicFor: getAttackEffectHandler });
-    const dup = collect({ attackTarget: ['enemy'], tacticalConsequence: ['blocage_total', 'blocage_total'],
-      tacticalEffects: [{ tacticalConsequence: ['blocage_total'] }] });
-    equal(dup.rows.length, 1, 'Repeated keyword across declarations counts once');
-    equal(dup.rows[0].sources.length, 2, 'Deduplication preserves both source paths');
-    const genericHeal = collect({ attackTarget: ['ally'], tacticalConsequence: ['direct'], effets: ['heal'] });
-    check(!genericHeal.incomplete && genericHeal.rows.filter(row => row.keyword === 'direct').length === 1, 'Generic and specific declarations merge without a false conflict');
-    const twinTargets = collect({ tacticalEffects: [
-      { target: 'ally', tacticalConsequence: ['renforcement'] },
-      { target: 'self', tacticalConsequence: ['renforcement'] },
-    ] });
-    equal(twinTargets.rows.length, 2, 'Independent recipients retain separate consequences');
-    const fixedAndRatio = collect({ tacticalConsequence: ['fixe', 'proportionnel'] });
-    equal(fixedAndRatio.rows.length, 2, 'Fixed and proportional properties coexist');
-    const cycle = { tacticalConsequence: ['blocage_total'] };
-    cycle.tacticalEffects = [cycle];
-    check(collect(cycle).diagnostics.some(row => row.reason === 'reference-circulaire'), 'Cyclic metadata stops safely');
-    const largeGraph = { tacticalEffects: Array.from({ length: 600 }, () => ({ tacticalConsequence: ['direct'] })) };
-    check(collect(largeGraph).diagnostics.some(row => row.reason === 'limite-parcours'), 'Oversized metadata is bounded');
-    function forbiddenMechanic() { throw new Error('Scoring executed combat'); }
-    forbiddenMechanic.tacticalConsequence = ['suppression'];
-    const inspected = P.collectTacticalConsequences({ tacticalMechanics: ['test'] }, { mechanicFor: () => forbiddenMechanic });
-    equal(inspected.rows.length, 1, 'Mechanic metadata is inspected without executing combat');
-    const rule = P.TACTICAL_RULES.consequences.blocage_total;
-    const oldRule = { ...rule };
-    try {
-      Object.assign(rule, { floor: 100, coefficient: 0.5 });
-      const evaluation = P.evaluateTacticalPower(dup, { attack: 20 });
-      equal(evaluation.score, 110, 'Only quantitative power is multiplied; floor stays outside');
-      const scoped = collect({ tacticalScope: 'damage', tacticalConsequence: ['blocage_total'] });
-      equal(P.evaluateTacticalPower(scoped, { damage: 20, healing: 2000, attack: 2020 }).bonus, 10, 'Offensive consequence cannot multiply unrelated healing');
-      rule.coefficient = 1e20;
-      check(P.evaluateTacticalPower(dup, { attack: 20 }).saturated, 'Huge tactical coefficients are capped');
-      equal(P.evaluateTacticalPower(dup, { attack: 20 }).score, 999999999, 'Tactical ceiling is an integer');
-      rule.coefficient = -1;
-      const badRuleAttack = { ...attackDetails[0], tacticalConsequence: ['blocage_total'] };
-      const invalid = D.calculateAttackPower(badRuleAttack, projected);
-      check(invalid.rates.incomplete && invalid.rates.tactical.diagnostics.some(row => row.reason.startsWith('bareme-invalide')), 'Invalid tariff is reported and falls back safely');
-    } finally { Object.assign(rule, oldRule); }
-    const unknownTactical = D.calculateAttackPower({ ...attackDetails[0], tacticalConsequence: ['__proto__', 'not-a-keyword'] }, projected);
-    check(unknownTactical.rates.incomplete && unknownTactical.details.some(row => row.fallback), 'Unknown keywords are neither trusted nor silently free');
-    const rounded = P.finishPower([{ stat: 'a', score: 1.4 }, { stat: 'b', score: 1.4 }]);
-    equal(rounded.score, 3, 'Round aggregate power, not each intermediate contribution');
-    equal(rounded.details.reduce((sum, row) => sum + row.score, 0), 3, 'Rounding adjustment keeps integer ledger coherent');
-    const capped = P.finishPower([{ stat: 'a', score: 8e8 }, { stat: 'b', score: 8e8 }]);
-    equal(capped.score, 999999999, 'Final entity/item/army score uses the same ceiling');
-    equal(capped.details.reduce((sum, row) => sum + row.score, 0), capped.score, 'Saturation adjustment reconciles the ledger');
-    equal(capped.negativeScore, 0, 'Score ceiling never invents a malus');
-    const nestedMalus = P.finishPower([{ stat: 'item', score: 20, breakdown: P.finishPower([{ score: 40 }, { score: -20 }]) }]);
-    equal(nestedMalus.negativeScore, 20, 'Nested item maluses remain visible in the entity balance');
-    const tacticalItem = { itemType: ['consommable'], effets: ['itemRez'], HealAmount: 20, tacticalConsequence: ['resurrection'] };
-    equal(P.evaluateItemPower(tacticalItem).score, 30, 'Item resurrection metadata replaces its old premium, not healing amount');
-    check(P.evaluateItemPower({ tacticalConsequence: ['unknown-item-consequence'] }).tactical.incomplete, 'Optional item consequences use the same validation');
-    const prism = D.calculateAttackPower({ ...attackDetails.find(a => a.functionName === 'soin'),
-      attacknature: ['hybridalPiercingDamage'], essenceSlots: undefined, essenceProfile: undefined }, projected);
-    check(prism.rates.unmeasured.some(key => key.includes('nature:effusion')) &&
-      prism.rates.tactical.rows.some(row => row.identity === 'nature:effusion'), 'Target-dependent nature signatures have explicit tactical provenance and a provisional tariff');
-    const globalDamageRule = P.TACTICAL_RULES.consequences.degats;
-    const savedDamageRule = { ...globalDamageRule };
-    try {
-      Object.assign(globalDamageRule, { floor: 500, coefficient: 2 });
-      const single = D.calculateAttackPower(attackDetails[0], projected);
-      equal(single.rates.tactical.floor + single.rates.tactical.bonus, 0, 'Already measured damage cannot acquire a second quantitative tariff');
-    } finally { Object.assign(globalDamageRule, savedDamageRule); }
-    const sharedRule = P.TACTICAL_RULES.consequences.blocage_partiel;
-    const oldSharedRule = { ...sharedRule };
-    try {
-      Object.assign(sharedRule, { floor: 0, coefficient: 0.5 });
-      const pair = [0, 1].map(index => ({ ...attackDetails[0], entityAttackId: `tactical-clock-${index}`,
-        tacticalConsequence: ['blocage_partiel'], tacticalScope: 'damage' }));
-      const rates = D.calculateEntityRates({ ...projected, attackDetails: pair });
-      equal(rates.tactical.bonus, rates.dps * P.POWER_RULES.dpsCoefficient * 0.5, 'Tactical coefficients use each action share, not summed independent maximum DPS');
-    } finally { Object.assign(sharedRule, oldSharedRule); }
-    const auto = attackDetails.find(a => a.functionName === 'autoAttack');
-    const autoEffects = auto.effets;
-    try {
-      auto.effets = ['summonProfanation'];
-      const recursive = D.calculateAttackPower(prof, weakSummoner);
-      check(recursive.rates.incomplete && Number.isInteger(recursive.score) && recursive.score <= 999999999, 'Recursive summons terminate with a bounded partial score');
-      check(recursive.rates.assumptions[0].tacticalSamples.some(sample => sample.incomplete), 'Nested incompleteness survives the summon trace');
-    } finally { auto.effets = autoEffects; }
-    const own = P.evaluateEntityPower(projected, { rates: score.rates });
-    const equipped = P.evaluateEntityPower(projected, { rates: score.rates, equipment: [armor, armor] });
-    equal(equipped.score - own.score, 90, 'Each equipped item is counted exactly once');
-    const encounter = P.evaluateEncounterPower([
-      { entity: summoner, power: summonScore },
-      { entity: { ...projected, id: 99102, summonOrigin: { casterId: summoner.id } }, power: score },
-    ]);
-    equal(encounter.score, summonScore.score, 'Army does not count summons already priced in their caster');
-    equal(D.calculateStatGraphValue({ HP: { current: 20, max: 30 }, armor: { current: 10, max: 500 } }, stats).force.defense, 40, 'Graph uses current armor and the shared scoring coefficient');
+    check(JSON.stringify([projected, E.entitesNestUp, attackDetails]) === before, 'Scoring preserves entities and attack definitions');
+    check(JSON.stringify({ ...localStorage }) === saved, 'Scoring writes no storage');
+    const plain = attackDetails.find(attack => attack.functionName === 'quickAttack');
+    const slower = { ...structuredClone(plain), cooldown: 30000 };
+    check(D.calculateAttackPower(slower).score < D.calculateAttackPower(plain).score, 'A slower variant loses independent Power');
+    const withStun = { ...structuredClone(plain), effets: ['stun'] };
+    check(D.calculateAttackPower(withStun).score > D.calculateAttackPower(plain).score, 'Added effect gains its own price');
+    const withLongStun = { ...withStun, effectOverrides: { stun: { effectDuration: 10 } } };
+    equal(D.calculateAttackPower(withLongStun).score - D.calculateAttackPower(withStun).score, 100, 'Effect parameter changes affect variant price');
+    const prof = attackDetails.find(attack => attack.functionName === 'profanation');
+    equal(D.calculateAttackPower(prof, { level: 1 }).score, D.calculateAttackPower(prof, { level: 250 }).score, 'Invocation has no recursive owner calculation');
+    const unknown = D.calculateEntityPower({ ...projected, attacks: ['unknown-test-spell'], attackDetails: undefined }, { equipment: [] });
+    check(unknown.incomplete && !unknown.eligibleForGeneration, 'Unknown attack excluded from generation with explicit diagnostic');
+    const rank2 = stats.find(stat => stat.nature === 'umbra' && stat.type.endsWith('-2'));
+    equal(P.filterRestrictedUmbras(entity, { [rank2.key]: 20 })[rank2.key], 0, 'Unawakened Umbra restrictions preserved');
+    const frozen = { ...entity, level: { current: 250 }, reverseArchetype: 'tank', archetypeFrozen: true };
+    const plan = R.buildReverseArchetypePlan(frozen, { preview: true });
+    check(plan.archetypeState.current.key === 'egare' && !Object.keys(plan.delta).some(key => P.isUmbraRestricted(frozen, key)), 'Frozen reverse progression remains restricted');
     localStorage.removeItem('currentGameID');
     localStorage.removeItem('proceduralAdmin');
     S.saveToLocalStorage('playerExperience', 100);
@@ -304,7 +141,7 @@ try {
     Gear.consumeEntityArmor(protectedEntity, 5);
     blockedGear.armorReserve.current = protectedEntity.armorLayers.stuff['e-scoring-blocked'].reserve.current;
     const afterWear = D.calculateEntityPower(protectedEntity, { equipment: [blockedGear] }).score;
-    equal(beforeWear - afterWear, 20, 'Real armor wear decreases the entity score once, by current armor lost');
+    equal(beforeWear, afterWear, 'Real armor wear preserves nominal Power');
     check(protectedEntity.archetypeFrozen, 'Combat resource changes preserve Frozen');
     const graphForward = D.calculateStatGraphValue({ armor: { current: 10, max: 500 }, robustness: 1 }, stats);
     const graphReverse = D.calculateStatGraphValue({ robustness: 1, armor: { current: 10, max: 500 } }, stats);
@@ -340,355 +177,143 @@ try {
     equal(S.getNormalPlayerExperience(), 0, 'Umbilical refund does not launder admin XP');
     equal(S.getAdminSettings().experience - reserveBeforeReset, reset.refundXP, 'Umbilical refund returns to the original reserve');
     equal(S.loadFromLocalStorage('selectedArmyA', [])[0].adminExperienceSpent, 0, 'Refunded admin spending is cleared in the save');
-    const unknown = D.calculateEntityPower({ ...projected, attacks: ['unknown-test-spell'], attackDetails: undefined }, { equipment: [] });
-    check(unknown.rates.incomplete && unknown.details.some(row => row.stat === 'attackEffect' && row.score > 0), 'Unknown attack receives a diagnosed fallback instead of disappearing');
-    S.setAdminMode(false);
-    const normalRates = U.createEntityRateSummary(projected);
-    check(normalRates.textContent.includes('DPS') && !normalRates.hidden, 'Entity DPS/HPS are available outside admin');
+    S.setAdminMode(true);
+    E.entites.splice(0, E.entites.length, projected);
     const panel = U.createEntityPowerValue(projected);
-    document.body.append(panel);
-    check(panel.hidden, 'Power starts hidden outside admin');
-    S.setAdminMode(true);
-    check(!panel.hidden && panel.textContent === P.roundPower(D.calculateEntityPower(projected).score).toLocaleString('fr-FR'), 'Live toggle exposes only the numeric score');
-    check(panel.tagName === 'SPAN' && !panel.querySelector('details, pre, summary'), 'Entity power has no expanded detail');
+    const attackPanel = U.createAttackPowerValue(plain, projected);
+    const item = { itemId: 'power-item', equippedId: 'power-gear', equippedTo: projected.id,
+      itemType: ['stuff'], Stuffeffets: [buff('armor', 80)], armorReserve: { current: 10, max: 80 } };
+    const itemPanel = Manager.createItemPowerValue(item);
+    const wait = () => new Promise(resolve => setTimeout(resolve, 300));
+    document.body.append(panel, attackPanel, itemPanel);
+    check(panel.textContent.startsWith('Power : ') && panel.title.includes('Barème'), 'Admin label and detailed tooltip');
     S.setAdminMode(false);
-    check(panel.hidden, 'Live toggle hides power again');
+    check(panel.hidden && attackPanel.hidden && itemPanel.hidden, 'Normal mode hides all three Power displays');
     S.setAdminMode(true);
-    const refreshed = structuredClone(projected);
-    refreshed.baseStats.strength += 5;
-    panel._refreshPower(refreshed);
-    check(panel.textContent === P.roundPower(D.calculateEntityPower(refreshed).score).toLocaleString('fr-FR'), 'Numeric power refreshes after entity changes');
+    const prior = panel.textContent;
+    projected.baseStats.physicalDamage += 5;
+    window.dispatchEvent(new CustomEvent('selectedArmyAUpdated'));
+    await wait();
+    check(panel.textContent !== prior, 'Off-combat edit refreshes on its existing event');
+    const oldPrice = P.POWER_BAREME.statistiques.physicalDamage.valeur_par_point;
+    P.POWER_BAREME.statistiques.physicalDamage.valeur_par_point += 1;
+    U.refreshDisplayedPowers();
+    equal(panel._powerResult.score, D.calculateEntityPower(projected).score, 'Tariff edit invalidates cached display');
+    P.POWER_BAREME.statistiques.physicalDamage.valeur_par_point = oldPrice;
+    U.refreshDisplayedPowers();
+    const stable = panel._powerResult;
+    await wait();
+    check(panel._powerResult === stable, 'Idle view has no periodic recalculation');
     const codex = document.createElement('div');
     _U.createEntityCodex(projected, codex);
-    const nameRow = codex.querySelector('.entity-power-name-row');
-    check(nameRow?.querySelector('.codex-entity-name')?.nextElementSibling?.classList.contains('entity-power-value'), 'Codex score sits next to the name');
-    nameRow.querySelector('.codex-entity-name').textContent = 'Nouveau surnom';
-    check(!!nameRow.querySelector('.entity-power-value'), 'Renaming does not erase the score');
-    const exportArmy = [projected, { ...projected, id: 99102, summonOrigin: { casterId: projected.id } }];
-    const exportBefore = JSON.stringify(exportArmy);
-    const exportSaved = JSON.stringify({ ...localStorage });
-    const report = U.createArmyPowerReport(exportArmy, 'A');
-    equal(report.power.score, D.calculateEntityPower(projected).score, 'Export respects summoned entity deduplication');
-    check(report.entities[1].includedInTotal === false && report.entities[1].countedThroughSummoner === projected.id, 'Export explains summon exclusion');
-    check(report.entities[0].name === projected.name && report.entities[0].calculation.length > 0 && report.entities[0].power.rates, 'Export includes identity, calculation and rates');
-    check(JSON.stringify(exportArmy) === exportBefore && JSON.stringify({ ...localStorage }) === exportSaved, 'Export is read-only');
-    const Admin = await import("/js/debug/admin.js");
+    check(!!codex.querySelector('.entity-power-name-row .entity-power-value'), 'Codex puts Power next to entity name');
+    projected.stuff = { slot1: [item.equippedId] };
+    S.saveToLocalStorage('equippedItems', [item]);
+    S.saveToLocalStorage('IngameItems', [item]);
+    S.saveToLocalStorage('PlayerSave', { equippedItems: [item], Playerinventory: [], battleSlots: [], battleGroundItems: [] });
+    S.saveToLocalStorage('ChestLoot', { chests: [] });
+    S.saveToLocalStorage('PersistentCorpseLootSources', { corpses: [] });
+    window.selectedArmyA = []; window.selectedArmyB = [];
+    S.saveToLocalStorage('selectedArmyA', [projected]);
+    S.saveToLocalStorage('ArmyB', { armies: { 'power-enemy': { entities: [{ ...structuredClone(projected), id: 99102, side: 'B', stuff: {} }] } } });
+    S.saveToLocalStorage('EntityLoot', { entities: [{ ...structuredClone(example), id: 'loot-one' }] });
+    const savedExport = JSON.stringify({ ...localStorage });
+    const report = Report.createSessionPowerReport();
+    check(report.counts.entities === 3 && report.counts.items === 1 && report.counts.attacks === 2, `Full session includes remote army, loot entity and deduplicated item: ${JSON.stringify(report.counts)}`);
+    check(report.entities.find(row => row.id === 'loot-one').power.score === 747, 'Full export preserves accepted example');
+    check(report.items[0].power.score === 100, 'Export prices nominal item reserves');
+    check(JSON.stringify({ ...localStorage }) === savedExport, 'Session export is read-only');
+    const Admin = await import('/js/debug/admin.js');
     Admin.AdminButtons();
-    const buttons = ['A', 'B'].map(side => document.getElementById(`PowerArmy${side}`));
-    check(buttons.every(Boolean), 'Both army power download buttons exist');
-    S.setAdminMode(false);
-    check(buttons.every(button => button.disabled), 'Power downloads disabled outside admin');
-    S.setAdminMode(true);
-    check(buttons.every(button => !button.disabled), 'Power downloads enabled live');
-    E.entites.splice(0, E.entites.length, { ...projected, side: 'A' }, { ...refreshed, id: 99202, side: 'B', name: 'Adversaire' });
-    window.powerExportExpected = { A: D.calculateEntityPower(E.entites[0]).score, B: D.calculateEntityPower(E.entites[1]).score };
-    const heading = document.createElement('h2');
-    heading.append(projected.name, panel);
-    const listName = document.createElement('div');
-    listName.className = 'codex-entite-infos';
-    listName.style.width = '260px';
-    listName.append(nameRow);
-    const downloads = document.createElement('div');
-    downloads.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
-    downloads.append(...buttons);
-    document.body.replaceChildren(heading, listName, downloads);
+    const buttons = ['PowerArmyA', 'PowerArmyB', 'downloadSessionPower'].map(id => document.getElementById(id));
+    check(buttons.every(Boolean), 'Three Power download buttons exist');
+    const header = document.createElement('h2'); header.textContent = 'Power — barème indépendant';
+    const fixture = document.createElement('div'); fixture.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap';
+    fixture.append(panel, attackPanel, itemPanel, ...buttons);
+    document.body.replaceChildren(header, fixture);
     document.documentElement.style.cssText = 'width:100%;min-width:0';
-    document.body.style.cssText = 'margin:0;padding:20px;background:#111;color:#eee;min-height:100vh;box-sizing:border-box;width:100%;min-width:0';
-    return { checks, score: score.score, rates: score.rates, summonRates: summonScore.rates };
+    document.body.style.cssText = 'margin:0;padding:16px;background:#111;color:#eee;min-height:100vh;box-sizing:border-box;width:100%;min-width:0';
+    return { checks, report };
   });
   console.log(result.checks.join('\n'));
-  console.log(JSON.stringify({ power: result.score, dps: result.rates.dps, invocation: result.summonRates.summonDps }));
-  assert.deepEqual(errors, [], 'Browser runtime errors');
-  for (const side of ['A', 'B']) {
+  for (const id of ['PowerArmyA', 'downloadSessionPower']) {
     const downloading = page.waitForEvent('download');
-    await page.locator(`#PowerArmy${side}`).click();
+    await page.locator(`#${id}`).click();
     const download = await downloading;
-    assert.equal(download.suggestedFilename(), `PowerArmy${side}.json`);
     const report = JSON.parse(await readFile(await download.path(), 'utf8'));
-    assert.equal(report.side, side);
-    assert.equal(report.power.score, await page.evaluate(side => window.powerExportExpected[side], side));
-    assert.equal(report.entities.length, 1);
-    assert.equal(report.entities[0].name, side === 'A' ? 'Scoring' : 'Adversaire');
-    assert.ok(report.entities[0].calculation.length > 0);
+    if (id === 'downloadSessionPower') {
+      assert.equal(download.suggestedFilename(), 'PowerPartie.json');
+      assert.equal(report.bareme.version, 3);
+      assert.equal(report.counts.entities, 3);
+      assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 747);
+    } else assert.equal(report.side, 'A');
   }
-  await page.evaluate(async () => {
-    const E = await import("/js/entities/runtime.js");
-    const S = await import("/js/storage/gameStorage.js");
-    S.saveToLocalStorage('selectedArmyA', [E.entites[0]]);
-    S.saveToLocalStorage('ArmyB', { armies: { 'custom-army': { entities: [E.entites[1]] } } });
-    S.saveToLocalStorage('GameStages', { stages: [{ id: 'power-test', ArmyB_id: 'custom-army' }] });
-    window.currentStageId = 'power-test';
-    E.entites.splice(0);
-  });
-  for (const side of ['A', 'B']) {
-    const downloading = page.waitForEvent('download');
-    await page.locator(`#PowerArmy${side}`).click();
-    const report = JSON.parse(await readFile(await (await downloading).path(), 'utf8'));
-    assert.equal(report.power.score, await page.evaluate(side => window.powerExportExpected[side], side), 'Export falls back to the selected stored army');
-  }
-  await page.evaluate(async () => {
-    const S = await import("/js/storage/gameStorage.js");
-    S.saveToLocalStorage('ArmyB', { armies: {} });
-  });
-  const emptyDownload = page.waitForEvent('download');
-  await page.locator('#PowerArmyB').click();
-  const emptyReport = JSON.parse(await readFile(await (await emptyDownload).path(), 'utf8'));
-  assert.equal(emptyReport.power.score, 0);
-  assert.deepEqual(emptyReport.entities, []);
-  await mkdir('outputs/scoring', { recursive: true });
-  await page.screenshot({ path: 'outputs/scoring/desktop.png', fullPage: true });
+  await mkdir('outputs/power-install-20261204', { recursive: true });
+  await page.screenshot({ path: 'outputs/power-install-20261204/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'outputs/scoring/mobile.png', fullPage: true });
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile horizontal overflow');
-  assert.deepEqual(errors, [], 'No browser errors during exports');
-  console.log(`PASS: ${result.checks.length} scoring checks, 5 army downloads and responsive numeric preview`);
-  const tilesPage = await browser.newPage({ viewport: { width: 1280, height: 850 } });
-  tilesPage.on('pageerror', error => errors.push(error.message));
-  await tilesPage.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
-  const tileChecks = await tilesPage.evaluate(async () => {
-    const S = await import("/js/storage/gameStorage.js");
-    const U = await import("/js/ui/application.js"), _U2 = await import("/js/ui/inventory.js");
-    const M = await import('/js/items/itemManager.js');
-    const I = await import('/js/items/items.js');
-    const D = await import("/js/combat/statistics.js");
-    const { entitesNestUp } = await import("/js/entities/runtime.js");
-    const { ItemDetails } = await import('/js/data/itemList.js');
-    const checks = [];
-    const check = (condition, label) => { if (!condition) throw new Error(label); checks.push(label); };
-    window.levelRunning = 'worldmap';
-    S.saveToLocalStorage('PlayerSave', { Playerinventory: [], items: [], equippedItems: [], battleSlots: [], battleGroundItems: [] });
-    S.saveToLocalStorage('IngameItems', []);
-    S.saveToLocalStorage('IngameItemsData', { items: [], Playerinventory: [] });
-    S.setAdminMode(false);
-    const mosaic = document.createElement('div');
-    mosaic.className = 'shop-item-mosaic';
-    const potion = ItemDetails.find(item => item.serial === 'i0');
-    const upgrade = ItemDetails.find(item => item.battleSlotBonus);
-    const gear = ItemDetails.find(item => item.itemType?.includes('stuff'));
-    const shopItem = M.createAllItems(potion, { source: 'worldmap-shop', showCost: true });
-    const shopEntity = M.createAllItems(entitesNestUp[0], { source: 'worldmap-shop', showCost: true });
-    mosaic.append(shopItem, M.createAllItems(upgrade, { source: 'worldmap-shop', showCost: true }),
-      M.createAllItems(gear, { source: 'worldmap-shop', showCost: true }), shopEntity);
-    document.body.append(mosaic);
-    const price = shopItem.querySelector('[data-shop-price]');
-    const caption = shopItem.querySelector('.item-admin-caption');
-    check(!price.hidden && price.textContent === `${potion.itemCost} XP`, 'Normal shop retains its XP price');
-    check(caption.hidden, 'Admin name/power caption starts hidden outside admin');
-    S.setAdminMode(true);
-    check(price.hidden && getComputedStyle(price).display === 'none', 'Admin shop hides prices instead of writing free');
-    check(!caption.hidden && caption.querySelector('.item-admin-name').textContent === potion.displayName, 'Admin shop shows the item name');
-    check(Number(caption.querySelector('.item-power-value').textContent) === I.calculateItemPower(potion).score, 'Admin shop shows the calculated item power');
-    check(!mosaic.textContent.includes('Gratuit'), 'No free-admin label remains in shop tiles');
-    check(shopEntity.querySelector('.item-admin-name').textContent === entitesNestUp[0].name &&
-      shopEntity.querySelector('.entity-power-value').textContent === D.calculateEntityPower(entitesNestUp[0]).score.toLocaleString('fr-FR'), 'Shop entities use entity power, not item power');
-    U.createGameContainer(); U.GameUi();
-    _U2.createInventory();
-    const owned = M.acquireItem(potion, 'power-ui-test');
-    M.acquireItem(gear, 'power-ui-test');
-    const inventory = document.querySelector('.inventory-interface');
-    check(!!inventory, 'Real inventory opens');
-    const card = inventory.querySelector(`[data-item-id="${owned.itemId}"]`);
-    check(card?.textContent.includes(potion.displayName) && !card.querySelector('.item-power-value').hidden, 'Inventory displays name and numeric power');
-    check(Number(card.querySelector('.item-power-value').textContent) === I.calculateItemPower(owned).score, 'Inventory uses the same item calculation');
-    S.setAdminMode(false);
-    check(!price.hidden && caption.hidden && card.querySelector('.item-power-value').hidden, 'Leaving admin restores prices and hides all tile powers live');
-    S.setAdminMode(true);
-    check(price.hidden && !caption.hidden && !card.querySelector('.item-power-value').hidden, 'Returning to admin restores captions without rebuilding cards');
-    const worn = { ...structuredClone(gear), itemId: 'i-power-worn', equippedId: 'e-power-worn',
-      Stuffeffets: [{ type: 'stat-buff', stat: 'armor', value: 80 }], armorReserve: { current: 20, max: 80 } };
-    S.saveToLocalStorage('equippedItems', [worn]);
-    const armorValue = M.createItemPowerValue(worn);
-    check(Number(armorValue.textContent) === 90, 'Compact armor value uses current armor');
-    worn.armorReserve.current = 0;
-    S.saveToLocalStorage('equippedItems', [worn]);
-    const player = S.loadFromLocalStorage('PlayerSave', {});
-    player.equippedItems = [worn]; S.saveToLocalStorage('PlayerSave', player);
-    const data = S.loadFromLocalStorage('IngameItemsData', {});
-    data.equippedItems = [worn]; S.saveToLocalStorage('IngameItemsData', data);
-    armorValue._refreshPower();
-    check(Number(armorValue.textContent) === 10, 'Compact armor power refreshes after reserve loss');
-    const zero = M.createItemPowerValue({ itemType: ['consumable'], itemEffect: [] });
-    check(zero.textContent === '0' && !zero.hidden, 'Zero power remains visible in admin');
-    const shopTitle = document.createElement('h2'); shopTitle.textContent = 'Boutique';
-    const inventoryTitle = document.createElement('h2'); inventoryTitle.textContent = 'Inventaire';
-    const contents = inventory.querySelector('.inventory-content');
-    document.body.replaceChildren(shopTitle, mosaic, inventoryTitle, contents);
-    document.documentElement.style.cssText = 'width:100%;min-width:0';
-    document.body.style.cssText = 'margin:0;padding:20px;box-sizing:border-box;background:#111;color:#eee;min-height:100vh;width:100%;min-width:0';
-    mosaic.style.cssText = 'max-width:600px;padding:12px 0';
-    contents.style.cssText = 'max-width:600px;padding:12px 0';
-    window.checkTileLayout = () => [...document.querySelectorAll('.item-admin-caption, .item-power-value')].every(node => {
-      const box = node.getBoundingClientRect();
-      const parent = node.parentElement.getBoundingClientRect();
-      return box.left >= parent.left - 1 && box.right <= parent.right + 1 && node.scrollWidth <= node.clientWidth + 1;
-    });
-    return checks;
-  });
-  await tilesPage.screenshot({ path: 'outputs/scoring/shop-inventory-desktop.png', fullPage: true });
-  assert.equal(await tilesPage.evaluate(() => window.checkTileLayout()), true, 'Desktop item captions fit their tiles');
-  await tilesPage.setViewportSize({ width: 390, height: 844 });
-  await tilesPage.screenshot({ path: 'outputs/scoring/shop-inventory-mobile.png', fullPage: true });
-  assert.equal(await tilesPage.evaluate(() => window.checkTileLayout()), true, 'Mobile item captions fit their tiles');
-  assert.equal(await tilesPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'No tile horizontal overflow');
-  assert.deepEqual(errors, [], 'No shop/inventory browser errors');
-  console.log(tileChecks.join('\n'));
-  console.log(`PASS: ${tileChecks.length} shop/inventory power checks and desktop/mobile tiles`);
-  const livePage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  livePage.on('pageerror', error => errors.push(error.message));
-  await livePage.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
-  await livePage.bringToFront();
-  const liveChecks = await livePage.evaluate(async () => {
-    const S = await import("/js/storage/gameStorage.js");
-    const U = await import("/js/ui/statistics/components.js"), _U3 = await import("/js/ui/attacks.js");
-    const M = await import('/js/items/itemManager.js');
-    const I = await import('/js/items/items.js');
-    const D = await import("/js/combat/statistics.js");
-    const E = await import("/js/entities/runtime.js");
-    const Armor = await import('/js/items/armor.js');
+  await page.screenshot({ path: 'outputs/power-install-20261204/mobile.png', fullPage: true });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile overflow');
+  assert.deepEqual(errors, [], 'Browser runtime errors');
+  const combat = await page.evaluate(async () => {
     const P = await import('/js/procedural/proc-bareme.js');
-    const { attackDetails } = await import('/js/data/attackList.js');
-    const { ItemDetails } = await import('/js/data/itemList.js');
+    const D = await import('/js/combat/statistics.js');
+    const E = await import('/js/entities/runtime.js');
+    const G = await import('/js/app/state.js');
+    const U = await import('/js/ui/statistics/components.js');
+    const I = await import('/js/items/items.js');
+    const App = await import('/js/ui/application.js');
+    const Pause = await import('/js/combat/pause.js');
+    const Clock = await import('/js/combat/clock.js');
+    const S = await import('/js/storage/gameStorage.js');
+    const Report = await import('/js/procedural/powerReport.js');
     const checks = [];
-    const check = (condition, label) => { if (!condition) throw new Error(label); checks.push(label); };
-    const wait = () => new Promise(resolve => setTimeout(resolve, 450));
-    const format = n => (Math.round(n * 100) / 100).toLocaleString('fr-FR');
-    const template = name => structuredClone(attackDetails.find(attack => attack.functionName === name));
-    let owner = E.projectEntityForPower({ id: 99191, name: 'Actualisation Power', type: 'sbire', side: 'A',
-      level: { current: 10 }, baseStats: { HP: 100, physicalDamage: 20, magicalDamage: 20, piercingDamage: 20,
-        strength: 10, agility: 5, intelligence: 8, speed: 1000, charge: 3 }, stuff: {}, modifierStats: {},
-      attackDetails: [
-        { ...template('autoAttack'), attackKey: 'autoAttack', entityAttackId: 'power-live-auto', physicalRatio: 1, magicalRatio: 0, piercingRatio: 0 },
-        { ...template('soin'), attackKey: 'soin', entityAttackId: 'power-live-soin', physicalRatio: 0, magicalRatio: 1, piercingRatio: 0 },
-      ], Archetype: { current: { key: 'tank' } } });
-    E.entites.splice(0, E.entites.length, owner);
-    S.setAdminMode(false);
-    const name = document.createElement('h2');
-    const entityValue = U.createEntityPowerValue(owner);
-    name.append(owner.name, entityValue);
-    const helper = _U3.createAttackLightDescription(owner.attackDetails[0], owner);
-    const value = helper.querySelector('.attack-power-value');
-    const multi = _U3.MultiAttackDisplay(owner, { codexLayout: true });
-    const armyPanel = U.createArmyPowerSummary(() => E.entites, 'Power de test');
-    armyPanel.open = true;
-    document.body.append(name, helper, multi, armyPanel);
-    check(value?.hidden && entityValue.hidden, 'Attack powers start hidden outside admin');
-    S.setAdminMode(true);
-    const checkAttack = label => check(value.textContent === format(D.calculateAttackPower(owner.attackDetails[0], owner).score), label);
-    const checkEntity = label => check(entityValue.textContent === format(D.calculateEntityPower(owner).score), label);
-    const checkArmy = label => check(armyPanel.querySelector('pre').textContent.startsWith(`Power : ${D.calculateArmyPower(E.entites).score}\n`), label);
-    check(value.parentElement.classList.contains('combat-attack-helper-name') && !value.textContent.includes('Power'), 'Attack power is numeric and sits beside the name');
-    check(multi.querySelectorAll('.attack-browser-thumb .attack-loot-name > .attack-power-value').length === 2 &&
-      multi.querySelector('.attack-details .attack-loot-name > .attack-power-value'), 'Multi-attack thumbnails and detail both show inline power');
-    check(!document.querySelector('.attack-power-preview'), 'Old separate attack power row is removed');
-    checkAttack('Initial inline attack power matches the calculator');
-    owner.stats.physicalDamage += 12;
-    owner.baseStats.physicalDamage += 12;
-    await wait();
-    checkAttack('Direct stat changes update attack power without reopening');
-    checkEntity('Direct stat changes update entity power without reopening');
-    checkArmy('Open army breakdown updates after a stat change');
-    owner.battleBoosts = { physicalDamage: [{ mode: 'flat', value: 20 }] };
-    await wait();
-    checkAttack('Temporary buff application updates attack power');
-    owner.battleBoosts = {};
-    await wait();
-    checkAttack('Temporary buff removal updates attack power');
-    owner.attackDetails[0] = { ...owner.attackDetails[0], cooldown: 10000, attacknature: ['magicalDamage'],
-      essenceSlots: [{ slotId: 'slot-1', color: 'blue', kind: 'open', essenceSource: 'linked', linkedColor: 'blue' }],
-      essenceProfile: { red: 0, yellow: 0, blue: 1, total: 1 }, essences: ['blue'] };
-    window.dispatchEvent(new CustomEvent('attackEssenceSocketUpdated', { detail: { entity: owner, entityId: owner.id, attack: owner.attackDetails[0] } }));
-    await wait();
-    checkAttack('Replacing the owned attack and essence updates an existing helper');
-    checkEntity('Changed attack definition updates entity power');
-    owner = { ...owner, stats: { ...owner.stats, physicalDamage: owner.stats.physicalDamage + 30 } };
-    E.entites[0] = owner;
-    await wait();
-    checkAttack('Replacing the live entity does not leave stale power closures');
-    const gear = { ...structuredClone(ItemDetails.find(item => item.serial === 'i2')),
-      itemId: 'i-live-power', equippedId: 'e-live-power', equippedTo: owner.id,
-      Stuffeffets: [{ type: 'stat-buff', stat: 'armor', value: 80 }], armorReserve: { current: 20, max: 80 } };
-    const saveGear = () => {
-      S.saveToLocalStorage('equippedItems', [gear]);
-      S.saveToLocalStorage('IngameItems', [gear]);
-      const player = S.loadFromLocalStorage('PlayerSave', {});
-      player.equippedItems = [gear]; S.saveToLocalStorage('PlayerSave', player);
-      const items = S.loadFromLocalStorage('IngameItemsData', {});
-      items.equippedItems = [gear]; items.items = [gear]; S.saveToLocalStorage('IngameItemsData', items);
-    };
-    owner.stuff = { slot1: [gear.equippedId] };
-    saveGear();
-    E.recomputeEntityStats(owner, { persistEquipment: false, equippedItems: [gear] });
-    const itemValue = M.createItemPowerValue(structuredClone(gear));
-    document.body.append(itemValue);
-    if (!document.querySelector('.Game-helper')) {
-      const helperHost = document.createElement('div');
-      helperHost.className = 'Game-helper';
-      document.body.append(helperHost);
+    const check = (v, label) => { if (!v) throw new Error(label); checks.push(label); };
+    window.levelRunning = 'scripted'; App.createGameContainer(); App.GameUi();
+    for (const count of [10, 40, 80]) {
+      G.StopGame(); G.resetBattleResolution(); E.entites.length = 0;
+      for (let i = 0; i < count; i++) {
+        const entity = E.enrichEntityStats({ id: 700000 + i, name: 'Power combat', type: i === 0 ? 'lord' : 'sbire',
+          side: i < count / 2 ? 'A' : 'B', role: 'gueux', level: 1, attacks: ['autoAttack'],
+          baseStats: { HP: 100000, physicalDamage: 1, piercingDamage: 1, speed: 10000 }, stuff: {} });
+        entity.isDEAD = false; entity.statut = ['alive']; E.entites.push(entity);
+      }
+      const panel = U.createEntityPowerValue(E.entites[0]); document.body.append(panel);
+      const baseline = panel._powerResult;
+      G.startGame();
+      check(G.gameStarted && !P.isPowerCalculationAllowed(), `${count}: battle lifecycle locks Power`);
+      const trap = new Proxy({}, { get() { throw new Error('Power read live combat input'); }, ownKeys() { throw new Error('Power enumerated combat input'); } });
+      check(D.calculateEntityPower(trap).deferred && D.calculateAttackPower(trap).deferred && D.calculateArmyPower(trap).deferred, `${count}: all entity/attack/army entry points stop before reading inputs`);
+      check(I.calculateItemPower(trap).deferred && I.applyItemPower(trap) === trap, `${count}: item creation/display cannot calculate Power`);
+      for (const event of ['selectedArmyAUpdated', 'equippedItemsUpdated', 'attackMasteryChanged']) window.dispatchEvent(new CustomEvent(event, { detail: {
+        entity: E.entites[0], attack: E.entites[0].attackDetails[0], before: { level: 1 }, after: { level: 1 },
+      } }));
+      U.refreshDisplayedPowers(); panel._refreshPower();
+      let blocked = false; try { Report.createSessionPowerReport(); } catch { blocked = true; }
+      check(blocked, `${count}: export does not calculate during combat`);
+      await new Promise(resolve => setTimeout(resolve, 400));
+      check(panel._powerResult === baseline, `${count}: visible cached Power remains frozen across events and frames`);
+      S.setAdminMode(false);
+      check(panel.hidden && panel._powerResult === baseline, `${count}: leaving admin hides cached Power without recalculating`);
+      S.setAdminMode(true);
+      if (count === 40) {
+        await Pause.pauseCombat();
+        check(Clock.isCombatPaused() && !P.isPowerCalculationAllowed(), 'Tactical pause keeps Power locked');
+        await Pause.resumeCombat();
+        check(!Clock.isCombatPaused() && !P.isPowerCalculationAllowed(), 'Resuming the fight keeps Power locked');
+      }
+      G.StopGame();
+      check(P.isPowerCalculationAllowed(), `${count}: stop releases guard`);
+      panel.remove();
     }
-    const itemHelper = M.createItemDescription(structuredClone(gear), gear.itemId, itemValue);
-    const itemBreakdown = itemHelper.querySelector('[data-item-power-debug]');
-    itemBreakdown.open = true;
-    window.dispatchEvent(new CustomEvent('equippedItemsUpdated'));
-    await wait();
-    checkEntity('Equipping an item updates entity power');
-    checkAttack('Equipping an item updates attack power');
-    const beforeArmor = Number(itemValue.textContent);
-    Armor.consumeEntityArmor(owner, 5);
-    const changedGear = Armor.applyArmorLayersToEquippedItems(owner, [gear]);
-    Object.assign(gear, changedGear[0]);
-    saveGear();
-    await wait();
-    check(Number(itemValue.textContent) === I.calculateItemPower(gear).score && Number(itemValue.textContent) < beforeArmor, 'Armor wear updates item power without manual refresh');
-    checkEntity('Armor wear updates entity power without reopening');
-    check(itemBreakdown.querySelector('summary').textContent.startsWith(`Power : ${I.calculateItemPower(gear).score} `), 'Open item helper updates after armor wear');
-    checkArmy('Open army breakdown updates after armor wear');
-    const directRule = P.TACTICAL_RULES.consequences.direct;
-    const oldDirectRule = { ...directRule };
-    const beforeTariff = value.textContent;
-    try {
-      directRule.floor = 37;
-      await wait();
-      check(value.textContent !== beforeTariff, 'Changing the tactical tariff invalidates the live cached power');
-      checkAttack('Edited tactical tariff reaches the inline attack score');
-      checkEntity('Edited tactical tariff reaches the entity score');
-      checkArmy('Edited tactical tariff reaches the army score');
-    } finally { Object.assign(directRule, oldDirectRule); }
-    await wait();
-    check(value.textContent === beforeTariff, 'Restoring the tariff refreshes the original power without reopening');
-    const reference = value._powerResult;
-    await wait();
-    check(value._powerResult === reference, 'Idle refresh reuses the cached calculation');
-    const oldSignature = value._powerSignature;
-    S.setAdminMode(false);
-    owner.stats.physicalDamage += 10;
-    await wait();
-    check(value.hidden && itemValue.hidden && entityValue.hidden && value._powerSignature === oldSignature, 'Normal mode hides powers and stops their calculations');
-    S.setAdminMode(true);
-    checkAttack('Returning to admin immediately calculates the latest values');
-    S.saveToLocalStorage('selectedArmyA', [owner]);
-    E.entites.splice(0);
-    delete window.selectedArmyA;
-    owner = { ...owner, stats: { ...owner.stats, physicalDamage: owner.stats.physicalDamage + 7 } };
-    S.saveToLocalStorage('selectedArmyA', [owner]);
-    await wait();
-    checkAttack('Stored army replacement refreshes an open attack helper');
-    checkEntity('Stored army replacement refreshes an open entity label');
-    const titles = [...multi.querySelectorAll('.attack-loot-name')];
-    const gallery = document.createElement('div');
-    gallery.style.cssText = 'max-width:900px;line-height:1.5';
-    gallery.append(name, helper, ...titles);
-    document.body.replaceChildren(gallery);
-    document.documentElement.style.cssText = 'width:100%;min-width:0';
-    document.body.style.cssText = 'margin:0;padding:20px;background:#111;color:#eee;min-height:100vh;box-sizing:border-box;width:100%;min-width:0';
+    E.entites.length = 0;
+    G.restoreRunningBattle();
+    check(!P.isPowerCalculationAllowed(), 'Restoring a paused/running battle restores Power lock');
+    G.StopGame();
     return checks;
   });
-  await livePage.screenshot({ path: 'outputs/scoring/live-attack-desktop.png', fullPage: true });
-  await livePage.setViewportSize({ width: 390, height: 844 });
-  await livePage.screenshot({ path: 'outputs/scoring/live-attack-mobile.png', fullPage: true });
-  assert.equal(await livePage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Inline attack power fits on mobile');
-  assert.deepEqual(errors, [], 'No live power browser errors');
-  console.log(liveChecks.join('\n'));
-  console.log(`PASS: ${liveChecks.length} live power checks and inline attack desktop/mobile previews`);
+  assert.deepEqual(errors, [], 'Battle guard runtime errors');
+  console.log(combat.join('\n'));
+  console.log(`PASS: ${result.checks.length + combat.length} browser checks, exports, desktop/mobile, combat locks at 10/40/80`);
 } finally {
   await browser.close();
   await new Promise(done => server.close(done));
