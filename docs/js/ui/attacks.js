@@ -1400,7 +1400,12 @@ function createAttackReadOnlyOverview(entite, { variant = 'profile', onOpenAttac
     detail.className = 'codex-attack-detail-link';
     detail.textContent = variant === 'stats' ? 'Umbras utilisées' : 'Détail';
     detail.addEventListener('click', () => onOpenAttack?.(attack, attackIndex));
-    card.appendChild(detail);
+    if (variant === 'profile') {
+      // Reuse the shared attack card and its live helpers in a compact reading order.
+      const info = card.querySelector('.attack-more-details');
+      info.prepend(card.querySelector(':scope > .attack-loot-name'));
+      info.append(card.querySelector(':scope > .attack-more-details-reveal'), detail);
+    } else card.appendChild(detail);
     wrapper.appendChild(card);
   });
 
@@ -2181,6 +2186,14 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
   const effects = options.effectsPanel;
   controls.setAttribute('aria-label', effects ? 'Afficher les effets, les Umbras ou les caractéristiques de cette attaque'
     : 'Afficher les Umbras ou les caractéristiques appliquées à cette attaque');
+  const heading = document.createElement('div');
+  heading.className = 'attack-umbra-heading attack-contribution-intro';
+  const attackName = attack.displayName || attack.name || 'Attaque';
+  const descriptions = {
+    effects: `Vous trouverez ici les effets actifs sur l’attaque « ${attackName} ».`,
+    umbra: `Vous trouverez ici la liste des Umbras compatibles avec l’attaque « ${attackName} ».`,
+    stats: `Vous trouverez ici toutes les caractéristiques de l’entité dont bénéficie directement l’attaque « ${attackName} ».`,
+  };
   const umbras = createAttackUmbraList(entity, attack, options);
   let statistics = null;
   const buttons = [];
@@ -2204,6 +2217,9 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
       panel.append(statistics);
     }
     panel.dataset.contributionView = mode;
+    heading.textContent = descriptions[mode];
+    if (mode === 'umbra') heading.append(document.createElement('br'),
+      'La nature de l’attaque détermine quelles Umbras sont actives.');
     if (effects) effects.hidden = mode !== 'effects';
     umbras.hidden = mode !== 'umbra';
     if (statistics) statistics.hidden = mode !== 'stats';
@@ -2211,7 +2227,11 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
   };
   for (const [mode, label] of [...(effects ? [['effects', 'Effets']] : []), ['umbra', 'Umbras'], ['stats', 'Caractéristiques']]) {
     const button = document.createElement('button');
-    button.type = 'button'; button.dataset.mode = mode; button.textContent = label;
+    button.type = 'button'; button.dataset.mode = mode;
+    const icon = document.createElement('span');
+    icon.className = `attack-contribution-icon attack-contribution-icon--${mode}`;
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon, document.createTextNode(label));
     button.addEventListener('click', () => {
       if (!effects) attackContributionMode = mode;
       closeOpenHelpers();
@@ -2219,7 +2239,7 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
     });
     buttons.push(button); controls.append(button);
   }
-  panel.append(controls, umbras);
+  panel.append(controls, heading, umbras);
   if (effects) panel.append(effects);
   select(options.initialMode || (effects ? 'effects' : attackContributionMode));
   return panel;
@@ -2241,12 +2261,6 @@ function createAttackUmbraList(entity, attack, { availableOnly = false } = {}) {
     panel.append(empty);
     return panel;
   }
-
-  const heading = document.createElement('div');
-  heading.className = 'attack-umbra-heading';
-  heading.textContent = "Affinité à l'Umbra de l'attaque";
-  attachHelper(heading, 'attackUmbraCompatibility', HELPER_TEXT.attackUmbraCompatibility, entity, attack);
-  panel.append(heading);
 
   const groups = [{
     key: 'available',

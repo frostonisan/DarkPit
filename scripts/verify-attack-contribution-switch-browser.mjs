@@ -56,7 +56,7 @@ try {
   const panel = page.locator('.section-attaques > .attack-umbra-panel');
   assert.equal(await panel.locator('.attack-contribution-switch button').count(), 2);
   assert.equal(await panel.getAttribute('data-contribution-view'), 'umbra');
-  await panel.getByRole('button', { name: 'Stats', exact: true }).click();
+  await panel.getByRole('button', { name: 'Caractéristiques', exact: true }).click();
   assert.equal(await panel.locator('.attack-umbra-content').isVisible(), false);
   assert.equal(await panel.locator('.attack-applied-stats').isVisible(), true);
   assert.match(await panel.locator('[data-stat="magicalDamage"] .entite-stat').innerText(), /30/);
@@ -65,7 +65,7 @@ try {
   await panel.getByRole('button', { name: 'Umbras', exact: true }).focus();
   await page.keyboard.press('Enter');
   assert.equal(await panel.getAttribute('data-contribution-view'), 'umbra');
-  await panel.getByRole('button', { name: 'Stats', exact: true }).click();
+  await panel.getByRole('button', { name: 'Caractéristiques', exact: true }).click();
   await page.evaluate(() => switchAudit.render('red'));
   assert.equal(await panel.getAttribute('data-contribution-view'), 'stats', 'Choice survives attack-panel replacement');
   assert.equal(await panel.locator('.attack-applied-stats [data-stat="magicalDamage"]').count(), 0);
@@ -97,10 +97,37 @@ try {
   for (const [name, currentPage] of [['desktop', page], ['portrait', touchPage]]) {
     await currentPage.evaluate(setupCodex);
     const livePanel = currentPage.locator('.section-content.attaques .attack-umbra-panel').filter({ visible: true });
-    await livePanel.getByRole('button', { name: 'Stats', exact: true }).click();
+    await livePanel.getByRole('button', { name: 'Caractéristiques', exact: true }).click();
     assert.equal(await livePanel.locator('.attack-umbra-content').isVisible(), false);
     await livePanel.scrollIntoViewIfNeeded();
     assert.ok(await livePanel.evaluate(n => n.scrollWidth <= n.clientWidth + 2), name + ': no horizontal overflow');
+    for (const [mode, label] of [['effects', 'Effets'], ['umbra', 'Umbras'], ['stats', 'Caractéristiques']]) {
+      await livePanel.getByRole('button', { name: label, exact: true }).click();
+      const heading = livePanel.locator(':scope > .attack-umbra-heading');
+      assert.equal(await heading.isVisible(), true);
+      const selectedName = await currentPage.evaluate(async () => {
+        const { entites } = await import('/js/entities/runtime.js');
+        const { readAttackDefinitionsForEntity } = await import('/js/combat/attackResolution.js');
+        return readAttackDefinitionsForEntity(entites.at(-1))[0].displayName;
+      });
+      const expected = mode === 'effects' ? 'Vous trouverez ici les effets actifs sur l’attaque « ' + selectedName + ' ».'
+        : mode === 'umbra' ? 'Vous trouverez ici la liste des Umbras compatibles avec l’attaque « ' + selectedName + ' ».La nature de l’attaque détermine quelles Umbras sont actives.'
+        : 'Vous trouverez ici toutes les caractéristiques de l’entité dont bénéficie directement l’attaque « ' + selectedName + ' ».';
+      assert.equal(await heading.textContent(), expected);
+      assert.equal(await heading.locator('br').count(), mode === 'umbra' ? 1 : 0);
+      const icon = livePanel.locator('[data-mode="' + mode + '"] .attack-contribution-icon');
+      assert.equal(await icon.getAttribute('aria-hidden'), 'true');
+      const visual = await icon.evaluate(async n => {
+        const style = getComputedStyle(n);
+        const percent = getComputedStyle(n, '::before');
+        if (style.maskImage !== 'none') { const img = new Image(); img.src = style.maskImage.slice(5, -2); await img.decode(); }
+        return { mask: style.maskImage, content: percent.content, weight: percent.fontWeight };
+      });
+      if (mode === 'stats') { assert.equal(visual.content, '"%"'); assert.equal(visual.weight, '700'); }
+      else assert.ok(visual.mask.includes(mode === 'effects' ? 'picto-proc-effect-neutral.svg' : 'picto-umbras.svg'));
+      assert.ok(await icon.evaluate(n => { const a = n.getBoundingClientRect(), b = n.parentElement.getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom; }), 'Icon stays inside its button');
+      await currentPage.screenshot({path: resolve(output, name + '-' + mode + '.png')});
+    }
     const box = await livePanel.boundingBox();
     const viewport = currentPage.viewportSize();
     assert.ok(box.x >= -1 && box.x + box.width <= viewport.width + 1, name + ': panel stays within screen');

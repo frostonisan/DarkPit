@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.42.1-dev — 4 décembre 2026
+## Version actuelle : 0.93.42.2-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Codex : aperçu d’attaque et onglets explicites — 0.93.42.2-dev — 4 décembre 2026
+
+L’aperçu d’attaque du profil est plus compact : titre aligné sur la description,
+caractéristiques sur deux colonnes et durées accompagnées de leurs pictogrammes.
+Les onglets Effets, Umbras et Caractéristiques affichent un pictogramme d’effet
+neutre, celui des Umbras et un pourcentage en gras. Leur introduction suit
+l’attaque sélectionnée et rappelle le rôle de sa nature pour les Umbras actives.
+Les helpers de caractéristiques du résumé retrouvent leurs sources détaillées,
+et l’Éveil utilise désormais son pictogramme dédié.
 
 ### Codex : espacement du résumé — 0.93.42.1-dev — 4 décembre 2026
 

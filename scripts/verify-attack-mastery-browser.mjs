@@ -227,7 +227,7 @@ try {
     check(firstUnavailable > 0 && rows.slice(firstUnavailable).every(row => row.classList.contains('is-unavailable')), 'Available umbras precede all incompatible owned umbras');
     check([...card.querySelectorAll('.attack-umbra-title')].map(node => node.textContent).join('|')
       === 'Umbras utilisables|Umbras possédées mais non utilisables'
-      && card.querySelector('.attack-umbra-heading')?.textContent === "Affinité à l'Umbra de l'attaque",
+      && card.querySelector('.attack-umbra-heading')?.textContent === `Vous trouverez ici la liste des Umbras compatibles avec l’attaque « ${mixed.displayName} ».La nature de l’attaque détermine quelles Umbras sont actives.`,
       'Populated usable and unavailable Umbra groups keep their useful headings');
     check(getComputedStyle(rows[firstUnavailable].querySelector('span')).color === 'rgb(133, 133, 133)'
       && getComputedStyle(rows[firstUnavailable].querySelector('.picto-stat')).filter !== 'none',

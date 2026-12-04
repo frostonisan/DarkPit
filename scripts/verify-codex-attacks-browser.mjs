@@ -264,9 +264,9 @@ try {
       && !sideInfos.querySelector('.attack-property-group[data-attack-property-group="criticals"]'),
       'Attack context separates its global title from attack skills');
     check(!umbras.querySelector('.attack-umbra-title')
-      && !umbras.querySelector('.attack-umbra-heading')
+      && umbras.querySelector('.attack-umbra-heading')?.textContent === `Vous trouverez ici les effets actifs sur l’attaque « ${selectedDefinition.displayName} ».`
       && umbras.querySelector('.attack-umbra-empty--all')?.textContent === "L'entité ne possède pas d'Umbra d'attaque.",
-      'Empty Umbra affinity replaces every title with one direct message');
+      'Empty Umbra affinity keeps its direct message alongside the selected tab introduction');
     check(!umbras.querySelector('.attack-umbra-entry small')
       && !/Essence de .*pure|Valeur utilisable/.test(umbras.textContent)
       && [...umbras.querySelectorAll('.attack-umbra-entry')].every(row => !/Valeur utilisable|Essence de .*pure/.test(row.dataset.helperText || '')),
@@ -896,7 +896,7 @@ try {
     await page.locator('.codex-inner-menu:has(.codex-stat)').click();
     await page.waitForFunction(() => document.querySelector('.section-stats')?.dataset.navigationRestoring === 'false');
     const rail = await page.locator('.section-stats > .codex-colomn-1 .codex-entity-view').elementHandle();
-    assert.deepEqual(await page.locator('.codex-stats-tabs > [data-mode]').allTextContents(), ['Caractéristiques', 'Umbras']);
+    assert.deepEqual(await page.locator('.codex-stats-tabs > [data-mode]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Voir les caractéristiques', 'Voir les Umbras']);
     assert.equal(await page.locator('.codex-stats-details, .codex-stats-detail-panel, .codex-substat-tab--details').count(), 0);
     for (const mode of ['stat', 'umbra']) {
       await page.locator('.section-content.stats [data-mode="' + mode + '"]').click();
@@ -910,7 +910,7 @@ try {
     assert.equal(await page.locator('.section-content.stats [data-mode="umbra"]').getAttribute('aria-pressed'), 'true',
       'Navigation memory restores the Umbras tab');
     await page.locator('.section-content.stats [data-mode="stat"]').click();
-    assert.ok(await page.locator('.section-content.stats > .codex-attack-stat-block').isVisible());
+    assert.ok(await page.locator('.codex-stats-content > .codex-attack-stat-block').isVisible());
   }
   await page.evaluate(async () => {
     const { createCodexEntityScan } = await import('/js/ui/codex/index.js');

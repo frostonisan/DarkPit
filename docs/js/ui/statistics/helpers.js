@@ -566,9 +566,11 @@ function readStatHelperContent(host, statKey, entity) {
   let sourcesHTML = directHelperHTML ? '' : statSourcesHelper(entity, statKey);
   const modifiers = directHelperHTML && !liveStat ? [] : getStatContributions(entity, statKey, { includePreview: true, includePlus: true })
     .map(source => ({ ...source, unit: statKey === 'speed' ? ' ms' : calculated.statSystem?.unit || '' }));
+  const definition = stats.find(stat => normalizeStatKey(stat.key) === normalizeStatKey(statKey));
   if (attributeHelper || modifiers.some(source => source.malus || source.provenance)
-    || (!directHelperHTML && ['fadedLife', 'extraLife', 'eternalLife', 'armor', 'shift'].includes(statKey))) {
-    const definition = stats.find(stat => normalizeStatKey(stat.key) === normalizeStatKey(statKey));
+    || (!directHelperHTML && definition && definition.nature !== 'umbra')) {
+    // Ordinary profile/stat helpers need the same complete origins as the
+    // autonomous cards, including base and Umbra bonuses without equipment.
     sourcesHTML = buildStatisticOrigins({ compact: true,
       totals: attributeHelper || definition?.nature === 'umbra' ? [] : getStatisticSourceTotals(entity, statKey, calculated),
       statName: definition?.name, modifiers });
@@ -620,7 +622,6 @@ function readStatHelperContent(host, statKey, entity) {
   const suffixHost = host.closest('[data-helper-suffix]');
   const suffix = typeof suffixHost?._readHelperSuffix === 'function'
     ? suffixHost._readHelperSuffix() : String(suffixHost?.dataset.helperSuffix || '');
-  const definition = stats.find(stat => normalizeStatKey(stat.key) === normalizeStatKey(statKey));
   if (!technicalHelpersEnabled() && !calculated.umbraPresentation && !host.dataset.statEffect && definition
     && !host.dataset.activeEffect && !host.matches('.stuff-stat-row') && !host.dataset.timingDetail) {
     calculated = { ...calculated, helpContent: buildPlayerStatHelper(getDisplayStatKey(statKey), calculated, definition.name), ambianceContent: '' };

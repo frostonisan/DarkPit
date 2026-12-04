@@ -153,7 +153,10 @@ try {
         await detail.waitFor({ state: 'visible' });
         const category = await source.getAttribute('data-helper-source');
         assert.equal(await helper.count(), 1, 'Source hover keeps the parent pinned');
-        assert.match(await detail.locator('.stat-hover-header').innerText(), /Stat/);
+        assert.equal(await detail.locator('.stat-hover-header').innerText(), ({
+          umbra: 'Caractéristique fournie par les Umbras', fixed: 'Stat de base possédée',
+          stat: 'Stat acquise par progression', combat: 'Caractéristique fournie par les effets',
+        })[category]);
         assert.equal(await source.evaluate(node => getComputedStyle(node).color), 'rgb(255, 155, 0)');
         const figures = await detail.locator('.helper-calculation-result > .helper-figure:not(.stat-source-provenance *)').allTextContents();
         const groups = new Map();
