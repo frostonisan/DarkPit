@@ -110,19 +110,37 @@ try {
     const panelHP = vitals.querySelector('.health-bar');
     const boardArmor = boardHud.querySelector('.armor-bar');
     const panelArmor = vitals.querySelector('.armor-bar');
-    check(Math.abs(parseFloat(panelHP.style.width) - 27 / 265 * 100) < .001
+    check(Math.abs(parseFloat(panelHP.style.width) - 27 / 334 * 100) < .001
       && panelHP.style.width === boardHP.style.width && panelArmor.style.width === boardArmor.style.width
       && panelHP.parentElement === panelArmor.parentElement
       && panelHP.querySelector('.health-fill').style.backgroundColor === boardHP.querySelector('.health-fill').style.backgroundColor
       && panelHP.style.animation === boardHP.style.animation,
       '27/96 HP plus 238 armor use the board combined proportions, low-HP color and blink');
-    for (const [hp, armor] of [[27, 0], [27, 12], [96, 0], [0, 0], [27, 238]]) {
-      updateHealthBar(hp, 96, armor, 238, entity.id);
+    for (const [hp, max, armor, originalMax = max] of [
+      [27, 96, 0], [27, 96, 12], [96, 96, 0], [0, 96, 0], [27, 96, 238],
+      [59, 59, 453], [11, 59, 453], [0, 59, 453], [59, 59, 453],
+      [11, 59, 120], [11, 59, 0], [0, 0, 0], [0, 0, 20],
+      [35, 60, 200, 100], [60, 60, 200, 100], [27, 96, 238],
+    ]) {
+      updateHealthBar(hp, max, armor, 238, entity.id, originalMax);
       await paint();
+      const hpWidth = parseFloat(panelHP.style.width);
+      const armorWidth = armor > 0 ? parseFloat(panelArmor.style.width) : 0;
+      const availablePercent = originalMax > 0 ? max / originalMax * 100 : 100;
+      const missingPercent = max + armor > 0 ? (max - hp) / (max + armor) * availablePercent : availablePercent;
       check(panelHP.style.width === boardHP.style.width && panelArmor.style.width === boardArmor.style.width
         && panelArmor.style.display === boardArmor.style.display
         && vitals.querySelector('.HP-counter').textContent === boardHud.querySelector('.HP-counter').textContent,
-        `Shared health updater keeps panel identical to board: HP=${hp}, armor=${armor}`);
+        `Shared health updater keeps panel identical to board: HP=${hp}/${max}, armor=${armor}`);
+      check(Number.isFinite(hpWidth) && Number.isFinite(armorWidth)
+        && Math.abs(availablePercent - hpWidth - armorWidth - missingPercent) < .001
+        && (armor <= 0 || Math.abs(armorWidth - armor / (max + armor) * availablePercent) < .001),
+        `Missing HP remain empty without inflating armor: HP=${hp}/${max}, armor=${armor}, originalMax=${originalMax}`);
+      if (originalMax > max) {
+        check(Math.abs(parseFloat(panelHP.parentElement.querySelector('.corruption-capacity').style.width)
+          - (originalMax - max) / originalMax * 100) < .001,
+          'Lost HP and corrupted capacity remain separate with armor');
+      }
     }
     const boardSpeed = boardHud.querySelector('.speed-interface');
     const boardATB = boardSpeed.querySelector('.atb-fill');

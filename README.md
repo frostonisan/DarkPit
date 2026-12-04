@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.40-dev — 3 décembre 2026
+## Version actuelle : 0.93.40.1-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Jauge de vie et d’armure : HP manquants visibles — 0.93.40.1-dev — 4 décembre 2026
+
+La jauge partagée du Codex et du combat conserve les proportions basées sur les
+HP maximum et l’armure actuelle. Les HP perdus laissent une zone vide, même si
+l’armure dépasse les HP maximum : elle ne s’agrandit plus pour combler les dégâts.
+Le soin remplit à nouveau cet espace. La capacité retirée par la Corruption
+prismatique reste distincte.
 
 ### Remise à zéro admin : réserve de déplacements — 0.93.40-dev — 3 décembre 2026
 

@@ -308,28 +308,14 @@ export function updateHealthBar(currentHP, maxHP, currentArmor, maxArmor, entity
   // - validArmor > 0 (armure externe ou stuff, même non régénérable)
   if (maxArmor > 0 || validArmor > 0) ensureArmorBarDom(entityId, validArmor);
 
-  // --- 3) Calculs de base ---
-  const totalHPArmor = validHP + validArmor;
-  let hpPercent, armorPercent, mode;
-
-  if (totalHPArmor < maxHP) {
-    mode = "absolu";
-    hpPercent = (validHP / maxHP) * 100;
-    armorPercent = (validArmor / maxHP) * 100;
-  } else if (totalHPArmor === maxHP) {
-    mode = "plein";
-    hpPercent = (validHP / maxHP) * 100;
-    armorPercent = (validArmor / maxHP) * 100;
-  } else {
-    mode = "normalisé";
-    const total = totalHPArmor;
-    hpPercent = (validHP / total) * 100;
-    armorPercent = (validArmor / total) * 100;
-  }
-
-  const hpColorPercent = (validHP / maxHP) * 100;
-  const availableRatio = maxHP / originalMax;
-  hpPercent *= availableRatio; armorPercent *= availableRatio;
+  // Keep the same scale as createLifeBars: lost HP leave empty space even
+  // when current armor exceeds maximum HP. Corrupted capacity stays separate.
+  const totalHPArmor = Math.max(0, maxHP) + validArmor;
+  const availableRatio = originalMax > 0 ? Math.max(0, maxHP) / originalMax : 1;
+  const percentPerPoint = totalHPArmor > 0 ? 100 * availableRatio / totalHPArmor : 0;
+  const hpPercent = validHP * percentPerPoint;
+  const armorPercent = validArmor * percentPerPoint;
+  const hpColorPercent = maxHP > 0 ? (validHP / maxHP) * 100 : 0;
 
   // --- 4) ARMURE ---
   document.querySelectorAll(
