@@ -2878,7 +2878,8 @@ export function appendItemEffectHelpers({ item, itemEffects, generateEffectDescr
         section.className = 'stuff-stat-section stuff-stat-section--bonus';
         block.appendChild(section);
         appendStatRow(section, { stat: grant.key, label: grant.name, isUmbra: grant.isUmbra,
-          rawValue: grant.amount, totalValue: grant.amount, unit: grant.unit });
+          rawValue: grant.key === 'weight' ? -grant.amount : grant.amount,
+          totalValue: grant.key === 'weight' ? -grant.amount : grant.amount, unit: grant.unit });
         detailCard.appendChild(block);
         hasDescription = true;
         return;

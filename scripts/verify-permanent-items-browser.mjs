@@ -53,7 +53,17 @@ try {
     for (const key of ['strength', 'agility', 'intelligence', 'will', 'adresse', 'magicalPen', 'magicalPenPlus', 'criticalChance', 'criticalChancePlus']) {
       check(choices.some(choice => choice.key === key), `Random pool includes ${key}`);
     }
+    for (const key of ['hybridalDamage', 'hybridalDamagePlus', 'hybridalPiercingDamage', 'prismaticDamage', 'spectralDamage', 'kineticDamage', 'signifiDamage']) {
+      check(!choices.some(choice => choice.key === key), `No direct combined-nature crystal: ${key}`);
+      let rejected = false;
+      try { P.createUmbraCrystal({ statKey: key, amount: 3 }); } catch { rejected = true; }
+      check(rejected, `Combined-nature crystal cannot be explicitly generated: ${key}`);
+      check(!P.getPermanentStatGrant({ itemType: ['permanent'], permanentStat: { key, amount: 3 } }),
+        `Combined-nature grant is rejected before use: ${key}`);
+    }
     const create = (key, amount) => P.createUmbraCrystal({statKey:key,amount,origin:'admin-spawn'});
+    const grantedValue = (key, base, amount) => key === 'speed' ? Math.max(1, base / (1 + amount / 100))
+      : base + (key === 'weight' ? -amount : amount);
     const fixture = id => ({ id, name: 'Crystal audit', side: 'A', type: 'sbire', awakening: 1,
       level: { current: 1, max: 250 }, attacks: ['autoAttack'], stuff: {}, stats: {},
       baseStats: { HP: 30, intelligence: 30, agility: 17, shift: 10, charge: 4, speed: 1000 } });
@@ -88,12 +98,14 @@ try {
       icon.remove();
       check(crystal.statIcon === choice.icon && P.getPermanentStatGrant(crystal)?.amount === 6, `Generated pictogram and custom amount: ${choice.key}`);
       const result = await I.itemApplyEffect(target, 'itemPermanentStat', crystal);
-      check(result.ok && target.baseStats[choice.key] === before + 6, `Permanent gain applied: ${choice.key}`);
-      check(target.baseStatSources.crystal[choice.key] === 6, `Crystal provenance recorded: ${choice.key}`);
+      const expected = choice.key === 'speed' ? before / 1.06 : before + (choice.key === 'weight' ? -6 : 6);
+      const delta = expected - before;
+      check(result.ok && target.baseStats[choice.key] === expected, `Permanent gain applied: ${choice.key}`);
+      check(target.baseStatSources.crystal[choice.key] === delta, `Crystal provenance records applied delta: ${choice.key}`);
       E.recomputeEntityStats(target);
       E.recomputeEntityStats(target);
-      check(target.baseStats[choice.key] === before + 6, `Recompute never duplicates: ${choice.key}`);
-      check(target.baseStatSources.crystal[choice.key] === 6, `Recompute preserves provenance: ${choice.key}`);
+      check(target.baseStats[choice.key] === expected, `Recompute never duplicates: ${choice.key}`);
+      check(target.baseStatSources.crystal[choice.key] === delta, `Recompute preserves provenance: ${choice.key}`);
     }
     for (const [key, origin, attribute] of [['physicalDamage', 'vigueur', 'strength'],
       ['magicalDamage', 'esprit', 'intelligence'], ['piercingDamage', 'finesse', 'agility']]) {
@@ -116,8 +128,48 @@ try {
     S.saveToLocalStorage('selectedArmyA', [implicit]);
     const implicitSpeed = implicit.stats.speed;
     await I.itemApplyEffect(implicit, 'itemPermanentStat', create('speed', 2));
-    check(implicit.baseStats.speed === implicitSpeed + 2 && implicit.stats.speed === implicitSpeed + 2,
-      'Crystal adds to implicit base speed without replacing its default');
+    check(implicit.baseStats.speed === implicitSpeed / 1.02 && implicit.stats.speed === implicitSpeed / 1.02,
+      'Speed +2% divides the implicit base delay by 1.02');
+    await I.itemApplyEffect(implicit, 'itemPermanentStat', create('speed', 2));
+    check(Math.abs(implicit.baseStats.speed - 1000 / (1.02 * 1.02)) < 1e-9,
+      'Two speed crystals compound without resetting the previous improvement');
+    check(Math.abs(implicit.baseStatSources.crystal.speed - (implicit.baseStats.speed - 1000)) < 1e-9,
+      'Speed provenance records milliseconds actually removed, not percentage points');
+    const speedReload = S.loadFromLocalStorage('selectedArmyA', [])[0];
+    E.recomputeEntityStats(speedReload);
+    check(speedReload.stats.speed === implicit.stats.speed, 'Speed improvements survive reload and recomputation');
+    const lightened = fixture(++nextId);
+    lightened.baseStats = { HP: 100, strength: 30, intelligence: 30, agility: 30, weight: 9, speed: 1000 };
+    E.recomputeEntityStats(lightened);
+    S.saveToLocalStorage('selectedArmyA', [lightened]);
+    const weightBefore = E.getMovementWeightMalus(lightened);
+    await I.itemApplyEffect(lightened, 'itemPermanentStat', create('weight', 3));
+    check(lightened.stats.weight === weightBefore.weight - 3 && lightened.baseStatSources.crystal.weight === -3,
+      'Weight crystal lightens generated weight by the announced points');
+    const crossing = fixture(++nextId);
+    crossing.baseStats = { ...lightened.baseStats, weight: 11 };
+    E.recomputeEntityStats(crossing);
+    S.saveToLocalStorage('selectedArmyA', [crossing]);
+    const beforeCost = E.getMovementWeightMalus(crossing).malus;
+    await I.itemApplyEffect(crossing, 'itemPermanentStat', create('weight', 3));
+    check(E.getMovementWeightMalus(crossing).malus < beforeCost, 'Lightening across a weight tier lowers movement cost');
+    const weightReload = S.loadFromLocalStorage('selectedArmyA', [])[0];
+    E.recomputeEntityStats(weightReload);
+    check(weightReload.stats.weight === crossing.stats.weight, 'Lightening persists after reload');
+    const noOffset = fixture(++nextId);
+    E.recomputeEntityStats(noOffset);
+    const generatedWeight = noOffset.stats.weight;
+    await I.itemApplyEffect(noOffset, 'itemPermanentStat', create('weight', 3));
+    check(noOffset.baseStats.weight === -3 && noOffset.stats.weight === generatedWeight - 3,
+      'A crystal can lighten native generated weight when no base offset exists');
+    const display = await import('/js/ui/display.js');
+    display.showStatGainFeedback(noOffset, [{ stat: 'weight', amount: 3, sign: -1 }]);
+    check([...document.querySelectorAll('[data-stat-gain="weight"]')].some(row =>
+      row.dataset.amount === '-3' && row.getAttribute('aria-label').includes('−3')),
+      'Lightening feedback displays a beneficial negative weight gain');
+    display.showStatGainFeedback(implicit, [{ stat: 'speed', amount: 2, unit: ' %' }]);
+    check([...document.querySelectorAll('[data-stat-gain="speed"]')].some(row => row.textContent.includes('+2 %')),
+      'Speed feedback displays percent, not milliseconds');
     const reserve = fixture(++nextId);
     reserve.baseStats.HP = { current: 15, max: 30 };
     reserve.baseStats.extraLife = { current: 0, max: 1 };
@@ -128,7 +180,7 @@ try {
     check(reserve.baseStats.HP.max === 33 && reserve.baseStats.HP.current === 15,
       'Object-shaped base retains its explicit current and gains capacity');
     check(reserve.baseStats.extraLife.max === 3 && reserve.baseStats.extraLife.current === 0
-      && reserve.extraLifeRegen['001'].currentRegen === 0,
+      && (await import('/js/entities/lifeReserve.js')).nativeLifeSlot(reserve.extraLifeRegen, 1).currentRegen === 0,
       'Life crystal preserves depleted old life and its parallel recharge');
     const actor = fixture(++nextId);
     E.recomputeEntityStats(actor);
@@ -240,14 +292,15 @@ try {
     check(card.querySelector('.item-type').textContent === 'Objet permanent', 'Helper identifies the permanent item type');
     const row = card.querySelector('.stuff-stat-row');
     check(row && row.textContent.includes(item.permanentStat.name) && row.dataset.helperText.includes('définitivement'), 'Helper shows stat name, gain and permanent effect');
-    const before = Number(actor.baseStats[item.permanentStat.key] || 0);
+    const before = Number(actor.baseStats[item.permanentStat.key] ?? (item.permanentStat.key === 'speed' ? 1000 : 0));
+    const expectedPickup = grantedValue(item.permanentStat.key, before, item.permanentStat.amount);
     const Board = await import('/js/board/controller.js');
     const box = document.createElement('div'); box.id = `Box_Entite_${actor.id}`; box.className = 'entite-box';
     grid.querySelector(`[data-position="${entry.position}"]`).appendChild(box);
     actor.position = entry.position;
     Board.rebuildBoardOccupancy(grid);
     await wait(120);
-    check(actor.baseStats[item.permanentStat.key] === before + item.permanentStat.amount, 'Placing the entity on the crystal automatically grants its stat: ' + JSON.stringify({ actual: actor.baseStats[item.permanentStat.key], expected: before + item.permanentStat.amount, sameEntity: E.entites.find(e => e.id === actor.id) === actor, occupant: (await import('/js/board/targets.js')).getHexEntity(box.closest('.hex'), E.entites)?.id, ground: M.getBattleInventoryState().battleGroundItems.length }));
+    check(actor.baseStats[item.permanentStat.key] === expectedPickup, 'Placing the entity on the crystal automatically grants its stat: ' + JSON.stringify({ actual: actor.baseStats[item.permanentStat.key], expected: expectedPickup, sameEntity: E.entites.find(e => e.id === actor.id) === actor, occupant: (await import('/js/board/targets.js')).getHexEntity(box.closest('.hex'), E.entites)?.id, ground: M.getBattleInventoryState().battleGroundItems.length }));
     const dispersedAura = document.querySelector('.ground-loot-remnant .ground-item-glitter');
     check(dispersedAura && ['width', 'height', 'left', 'top'].every((property, index) =>
       getComputedStyle(dispersedAura)[property] === auraFootprint[index]), 'Pickup keeps the tier-specific aura footprint during dispersal');
@@ -280,11 +333,11 @@ try {
     enter('crystal-race'); S.registerStageVictory('crystal-race');
     const concurrent = M.getBattleInventoryState().battleGroundItems[0];
     const concurrentItem = M.getIngameItemById(concurrent.itemId);
-    const previous = Number(actor.baseStats[concurrentItem.permanentStat.key] || 0);
+    const previous = Number(actor.baseStats[concurrentItem.permanentStat.key] ?? (concurrentItem.permanentStat.key === 'speed' ? 1000 : 0));
     const results = await Promise.all([M.useConsumableItem(concurrent.itemId, actor, { ground: true, silent: true }),
       M.useConsumableItem(concurrent.itemId, actor, { ground: true, silent: true })]);
     check(results.filter(result => result.ok).length === 1
-      && actor.baseStats[concurrentItem.permanentStat.key] === previous + concurrentItem.permanentStat.amount,
+      && actor.baseStats[concurrentItem.permanentStat.key] === grantedValue(concurrentItem.permanentStat.key, previous, concurrentItem.permanentStat.amount),
       'Concurrent consumption attempts grant the crystal once');
     M.clearBattleGroundItems();
     enter('crystal-chest');
@@ -418,7 +471,7 @@ try {
           && style.borderTopWidth === '1px' && getComputedStyle(card, '::before').borderTopWidth === '1px',
           `${innerWidth}/${choice.key}: cut corners and two stat-colored borders`);
         check(title.textContent === "Crystal d'Umbra" && name.textContent === choice.name
-          && value.textContent.trim() === `+2${choice.unit}`.trim()
+          && value.textContent.trim() === `${choice.key === 'weight' ? '-' : '+'}2${choice.unit}`.trim()
           && row.dataset.helperText.includes('définitivement') && card.querySelector('.item-quality > span'),
           `${innerWidth}/${choice.key}: stat name, gain, unit, rarity and descriptive sub-helper retained`);
         check(rect.left >= 9 && rect.right <= innerWidth - 9 && rect.top >= 9 && rect.bottom <= innerHeight - 9

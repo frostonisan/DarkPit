@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.43-dev — 4 décembre 2026
+## Version actuelle : 0.93.44-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Cristaux permanents : vitesse et allègement — 0.93.44-dev — 4 décembre 2026
+
+Le cristal Vitesse améliore désormais la vitesse de base en pourcentage : +2 %
+divise le délai entre actions par 1,02. Les gains successifs se cumulent.
+Le cristal Poids allège du nombre de points annoncé, avec un signe négatif dans
+sa fiche et le retour de gain. Ces modifications persistent après recalcul et
+rechargement. Les cristaux de dégâts hybrides sont retirés : les natures combinées
+restent produites par les trois puissances de base. La résonance est conservée.
+
+L’écran Résurrections présente sous son titre le suivi des vies consommées et
+de leur rechargement.
 
 ### Admin : ressources et commandes de statut — 0.93.43-dev — 4 décembre 2026
 

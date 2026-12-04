@@ -2003,7 +2003,7 @@ export function showStatGainFeedback(entity, gains = []) {
   if (!entity?.id || typeof document === 'undefined') return null;
   const lines = document.createElement('div');
   lines.className = 'stat-gain-lines';
-  for (const { stat, amount, unit } of gains) {
+  for (const { stat, amount, unit, sign = 1 } of gains) {
     const key = normalizeStatKey(stat);
     const visual = getDisplayStatKey(key);
     const name = STATS_DATA.find(entry => getDisplayStatKey(entry.key) === visual)?.name || HELPER_PICTOGRAM_NAMES[visual];
@@ -2014,17 +2014,18 @@ export function showStatGainFeedback(entity, gains = []) {
     const row = document.createElement('span');
     row.className = 'stat-gain-line';
     row.dataset.statGain = key;
-    row.dataset.amount = String(value);
+    row.dataset.amount = String(sign === -1 ? -value : value);
     const displayedValue = formatStatNumber(value);
+    const displayedSign = sign === -1 ? '−' : '+';
     row.title = `${name}${key.endsWith('Plus') ? ' +' : ''}`;
-    row.setAttribute('aria-label', `${row.title} : +${displayedValue}${suffix}`);
+    row.setAttribute('aria-label', `${row.title} : ${displayedSign}${displayedValue}${suffix}`);
     const icon = document.createElement('span');
     icon.className = `picto-stat ${visual}`;
     icon.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span');
     text.className = `${visual} stat-gain-value`;
     if (key.endsWith('Plus')) text.dataset.statState = '+';
-    text.textContent = `+${displayedValue}${suffix}`;
+    text.textContent = `${displayedSign}${displayedValue}${suffix}`;
     row.append(icon, text);
     lines.appendChild(row);
   }

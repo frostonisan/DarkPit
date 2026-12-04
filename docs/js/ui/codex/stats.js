@@ -1263,6 +1263,10 @@ const alive = isEntiteAlive(entite);
 root.classList.add(alive ? "active" : "inactive");
 
 root.appendChild(createEntityStatsTitleNode("Résurrections"));
+const intro = document.createElement('p');
+intro.className = 'resurrections-intro';
+intro.textContent = 'Les résurrections de votre entité sont listées ici. Vous pouvez suivre leur état de consommation et de rechargement.';
+root.appendChild(intro);
 root.appendChild(createRegenStatutNode(entite));
   // Bilan (reste en haut)
   root.appendChild(createResuBilanSection(entite, { extraCur, extraMax }));

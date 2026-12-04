@@ -10,11 +10,12 @@ export function getPermanentStatChoices() {
         if (!definitions.has(key)) definitions.set(key, { key, name: HELPER_PICTOGRAM_NAMES[key], nature: 'statistic' });
     }
     return [...definitions].flatMap(([key, definition]) => {
-        if (definition.umbraParameter) return [];
+        // Combined damage natures are produced by the three base powers, not owned stats.
+        if (definition.umbraParameter || key === 'hybridalDamage') return [];
         const isUmbra = definition.nature === 'umbra';
         const name = key === 'shift' ? 'Déplacements max' : definition.name;
-        const unit = isUmbra ? '' : calculateStatSources({}, key).unit
-            || ({ HP: ' HP', speed: ' ms', shift: ' ch.', lifesteal: ' %' })[key] || '';
+        const unit = isUmbra ? '' : key === 'speed' ? ' %' : calculateStatSources({}, key).unit
+            || ({ HP: ' HP', shift: ' ch.', lifesteal: ' %' })[key] || '';
         const crystalLevel = ['strength', 'agility', 'intelligence', 'will'].includes(key) ? 4 : isUmbra ? 3 : 1;
         const entry = { key, name, icon: getDisplayStatKey(key), unit, isUmbra, crystalLevel };
         return STAT_SYSTEM_ORIGINS[key] && !definition.uniquePassive
@@ -43,13 +44,17 @@ export function createUmbraCrystal({ statKey = null, amount = null, random = Mat
     }
     return registerIngameItem({
         serial: 'umbra-crystal',
-        displayName: `Crystal d'Umbra : ${choice.name} +${amount}${choice.unit}`,
+        displayName: `Crystal d'Umbra : ${choice.name} ${choice.key === 'weight' ? '−' : '+'}${amount}${choice.unit}`,
         itemType: ['consumable', 'permanent'],
         itemQuality: 2,
         groundOnly: true,
         statIcon: choice.icon,
         permanentStat: { ...choice, amount },
         effets: ['itemPermanentStat'],
-        itemDescription: "La statistique est acquise définitivement par l'entité qui ramasse ce crystal.",
+        itemDescription: choice.key === 'speed'
+            ? "Augmente définitivement la vitesse de base entre les actions du pourcentage indiqué. Chaque crystal s'applique à la vitesse déjà améliorée."
+            : choice.key === 'weight'
+                ? "Allège définitivement l'entité du nombre de points indiqué."
+                : "La statistique est acquise définitivement par l'entité qui ramasse ce crystal.",
     }, origin);
 }
