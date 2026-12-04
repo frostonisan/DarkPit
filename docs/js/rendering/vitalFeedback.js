@@ -292,7 +292,7 @@ export function updateHealthBar(currentHP, maxHP, currentArmor, maxArmor, entity
     }
     if (segment) {
       setDisplayStyle(segment, 'display', lostCapacity > 0 ? '' : 'none');
-      setDisplayStyle(segment, 'width', `${lostCapacity / originalMax * 100}%`);
+      setDisplayStyle(segment, 'width', `${originalMax > 0 ? lostCapacity / originalMax * 100 : 0}%`);
     }
   }
 

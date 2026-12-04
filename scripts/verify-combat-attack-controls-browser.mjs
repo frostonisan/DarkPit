@@ -124,6 +124,11 @@ try {
     ]) {
       updateHealthBar(hp, max, armor, 238, entity.id, originalMax);
       await paint();
+      // Check final geometry without advancing unrelated combat timers for every case.
+      // A separate checkpoint below observes an actual HP transition in progress.
+      for (const animation of panelHP.parentElement.getAnimations({ subtree: true })) {
+        if (animation instanceof CSSTransition) animation.finish();
+      }
       const hpWidth = parseFloat(panelHP.style.width);
       const armorWidth = armor > 0 ? parseFloat(panelArmor.style.width) : 0;
       const availablePercent = originalMax > 0 ? max / originalMax * 100 : 100;
@@ -141,7 +146,37 @@ try {
           - (originalMax - max) / originalMax * 100) < .001,
           'Lost HP and corrupted capacity remain separate with armor');
       }
+      const track = panelHP.parentElement;
+      const missing = getComputedStyle(track, '::after');
+      const expectedGap = max + armor > 0 ? missingPercent : availablePercent;
+      const actualGapPercent = parseFloat(missing.width) / parseFloat(getComputedStyle(track).width) * 100;
+      check(Math.abs(actualGapPercent - expectedGap) < .1
+        && missing.order === '1' && missing.backgroundColor === 'rgb(89, 89, 89)',
+        `Missing HP occupy their own gray segment: HP=${hp}/${max}, armor=${armor}`);
+      const trackRect = track.getBoundingClientRect();
+      const hpRect = panelHP.getBoundingClientRect();
+      let nextLeft = hpRect.right + trackRect.width * expectedGap / 100;
+      if (originalMax > max) {
+        const corruption = track.querySelector('.corruption-capacity');
+        const rect = corruption.getBoundingClientRect();
+        check(getComputedStyle(corruption).backgroundColor === 'rgb(0, 0, 0)'
+          && Math.abs(rect.left - nextLeft) < 1,
+          'Black corruption follows the missing HP rather than covering the end of armor');
+        nextLeft = rect.right;
+      }
+      if (armor > 0) {
+        const armorRect = panelArmor.getBoundingClientRect();
+        check(Math.abs(armorRect.left - nextLeft) < 1 && Math.abs(armorRect.right - trackRect.right) < 1,
+          `Armor remains on the right of HP and corruption: HP=${hp}/${max}, armor=${armor}`);
+      }
     }
+    const armorLeftBeforeDamage = panelArmor.getBoundingClientRect().left;
+    updateHealthBar(3, 96, 238, 238, entity.id, 96);
+    await paint();
+    await sleep(120);
+    check(Math.abs(panelArmor.getBoundingClientRect().left - armorLeftBeforeDamage) < 1,
+      'Armor stays anchored while lost HP animate into the gray segment');
+    await sleep(450);
     const boardSpeed = boardHud.querySelector('.speed-interface');
     const boardATB = boardSpeed.querySelector('.atb-fill');
     const panelSpeed = vitals.querySelector('.speed-interface');

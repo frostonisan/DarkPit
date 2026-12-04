@@ -344,6 +344,7 @@ opacity: 0.9;
 
 .armor-bar {
  position: relative;
+  order: 3;
   height: 100%;
   overflow: hidden;
   pointer-events: none;
@@ -2987,8 +2988,18 @@ height: 13px;
   display: flex;
   height: 100%;
   overflow: hidden;
-  background-color: #26344c;
+  background-color: #595959;
  }
+
+/* Reserve missing HP beside the live HP, before corruption and armor. */
+.life-bars-container::after {
+  content: '';
+  order: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  background-color: #595959;
+  pointer-events: none;
+}
 
 .archetype-bar--list .archetype-milestones{top: 23px;}
 
