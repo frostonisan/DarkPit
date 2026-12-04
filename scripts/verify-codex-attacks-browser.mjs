@@ -32,6 +32,7 @@ try {
     const { attackDetails } = await import('/js/data/attackList.js');
     const { entitesNestUp, entites, recomputeEntityStats } = await import("/js/entities/runtime.js");
     const { getAttackNatureRules, readAttackDefinitionsForEntity, isAttackSublime } = await import("/js/combat/attackResolution.js");
+    const { closeOpenHelpers } = await import('/js/ui/statistics/helpers.js');
     const check = (ok, label) => { if (!ok) throw Error(label); reports.push(label); };
     const reports = [];
     const entity = structuredClone(entitesNestUp.find(e => e.name === 'Grouille-Doigt TEST 2A support'));
@@ -124,12 +125,16 @@ try {
       && !attributeHelperTexts[2].includes('Prismatique')
       && attributeHelperTexts[3].includes('résistance magique'),
     'Role, target, range and nature expose helpers conditioned to the selected attack');
-    attributeHelperHosts[2].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    // Pictograms open immediately; hovering a label now waits for consultation mode.
+    closeOpenHelpers();
+    const rangeIcon = attributeHelperHosts[2].querySelector('.picto-stat');
+    rangeIcon.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, movementX: 1, pointerType: 'mouse' }));
+    rangeIcon.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
     await nextFrame();
     check(document.querySelector('.Game-helper .stat-hover-body')?.textContent.includes('Projectile guidé')
       && !document.querySelector('.Game-helper .stat-hover-body')?.textContent.includes('Cinétique'),
-    'Conditional range helper is rendered instead of the generic nature catalogue');
-    document.querySelectorAll('.Game-helper .stat-hover').forEach(node => node.remove());
+    'Range pictogram immediately renders its conditional helper instead of the generic nature catalogue');
+    closeOpenHelpers();
 
     const spectralDescription = _ui.createAttackDescriptionContent({
       entityAttackId: 'spectral-helper-test', functionName: 'spectral-helper-test', displayName: 'Spectrale test',
@@ -801,7 +806,7 @@ try {
   assert.equal(await page.locator('.attack-essence-popup, .attack-essence-popup-backdrop').count(), 0,
     'Clicking outside closes the socket popup and removes its backdrop');
   const attackSpeed = page.locator('.section-content.attaques .attack-speed-summary');
-  await attackSpeed.hover();
+  await attackSpeed.locator('.attack-speed-icon').hover();
   await page.locator('.stat-hover').filter({ hasText: 'Vitesse d’un cycle complet d’attaque' }).waitFor({ state: 'visible' });
   await page.mouse.move(0, 0);
   await page.evaluate(async () => (await import('/js/ui/statistics/helpers.js')).closeOpenHelpers());
@@ -1098,13 +1103,15 @@ try {
   for (const [selector, label] of [['.attack-role-value', 'Rôle'], ['.attack-target-value', 'Cible'],
     ['.attack-range', 'Portée'], ['.attack-nature', 'Nature']]) {
     const source = page.locator('.attack-details--codex ' + selector).first();
-    await source.hover();
+    await source.locator('.attack-attribute-picto, .picto-stat').first().hover();
     const key = await source.getAttribute('data-helper-key');
     const helper = page.locator(`.stat-hover[data-helper-key="${key}"]`);
     await helper.waitFor({ state: 'visible' });
     assert.equal((await helper.locator('.stat-hover-header .umbra-description').textContent()).trim(),
       'Caractéristique d’attaque : ' + label);
     await page.screenshot({ path: `outputs/codex-attacks-tests/characteristic-${label}.png` });
+    await page.mouse.move(0, 0);
+    await page.evaluate(async () => (await import('/js/ui/statistics/helpers.js')).closeOpenHelpers());
   }
   const touchPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   touchPage.on('pageerror', error => errors.push(error.message));

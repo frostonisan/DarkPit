@@ -429,6 +429,7 @@ try {
     const { entites, entitesNestUp, recomputeEntityStats } = await import("/js/entities/runtime.js");
     const { calculateDirectAttackHps } = await import("/js/combat/statistics.js");
     const { syncDOMWithStats } = await import("/js/ui/statistics/components.js");
+    const { closeOpenHelpers } = await import('/js/ui/statistics/helpers.js');
     const { readAttackDefinitionsForEntity, getAttackPowerRatios } = await import("/js/combat/attackResolution.js");
     const reports = [];
     const check = (ok, label) => { if (!ok) throw Error(label); reports.push(label); };
@@ -468,12 +469,15 @@ try {
     const spell = entity => readAttackDefinitionsForEntity(entity).find(attack => attack.functionName === 'soin');
     check(value() === formatted(spell(sample), sample), 'The real support attack displays its calculated HPS');
     const row = codex.querySelector('.attack-hps-preview');
-    row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    // Use the immediate pictogram hover; labels and values follow the 3-second delay.
+    closeOpenHelpers();
+    const icon = row.querySelector('.picto-stat.healing');
+    icon.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, movementX: 1, pointerType: 'mouse' }));
+    icon.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
     await frame();
     check(document.querySelector('.Game-helper .stat-hover-body')?.textContent.includes('HPS théorique'),
-      'Hovering the HPS row actually opens its dedicated helper');
-    row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
-    document.querySelectorAll('.Game-helper .stat-hover').forEach(node => node.remove());
+      'Hovering the HPS pictogram immediately opens its dedicated helper');
+    closeOpenHelpers();
     const before = value();
     const oldStats = structuredClone(sample.stats);
     const oldSources = structuredClone(sample.modifierStats.durable.statLeveled);
