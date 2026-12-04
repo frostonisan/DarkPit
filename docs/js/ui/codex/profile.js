@@ -839,7 +839,7 @@ function createCodexProfileResources(entite) {
   return resources;
 }
 
-function createCodexProfileSubmenu(entite, { createResurrections } = {}) {
+function createCodexProfileSubmenu(entite, { createResurrections, hasResurrections, overview } = {}) {
   const wrapper = document.createElement('div');
   wrapper.className = 'codex-profile-submenu';
   wrapper.dataset.entityId = entite.id;
@@ -854,7 +854,14 @@ function createCodexProfileSubmenu(entite, { createResurrections } = {}) {
     ['resurrections', 'picto-extralife', 'Résurrections'],
   ];
   const render = (mode = wrapper.dataset.mode || 'profile') => {
+    const available = typeof createResurrections === 'function' && Boolean(hasResurrections?.(entite));
+    menu.hidden = !available;
+    if (!available) mode = 'profile';
+    const changed = wrapper.dataset.mode !== mode;
     wrapper.dataset.mode = mode;
+    // Keep the existing portrait, equipment targets and HP nodes for the return
+    // to Profile, but remove their entire view from layout and hit testing.
+    if (overview) overview.hidden = mode === 'resurrections';
     let panel = mode === 'resurrections' ? createResurrections?.(entite) : createCodexProfileResources(entite);
     if (!panel) {
       panel = document.createElement('p');
@@ -862,6 +869,10 @@ function createCodexProfileSubmenu(entite, { createResurrections } = {}) {
       panel.textContent = 'Aucune résurrection disponible.';
     }
     content.replaceChildren(panel);
+    if (changed) {
+      const scroller = wrapper.closest('.codex-profile-main');
+      if (scroller) scroller.scrollTop = 0;
+    }
     menu.querySelectorAll('button').forEach(button => {
       const active = button.dataset.mode === mode;
       button.classList.toggle('active', active);
@@ -1702,7 +1713,10 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
       equipment._layoutProfileEquipment();
       stage.appendChild(equipment);
       codexEntityView.prepend(stage);
-      codexEntityView.appendChild(createCodexProfileSubmenu(entite, options));
+      const overview = document.createElement('div');
+      overview.className = 'codex-profile-overview';
+      overview.append(...codexEntityView.childNodes);
+      codexEntityView.append(overview, createCodexProfileSubmenu(entite, { ...options, overview }));
       const menu = codexEntityView.querySelector('.codex-profile-fixed-menu');
       if (menu) {
         menu.remove();

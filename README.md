@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.41-dev — 4 décembre 2026
+## Version actuelle : 0.93.42-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Codex : menus intégrés et vue Résurrections — 0.93.42-dev — 4 décembre 2026
+
+Les petits menus Profil/Résurrections et Caractéristiques/Umbras sont intégrés aux
+panneaux, sans bande latérale réservée ni fond coloré distinct. Résurrections
+remplace toute la vue de gauche, portrait, équipements et ressources compris ;
+Profil les rétablit. Le menu apparaît seulement pour une entité possédant un
+système de résurrection, y compris les vies rechargeables momentanément épuisées.
+Il suit les changements de vies et revient au profil si le dernier système disparaît.
 
 ### Admin : ressources actuelles de l’entité — 0.93.41-dev — 4 décembre 2026
 

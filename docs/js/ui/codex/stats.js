@@ -1233,7 +1233,13 @@ function createResuBilanSection(entite, { extraCur, extraMax }) {
   return wrap;
 }
 
+export function hasCodexResurrections(entite) {
+  const extra = entite?.stats?.extraLife ?? entite?.extraLife;
+  return toNonNegInt(extra?.max) >= 1 || hasEternalLife(entite) || getFadedLifeCount(entite) > 0;
+}
+
 function createExtraLifeView(entite) {
+  if (!hasCodexResurrections(entite)) return null;
   const extra = entite?.stats?.extraLife ?? entite?.extraLife;
   const regen = entite?.extraLifeRegen;
 
@@ -1246,8 +1252,6 @@ function createExtraLifeView(entite) {
   const hasExtra   = extraMax >= 1;
   const hasEternal = hasEternalLife(entite);
   const hasFaded   = fadedCount > 0;
-
-  if (!hasExtra && !hasEternal && !hasFaded) return null;
 
 const root = document.createElement("div");
 root.className = "sub-menu-stat submenu-resurrections";

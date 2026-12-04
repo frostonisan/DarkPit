@@ -32,6 +32,7 @@ try {
     entity.side = 'A'; entity.role = 'mage'; entity.type = 'sbire';
     entity.baseStats = { ...(entity.baseStats || entity.stats), bloodFury: 10 };
     recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+    entity.stats.extraLife = { current: 1, max: 2 };
     entity.combatDetails = {
       damageByNature: {
         physicalDamage: { total: 10, physical: 10, magical: 0, piercing: 0 },
@@ -83,30 +84,50 @@ try {
       'ScanEntity does not acquire the long record'));
     const portrait = codex.querySelector('.codex-scan-image-container');
     const healthBar = codex.querySelector('.codex-entite-HP');
+    const profileOverview = codex.querySelector('.codex-profile-overview');
     const profileMenu = codex.querySelector('.codex-profile-fixed-menu');
     const resources = codex.querySelector('.codex-profile-submenu');
     reports.push(check(profileMenu?.children.length === 2
       && profileMenu.querySelector('[data-mode="profile"][aria-pressed="true"]'),
-      'The portrait has a separate fixed menu with Profile selected initially'));
+      'The entity has an integrated menu with Profile selected initially'));
+    const profileMain = codex.querySelector('.codex-profile-main');
+    const entityView = profileMain.parentElement;
+    const profileButtons = [...profileMenu.children];
+    reports.push(check(Math.abs(profileMain.offsetWidth - entityView.clientWidth) <= 1
+      && getComputedStyle(profileMenu).backgroundImage === 'none'
+      && profileButtons.every(button => getComputedStyle(button).backgroundImage === 'none'),
+      'Profile uses the whole panel width and its integrated controls have no separate colored background'));
     profileMenu.querySelector('[data-mode="resurrections"]').click();
     resources._refreshLives({ stats: { ...entity.stats, extraLife: { current: 1, max: 2 }, fadedLife: 2, eternalLife: 0 } });
     reports.push(check(resources.querySelector('.submenu-resurrections')
       && resources.textContent.includes('Total disponible : 3')
       && !resources.querySelector('.codex-profile-resources')
       && codex.querySelector('.codex-scan-image-container') === portrait
-      && codex.querySelector('.codex-entite-HP') === healthBar,
-      'Resurrections replaces only the resources below the unchanged portrait and HP bar'));
+      && codex.querySelector('.codex-entite-HP') === healthBar
+      && profileOverview.hidden && portrait.getClientRects().length === 0 && healthBar.getClientRects().length === 0,
+      'Resurrections replaces the complete left view while retaining its nodes for Profile'));
     resources._refreshLives({ stats: { ...entity.stats, extraLife: { current: 0, max: 2 }, fadedLife: 1, eternalLife: 0 } });
     reports.push(check(resources.textContent.includes('Total disponible : 1')
       && profileMenu.querySelector('[data-mode="resurrections"][aria-pressed="true"]'),
       'Life updates refresh the resurrection view without losing its selected mode'));
     resources._refreshLives({ stats: { ...entity.stats, extraLife: { current: 0, max: 0 }, fadedLife: 0, eternalLife: 0 } });
-    reports.push(check(resources.textContent.includes('Aucune résurrection disponible.'),
-      'An entity without lives has a readable empty state and keeps both controls'));
+    reports.push(check(profileMenu.hidden && !profileOverview.hidden && resources.dataset.mode === 'profile',
+      'Losing the last resurrection mechanism hides its menu and restores Profile'));
+    for (const [label, stocks] of [
+      ['rechargeable lives at zero', { extraLife: { current: 0, max: 2 } }],
+      ['faded lives only', { fadedLife: 1 }],
+      ['eternal lives only', { eternalLife: 1 }],
+    ]) {
+      resources._refreshLives({ stats: { ...entity.stats, extraLife: { current: 0, max: 0 }, fadedLife: 0, eternalLife: 0, ...stocks } });
+      reports.push(check(!profileMenu.hidden, label + ': Resurrection menu is available'));
+      profileMenu.querySelector('[data-mode="resurrections"]').click();
+      reports.push(check(profileOverview.hidden && resources.querySelector('.submenu-resurrections'), label + ': opens the whole left view'));
+    }
     resources._refreshLives(entity);
     profileMenu.querySelector('[data-mode="profile"]').click();
     reports.push(check(resources.querySelector('.codex-profile-resources')
-      && !resources.querySelector('.submenu-resurrections'), 'Profile restores the resource summary'));
+      && !resources.querySelector('.submenu-resurrections') && !profileOverview.hidden
+      && portrait.getClientRects().length > 0, 'Profile restores its portrait, equipment, HP bar and resources'));
     codex.querySelector('.codex-stat').parentElement.click();
     reports.push(check(codex.querySelector('.codex-profile-fixed-menu') === profileMenu
       && codex.querySelector('.codex-scan-image-container') === portrait,
@@ -137,11 +158,11 @@ try {
     const statsSection = statsContent.parentElement;
     statsSection.style.height = '300px';
     const rail = statsToggle.getBoundingClientRect();
-    const contentBounds = statsContent.getBoundingClientRect();
     statsContent.scrollTop = statsContent.scrollHeight;
     reports.push(check(statsContent.scrollTop > 0 && Math.abs(statsToggle.getBoundingClientRect().top - rail.top) < 1
-      && contentBounds.right <= rail.left + 1,
-      'Stats scrolls independently while its right menu remains fixed and never overlaps the content'));
+      && Math.abs(statsContent.offsetWidth - statsSection.clientWidth) <= 1
+      && getComputedStyle(statsToggle).position === 'absolute',
+      'Stats scrolls independently with fixed integrated controls and no reserved side column'));
     statsSection.style.removeProperty('height');
     statsToggle.querySelector('[data-mode="umbra"]').click();
     reports.push(check(codex.querySelector('.codex-colomn-3.umbra')

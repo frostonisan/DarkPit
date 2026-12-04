@@ -56,7 +56,7 @@ import {
 import {
   createLevelUpForm, LevelupSignal, renderCodexUmbraSubstatPanel, createSoulSubmenu, createStatsSubmenu,
   createSoulGraphPanel, createArchetypesList,
-  createExtraLifeView,
+  createExtraLifeView, hasCodexResurrections,
 } from "./stats.js";
 import { applyCombatProfileView } from "../../rendering/hud.js";
 import { createPlayerInventoryView } from "../inventory.js";
@@ -441,7 +441,7 @@ function  createCodexEntityScan(entite, container, codexId, positionClass = '') 
     codexDiv.appendChild(closeButton);
 	let codexColumn1 = document.createElement('div');
     codexColumn1.className = 'codex-colomn-1';
-	const codexEntityView = createCodexEntityView(entite, { createResurrections: createExtraLifeView });
+	const codexEntityView = createCodexEntityView(entite, { createResurrections: createExtraLifeView, hasResurrections: hasCodexResurrections });
     codexColumn1.appendChild(codexEntityView);
 
 function ensureCodexAuraContainer() {
@@ -718,7 +718,7 @@ if (section === "Informations") {
   // =========================
   if (section === "Profil") {
     if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
-    ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView });
+    ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView, hasResurrections: hasCodexResurrections });
     toggleCodexSideColumns(section, codexColumn1, entite, { onOpenAttack: openCodexAttackDetail });
 
     const entityStatsDiv = document.createElement("div");
@@ -782,7 +782,7 @@ if (section === "Informations") {
 // =========================
 if (section === "Stats") {
   if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
-  ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView });
+  ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView, hasResurrections: hasCodexResurrections });
   toggleCodexSideColumns("Profil", codexColumn1, entite);
 
   const statsBlock = document.createElement("div");
@@ -1324,7 +1324,7 @@ setStatsPanelMode(getCodexSubstatMode());
   // =========================
 if (section === 'Attaques') {
     if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
-    ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView });
+    ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView, hasResurrections: hasCodexResurrections });
     const attackContext = document.createElement('div');
     attackContext.className = 'codex-attack-context';
     toggleCodexSideColumns(section, codexColumn1, entite, { onOpenAttack: openCodexAttackDetail });
@@ -1398,7 +1398,7 @@ if (section === 'Soul') {
   codexColumn3.appendChild(sectionDiv);
   if (section === 'Inventaire') {
     if (!codexColumn1.querySelector(':scope > .codex-entity-view')) resetCodexColumn1(codexColumn1);
-    ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView });
+    ensureDirectEntityView(codexColumn1, entite, { createResurrections: createExtraLifeView, hasResurrections: hasCodexResurrections });
     toggleCodexSideColumns(section, codexColumn1, entite);
     createPlayerInventoryView(sectionDiv, { codex: true });
   }
