@@ -50,7 +50,9 @@ try {
     store.saveToLocalStorage('IngameItems', []);
     store.saveToLocalStorage('IngameItemsData', { items: [], Playerinventory: [] });
     store.savePlayerInfo({ battleSlotCount: 4 });
-    const actor = structuredClone(entitesNestUp.find(entity => entity.name === 'Grouille-Doigt TEST 3A polyvalent'));
+    const actor = structuredClone(entitesNestUp.find(entity => entity.name === 'grouille-doigt-multi-admin'));
+    // Synthetic normal-mode fixture: retain the kit without the reserved catalogue identity.
+    actor.serial = 0; actor.adminOnly = false;
     Object.assign(actor, { id: 974101, side: 'A', statut: ['alive'], isDEAD: false });
     actor.stats.HP = { current: 20, max: 100 };
     actor.stats.armor = { current: 0, max: 0 };

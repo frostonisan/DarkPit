@@ -9,6 +9,7 @@ import {
 } from "../data/helpers.js";
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { ItemDetails } from '../data/itemList.js';
+import { isEntityAvailableInMode } from '../data/entityTemplates.js';
 import { getCatalogSearchIdentifiers, isCatalogIdentifierQuery } from '../data/catalogIdentifiers.js';
 import { summons } from '../data/summons.js';
 import { createIngameItem, registerIngameItem, calculateItemPower } from './items.js';
@@ -1675,7 +1676,7 @@ export function displayShopItems(mosaic, shopRight) {
         .sort(() => Math.random() - 0.5)
         .slice(0, Math.max(0, 6 - upgrades.length));
 
-    const allEntities = Object.values(entitesNestUp);
+    const allEntities = Object.values(entitesNestUp).filter(entity => isEntityAvailableInMode(entity, admin));
     const seenEntities = new Set();
     const selectedEntities = admin
         ? allEntities.filter(entity => {

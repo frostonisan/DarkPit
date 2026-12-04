@@ -55,7 +55,9 @@ try {
       const { ItemDetails } = await import('/js/data/itemList.js');
       window.potion = M.acquireItem(ItemDetails.find(item => item.serial === 'i0'), 'touch-test');
       window.stuff = M.acquireItem(ItemDetails.find(item => item.serial === 'i2'), 'touch-test');
-      window.actor = structuredClone(E.entitesNestUp.find(entity => entity.name === 'Grouille-Doigt TEST 3A polyvalent'));
+      window.actor = structuredClone(E.entitesNestUp.find(entity => entity.name === 'grouille-doigt-multi-admin'));
+    // Synthetic normal-mode fixture: retain the kit without the reserved catalogue identity.
+    actor.serial = 0; actor.adminOnly = false;
       actor.id = 998951; actor.side = 'A'; actor.statut = ['alive']; actor.isDEAD = false;
       actor.baseStats.charge = 3;
       E.recomputeEntityStats(actor, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });

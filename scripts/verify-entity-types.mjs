@@ -59,6 +59,6 @@ for (const entity of entitesNest) {
   analyzeEntityCombatProfile(entity, definitions);
 }
 assert.equal(entitesNest.find(entity => entity.class === 'lance-jarret').type, 'sbire');
-const tests = entitesNest.filter(entity => entity.name.startsWith('Grouille-Doigt TEST'));
+const tests = entitesNest.filter(entity => entity.serial >= 900011 && entity.serial <= 900014);
 assert.deepEqual(tests.map(entity => entity.attacks.length), [3, 2, 3, 2]);
 console.log(`PASS: ranks, 14 domain combinations, function/range aggregation and ${entitesNest.length} catalogue entities.`);

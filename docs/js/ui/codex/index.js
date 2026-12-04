@@ -3,6 +3,7 @@ import { HELPER_TEXT } from "../../data/helpers.js";
 import { cachedResourceUrl } from "../../data/loaderList.js";
 import { attackDetails } from "../../data/attackList.js";
 import { balanceData } from "../../data/balanceData.js";
+import { isAdminEntity, isEntityAvailableInMode } from '../../data/entityTemplates.js';
 import { isAdminMode, loadFromLocalStorage, purgeStatPreview } from "../../storage/gameStorage.js";
 import { getSafe } from "../../entities/rules.js";
 import { entites, calculateTranscendenceExtraLife, getMovementWeightMalus, getStatMalusSources } from "../../entities/runtime.js";
@@ -62,6 +63,9 @@ import { applyCombatProfileView } from "../../rendering/hud.js";
 import { createPlayerInventoryView } from "../inventory.js";
 
 // Army and entity Codex navigation, composition and focused attack routing.
+window.addEventListener('adminModeChanged', ({ detail }) => {
+    if (!detail.enabled) document.querySelectorAll('[data-admin-entity]').forEach(node => node.remove());
+});
 
 function escapeInventorySelectorValue(value = '') {
     const text = String(value ?? '');
@@ -301,7 +305,9 @@ export function createEntityResourceSummary(entite, { header = null } = {}) {
 }
 
 function createEntityCodex(entite, parentDiv) {
+    if (!isEntityAvailableInMode(entite, isAdminMode())) return null;
     const codexEntry = document.createElement('div');
+    if (isAdminEntity(entite)) codexEntry.dataset.adminEntity = 'true';
     codexEntry.classList.add('codex-entity-list');
     codexEntry.id = `CodexEntityList_${entite.id}`;
 
@@ -399,7 +405,9 @@ function getCurrentCodexEntity(entity) {
 
 function  createCodexEntityScan(entite, container, codexId, positionClass = '') {
     entite = getCurrentCodexEntity(entite);
+    if (!isEntityAvailableInMode(entite, isAdminMode())) return null;
     const codexDiv = document.createElement('div');
+    if (isAdminEntity(entite)) codexDiv.dataset.adminEntity = 'true';
     const navigationMemory = bindCodexNavigationMemory(codexDiv, entite.id);
     if (isAdminMode()) setAdminSelectedEntity(entite.id);
     codexDiv.addEventListener('pointerdown', () => {
@@ -1573,7 +1581,7 @@ pictogram.addEventListener('click', () => {
     }
 
         // Récupération des entités enrichies de l'armée A
-        const selectedArmyA = loadFromLocalStorage('selectedArmyA', []);
+        const selectedArmyA = loadFromLocalStorage('selectedArmyA', []).filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
         if (selectedArmyA.length === 0) {
             const emptyMessage = document.createElement('p');
             emptyMessage.textContent = 'Aucune entité trouvée dans votre armée.';
@@ -1601,7 +1609,7 @@ function EntityCodexDetails(entiteId, shiftKey = false) {
 	const armyCodex = document.querySelector('.army-codex-list');
     const enrichedArmyA = loadFromLocalStorage('selectedArmyA', []);
     const entite = enrichedArmyA.find(e => String(e?.id) === String(entiteId));
-    if (!entite) return;
+    if (!isEntityAvailableInMode(entite, isAdminMode())) return;
 
     const GameUiContainer = document.querySelector('.Game-UI');
     let MenuMapContainer = GameUiContainer.querySelector('.menu-map-container');

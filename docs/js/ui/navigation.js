@@ -1,5 +1,6 @@
 // Shared menu placement and navigation memory. No screen construction.
-import { loadFromLocalStorage, saveToLocalStorage } from "../storage/gameStorage.js";
+import { loadFromLocalStorage, saveToLocalStorage, isAdminMode } from "../storage/gameStorage.js";
+import { isEntityAvailableInMode } from '../data/entityTemplates.js';
 import { attackSelectionKey } from "../combat/attackResolution.js";
 import { closeAttackEssenceSocketPopups } from "../items/essences.js";
 import { requireSafeMenuAccess } from "../app/state.js";
@@ -377,7 +378,7 @@ function readInventoryArmy() {
         ? window.selectedArmyA
         : [];
 
-    return mergeInventoryArmySources(liveArmy, storedArmy);
+    return mergeInventoryArmySources(liveArmy, storedArmy).filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
 }
 
 function findInventoryEntityById(entityId) {

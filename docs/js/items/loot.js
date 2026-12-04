@@ -10,8 +10,12 @@ import { getEntityLoot as getEntityLoot2 } from "../storage/gameStorage.js";
 import { damageImpact } from "../rendering/animations.js";
 import { getChestStorage, saveToLocalStorage, loadFromLocalStorage, CHESTS_STORAGE_KEY, getVisibleHexes } from "../storage/gameStorage.js";
 import { balanceData } from "../data/balanceData.js";
+import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isAdminMode } from '../storage/gameStorage.js';
 import { getFinalWeaponCollectorBonus } from "../combat/statistics.js";
 import { revealLootRewards } from "../ui/lootReveal.js";
+
+window.addEventListener('adminModeChanged', () => closeOpenLootInterfaces());
 
 // modularized-loot/loot/trace.js
 var LOOT_TRACE_PREFIX = "[LOOT TRACE]";
@@ -571,7 +575,7 @@ function getRenderableLoot(source) {
       ) || (
         reference.sourceSerial != null && String(candidate?.serial) === String(reference.sourceSerial)
       ));
-    if (!entity) return null;
+    if (!isEntityAvailableInMode(entity, isAdminMode())) return null;
     return {
       ...entity,
       ...reference,
@@ -1100,8 +1104,9 @@ function createEntityPool() {
   const sideBSerials = new Set(
     entites.filter((entity) => entity?.side === "B").map((entity) => entity?.serial)
   );
-  const contextualPool = entitesNestUp2.filter((entity) => sideBSerials.has(entity?.serial));
-  return contextualPool.length ? contextualPool : entitesNestUp2;
+  const normalTemplates = entitesNestUp2.filter(entity => isEntityAvailableInMode(entity));
+  const contextualPool = normalTemplates.filter((entity) => sideBSerials.has(entity?.serial));
+  return contextualPool.length ? contextualPool : normalTemplates;
 }
 function createItemPool(itemType) {
   return ItemDetails.filter(

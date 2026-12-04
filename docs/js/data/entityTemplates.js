@@ -2,10 +2,11 @@
 // Stats : attackPreparationReduc, attackRecoveryReduc,	attackExecutionReduc, attackRecoveryReduc,	attackProjectileSpeed, attackCooldownReduc, hpBattleRegen
 export const entitesNest = [
 {
-		serial: 1,
-		id: 2,
+		serial: 900001,
+		id: 900001,
+		adminOnly: true,
 		power: 5,
-        name: 'Mouche asticoteuse',
+        name: 'mouche-admin',
 		class: 'mouche-asticoteuse',
 		gender:'w',
 		type: 'sbire',
@@ -307,10 +308,11 @@ level: 35,
 		role:['mage'],
 		classe:[],
 },{
-		serial: 7,
-		id: 1,
+		serial: 900007,
+		id: 900007,
+		adminOnly: true,
 		power: 4,
-        name: 'TEST Porc physic cac',
+        name: 'porc-admin',
 		class: 'porc-bas-fond',
 		gender:'m',
 		type: 'sbire',
@@ -594,10 +596,84 @@ level: 35,
 		role:['fantassin'],
 		classe:[],
 },{
+		serial: 900010,
+		id: 900010,
+		adminOnly: true,
+		power: 1,
+        name: 'grouille-doigt-admin',
+		class: 'grouille-doigt',
+		gender:'m',
+		type: 'sbire',
+		lore: 'Créature boursouflée et agaçante.',
+		description:'Une Entité teigneuse qui provoque des dégats importants sur la durée.',
+		sprite:"./media/sprites/grouille-doigt.png",
+		portrait:"./media/portrait/grouille-doigt.jpg",
+		DeadSprite: null,
+        attacks: ['autoAttack'],
+		attackDetails: [{
+			functionName: 'autoAttack',
+			essenceSlots: [
+				{ slotId: 'grouille-doigt-auto-1', kind: 'open', locked: false, color: 'red', source: 'initial-attack-family', essenceSource: 'linked', linkedColor: 'red' },
+				{ slotId: 'grouille-doigt-auto-2', kind: 'open', locked: false, color: 'blue', source: 'configured', essenceSource: 'linked', linkedColor: 'blue' },
+				{ slotId: 'grouille-doigt-auto-3', kind: 'open', locked: false, color: 'yellow', source: 'configured', essenceSource: 'linked', linkedColor: 'yellow' },
+				{ slotId: 'grouille-doigt-auto-4', kind: 'open', locked: false, color: null, source: 'configured' },
+				{ slotId: 'grouille-doigt-auto-5', kind: 'open', locked: false, color: null, source: 'configured' },
+				{ slotId: 'grouille-doigt-auto-6', kind: 'open', locked: false, color: null, source: 'configured' },
+				{ slotId: 'grouille-doigt-auto-7', kind: 'open', locked: false, color: null, source: 'configured' },
+				{ slotId: 'grouille-doigt-auto-8', kind: 'open', locked: false, color: null, source: 'configured' },
+				{ slotId: 'grouille-doigt-auto-9', kind: 'open', locked: false, color: null, source: 'configured' },
+				{ slotId: 'grouille-doigt-auto-10', kind: 'open', locked: false, color: null, source: 'configured' },
+			],
+		}],
+		stuff:[],
+			baseStats: {
+			strength:20,
+			agility:1,
+			intelligence:1,
+			 shift: {
+                    current: 1,
+                    max: 10
+            },
+			will:10,
+			HP: 20,
+			speed: 500,
+			  criticalChance: 12,
+  criticalDamage: 35,
+			fadedLife: 4,
+			physicalDamage: 30,
+			weaponOrfevre: 50,
+			weaponMastery:20,
+            magicalDamage: 1,
+			physicalResistance:1,
+			magicalResistance:11,
+			vitality: 1,
+			movement: 0,
+			bloodFury:0,
+			bloodThirsty:0,
+			marathon:5,
+			trailer: 2,
+			movement:10,
+			velocity: 1,
+			adresse: 150,
+			haste:130,
+			attackPreparationReduc:200,
+			attackRecoveryReduc:200,
+			attackExecutionReduc:200,
+			attackRecoveryReduc: 200,
+			attackProjectileSpeed: 200,
+			attackCooldownReduc: 200,
+			criticalPower:100,
+        },
+		side: '',
+		position: '',
+		role:['fantassin'],
+		classe:[],
+},{
 		serial: 900011,
 		id: 900011,
+		adminOnly: true,
 		power: 1,
-		name: 'Grouille-Doigt TEST 3A polyvalent',
+		name: 'grouille-doigt-multi-admin',
 		class: 'grouille-doigt',
 		gender: 'm',
 		type: 'sbire',
@@ -1302,3 +1378,14 @@ level: 35,
 
 
 
+// Catalogue identities remain stable when an instance receives its own ID.
+// This also rejects a reference carrying only the serial, without its metadata.
+const adminEntitySerials = new Set(entitesNest.filter(entity => entity.adminOnly).map(entity => Number(entity.serial)));
+
+export function isAdminEntity(entity) {
+    return entity?.adminOnly === true || adminEntitySerials.has(Number(entity?.serial));
+}
+
+export function isEntityAvailableInMode(entity, admin = false) {
+    return Boolean(entity) && (admin === true || !isAdminEntity(entity));
+}

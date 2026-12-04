@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.94.2-dev — 4 décembre 2026
+## Version actuelle : 0.94.3-dev — 5 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Profils administrateur isolés — 0.94.3-dev — 5 décembre 2026
+
+Les profils `mouche-admin`, `porc-admin`, `grouille-doigt-admin` et
+`grouille-doigt-multi-admin` conservent leurs statistiques, niveaux et attaques.
+Le dernier possède Quick Attack, Soin et Résurrection. Leurs identifiants sont
+uniques ; le Grouille-Doigt jouable reste une copie indépendante à équilibrer.
+Ils sont accessibles au catalogue et à la boutique admin, exclus des starters,
+des armées normales et des récompenses aléatoires. En mode normal, recrutement,
+spawn et consultation sont bloqués. Désactiver le mode admin arrête un combat
+contenant ces profils et les retire du plateau et des fiches ouvertes ; leurs
+instances sauvegardées restent disponibles lors de la réactivation du mode admin.
+Le Marécage Scripté utilise désormais le porc physique jouable existant.
+Aucun rééquilibrage des autres statistiques de base n’est appliqué.
 
 ### Fuite, Codex et interactions tactiles — 0.94.2-dev — 4 décembre 2026
 

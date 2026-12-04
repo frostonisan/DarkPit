@@ -9,6 +9,7 @@ import { filterRestrictedUmbras } from "../procedural/proc-bareme.js";
 import { calculateStatSources, applyStatSystemTotals, getStatSystemResult, getPointLimitedStatKeys, getStatPointThreshold, getUmbraThreshold, calculateStatPointLimit, STAT_POINT_INPUTS, isStatSystemReady } from "./statSystem.js";
 import {
   loadFromLocalStorage,
+  isAdminMode,
   saveToLocalStorage,
   armyAConfig,
   saveCurrentGameData,
@@ -16,7 +17,7 @@ import {
   loadEquippedItems,
   removeFromEquippedItemsStorage,
 } from "../storage/gameStorage.js";
-import { entitesNest } from "../data/entityTemplates.js";
+import { entitesNest, isEntityAvailableInMode } from "../data/entityTemplates.js";
 import { selectRandomEntitiesForSideB, selectScriptedEntitiesForSideB } from "./armies.js";
 import { selectAdminEntitiesForSideB } from "../debug/admin.js";
 import { generateArmyA } from "./armies.js";
@@ -2542,7 +2543,7 @@ function EntitiesA() {
     }
 
     console.groupEnd();
-    return selected;
+    return selected.filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
 }
 
 
@@ -2561,7 +2562,7 @@ function EntitiesB(totalPoints, moyennePower, maxUtilisation, variation, difficu
     const existingArmyB = armyBData.armies[key];
 
     // Si déjà sauvegardée, on renvoie direct
-    if (existingArmyB?.entities?.length) return existingArmyB.entities;
+    if (existingArmyB?.entities?.length) return existingArmyB.entities.filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
 
     // Sinon, on agit selon le mode
     switch (window.levelRunning) {
@@ -2713,7 +2714,7 @@ export function RemoveEntite(entite, mode = null) {
 }
 
 export function injectSavedEntities() {
-    const saved = loadFromLocalStorage('selectedArmyA', []);
+    const saved = loadFromLocalStorage('selectedArmyA', []).filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
     console.groupCollapsed("inject 🔁 Injection des entités sauvegardées dans `entites`");
 
     if (!saved || !saved.length) {

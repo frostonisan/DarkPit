@@ -238,13 +238,13 @@ try {
     const {cachedResourceImage} = await import('/js/data/loaderList.js');
     const image = new Image(); image.id = 'optional-test-image'; image.src = '/media/admin-optional-missing.png';
     document.getElementById('admin-entity-form').append(image);
-    const template = structuredClone(E.entitesNestUp.find(entity => entity.serial === 7));
+    const template = structuredClone(E.entitesNestUp.find(entity => entity.serial === 900007));
     template.portrait += '?spawn-retry';
     const entity = await createEntityIngame(template, {side: 'A', position: 'hex_8'});
     return {serial:entity.serial, position:entity.position, count:E.entites.length,
       portraitLoaded:!!cachedResourceImage(template.portrait), rendered:!!document.getElementById(`Box_Entite_${entity.id}`)};
   });
-  assert.deepEqual(resourceResult, {serial:7, position:'hex_8', count:1, portraitLoaded:true, rendered:true});
+  assert.deepEqual(resourceResult, {serial:900007, position:'hex_8', count:1, portraitLoaded:true, rendered:true});
   assert.equal(optionalAttempts, 2, 'An unavailable optional image is retried once without cancelling the spawn');
   assert.equal(portraitAttempts, 2, 'A temporary resource failure recovers on the final retry');
   checks.push('Admin entity creation survives an unavailable UI image and retries a temporary portrait failure once');
@@ -253,7 +253,7 @@ try {
   const missingSprite = await page.evaluate(async () => {
     const E = await import('/js/entities/runtime.js');
     const {createEntityIngame} = await import('/js/entities/spawn.js');
-    const template = structuredClone(E.entitesNestUp.find(entity => entity.serial === 7));
+    const template = structuredClone(E.entitesNestUp.find(entity => entity.serial === 900007));
     template.sprite = '/media/admin-required-missing.png';
     try { await createEntityIngame(template, {side:'A',position:'hex_8'}); return {unexpected:true}; }
     catch (error) { return {error:error.message, count:E.entites.length,

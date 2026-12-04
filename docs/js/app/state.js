@@ -3,7 +3,8 @@ import { ensureGameShell } from '../ui/viewport.js';
 import { clearCombatClock, clearInterval, setTimeout, clearTimeout, clockNow } from "../combat/clock.js";
 import { isResolvingCombatImpacts } from "../combat/timeline.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
-import { entitesNestUp, entites } from "../entities/runtime.js";
+import { entitesNestUp, entites, RemoveEntite, removedEntities } from "../entities/runtime.js";
+import { isAdminEntity } from '../data/entityTemplates.js';
 import { entiteCamp, initFightEntites } from "../combat/loop.js";
 import {
   resetFullGame,
@@ -47,6 +48,28 @@ export function refreshStageAccess() {
 }
 
 window.addEventListener('adminModeChanged', refreshStageAccess);
+// Mode changes are rare: remove test actors once, never during the combat loop.
+// Stored profiles remain available when admin mode is enabled again.
+window.addEventListener('adminModeChanged', ({ detail }) => {
+    if (detail.enabled) return;
+    const testActors = entites.filter(isAdminEntity);
+    if (testActors.length) {
+        StopGame({ preserveScene: true });
+        for (const entity of testActors) {
+            RemoveEntite(entity);
+            for (const prefix of ['headsup-container_', 'ScanEntity_', 'TargetInfos_']) {
+                document.getElementById(`${prefix}${entity.id}`)?.remove();
+            }
+        }
+        for (let index = removedEntities.length - 1; index >= 0; index--) {
+            if (isAdminEntity(removedEntities[index])) removedEntities.splice(index, 1);
+        }
+    }
+    for (const key of ['selectedArmyA', 'selectedArmyB']) {
+        if (Array.isArray(window[key])) window[key] = window[key].filter(entity => !isAdminEntity(entity));
+    }
+    refreshStageAccess();
+});
 
 export function setStageInterfaceLoading(loading, { failed = false } = {}) {
     stageInterfaceLoading = Boolean(loading);

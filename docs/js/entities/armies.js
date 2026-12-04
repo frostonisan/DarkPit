@@ -3,8 +3,10 @@ import { loadFromLocalStorage, saveToLocalStorage, armyAConfig, isAdminMode } fr
 import { entitesNestUp, generateUniqueID, enrichEntityStats, registerEntityAcquisition } from "./runtime.js";
 import { assertEntityType, isLord, isNonLordCombatant, ENTITY_TYPE } from "./rules.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
+import { isEntityAvailableInMode } from '../data/entityTemplates.js';
 
 export function canRecruitEntity(entity, acquisition = {}) {
+    if (!isEntityAvailableInMode(entity, isAdminMode())) return false;
     return isNonLordCombatant(entity)
         || (isLord(entity) && acquisition.source === 'shop' && isAdminMode());
 }
@@ -48,6 +50,7 @@ export function generateArmyA(
     const providedUnitNicknames = armyConfig.unitNicknames || {};
 
     let selectedEntitiesA = [];
+    const availableTemplates = entitesNestUp.filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
     const cloneTemplateLevel = (level) => {
         if (level && typeof level === 'object') return { ...level };
         if (typeof level === 'number' && level > 0) return level;
@@ -56,7 +59,7 @@ export function generateArmyA(
 
     // Charger et valider le Lord
     if (providedLordId != null) {
-        const providedLord = entitesNestUp.find(entite => entite.id === providedLordId);
+        const providedLord = availableTemplates.find(entite => entite.id === providedLordId);
         if (providedLord) {
             if (!isLord(providedLord)) throw new TypeError(`${providedLord.name} n'est pas un lord.`);
             let newLordEntity = {
@@ -82,7 +85,7 @@ export function generateArmyA(
 
     // Charger et valider les unités non-lords.
     providedUnitIds.forEach(unitId => {
-        const providedUnit = entitesNestUp.find(entite => entite.id === unitId);
+        const providedUnit = availableTemplates.find(entite => entite.id === unitId);
         if (providedUnit) {
             assertEntityType(providedUnit);
             if (!isNonLordCombatant(providedUnit)) {
@@ -142,8 +145,9 @@ export function selectRandomEntitiesForSideB(entitesNestUp, totalPoints, moyenne
     const maxAllowedMoyenne = adjustedMoyenneNiveau * 1.15;
     const minAllowedMoyenne = adjustedMoyenneNiveau * 0.85;
 
-    const randomCandidates = entitesNestUp.filter(entite => Number.isInteger(entite.power) && entite.power >= 1 && entite.power <= 50);
-    const missingPower = entitesNestUp.filter(entite => !randomCandidates.includes(entite));
+    const normalTemplates = entitesNestUp.filter(entity => isEntityAvailableInMode(entity));
+    const randomCandidates = normalTemplates.filter(entite => Number.isInteger(entite.power) && entite.power >= 1 && entite.power <= 50);
+    const missingPower = normalTemplates.filter(entite => !randomCandidates.includes(entite));
     if (missingPower.length) {
         console.warn('Modèles exclus de la génération aléatoire : Power absent ou hors plage',
             missingPower.map(entite => ({ serial: entite.serial, name: entite.name, power: entite.power })));
@@ -174,7 +178,7 @@ export function selectRandomEntitiesForSideB(entitesNestUp, totalPoints, moyenne
 
     if (existingArmyB) {
         console.log(`Armée B (${currentStageId}) détectée avec la même ID que le stage. L'armée est donc chargée directement depuis le local storage.`);
-        return existingArmyB.entities;
+        return existingArmyB.entities.filter(entity => isEntityAvailableInMode(entity));
     } else {
         console.log(`Armée B (${currentStageId}) non détectée avec la même ID que le stage. L'armée est donc générée et sauvegardée dans le local storage avec l'ID du stage (${currentStageId}).`);
     }
@@ -272,7 +276,7 @@ export function selectScriptedEntitiesForSideB(entitesNestUp) {
 
     if (existingArmyB && Array.isArray(existingArmyB.entities)) {
         console.log(`🔄 Chargement direct des entités sauvegardées (ArmyB_${currentStageId}).`);
-        return existingArmyB.entities;
+        return existingArmyB.entities.filter(entity => isEntityAvailableInMode(entity));
     }
 
     // Aucune sauvegarde, génération scriptée
@@ -289,7 +293,7 @@ export function selectScriptedEntitiesForSideB(entitesNestUp) {
         if (!Number.isInteger(level) || level < 1) {
             throw new TypeError(`Niveau scripté invalide pour le modèle ${serial} : ${level}.`);
         }
-        let entity = entitesNestUp.find(entite => entite.serial === serial);
+        let entity = entitesNestUp.find(entite => entite.serial === serial && isEntityAvailableInMode(entite));
         if (entity) {
             const actualType = assertEntityType(entity);
             if (actualType !== expectedType) {

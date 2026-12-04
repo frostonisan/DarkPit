@@ -235,7 +235,7 @@ try {
   assert.equal(generated.stageId, fixture.stageId);
   assert.equal(generated.mode, 'scripted');
   assert.equal(generated.army.length, 1);
-  assert.equal(generated.army[0].serial, 7);
+  assert.equal(generated.army[0].serial, 774300);
   assert.equal(generated.army[0].level, 5);
   assert.equal(generated.runtimeB[0].level, 5);
   assert.ok(generated.runtimeB[0].hp > 0);
@@ -250,7 +250,7 @@ try {
   assert.deepEqual(restored.runtimeB, generated.runtimeB);
   const missingArmy = await firstVisit.evaluate(async () => {
     const data = JSON.parse(localStorage.getItem('GameStages'));
-    data.stages.push({ id: 'missing-army-test', biome_serial: 'prison', level_type: 'scripted', difficulty: {}, scripted_entites: { sbires: [{ serial: 7, level: 5 }], lords: [] } });
+    data.stages.push({ id: 'missing-army-test', biome_serial: 'prison', level_type: 'scripted', difficulty: {}, scripted_entites: { sbires: [{ serial: 774300, level: 5 }], lords: [] } });
     localStorage.setItem('GameStages', JSON.stringify(data));
     document.addEventListener('difficultyUpdated', event => event.stopImmediatePropagation(), { capture: true, once: true });
     const { launchLevel } = await import("/js/app/stages.js");

@@ -151,8 +151,8 @@ try {
     const snapshot = {};
     const owners = [
       E.entitesNestUp.find(entity => entity.name === 'Grouille-Doigt TEST 2A support'),
-      E.entitesNestUp.find(entity => entity.name === 'Grouille-Doigt TEST 3A polyvalent'),
-    ].map((entity, index) => Object.assign(structuredClone(entity), { id: 987001 + index, side: 'A', role: 'mage' }));
+      E.entitesNestUp.find(entity => entity.name === 'grouille-doigt-multi-admin'),
+    ].map((entity, index) => Object.assign(structuredClone(entity), { id: 987001 + index, serial: 0, adminOnly: false, side: 'A', role: 'mage' }));
     const allStats = structuredClone(owners[1]);
     allStats.id = 987003;
     for (const stat of stats) {

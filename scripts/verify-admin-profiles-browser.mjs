@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { resolve, extname, relative, sep } from 'node:path';
+import { chromium } from 'playwright';
+import { dismissStarterForFixture } from './browser-test-fixture.mjs';
+
+const root = resolve('docs'), output = resolve('outputs/admin-profiles-20261204');
+await mkdir(output, { recursive: true });
+const server = createServer(async (req, res) => {
+  const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
+  const rel = relative(root, file);
+  if (rel === '..' || rel.startsWith('..' + sep)) return res.writeHead(403).end();
+  try {
+    res.setHeader('Content-Type', ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' })[extname(file)] || 'application/octet-stream');
+    res.end(await readFile(file));
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const browser = await chromium.launch({ channel: process.env.VERIFY_BROWSER || 'chrome', headless: true });
+const reports = [];
+try {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const page = await browser.newPage({ viewport, hasTouch: viewport.width < 500 });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
+    await dismissStarterForFixture(page);
+    const checks = await page.evaluate(async () => {
+      const E = await import('/js/entities/runtime.js'), S = await import('/js/storage/gameStorage.js');
+      const A = await import('/js/entities/armies.js'), Admin = await import('/js/debug/admin.js');
+      const C = await import('/js/ui/codex/index.js'), U = await import('/js/ui/application.js');
+      const Items = await import('/js/items/itemManager.js'), Loot = await import('/js/items/loot.js');
+      const Spawn = await import('/js/entities/spawn.js');
+      const { isAdminEntity } = await import('/js/data/entityTemplates.js');
+      const checks = [], check = (condition, label) => { if (!condition) throw Error(label); checks.push(label); };
+      const rejects = async (action, label) => { let rejected = false; try { await action(); } catch { rejected = true; } check(rejected, label); };
+      const profiles = E.entitesNestUp.filter(isAdminEntity);
+      const normal = E.entitesNestUp.find(e => e.serial === 11);
+      window.levelRunning = 'worldmap'; S.setAdminMode(false);
+      document.body.innerHTML = '<div id="game-shell"><div id="game-container"><div class="Game-UI"></div><div id="hexGrid" class="hex-grid"></div></div></div>';
+      const host = document.querySelector('.Game-UI');
+      U.EntityNewGameStarter([...profiles.map(e => e.id), normal.id, 2], 'game-container');
+      const starters = [...document.querySelectorAll('.entite-loot-name')].map(e => e.textContent);
+      check(starters.length === 2 && starters.every(name => !name.includes('-admin')), 'Only playable Grouille and Mouche in starter choices');
+      document.querySelector('.entitylootContainer').remove();
+      for (const profile of profiles) {
+        check(!A.canRecruitEntity(profile, { source: 'shop' }), `${profile.name}: normal recruitment rejected`);
+        await rejects(() => A.generateArmyA({ unitIds: [profile.id] }, E.entitesNestUp), `${profile.name}: normal army creation rejected`);
+        await rejects(() => Spawn.createEntityIngame(profile, { side: 'A' }), `${profile.name}: normal spawn rejected`);
+        check(C.createEntityCodex(profile, host) === null, `${profile.name}: normal Codex rejected`);
+      }
+      for (const admin of [false, true]) {
+        S.setAdminMode(admin);
+        for (let trial = 0; trial < 8; trial++) {
+          window.currentStageId = `profiles-${admin}-${trial}`;
+          S.saveToLocalStorage('ArmyB', { armies: {} });
+          const army = A.selectRandomEntitiesForSideB(E.entitesNestUp, 15, 3, 5, 100, 0, 0);
+          check(army.length > 0 && army.every(e => !isAdminEntity(e)), `Random army ${admin}/${trial} excludes admin profiles`);
+        }
+        E.entites.splice(0, E.entites.length, ...profiles.map(e => ({ ...e, side: 'B' })));
+        for (let i = 0; i < 80; i++) {
+          const bundle = Loot.rewardPlayerA(`profiles-loot-${admin}-${i}`);
+          check(bundle.entities.length === 1 && bundle.entities.every(e => !isAdminEntity({ serial: e.sourceSerial })), `Reward ${admin}/${i}: admin-only context falls back to normal catalogue`);
+        }
+        E.entites.length = 0;
+      }
+      S.setAdminMode(false);
+      window.currentStageId = 'profiles-scripted';
+      S.saveToLocalStorage('ArmyB', { armies: {} });
+      S.saveToLocalStorage('GameStages', { stages: [{ id: window.currentStageId, scripted_entites: { sbires: [{ serial: profiles[0].serial, level: 1 }], lords: [] } }] });
+      await rejects(() => A.selectScriptedEntitiesForSideB(E.entitesNestUp), 'Scripted normal army refuses reserved serial');
+      S.saveToLocalStorage('ArmyB', { armies: { ArmyB_profiles: { entities: [...profiles, normal] } } });
+      window.currentStageId = 'profiles';
+      check(A.selectScriptedEntitiesForSideB(E.entitesNestUp).length === 1, 'Stored scripted army filters reserved profiles');
+      check(A.selectRandomEntitiesForSideB(E.entitesNestUp, 15, 3, 5, 100, 0, 0).length === 1, 'Stored random army filters reserved profiles');
+      S.setAdminMode(true);
+      S.saveToLocalStorage('selectedArmyA', []);
+      const owned = profiles.map(e => A.addEntityToArmyA(structuredClone(e), 1, { source: 'shop' }));
+      const saved = JSON.stringify(S.loadFromLocalStorage('selectedArmyA', []));
+      owned.forEach(e => C.createEntityCodex(e, host));
+      check(host.querySelectorAll('[data-admin-entity]').length === 4, 'Four owned admin Codex entries visible in admin');
+      const mosaic = document.createElement('div'); host.append(mosaic);
+      Items.displayShopItems(mosaic);
+      check([...mosaic.querySelectorAll('.item-wrapper')].filter(n => isAdminEntity(n._shopEntity)).length === 4, 'Admin shop offers all four preserved profiles');
+      window.levelRunning = 'admin'; window.currentStageId = 'admin-profiles';
+      S.saveToLocalStorage('GameStages', { stages: [{ id: window.currentStageId, level_type: 'admin' }] });
+      Admin.initializeAdminLevel(E.entitesNestUp);
+      const list = document.getElementById('admin-entity-list');
+      check(profiles.every(e => [...list.querySelectorAll('.admin-entity-catalog-main')].some(n => n.textContent === e.name)), 'Admin spawn catalogue exposes the four exact names');
+      // Real spawn through the common pipeline, then live mode switch.
+      const hex = document.createElement('div'); hex.id = 'hex_1'; hex.className = 'hex SideA';
+      Object.assign(hex.dataset, { position: 'hex_1', row: '0', col: '0' });
+      hex.innerHTML = '<div class="socle"></div>'; document.getElementById('hexGrid').append(hex);
+      const actor = await Spawn.createEntityIngame(profiles.find(e => e.name === 'porc-admin'), { side: 'A', position: 'hex_1' });
+      check(E.entites.includes(actor) && document.getElementById(`Box_Entite_${actor.id}`), 'Reserved profile can actually spawn in admin');
+      S.setAdminMode(false);
+      check(!E.entites.some(isAdminEntity) && !document.getElementById(`Box_Entite_${actor.id}`), 'Switching to normal removes active admin actors');
+      check(!host.querySelector('[data-admin-entity]'), 'Switching to normal removes open admin Codex entries');
+      check(![...mosaic.querySelectorAll('.item-wrapper')].some(n => isAdminEntity(n._shopEntity)), 'Open shop refreshes to normal without reserved offers');
+      check(JSON.stringify(S.loadFromLocalStorage('selectedArmyA', [])) === saved, 'Mode switch preserves saved admin instances');
+      E.entites.length = 0; E.injectSavedEntities();
+      check(E.entites.length === 0, 'Saved admin army cannot be injected into normal play');
+      S.setAdminMode(true); E.injectSavedEntities();
+      check(E.entites.length === 4, 'Saved profiles available again after admin reactivation');
+      return checks;
+    });
+    assert.deepEqual(errors, [], 'No uncaught browser errors');
+    await page.screenshot({ path: resolve(output, `${viewport.width}.png`) });
+    reports.push({ viewport, checks });
+    await page.close();
+  }
+  await writeFile(resolve(output, 'checks.json'), JSON.stringify(reports, null, 2));
+  console.log(`PASS: ${reports.reduce((n, r) => n + r.checks.length, 0)} checks, desktop and portrait mobile.`);
+} finally { await browser.close(); await new Promise(done => server.close(done)); }

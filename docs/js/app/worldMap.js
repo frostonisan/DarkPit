@@ -319,7 +319,7 @@ export function determineAndGenerateButtons() {
     const ScriptedStagesData = [
         {
             biome: "prison",
-            sbires: [{ serial: 7, level: 5 }],
+            sbires: [{ serial: 774300, level: 5 }],
             lords: [],
             levelName: "Le Marécage Scripté",
             position: { top: "50%", left: "68%" },

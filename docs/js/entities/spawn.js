@@ -1,5 +1,7 @@
 import { setTimeout, trackCombatOperation } from "../combat/clock.js";
 import { enrichEntityStats, entites, generateUniqueID } from "./runtime.js";
+import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isAdminMode } from '../storage/gameStorage.js';
 import { refreshStageAccess, gameStarted, isBattleFinished } from "../app/state.js";
 import { collectEntityResources, prepareLevelResources } from "../data/loaderList.js";
 import { createEntiteInDOM } from "../rendering/entities.js";
@@ -96,6 +98,7 @@ export function spawnEntiteIngame(entity, options = {}) {
 }
 async function spawnEntiteIngameInternal(entity, options) {
     if (!entity) throw new Error('Aucune entité fournie.');
+    if (!isEntityAvailableInMode(entity, isAdminMode())) throw new Error('Profil réservé au mode administrateur.');
     // Match level loading: retry unavailable media once, without cancelling a
     // spawn for an unrelated UI image. spriteReady below still validates the
     // entity's required sprite and rolls back an unusable visual.
@@ -107,6 +110,8 @@ async function spawnEntiteIngameInternal(entity, options) {
             failures.map(error => error.message));
     }
 
+    // The mode may have changed while resources were loading.
+    if (!isEntityAvailableInMode(entity, isAdminMode())) throw new Error('Profil réservé au mode administrateur.');
     entity.id ||= generateUniqueID();
 
     if (entites.some(item => String(item.id) === String(entity.id))) {
@@ -172,6 +177,13 @@ async function spawnEntiteIngameInternal(entity, options) {
         }
     }
 
+    if (!isEntityAvailableInMode(entity, isAdminMode())) {
+        releaseEntityFootprint(entity);
+        const index = entites.indexOf(entity);
+        if (index !== -1) entites.splice(index, 1);
+        element.remove();
+        throw new Error('Profil réservé au mode administrateur.');
+    }
     positionnerEntites(entity);
 
     const targetHex = element.closest('.hex');
@@ -219,6 +231,7 @@ export async function createEntityIngame(entityBase, {
     displaceOccupant = false
 } = {}) {
     if (!entityBase) throw new Error('Le modèle d’entité est obligatoire.');
+    if (!isEntityAvailableInMode(entityBase, isAdminMode())) throw new Error('Profil réservé au mode administrateur.');
     const spawnSide = normalizeSpawnSide(side);
     if (!spawnSide) throw new Error('Le side doit être A, B ou neutral.');
 

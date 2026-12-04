@@ -8,6 +8,7 @@ import {
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { playCachedGif, cachedResourceUrl } from "../data/loaderList.js";
 import { entites, entitesNestUp, RemoveEntite } from "../entities/runtime.js";
+import { isEntityAvailableInMode } from '../data/entityTemplates.js';
 import { createEntityIngame } from "../entities/spawn.js";
 import { createBattleElementInDOM, removeBattleElementFromDOM } from "../rendering/boardElements.js";
 import {
@@ -3214,7 +3215,7 @@ export async function spawnMonster({
     throw new Error(`[Events] L’entité serial ${numericSerial} devait déjà être présente.`);
   }
 
-  const template = entitesNestUp.find((entity) => Number(entity?.serial) === numericSerial);
+  const template = entitesNestUp.find((entity) => Number(entity?.serial) === numericSerial && isEntityAvailableInMode(entity, isAdminMode()));
   if (!template) {
     throw new Error(`[Events] Entité serial ${numericSerial} introuvable.`);
   }
@@ -3439,14 +3440,14 @@ function eventTemplateMaxHp(entity) {
 function resolveEventEntityTemplate({ serial = null, entityName = '', aliases = [] } = {}) {
   const numericSerial = Number(serial);
   if (serial != null && Number.isFinite(numericSerial)) {
-    const serialMatch = entitesNestUp.find((entity) => Number(entity?.serial) === numericSerial);
+    const serialMatch = entitesNestUp.find((entity) => Number(entity?.serial) === numericSerial && isEntityAvailableInMode(entity, isAdminMode()));
     if (serialMatch) return serialMatch;
   }
 
   const requestedNames = [entityName, ...(Array.isArray(aliases) ? aliases : [])]
     .map(normalizeEventTemplateName)
     .filter(Boolean);
-  const candidates = entitesNestUp.map((entity) => ({
+  const candidates = entitesNestUp.filter(entity => isEntityAvailableInMode(entity, isAdminMode())).map((entity) => ({
     entity,
     normalizedName: normalizeEventTemplateName(entity?.name)
   }));

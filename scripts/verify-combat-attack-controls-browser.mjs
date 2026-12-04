@@ -43,7 +43,9 @@ try {
     // Assert the values presented on screen after queued combat writes commit.
     const paint = async () => { await sleep(0); await new Promise(requestAnimationFrame); };
 
-    const entity = structuredClone(entitesNestUp.find(candidate => candidate.name === 'Grouille-Doigt TEST 3A polyvalent'));
+    const entity = structuredClone(entitesNestUp.find(candidate => candidate.name === 'grouille-doigt-multi-admin'));
+    // Synthetic normal-mode fixture: retain the kit without the reserved catalogue identity.
+    entity.serial = 0; entity.adminOnly = false;
     entity.id = 984321;
     entity.side = 'A';
     const enemy = structuredClone(entity);
@@ -88,7 +90,7 @@ try {
       && surface.backgroundImage.includes('18%') && surface.backgroundImage.includes('82%'),
       'Combat controls use a borderless message-style backdrop fading on both sides');
     const cards = [...root.querySelectorAll('.combat-attack-control-card')];
-    check(cards.length === 3 && root.querySelector('.combat-attack-control-title').textContent.includes('Grouille-Doigt'),
+    check(cards.length === 3 && root.querySelector('.combat-attack-control-title').textContent.includes(entity.name),
       'Selected side-A entity opens its complete combat attack kit');
     check(!root.querySelector('.combat-attack-control-name')
       && [...root.querySelectorAll('.combat-attack-control-toggle')].every(button => !button.textContent.trim())
@@ -485,7 +487,7 @@ try {
     window.levelRunning = 'admin';
     localStorage.setItem('GameStages', JSON.stringify({ stages: [{ id: window.currentStageId, level_type: 'admin' }] }));
     S.setAdminMode(true);
-    const entity = structuredClone(E.entitesNestUp.find(candidate => candidate.name === 'Grouille-Doigt TEST 3A polyvalent'));
+    const entity = structuredClone(E.entitesNestUp.find(candidate => candidate.name === 'grouille-doigt-multi-admin'));
     Object.assign(entity, { id: 975201, side: 'A', position: 'hex_1' });
     const enemy = structuredClone(entity);
     Object.assign(enemy, { id: 975202, side: 'B', position: 'hex_2' });

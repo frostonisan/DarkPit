@@ -3,8 +3,10 @@ import { applyCombatProfileView } from "../rendering/hud.js";
 import { ensureMovementState } from "../board/deployment.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { cachedResourceUrl } from '../data/loaderList.js';
+import { isEntityAvailableInMode } from '../data/entityTemplates.js';
 import {
   resetFullGame,
+  isAdminMode,
   loadFromLocalStorage,
   saveToLocalStorage,
   setCurrentLevel,
@@ -659,7 +661,7 @@ function EntityNewGameStarter(entityIds, containerId) {
     };
 
     entityIds.forEach((id, index) => {
-        const template = entitesNestUp.find(e => e.id === id);
+        const template = entitesNestUp.find(e => e.id === id && isEntityAvailableInMode(e));
         if (!template) {
             console.warn(`Entité avec l'ID ${id} introuvable dans entitesNestUp.`);
             return;
@@ -764,6 +766,9 @@ function EntityNewGameStarter(entityIds, containerId) {
 }
 
 function initializeArmyConfig() {
+    if (Array.isArray(window.selectedArmyA)) {
+        window.selectedArmyA = window.selectedArmyA.filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
+    }
     // ✅ Priorité : armée déjà en mémoire ?
     if (window.selectedArmyA && window.selectedArmyA.length > 0) {
         console.log("✅ Armée A déjà chargée en mémoire. Initialisation évitée.");
@@ -771,7 +776,7 @@ function initializeArmyConfig() {
     }
 
     // 🧪 Tentative de chargement depuis le localStorage
-    const selectedArmyA = loadFromLocalStorage('selectedArmyA', []);
+    const selectedArmyA = loadFromLocalStorage('selectedArmyA', []).filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
     if (selectedArmyA && selectedArmyA.length > 0) {
         window.selectedArmyA = selectedArmyA;
         console.log("✅ Armée A chargée depuis le localStorage. Initialisation évitée.");
@@ -788,7 +793,7 @@ function initializeArmyConfig() {
     if (defaultEntitySerials.length > 3) {
         // Récupère les entités correspondantes
         const entitiesPool = defaultEntitySerials
-            .map(serial => entitesNestUp.find(e => e.serial === serial))
+            .map(serial => entitesNestUp.find(e => e.serial === serial && isEntityAvailableInMode(e)))
             .filter(e => e);
 
         // Calcule un poids inversement proportionnel au power
@@ -828,7 +833,7 @@ function initializeArmyConfig() {
     if (!document.querySelector('.entitylootContainer')) {
         const defaultEntityIds = defaultEntitySerials
             .map(serial => {
-                const entity = entitesNestUp.find(e => e.serial === serial);
+                const entity = entitesNestUp.find(e => e.serial === serial && isEntityAvailableInMode(e));
                 return entity ? entity.id : null;
             })
             .filter(id => id !== null);
@@ -841,6 +846,7 @@ function initializeArmyConfig() {
 }
 
 function selectStarterEntity(entity) {
+    if (!isEntityAvailableInMode(entity)) throw new Error('Profil réservé au mode administrateur.');
     const armyConfig = {
         lordId: null,
         lordNickname: null,

@@ -40,7 +40,9 @@ try {
     const check = (ok, label) => { if (!ok) throw Error(label); reports.push(label); };
     const settle = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     window.levelRunning = 'worldmap';
-    const entity = structuredClone(entitesNestUp.find(e => e.name === 'Grouille-Doigt TEST 3A polyvalent'));
+    const entity = structuredClone(entitesNestUp.find(e => e.name === 'grouille-doigt-multi-admin'));
+    // Synthetic normal-mode fixture: retain the kit without the reserved catalogue identity.
+    entity.serial = 0; entity.adminOnly = false;
     Object.assign(entity, { id: 974505, side: 'A', statut: ['alive'], isDEAD: false });
     entity.baseStats = { ...entity.baseStats, charge: 8 };
     recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });

@@ -1,6 +1,7 @@
 // Essence menu and attack-card editing connected to the existing transactions.
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
+import { isEntityAvailableInMode } from '../data/entityTemplates.js';
 import { isAdminMode, loadFromLocalStorage, saveToLocalStorage } from "../storage/gameStorage.js";
 import { enrichEntityStats } from "../entities/runtime.js";
 import {
@@ -33,6 +34,10 @@ import {
   enforceMenuDisplayRules,
   getInventoryEntityName,
 } from "./navigation.js";
+
+window.addEventListener('adminModeChanged', () => {
+    document.querySelectorAll('.essenceur-interface').forEach(node => node.remove());
+});
 
 function PlayerEssenceur(menuIcons) {
     if (!getStageAccess().menusAllowed) return;
@@ -257,7 +262,7 @@ async function applyAttackEssenceSocketChoice({
     if (adminInfinite && !isAdminMode()) return { ok: false, message: 'Mode Admin requis.' };
     const storage = findEssenceurEntityStorage(entity);
     const entite = storage.entite;
-    if (!entite) return { ok: false, message: 'Entite introuvable.' };
+    if (!isEntityAvailableInMode(entite, isAdminMode())) return { ok: false, message: 'Entité indisponible dans ce mode.' };
 
     const resolvedAttackKey = String(attackKey || readAttackDefinitionKey(attack) || '');
     const currentAttack = findEssenceurAttackOnEntity(entite, resolvedAttackKey, attack);
@@ -407,7 +412,7 @@ function applyEssenceurPatchToSelectedArmy({
     const army = loadEssenceurArmyA();
     const entite = army.find(entity => String(entity.id) === String(entityId));
 
-    if (!entite) {
+    if (!isEntityAvailableInMode(entite, isAdminMode())) {
         return { ok: false, message: 'Entite introuvable.' };
     }
 
@@ -482,7 +487,7 @@ function openEssenceurInterface(MenuMapContainer = null) {
         GameUiContainer.appendChild(targetContainer);
     }
 
-    const army = loadEssenceurArmyA();
+    const army = loadEssenceurArmyA().filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
     const essenceurInterface = createEssenceurInterface({
         targets: createEssenceurTargetOptions(army, attackDetails),
         onApply: applyEssenceurPatchToSelectedArmy,
