@@ -150,6 +150,16 @@ try {
     reports.push(check(bloodFuryIcons.every(([stat]) => furyHelper.querySelector(`.picto-stat.${stat}`)),
       'The full Blood Fury card retains all three dedicated parameter pictograms'));
     const statsToggle = codex.querySelector('.section-content.stats .codex-substat-toggle');
+    const tabAppearance = tab => {
+      const style = getComputedStyle(tab);
+      const icon = getComputedStyle(tab.querySelector('.codex-picto-menu-entity'));
+      return JSON.stringify([...['width', 'height', 'padding', 'marginBottom', 'borderRadius',
+        'borderColor', 'backgroundColor', 'backgroundImage', 'boxShadow'].map(key => style[key]), icon.width, icon.height]);
+    };
+    const statsTabAppearance = {
+      active: tabAppearance(statsToggle.querySelector('.codex-substat-tab.active')),
+      inactive: tabAppearance(statsToggle.querySelector('.codex-substat-tab:not(.active)')),
+    };
     reports.push(check(statsToggle.children.length === 2
       && !codex.querySelector('.section-content.stats .codex-substat-tab--soul, .section-content.stats .codex-substat-tab--archetype'),
       'Stats now contains only its stat and Umbra tabs'));
@@ -171,7 +181,6 @@ try {
     codex.querySelector('.codex-colomn-2 .codex-soul').parentElement.click();
     const soul = codex.querySelector('.section-content.soul');
     const soulTabs = soul.querySelector('.codex-soul-tabs');
-    const soulTabMargin = getComputedStyle(soulTabs.firstElementChild).marginBottom;
     const verticallyStacked = tabs => [...tabs.children].every((tab, index, siblings) => {
       const bounds = tab.getBoundingClientRect();
       return bounds.width > 0 && bounds.height > 0
@@ -206,8 +215,9 @@ try {
     const infoToggle = info.querySelector('.codex-information-tabs');
     const historyButton = infoToggle.querySelector('.codex-substat-tab--history');
     reports.push(check(infoToggle.children.length === 2 && verticallyStacked(infoToggle)
-      && getComputedStyle(historyButton).marginBottom === soulTabMargin,
-      'Information retains two vertically stacked icon tabs with the same spacing as Soul'));
+      && tabAppearance(historyButton) === statsTabAppearance.active
+      && tabAppearance(infoToggle.querySelector('.codex-substat-tab--combat')) === statsTabAppearance.inactive,
+      'Information uses the same compact buttons, icons and active state as Stats'));
     reports.push(check(info.querySelector('.codex-information-history:not([hidden])')
       && info.querySelector('.codex-information-battle[hidden]'), 'Information starts on History'));
     info.querySelector('.codex-substat-tab--combat').click();

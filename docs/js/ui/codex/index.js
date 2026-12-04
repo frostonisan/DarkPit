@@ -665,7 +665,7 @@ if (section === "Informations") {
   codexColumn1.appendChild(ambianceDiv);
 
   const tabs = document.createElement('div');
-  tabs.className = 'codex-substat-toggle codex-substat-tabs-vertical codex-information-tabs';
+  tabs.className = 'codex-substat-toggle codex-information-tabs codex-fixed-menu';
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', 'Informations de l’entité');
   const historyTab = createCodexSubstatTab({ mode: 'history', iconClass: 'picto-histoire', title: 'Histoire' });
