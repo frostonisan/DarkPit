@@ -55,7 +55,7 @@ const CONSULTATION_SCOPE = '.codex-entity-scan, .codex-information-battle, .enti
 const consultationHelpers = new Set();
 const CONSULTATION_DELAY = 3000;
 const CONSULTATION_RESET_DELAY = 2000;
-const CONSULTATION_FADE_DURATION = 200;
+const CONSULTATION_FADE_DURATION = 500;
 // Only the three most recent outgoing cards survive for their finite fade.
 // They are inert, excluded from active lookup and cleared on view/drag cleanup.
 const closingConsultationHelpers = new Set();
@@ -1246,7 +1246,8 @@ function focusUmbraAtCenter(helper) {
   helper.dataset.umbraFocus = 'leaving';
   helper.inert = true;
   helper.style.pointerEvents = 'none';
-  fadeHelperOpacity(helper, 0, 180, () => {
+  const consultationDuration = consultationRoot(helper._helperHost) ? CONSULTATION_FADE_DURATION : null;
+  fadeHelperOpacity(helper, 0, consultationDuration ?? 180, () => {
     if (!helper._helperHost?.isConnected || !helper._umbraRoot?.isConnected) {
       removePinnedUmbra(helper);
       return;
@@ -1254,7 +1255,7 @@ function focusUmbraAtCenter(helper) {
     helper.dataset.umbraFocus = 'centered';
     placeHelperInBounds(helper, helper._helperHost);
     helper.style.visibility = 'visible';
-    fadeHelperOpacity(helper, 1, 260, () => {
+    fadeHelperOpacity(helper, 1, consultationDuration ?? 260, () => {
       helper.inert = false;
       helper.style.pointerEvents = 'auto';
     });
