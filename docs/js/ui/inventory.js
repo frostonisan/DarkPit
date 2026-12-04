@@ -3,7 +3,8 @@ import { buildEssenceInventoryHelperHTML, createItemCategoryIcon } from '../data
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
 import { getScoredItemQuality } from '../procedural/proc-bareme.js';
-import { loadFromLocalStorage, saveToLocalStorage } from "../storage/gameStorage.js";
+import { loadFromLocalStorage, saveToLocalStorage, isAdminMode } from "../storage/gameStorage.js";
+import { getCatalogSearchIdentifiers, isCatalogIdentifierQuery } from '../data/catalogIdentifiers.js';
 import { normalizeStatKey } from "../entities/rules.js";
 import { entites } from "../entities/runtime.js";
 import { readAttackDefinitionKey, ensureEntityAttackInstances } from "../combat/attackResolution.js";
@@ -371,8 +372,11 @@ function filterPlayerInventoryEntries(entries = [], searchQuery = '') {
     if (!query) return entries;
 
     const tokens = query.split(/\s+/).filter(Boolean);
+    const admin = isAdminMode();
     return entries.filter(entry => {
-        const haystack = normalizeInventorySearchValue(getInventoryEntrySearchText(entry));
+        const identifiers = admin ? getCatalogSearchIdentifiers(getInventoryEntryItem(entry) || entry) : [];
+        if (admin && isCatalogIdentifierQuery(query)) return identifiers.includes(query);
+        const haystack = normalizeInventorySearchValue(`${getInventoryEntrySearchText(entry)} ${identifiers.join(' ')}`);
         return tokens.every(token => haystack.includes(token));
     });
 }

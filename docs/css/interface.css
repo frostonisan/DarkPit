@@ -10062,7 +10062,7 @@ display: -webkit-box;
 
 .section-content.attaques .attack-details--codex .attack-more-details-reveal {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
   align-items: center;
   min-width: 0;
@@ -10102,15 +10102,15 @@ display: -webkit-box;
 }
 
 .section-content.attaques .attack-details--codex .attack-timing-step--first {
-  grid-column: 3;
+  grid-column: 2;
 }
 
 .section-content.attaques .attack-details--codex .attack-timing-step:not(.attack-timing-step--first):not(.attack-timing-step--last) {
-  grid-column: 4;
+  grid-column: 3;
 }
 
 .section-content.attaques .attack-details--codex .attack-timing-step--last {
-  grid-column: 5;
+  grid-column: 4;
 }
 
 .section-content.attaques .attack-details--codex .attack-timing-cooldown {
@@ -10122,8 +10122,14 @@ display: -webkit-box;
   display: none;
 }
 
-.section-content.attaques .attack-details--codex .attack-timing-total { grid-column: 2; grid-row: 1; }
-.picto-stat.attack-total-time { background-image: url('../media/assets/ui/picto-globalTime.svg'); }
+.section-content.attaques .attack-speed-summary {
+  justify-self: center;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  cursor: help;
+}
+.section-content.attaques .attack-speed-value { color: #f2eee6; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .section-content.attaques .attack-details--codex .attack-image-frame > .attack-activation-indicator {
   left: 6px;

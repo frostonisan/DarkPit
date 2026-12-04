@@ -360,6 +360,8 @@ export const HELPER_TEXT = {
   inertResistance: 'Les attaques Inertes sont dépouillées de toute forme d’essence. Cette attaque est réduite par toutes les résistances du jeu : physique puis magique sur la totalité des dégâts restants.',
   attackUmbraCompatibility: "La compatibilité concerne les Umbras offensifs de cette attaque. Les Umbras défensifs et utilitaires restent actifs. Les essences n'accordent aucun Umbra non appris ; un équipement n'accorde que sa propre contribution.",
   attackPriorityAuto: '<strong>Priorité automatique</strong><br>Classe les attaques selon leur cooldown effectif : le cooldown le plus long reçoit la priorité 1.<br><br>Les rangs restent modifiables. Changer manuellement une priorité quitte le mode automatique.',
+  attackCycleSpeed: isRange => '<strong>Vitesse d’attaque</strong><br>Vitesse d’un cycle complet d’attaque comprenant les phases de préparation, d’exécution'
+    + (isRange ? ' (trajet du projectile). Pour les attaques à distance, la récupération n’est pas comptée.' : ' et de récupération.'),
   attackPriority: '<strong>Priorité de l\'attaque</strong><br>La priorité 1 est la plus forte. Parmi les attaques disponibles disposant d\'une cible valide, le rang pondère le choix et la fréquence d\'utilisation sans condamner les priorités inférieures.<br><br>Choisir un rang déjà occupé échange les deux attaques et active le réglage manuel.',
   unusedPhysicalRatio: '<br><br>Cette attaque n\'utilise pas la puissance physique.',
   unusedMagicalRatio: '<br><br>Cette attaque n\'utilise pas la puissance magique.',

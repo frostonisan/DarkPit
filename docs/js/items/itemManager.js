@@ -8,6 +8,7 @@ import {
 } from "../data/helpers.js";
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { ItemDetails } from '../data/itemList.js';
+import { getCatalogSearchIdentifiers, isCatalogIdentifierQuery } from '../data/catalogIdentifiers.js';
 import { summons } from '../data/summons.js';
 import { createIngameItem, registerIngameItem, calculateItemPower } from './items.js';
 import { createUmbraCrystal } from './permanentItems.js';
@@ -1605,11 +1606,13 @@ function applyShopFilters(mosaic, shopRight) {
     if (!filters) return;
     const category = filters.querySelector('[name="shop-category"]:checked')?.value || 'all';
     const words = normalizeShopSearch(filters.elements.namedItem('shop-search')?.value || '').split(/\s+/).filter(Boolean);
+    const identifierQuery = isAdminMode() && isCatalogIdentifierQuery(words.join(' '));
     let visible = 0;
     clearTimeout(itemDescriptionClickTimer);
     for (const item of mosaic.querySelectorAll(':scope > .item-wrapper')) {
         item.hidden = (category !== 'all' && item.dataset.shopCategory !== category)
-            || !words.every(word => item.dataset.shopSearch.includes(word));
+            || (identifierQuery ? !(item.dataset.shopSearchIds || '').split(' ').includes(words[0])
+                : !words.every(word => item.dataset.shopSearch.includes(word)));
         if (!item.hidden) {
             visible++;
             continue;
@@ -1679,8 +1682,10 @@ export function displayShopItems(mosaic, shopRight) {
         itemWrapper.dataset.shopCategory = isEntity ? 'entity'
             : item.itemType?.includes('stuff') ? 'stuff'
             : item.itemType?.includes('consumable') ? 'consumable' : 'other';
+        const identifiers = admin ? getCatalogSearchIdentifiers(item) : [];
+        itemWrapper.dataset.shopSearchIds = identifiers.join(' ');
         itemWrapper.dataset.shopSearch = normalizeShopSearch(
-            [item.displayName, item.name, item.nickname, item.itemDescription].filter(Boolean).join(' ')
+            [item.displayName, item.name, item.nickname, item.itemDescription, ...identifiers].filter(Boolean).join(' ')
         );
         mosaic.appendChild(itemWrapper);
     });

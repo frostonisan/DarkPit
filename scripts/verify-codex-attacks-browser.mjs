@@ -314,25 +314,32 @@ try {
       && detailActivationButton.dataset.helperText.includes('cible valide'),
     'Activation switch and image indicator share the active-state helper');
     const timingCards = [...focusedCard.querySelectorAll('.attack-timing-settings-row .timers-detail')];
-    check(timingCards.length === 5
+    check(timingCards.length === 4
       && timingCards.every(card => card.querySelector('.attack-timing-icon')
         && card.querySelector('.attack-timing-label')
         && card.querySelector('.attack-timing-values'))
       && timingCards.map(card => card.querySelector('.attack-timing-label').textContent).join('|')
-        === 'Cooldown|Temps global|Préparation|Vitesse projectile|Récupération'
+        === 'Cooldown|Préparation|Vitesse projectile|Récupération'
       && focusedCard.querySelectorAll('.attack-timing-step').length === 3
       && focusedCard.querySelector('.attack-timing-separator')
       && timingCards[0].classList.contains('attack-timing-cooldown'),
-      'Codex timings place total duration next to cooldown before the three-phase flow');
-    const checkTotalTiming = card => {
-      const total = card.querySelector('.attack-timing-total');
-      const phases = [...card.querySelectorAll('.attack-timing-step')];
+      'Codex timings keep cooldown and the three phases in four columns');
+    const checkTotalTiming = (card, isRange = false) => {
+      const total = card.querySelector('.attack-speed-summary');
+      const phases = [...card.querySelectorAll('.attack-timing-step')]
+        .filter(node => !isRange || !node.classList.contains('attack-timing-step--last'));
       const effective = phases.reduce((sum, node) => sum + JSON.parse(node.dataset.timingDetail).effectiveMs, 0);
       check(Number(total.dataset.effectiveMs) === effective
-        && total.querySelector('.timing-effective').textContent === `${(effective / 1000).toFixed(2)}s`,
-      'Total duration adds the three final phase times, excluding cooldown and rounding only the final sum');
+        && total.querySelector('.attack-speed-value').textContent === `${(effective / 1000).toFixed(2)}s`
+        && total.textContent.startsWith('Vitesse d’attaque : ')
+        && !card.querySelector('.attack-timing-total')
+        && !total.closest('.attack-more-details-reveal')
+        && total.dataset.hover === 'true'
+        && total.dataset.helperText.includes('Vitesse d’un cycle complet d’attaque')
+        && total.dataset.helperText.includes('récupération n’est pas comptée') === isRange,
+      'Attack speed is a separate helper line: ranged omits recovery; melee includes all three final phases');
     };
-    checkTotalTiming(focusedCard);
+    checkTotalTiming(focusedCard, true);
     check([...umbras.querySelectorAll('.attack-umbra-entry > span')].every(node => !/\s[123]$/.test(node.textContent.trim())),
       'Umbra names omit their level suffix');
     const unavailableUmbra = umbras.querySelector('.attack-umbra-entry.is-unavailable');
@@ -654,8 +661,8 @@ try {
       check(themedSheet.dataset.attackNature === getAttackNatureRules(attack).stat
         && getComputedStyle(themedSheet).getPropertyValue('--attack-sheet-accent').trim()
           === getComputedStyle(sheet).getPropertyValue('--property-accent').trim()
-        && getComputedStyle(themedSheet.querySelector('.attack-more-details-reveal')).borderTopColor
-          === getComputedStyle(sheet.querySelector('.attack-property-heading')).borderBottomColor
+        && getComputedStyle(sheet.querySelector('.attack-property-heading')).backgroundColor !== 'rgba(0, 0, 0, 0)'
+        && getComputedStyle(sheet.querySelector('.attack-property-heading')).fontWeight === '600'
         && [...sheet.querySelectorAll('.attack-property-body')].every(body => getComputedStyle(body).backgroundImage === 'none')
         && sheet.querySelectorAll('.attack-property-heading > .attack-property-icon').length
           === sheet.querySelectorAll('.attack-property-group').length,
@@ -732,6 +739,11 @@ try {
   await page.locator('.attack-essence-popup-backdrop').click({ position: { x: 5, y: 5 } });
   assert.equal(await page.locator('.attack-essence-popup, .attack-essence-popup-backdrop').count(), 0,
     'Clicking outside closes the socket popup and removes its backdrop');
+  const attackSpeed = page.locator('.section-content.attaques .attack-speed-summary');
+  await attackSpeed.hover();
+  await page.locator('.stat-hover').filter({ hasText: 'Vitesse d’un cycle complet d’attaque' }).waitFor({ state: 'visible' });
+  await page.mouse.move(0, 0);
+  await page.evaluate(async () => (await import('/js/ui/statistics/helpers.js')).closeOpenHelpers());
   // The multi-attack screen also stays inside the shared landscape frame.
   await page.screenshot({ path: 'outputs/codex-attacks-tests/multi-attack-desktop.png' });
   await page.setViewportSize({ width: 390, height: 900 });

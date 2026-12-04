@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.93.44.3-dev';
+export const GAME_VERSION = '0.93.45-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { ENTITY_SIZE_OPTIONS, entitySizeInCells, setEntitySizeInCells, planEntityPlacements, releaseEntityFootprint, hexCoordonne, syncEntityFootprints } from "../board/controller.js";
@@ -14,6 +14,7 @@ import { setBattleSlotCount, removeItem, isBattleConsumable, spawnBattleGroundIt
     setAdminGroundItemsInfinite, restoreBattleGroundItems, clearBattleGroundItems } from "../items/itemManager.js";
 import { releaseGroundItem } from "../combat/summons.js";
 import { ItemDetails } from "../data/itemList.js";
+import { getCatalogSearchIdentifiers, isCatalogIdentifierQuery } from '../data/catalogIdentifiers.js';
 import { summons } from "../data/summons.js";
 import { createIngameItem } from "../items/items.js";
 import { createUmbraCrystal, getPermanentStatChoices } from "../items/permanentItems.js";
@@ -3851,11 +3852,15 @@ function getAdminSearchMatches(queryValue, entries) {
     const query = normalizeAdminSearchText(queryValue);
     if (!query) return entries;
 
+    if (isCatalogIdentifierQuery(query) && entries.some(entry => entry.searchIds?.length)) {
+        return entries.filter(entry => entry.searchIds?.includes(query));
+    }
+
     const queryWords = query.split(' ');
     const preparedEntries = entries.map((entry, index) => ({
         entry,
         index,
-        normalizedText: normalizeAdminSearchText(entry.searchText)
+        normalizedText: normalizeAdminSearchText(`${entry.searchText} ${(entry.searchIds || []).join(' ')}`)
     }));
 
     const phraseMatches = preparedEntries.filter(({ normalizedText }) => (
@@ -4570,6 +4575,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         eventLaunchRows.push(eventRow);
         eventRows.push({
             element: eventRow,
+            searchIds: getCatalogSearchIdentifiers(eventDefinition),
             searchText: `${eventTitle} ${eventDefinition.key} branches`
         });
     });
@@ -5590,7 +5596,8 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
 
         entityRows.push({
             element: row,
-            searchText: entity.name
+            searchText: `${entity.name || ''} ${entity.class || ''}`,
+            searchIds: getCatalogSearchIdentifiers(entity)
         });
     });
 
@@ -5601,6 +5608,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         identity = '',
         controls = null,
         searchText = label,
+        searchIds = [],
         draggable = false,
         payload = null,
         onClick = null,
@@ -5703,7 +5711,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             });
         }
 
-        return { element: row, searchText };
+        return { element: row, searchText, searchIds };
     };
 
     function closeActiveAdminEntityToolViews() {
@@ -6258,7 +6266,8 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
                     const updated = applyAdminAttackFieldValue(entity, editorKey, attackIndex, field.key, [...selected]);
                     input.checked = readAdminAttackListFieldValue(updated || current, field).includes(option);
                 });
-                rows.push({ element: row, searchText: `${field.label} ${label} ${option}` });
+                rows.push({ element: row, searchText: `${field.label} ${label} ${option}`,
+                    searchIds: getCatalogSearchIdentifiers(definition) });
                 return;
             }
             const preset = nature && ADMIN_ATTACK_NATURE_PRESETS.includes(option)
@@ -6546,6 +6555,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         row.addEventListener('click', () => openAdminAttackEditorPanel(entity, editorKey, index));
         return {
             element: row,
+            searchIds: getCatalogSearchIdentifiers(attack),
             searchText: `${title.textContent} ${attack.functionName || ''} ${formatAdminAttackListValue(attack.attackRange)} ${formatAdminAttackListValue(attack.attacknature)}`
         };
     }
@@ -6562,6 +6572,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
                 label,
                 identity: `${formatAdminAttackListValue(attack.attackRange)} | ${formatAdminAttackListValue(attack.attacknature)} | ${formatAdminAttackRatios(attack)}`,
                 searchText: `${label} ${attack.functionName || ''} ${attack.attackId || ''} ${formatAdminAttackListValue(attack.attackRange)} ${formatAdminAttackListValue(attack.attacknature)}`,
+                searchIds: getCatalogSearchIdentifiers(attack),
                 onClick: () => {
                     const nextAttacks = attacks.slice();
                     nextAttacks[attackIndex] = attack;
@@ -6669,6 +6680,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             const data = { __adminSpawn: 1, kind: 'item', side: menuState.side, itemSerial: item.serial };
             const row = createRow({ label: item.displayName, imageSrc: item.itemAsset,
                 identity: 'Consommable', searchText: `${item.displayName} ${item.serial}`,
+                searchIds: getCatalogSearchIdentifiers(item),
                 draggable: true, payload: data, onClick: () => spawnAdminGround(data) });
             row.element.dataset.itemSerial = item.serial;
             return row;
@@ -6676,6 +6688,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         ...groundSummonDefinitions.map(summon => {
             const data = { __adminSpawn: 1, kind: 'item', side: menuState.side, summonEffect: summon.summonEffect };
             const row = createRow({ label: summon.summonDisplayName, imageSrc: summon.summonSprite,
+                searchIds: getCatalogSearchIdentifiers(summon),
                 identity: 'Invocation', draggable: true, payload: data, onClick: () => spawnAdminGround(data) });
             row.element.dataset.summonEffect = summon.summonEffect;
             return row;
@@ -7000,6 +7013,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
 
         return {
             element: row,
+            searchIds: getCatalogSearchIdentifiers(biome),
             searchText: `${biome.name || ''} ${biome.classe || ''} small medium large`
         };
     };
@@ -7138,10 +7152,10 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
                 : 'Rechercher un biome…';
         } else if (menuState.category === 'entity') {
             currentRows = entityRows;
-            searchInput.placeholder = 'Rechercher une entité…';
+            searchInput.placeholder = 'Rechercher une entité : nom ou ID…';
         } else if (menuState.category === 'items') {
             currentRows = renderItemRows();
-            searchInput.placeholder = 'Rechercher un objet…';
+            searchInput.placeholder = 'Rechercher un objet : nom ou ID…';
         } else if (!menuState.miscType) {
             currentRows = renderMiscRoot();
             searchInput.placeholder = 'Rechercher un élément misc…';

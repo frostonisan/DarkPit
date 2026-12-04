@@ -665,11 +665,7 @@ function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null
   const timings = getEffectiveAttackTimings(attack, entity);
   const fmt = (ms) => `${((Number(ms) || 0) / 1000).toFixed(2)}s`;
 
-  const attackRangeArr = normArr(attack?.attackRange);
-  const isRangeAttack =
-    attackRangeArr.includes("range") ||
-    attackRangeArr.includes("ranged") ||
-    attackRangeArr.includes("distance");
+  const { isRange: isRangeAttack } = getAttackResolutionFlags(attack);
 
   const enableTimingHelper = (node, statKey, detail = {}) => {
     node.dataset.stat = `${statKey}Detail`;
@@ -756,16 +752,6 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
 
   attackMoreDetailsReveal.appendChild(timingsPicto);
   attackMoreDetailsReveal.appendChild(cooldownDiv);
-  if (codexLayout) {
-    const total = document.createElement('div');
-    total.className = 'timers-detail attack-timing-total';
-    const effectiveMs = timings.effective.preparationTime + timings.impactExecutionTime + timings.effective.recoveryTime;
-    const baseMs = timings.base.preparationTime + timings.base.executionTime + timings.base.recoveryTime;
-    renderTiming(total, 'Temps global', effectiveMs, baseMs, 'attack-total-time');
-    total.dataset.effectiveMs = String(effectiveMs);
-    total.title = 'Préparation + exécution + récupération, bonus et malus inclus. Cooldown exclu.';
-    attackMoreDetailsReveal.appendChild(total);
-  }
   attackMoreDetailsReveal.appendChild(timingSeparator);
   attackMoreDetailsReveal.appendChild(preparationTimeDiv);
   attackMoreDetailsReveal.appendChild(executionTimeDiv);
@@ -788,6 +774,17 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
     if (activationControl) heading.append(activationControl);
     if (!descriptionOnly) {
       timingSettingsRow.append(attackMoreDetailsReveal);
+      const speed = document.createElement('div');
+      speed.className = 'attack-speed-summary';
+      const effectiveMs = timings.effective.preparationTime + timings.impactExecutionTime
+        + (isRangeAttack ? 0 : timings.effective.recoveryTime);
+      const value = document.createElement('span');
+      value.className = 'attack-speed-value';
+      value.textContent = fmt(effectiveMs);
+      speed.append('Vitesse d’attaque : ', value);
+      speed.dataset.effectiveMs = String(effectiveMs);
+      bindAttackAttributeHelper(speed, 'attackCycleSpeed', HELPER_TEXT.attackCycleSpeed(isRangeAttack), entity, attack);
+      timingSettingsRow.append(speed);
       attackMoreDetails.appendChild(timingSettingsRow);
       const adminControls = attackMoreDetails.querySelector('.admin-attack-card-controls');
       if (adminControls) attackMoreDetails.appendChild(adminControls);

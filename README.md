@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.44.3-dev — 4 décembre 2026
+## Version actuelle : 0.93.45-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Fiches d’attaque et recherche admin — 0.93.45-dev — 4 décembre 2026
+
+La durée globale devient une ligne « Vitesse d’attaque » sous les phases, avec
+un helper : préparation et exécution, auxquelles s’ajoute la récupération au
+corps à corps. Les en-têtes Effet de nature, Modificateurs et Critiques disposent
+d’un bandeau discret teinté selon la nature de l’attaque.
+
+En mode admin, les recherches des catalogues, de la boutique et de l’inventaire
+acceptent les identifiants existants et les chiffres des références préfixées
+(par exemple `12` pour `i12` ou `a12`). Les recherches numériques sont exactes ;
+les variantes qui partagent un identifiant restent toutes accessibles.
 
 ### Menu des effets d’attaque — 0.93.44.3-dev — 4 décembre 2026
 
