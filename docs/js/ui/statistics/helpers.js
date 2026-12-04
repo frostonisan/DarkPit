@@ -53,8 +53,8 @@ const helperTimers = new Map();
 // released on closure, source removal, view changes and drag cleanup.
 const CONSULTATION_SCOPE = '.codex-entity-scan, .codex-information-battle, .entite-details';
 const consultationHelpers = new Set();
-const CONSULTATION_DELAY = 3000;
-const CONSULTATION_RESET_DELAY = 1000;
+const CONSULTATION_DELAY = 2000;
+const CONSULTATION_RESET_DELAY = 500;
 const CONSULTATION_FADE_DURATION = 500;
 // Only the three most recent outgoing cards survive for their finite fade.
 // They are inert, excluded from active lookup and cleared on view/drag cleanup.
@@ -127,12 +127,11 @@ function consultationSource(target) {
   const parent = target.closest('.stat-hover');
   const anchor = parent ? target.closest(DETAIL_ANCHOR_SELECTOR) : getStatHost(target);
   if (!anchor || (!parent && !isHelperHoverEnabled(anchor))) return null;
-  const icon = target.closest('.picto-stat, .picto-ui, .umbra-passive-icon, .attack-attribute-picto, .attack-timing-icon, img');
-  return { anchor, target, parent, immediate: Boolean(icon && anchor.contains(icon)) };
+  return { anchor, target, parent };
 }
 
 function sameConsultationSource(a, b) {
-  return a?.anchor === b?.anchor && a?.immediate === b?.immediate;
+  return a?.anchor === b?.anchor;
 }
 
 function isHelperSourceVisible(source) {
@@ -157,7 +156,7 @@ function hoverConsultation(target, { focus = false } = {}) {
   consultationHover = source;
   cancelConsultationOpening();
   if (!source || (!focus && umbraCalculationHoverSuspended)) return;
-  if (focus || source.immediate || consultationInstant) {
+  if (focus || consultationInstant) {
     openConsultation(source);
     return;
   }
@@ -1246,10 +1245,12 @@ function fadeHelperOpacity(helper, opacity, duration, finish) {
 function focusUmbraAtCenter(helper) {
   // One finite animation owned by the pinned card. Replacement, closing and
   // source removal cancel it through removePinnedUmbra; no timer or frame loop.
+  const consultation = Boolean(consultationRoot(helper._helperHost));
   helper.dataset.umbraFocus = 'leaving';
-  helper.inert = true;
-  helper.style.pointerEvents = 'none';
-  const consultationDuration = consultationRoot(helper._helperHost) ? CONSULTATION_FADE_DURATION : null;
+  // A visible consultation card must receive clicks even during its opening fade.
+  helper.inert = !consultation;
+  helper.style.pointerEvents = consultation ? 'auto' : 'none';
+  const consultationDuration = consultation ? CONSULTATION_FADE_DURATION : null;
   fadeHelperOpacity(helper, 0, consultationDuration ?? 180, () => {
     if (!helper._helperHost?.isConnected || !helper._umbraRoot?.isConnected) {
       removePinnedUmbra(helper);

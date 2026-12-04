@@ -73,8 +73,8 @@ try {
 
   for (const className of ['codex-entity-scan', 'entite-details', 'codex-information-battle']) {
     await reset(className);
-    await move(name('strength')); await advance(2900);
-    assert.equal(await helpers.count(), 0, className + ': no name hover before 3 seconds');
+    await move(name('strength')); await advance(1900);
+    assert.equal(await helpers.count(), 0, className + ': no name hover before 2 seconds');
     await move(value('strength')); await advance(110);
     assert.equal(await main.count(), 1, className + ': moving from name to number in the same row preserves the wait');
     await move(name('agility'));
@@ -82,30 +82,39 @@ try {
     await advance(4000);
     await move(name('strength'));
     assert.equal(await main.getAttribute('data-stat'), 'strength', 'Visible helper keeps quick mode alive');
-    await move(null); await advance(1190);
+    await move(null); await advance(690);
     assert.equal(await helpers.count(), 0);
     await move(name('agility'));
-    assert.equal(await main.count(), 1, 'Quick mode is retained just before one empty second');
-    await move(null); await advance(1201);
-    await move(name('agility')); await advance(2900);
-    assert.equal(await helpers.count(), 0, 'One empty second resets quick mode');
+    assert.equal(await main.count(), 1, 'Quick mode is retained just before half an empty second');
+    await move(null); await advance(701);
+    await move(name('agility')); await advance(1900);
+    assert.equal(await helpers.count(), 0, 'Half an empty second resets quick mode');
     await advance(110); assert.equal(await main.count(), 1);
-    checks.push(className + ': 3-second opening delay, same-source travel, instant mode and 1-second reset');
+    checks.push(className + ': 2-second opening delay, same-source travel, instant mode and 0.5-second reset');
   }
 
   await reset(); await move(icon('strength'));
-  assert.equal(await main.count(), 1, 'Pictogram opens immediately');
-  await move(name('agility')); await advance(201);
-  assert.equal(await helpers.count(), 0, 'Pictogram alone does not activate quick mode');
-  await advance(1000); await move(null); await advance(3100);
+  assert.equal(await main.count(), 0, 'Pictogram does not bypass the opening delay');
+  await advance(1000); await move(name('strength')); await advance(990);
+  assert.equal(await main.count(), 0, 'Pictogram and name share the same two-second wait');
+  await move(value('strength')); await advance(20);
+  assert.equal(await main.count(), 1, 'Moving across icon, name and value preserves the wait');
+  await move(name('agility'));
+  assert.equal(await main.getAttribute('data-stat'), 'agility', 'Completing the icon wait activates consultation mode');
+  await reset(); await click(source('strength'));
+  await move(name('agility')); await advance(1900);
+  assert.equal(await main.count(), 1, 'Click opens and pins directly without bypassing the next hover wait');
+  await advance(110); assert.equal(await main.count(), 2);
+  await reset(); await move(icon('strength')); await advance(1000);
+  await move(null); await advance(2100);
   assert.equal(await helpers.count(), 0, 'Leaving cancels pending opening');
-  await move(name('strength')); await escape(); await advance(3100);
+  await move(name('strength')); await escape(); await advance(2100);
   assert.equal(await helpers.count(), 0, 'Escape cancels pending opening');
-  await page.locator(name('strength')).dispatchEvent('mouseover'); await advance(3100);
+  await page.locator(name('strength')).dispatchEvent('mouseover'); await advance(2100);
   assert.equal(await helpers.count(), 0, 'A stationary pointer cannot reopen after Escape');
-  checks.push('Immediate pictograms, cancelled waits and Escape suppression');
+  checks.push('Unified icon/name/value delay, direct click, cancelled waits and Escape suppression');
 
-  await reset(); await move(name('strength')); await advance(3010);
+  await reset(); await move(name('strength')); await advance(2010);
   await click(`${source('strength')} .entite-stat`);
   assert.equal(await main.getAttribute('data-umbra-pinned'), 'true');
   assert.equal(await main.locator('[data-helper-close]').count(), 1);
@@ -120,7 +129,7 @@ try {
   assert.equal(await main.getAttribute('data-stat'), 'agility', 'Pinned visible helper kept quick mode alive');
   await escape(); assert.equal(await helpers.count(), 0);
 
-  await reset(); await move(icon('strength')); await advance(200);
+  await reset(); await move(icon('strength')); await advance(2200);
   await move('.stat-hover .stat-hover-header'); await advance(500);
   assert.equal(await main.count(), 1, 'Pointer can enter the transient aid');
   await main.locator('.stat-hover-header').dispatchEvent('click'); await move(null); await advance(500);
@@ -130,13 +139,15 @@ try {
 
   await reset(); await click(source('resilience')); await advance(600);
   const nestedIcon = '.stat-hover [data-helper-picto-stat="hindranceResistance"] .picto-stat';
-  await move(nestedIcon); assert.equal(await details.count(), 1, 'Nested pictogram is immediate');
+  await move(nestedIcon); assert.equal(await details.count(), 0, 'Nested pictogram uses the opening delay');
+  await advance(1990); assert.equal(await details.count(), 0);
+  await advance(20); assert.equal(await details.count(), 1);
   await click(nestedIcon); assert.equal(await details.getAttribute('data-umbra-pinned'), 'true');
   await escape(); assert.equal(await helpers.count(), 0, 'One Escape closes main and nested aid');
   await advance(4000); assert.equal(await helpers.count(), 0);
   await click(source('resilience')); await advance(600);
   await move('.stat-hover [data-helper-value="hindranceResistanceUmbraGrant"]');
-  await advance(2900); assert.equal(await details.count(), 0, 'Nested value waits too');
+  await advance(1900); assert.equal(await details.count(), 0, 'Nested value waits too');
   await advance(110); assert.equal(await details.count(), 1);
   await details.locator('.stat-hover-header').dispatchEvent('click');
   assert.equal(await details.locator('[data-helper-close]').count(), 1);
@@ -146,7 +157,7 @@ try {
   checks.push('Nested timing, pinning, independent close and Escape closes everything');
 
   await reset(); await move(name('strength'));
-  await page.evaluate(() => audit.host.style.display = 'none'); await advance(3100);
+  await page.evaluate(() => audit.host.style.display = 'none'); await advance(2100);
   assert.equal(await helpers.count(), 0, 'Hidden source cancels its pending wait');
   await page.evaluate(() => audit.host.style.display = 'block');
   await reset(); await click(source('strength'));
@@ -162,11 +173,11 @@ try {
   await page.evaluate(() => audit.host.style.display = 'block');
   await reset(); await move(name('strength'));
   await page.evaluate(async () => (await import('/js/ui/drag.js')).beginDragHelperCleanup());
-  await advance(3100); assert.equal(await helpers.count(), 0, 'Drag cancels waits');
+  await advance(2100); assert.equal(await helpers.count(), 0, 'Drag cancels waits');
   await page.evaluate(async () => (await import('/js/ui/drag.js')).endDragHelperCleanup());
   await reset(); await move(name('strength'));
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await advance(3100); assert.equal(await helpers.count(), 0, 'Window blur cancels waits');
+  await advance(2100); assert.equal(await helpers.count(), 0, 'Window blur cancels waits');
   checks.push('Reconstruction, hidden view, drag and blur cleanup');
 
   for (const exempt of ['inventory', 'shop', 'essenceur', 'level-up-section', 'codex-entity-scan section-content inventaire', 'item-description-card']) {
@@ -190,7 +201,9 @@ try {
   for (const selector of ['.attack-role-picto', '.attack-target-picto', '.attack-range .picto-stat', '.attack-nature .picto-stat']) {
     await page.evaluate(() => audit.H.closeOpenHelpers());
     await move('#consultation-audit ' + selector);
-    assert.equal(await main.count(), 1, selector + ': real attack pictogram opens immediately');
+    assert.equal(await main.count(), 0, selector + ': real attack pictogram waits too');
+    await advance(1990); assert.equal(await main.count(), 0);
+    await advance(20); assert.equal(await main.count(), 1);
     const text = await main.locator('.stat-hover-body').textContent();
     await click('#consultation-audit ' + selector);
     assert.equal(await main.getAttribute('data-umbra-pinned'), 'true');
@@ -208,8 +221,8 @@ try {
       return finished;
     }));
   });
-  for (const closeMethod of ['outside', 'escape']) for (const companion of ['hover', 'nested']) for (const elapsed of [999, 1001]) {
-    await reset(); await move(name('strength')); await advance(3050);
+  for (const closeMethod of ['outside', 'escape']) for (const companion of ['hover', 'nested']) for (const elapsed of [499, 501]) {
+    await reset(); await move(name('strength')); await advance(2050);
     if (companion === 'hover') {
       await click(source('strength'));
       await move(name('agility'));
@@ -246,14 +259,14 @@ try {
     assert.equal(await helpers.count(), 0);
     await advance(elapsed);
     await move(name('agility'));
-    if (elapsed < 1000) {
-      assert.equal(await main.count(), 1, companion + ': still instant 999 ms after the final fade');
+    if (elapsed < 500) {
+      assert.equal(await main.count(), 1, companion + ': still instant 499 ms after the final fade');
     } else {
-      assert.equal(await main.count(), 0, companion + ': reset 1001 ms after the final fade');
-      await advance(2900); assert.equal(await main.count(), 0, 'Reset restores the full opening wait');
+      assert.equal(await main.count(), 0, companion + ': reset 501 ms after the final fade');
+      await advance(1900); assert.equal(await main.count(), 0, 'Reset restores the full opening wait');
       await advance(110); assert.equal(await main.count(), 1);
     }
-    checks.push(`${closeMethod}/${companion}: staggered fades, instant at 999 ms / reset at 1001 ms (checked ${elapsed} ms)`);
+    checks.push(`${closeMethod}/${companion}: staggered fades, instant at 499 ms / reset at 501 ms (checked ${elapsed} ms)`);
   }
   await page.clock.resume();
 
@@ -295,7 +308,10 @@ try {
   assert.equal(await outgoing.evaluate(node => node.isConnected), false);
 
   await move(icon('strength'));
-  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover')).opacity) === 1);
+  await page.waitForFunction(() => {
+    const helper = document.querySelector('.stat-hover');
+    return helper && Number(getComputedStyle(helper).opacity) === 1;
+  });
   outgoing = await active.elementHandle();
   await move(null);
   await sampleFade(outgoing, 'Hover exit fades out', true);
@@ -317,7 +333,10 @@ try {
   assert.equal(await helpers.count(), 0);
 
   await move(icon('strength'));
-  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover')).opacity) === 1);
+  await page.waitForFunction(() => {
+    const helper = document.querySelector('.stat-hover');
+    return helper && Number(getComputedStyle(helper).opacity) === 1;
+  });
   outgoing = await active.elementHandle();
   await page.locator('body').dispatchEvent('click');
   await move(icon('strength'));
@@ -330,10 +349,60 @@ try {
   await page.waitForFunction(() => !document.querySelector('.stat-hover'), null, { timeout: 2000 });
   assert.equal(await helpers.count(), 0, 'All finished fades release their DOM nodes');
   await reset(); await move(icon('strength'));
+  await active.waitFor({ state: 'visible' });
   await page.evaluate(async () => (await import('/js/ui/drag.js')).beginDragHelperCleanup());
   assert.equal(await helpers.count(), 0, 'Drag cancels an active fade immediately');
   await page.evaluate(async () => (await import('/js/ui/drag.js')).endDragHelperCleanup());
   checks.push('Rendered fade-in/fade-out, nested aids, Escape, cross, hover exit, outside click, rapid reopening and animation cleanup');
+
+  // Real hit testing during the opening fade: no synthetic click may hide a
+  // pointer-events/inert bug by dispatching straight to a non-interactive card.
+  await page.evaluate(() => {
+    const button = document.createElement('button'); button.id = 'helper-underlay-probe';
+    button.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:transparent;border:0';
+    audit.underlayHits = 0;
+    for (const type of ['pointerdown', 'mousedown', 'click']) button.addEventListener(type, () => audit.underlayHits++);
+    document.getElementById('game-shell').append(button);
+  });
+  for (const kind of ['hover', 'umbra-hover', 'umbra', 'nested']) {
+    // Keep the physical cursor outside the rebuilt fixture until the click.
+    // Otherwise its native mouseout can cancel the simulated source hover.
+    await page.mouse.move(1, 1);
+    await reset();
+    if (kind === 'hover') await move(icon('strength'));
+    else if (kind === 'umbra-hover') await move(source('resilience'));
+    else {
+      await click(source('resilience'));
+      if (kind === 'nested') {
+        await finishVisibleAnimations();
+        await click(nestedIcon);
+      }
+    }
+    const card = await (kind === 'nested' ? details : active).elementHandle();
+    await page.waitForFunction(node => {
+      const animation = node.getAnimations().find(animation => animation.playState === 'running');
+      if (!animation) return false;
+      animation.pause(); animation.currentTime = animation.effect.getTiming().duration * .05;
+      return true;
+    }, card);
+    const point = await card.evaluate(node => {
+      audit.helperHits = 0; node.addEventListener('click', () => audit.helperHits++);
+      const rect = node.getBoundingClientRect();
+      return { x: rect.x + 8, y: rect.y + 8 };
+    });
+    await page.mouse.click(point.x, point.y);
+    assert.equal(await page.evaluate(() => audit.underlayHits), 0, kind + ': a new helper must block pointer/click events from reaching the button beneath it');
+    assert.equal(await page.evaluate(() => audit.helperHits), 1, kind + ': the new helper receives the real click');
+    assert.equal(await card.getAttribute('data-umbra-pinned'), 'true', 'The click pins or keeps the helper pinned');
+    if (kind === 'umbra-hover') {
+      await page.mouse.click(point.x, point.y);
+      assert.equal(await page.evaluate(() => audit.underlayHits), 0, 'Recentring a newly pinned Umbra must still block the underlying button');
+      assert.equal(await page.evaluate(() => audit.helperHits), 2);
+    }
+  }
+  await reset();
+  await page.locator('#helper-underlay-probe').evaluate(node => node.remove());
+  checks.push('Real pointer clicks during hover/Umbra/nested opening fades never reach the underlying button');
 
   // Real Codex, real pointer/tap and portrait auto-landscape, without simulated time.
   for (const [width, height] of [[1440, 1000], [390, 844]]) {

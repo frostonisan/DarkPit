@@ -110,6 +110,7 @@ try {
 
   await resistanceLink.click();
   await link(resistance, 'entrave').hover();
+  await entrave.waitFor({ state: 'visible' });
   await root.locator('.umbra-description').click();
   assert.equal(await page.locator('[data-umbra-detail]:not([data-helper-closing])').count(), 0);
   assert.equal(await root.count(), 1);
@@ -147,6 +148,7 @@ try {
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('[data-umbra-detail]:not([data-helper-closing])').count(), 1);
   await alterationLink.locator('.picto-stat').hover();
+  await detail('alterationResistance').waitFor({ state: 'visible' });
   assert.equal(await resistance.count(), 0);
   assert.equal(await page.locator('[data-umbra-detail]:not([data-helper-closing])').count(), 1, 'Hovering another source also replaces a pinned detail');
   await alterationLink.click();
