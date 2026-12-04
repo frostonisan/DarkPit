@@ -5013,6 +5013,15 @@ grid-template-columns: repeat(2, 23px) max-content repeat(2, 23px);
   box-shadow: none;
 }
 
+.attack-essence-socket .essence-item-sprite::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: url('../media/assets/misc/essence-cadre.png') center / contain no-repeat;
+  pointer-events: none;
+}
+
 .attack-essence-socket .essence-item-sprite-nature {
   inset: -4px;
 }
