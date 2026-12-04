@@ -644,10 +644,6 @@ function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null
 
   attackMoreDetails.appendChild(createAttackDescriptionContent(attack, entity, { descriptionOnly }));
   if (!descriptionOnly) attackMoreDetails.appendChild(createAdminAttackCardControls(owner, attack));
-  if (codexLayout && !descriptionOnly) {
-    const rate = createAttackRatePreview(attack, owner);
-    if (rate) attackMoreDetails.querySelector('.attack-text-container').appendChild(rate);
-  }
 
   // ===========================================================
   // TIMINGS
@@ -792,10 +788,20 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
       const value = document.createElement('span');
       value.className = 'attack-speed-value';
       value.textContent = fmt(effectiveMs);
-      speed.append('Vitesse d’attaque : ', value);
+      const icon = document.createElement('span');
+      icon.className = 'picto-stat attack-speed-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      speed.append(icon, 'Vitesse d’attaque : ', value);
       speed.dataset.effectiveMs = String(effectiveMs);
       bindAttackAttributeHelper(speed, 'attackCycleSpeed', HELPER_TEXT.attackCycleSpeed(isRangeAttack), entity, attack);
-      timingSettingsRow.append(speed, attackMoreDetailsReveal);
+      const summary = document.createElement('div');
+      summary.className = 'attack-performance-summary';
+      summary.append(speed);
+      const rate = createAttackRatePreview(attack, owner);
+      if (rate) summary.append(rate);
+      const description = attackMoreDetails.querySelector('.attack-text-container');
+      description.insertBefore(summary, description.querySelector('.attack-description-wrapper'));
+      timingSettingsRow.append(attackMoreDetailsReveal);
       attackMoreDetails.appendChild(timingSettingsRow);
       const adminControls = attackMoreDetails.querySelector('.admin-attack-card-controls');
       if (adminControls) attackMoreDetails.appendChild(adminControls);

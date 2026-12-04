@@ -328,16 +328,20 @@ try {
       'Codex timings keep cooldown and the three phases in four columns');
     const checkTotalTiming = (card, isRange = false) => {
       const total = card.querySelector('.attack-speed-summary');
+      const summary = card.querySelector('.attack-performance-summary');
       const phaseRow = card.querySelector('.attack-more-details-reveal');
       const separator = card.querySelector('.attack-timing-separator');
-      check(total.nextElementSibling === phaseRow
+      check(total.parentElement === summary
+        && summary.nextElementSibling.matches('.attack-description-wrapper')
+        && summary.getBoundingClientRect().top >= Math.max(...[...card.querySelectorAll('.attack-attribute-row')].map(row => row.getBoundingClientRect().bottom)) - 1
         && total.getBoundingClientRect().bottom <= phaseRow.getBoundingClientRect().top + 1
+        && getComputedStyle(total.querySelector('.attack-speed-icon')).backgroundImage.includes('picto-attackspeed.svg')
         && separator.getBoundingClientRect().width > 0
         && separator.getBoundingClientRect().height > 20
         && [...card.querySelectorAll('.attack-timing-step + .attack-timing-step')].every(node => {
           const arrow = getComputedStyle(node, '::before');
           return arrow.height === getComputedStyle(separator).height && arrow.clipPath !== 'none' && arrow.transform !== 'none';
-        }), 'Attack speed precedes the phases; cooldown and phase arrows share the same separator height');
+        }), 'Attack speed uses its pictogram beneath the attributes; cooldown and phase arrows keep their shared height');
       const phases = [...card.querySelectorAll('.attack-timing-step')]
         .filter(node => !isRange || !node.classList.contains('attack-timing-step--last'));
       const effective = phases.reduce((sum, node) => sum + JSON.parse(node.dataset.timingDetail).effectiveMs, 0);
@@ -683,15 +687,16 @@ try {
         `${label}: changing nature and essence count retains image and metadata anchors ${JSON.stringify({ before: stableAttackLayout, after: currentLayout })}`);
       stableAttackLayout = currentLayout;
       const description = rect(card.querySelector('.attack-description-wrapper'));
-      const precedingBottom = Math.max(...[...card.querySelectorAll('.attack-attribute-row, .attack-nature-distribution, .attack-rate-preview:not([hidden])')].map(node => rect(node).bottom));
+      const precedingBottom = rect(card.querySelector('.attack-performance-summary')).bottom;
       const scale = origin.width / card.offsetWidth;
       check(description.top >= precedingBottom - 1 && description.top - precedingBottom <= 8 * scale,
         `${label}: description follows the present metadata without a reserved empty row`);
-      check(getComputedStyle(card.querySelector('.attack-rate-preview')).borderTopWidth === '1px'
+      check(card.querySelector('.attack-rate-preview').parentElement === card.querySelector('.attack-speed-summary').parentElement
+        && getComputedStyle(card.querySelector('.attack-rate-preview')).borderTopWidth === '0px'
         && getComputedStyle(card.querySelector('.attack-description-wrapper')).borderTopWidth === '1px'
         && [...sheet.querySelectorAll('.attack-property-heading, .stat-name, .entite-stat, .attack-critical-panel > strong')]
           .every(node => getComputedStyle(node).fontFamily === getComputedStyle(card.querySelector('.attack-description-wrapper')).fontFamily),
-        `${label}: DPS has a discreet frame, description a separator, and effects use the page typeface`);
+        `${label}: DPS shares the speed row without a frame, description keeps its separator, and effects use the page typeface`);
       check(themedSheet.dataset.attackNature === getAttackNatureRules(attack).stat
         && getComputedStyle(themedSheet).getPropertyValue('--attack-sheet-accent').trim()
           === getComputedStyle(sheet).getPropertyValue('--property-accent').trim()
@@ -1059,15 +1064,19 @@ try {
       const control = rect(card.querySelector('.attack-heading .attack-enabled-control'));
       const image = rect(card.querySelector('.attack-image-container > .attack-img-complete > .attack-image-frame'));
       const gauge = rect(card.querySelector('.attack-mastery-gauge'));
+      const speed = rect(card.querySelector('.attack-speed-summary'));
+      const rate = rect(card.querySelector('.attack-rate-preview'));
       return {
         centeredImage: Math.abs((image.left + image.right - gauge.left - gauge.right) / 2) < 1,
         columns: Math.abs(role.top - range.top) < 1 && Math.abs(target.top - nature.top) < 1 && range.left > role.left,
         separator: getComputedStyle(rows[0]).borderRightWidth,
         activation: control.left >= title.right && Math.abs((control.top + control.bottom - title.top - title.bottom) / 2) < 1,
+        sharedSummary: speed.top >= Math.max(target.bottom, nature.bottom) - 1
+          && rate.left >= speed.right && Math.abs((speed.top + speed.bottom - rate.top - rate.bottom) / 2) < 1,
         overflow: card.scrollWidth - card.clientWidth,
       };
     });
-    assert.ok(compactLayout.centeredImage && compactLayout.columns && compactLayout.separator === '0px' && compactLayout.activation && compactLayout.overflow <= 1,
+    assert.ok(compactLayout.centeredImage && compactLayout.columns && compactLayout.separator === '0px' && compactLayout.activation && compactLayout.sharedSummary && compactLayout.overflow <= 1,
       JSON.stringify({ viewport, compactLayout }));
     await page.screenshot({ path: `outputs/codex-attacks-tests/properties-piercing-${viewport.width}.png` });
     if (viewport.width === 1812) {
@@ -1204,16 +1213,19 @@ try {
     const compact = await card.evaluate(root => {
       const top = node => { let y = 0; for (; node; node = node.offsetParent) y += node.offsetTop; return y; };
       const description = root.querySelector('.attack-description-wrapper');
+      const summary = root.querySelector('.attack-performance-summary');
       const attributes = [...root.querySelectorAll('.attack-attribute-row')];
-      const descriptionGap = top(description) - Math.max(...attributes.map(row => top(row) + row.offsetHeight));
+      const descriptionGap = top(description) - top(summary) - summary.offsetHeight;
+      const summaryGap = top(summary) - Math.max(...attributes.map(row => top(row) + row.offsetHeight));
       const effects = root.querySelector('.attack-effects-list');
       const timings = root.querySelector('.attack-timing-settings-row');
-      return { descriptionGap, timingGap: top(timings) - top(effects) - effects.offsetHeight,
+      return { descriptionGap, summaryGap, timingGap: top(timings) - top(effects) - effects.offsetHeight,
         columns: getComputedStyle(root.querySelector('.attack-text-container')).gridTemplateColumns.split(' ').length,
         overflow: root.scrollWidth - root.clientWidth,
         rate: Boolean(root.querySelector('.attack-rate-preview:not([hidden])')) };
     });
     assert.ok(!compact.rate && compact.columns === 2 && compact.descriptionGap >= 0 && compact.descriptionGap <= 8
+      && compact.summaryGap >= 0 && compact.summaryGap <= 8
       && compact.timingGap >= 0 && compact.timingGap <= 10 && compact.overflow <= 1,
       label + ': Profanation keeps no empty rate/distribution track: ' + JSON.stringify(compact));
     await view.screenshot({ path: `outputs/codex-attacks-tests/profanation-compact-${label}.png` });
