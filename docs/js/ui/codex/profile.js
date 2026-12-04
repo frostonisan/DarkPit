@@ -1578,6 +1578,44 @@ function refreshCodexProfileSummary(entite) {
   return true;
 }
 
+// Measure only when this portrait image loads, at most 256² pixels. No retained
+// canvas, cache, resize observer or animation loop: CSS fits the measured silhouette.
+function fitCodexPortrait(image, frame) {
+  const fit = () => {
+    if (!image.naturalWidth || !image.naturalHeight) return;
+    let left = 0, top = 0, right = image.naturalWidth, bottom = image.naturalHeight;
+    let width = right, height = bottom;
+    try {
+      const ratio = Math.min(1, 256 / Math.max(width, height));
+      const canvas = document.createElement('canvas');
+      canvas.width = width = Math.max(1, Math.round(width * ratio));
+      canvas.height = height = Math.max(1, Math.round(height * ratio));
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0, width, height);
+      const pixels = context.getImageData(0, 0, width, height).data;
+      left = width; top = height; right = bottom = 0;
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        // Ignore the faint baked-in ground shadow and transparent image margins.
+        if (pixels[(y * width + x) * 4 + 3] < 128) continue;
+        left = Math.min(left, x); top = Math.min(top, y);
+        right = Math.max(right, x + 1); bottom = Math.max(bottom, y + 1);
+      }
+    } catch { left = top = 0; right = width; bottom = height; }
+    if (right <= left || bottom <= top) { left = top = 0; right = width; bottom = height; }
+    const bodyWidth = right - left, bodyHeight = bottom - top;
+    for (const [key, value] of Object.entries({
+      '--portrait-aspect': bodyWidth / bodyHeight,
+      '--portrait-image-width': `${100 * width / bodyWidth}%`,
+      '--portrait-image-height': `${100 * height / bodyHeight}%`,
+      '--portrait-image-left': `${-100 * left / bodyWidth}%`,
+      '--portrait-image-bottom': `${-100 * (height - bottom) / bodyHeight}%`,
+    })) frame.style.setProperty(key, value);
+    frame.dataset.portraitReady = 'true';
+  };
+  if (image.complete) fit();
+  else image.addEventListener('load', fit, { once: true });
+}
+
 function createCodexEntityView(entite, options = {}) {
     const { showEquipment = true } = options;
     const codexEntityView = document.createElement('div');
@@ -1682,7 +1720,24 @@ CodexhealthBarEntite.appendChild(HUhealthBarContainer);
       const stage = document.createElement('div');
       stage.className = 'codex-profile-portrait';
       const portrait = codexEntityView.querySelector('.codex-scan-image-container');
-      if (portrait) stage.appendChild(portrait);
+      if (portrait) {
+        const figure = document.createElement('div'); figure.className = 'codex-portrait-figure';
+        const sprite = document.createElement('div'); sprite.className = 'codex-portrait-sprite';
+        sprite.append(...portrait.childNodes); figure.append(sprite);
+        const pedestal = document.createElement('img'); pedestal.className = 'codex-portrait-pedestal';
+        pedestal.src = cachedResourceUrl('./media/assets/misc/entity-socle.png');
+        pedestal.alt = ''; pedestal.setAttribute('aria-hidden', 'true');
+        portrait.append(pedestal, figure);
+        fitCodexPortrait(sprite.querySelector('.codex-scan-image'), sprite);
+        stage.appendChild(portrait);
+      }
+      const frame = document.createElement('div'); frame.className = 'codex-portrait-frame';
+      frame.setAttribute('aria-hidden', 'true');
+      for (const corner of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
+        const ornament = document.createElement('span'); ornament.className = `codex-portrait-corner ${corner}`;
+        frame.append(ornament);
+      }
+      stage.append(frame);
       for (const selector of ['.codex-scan-name', '.nickname-form-container']) {
         const node = codexEntityView.querySelector(selector);
         if (node) stage.appendChild(node);
