@@ -3279,16 +3279,17 @@ width: 330px;
 
 .codex-profile-portrait .codex-scan-image-container {
   --portrait-aspect: 1; --portrait-foot-y: 1; --portrait-ground-ratio: 1.12; --portrait-headroom: 8px;
+  --portrait-ground-center: calc(165 / 459 / 2);
   /* Fit the opaque body between the aura clearance and its support point.
-   * The top surface is 16% of the pedestal width above its bottom edge. */
-  --portrait-body-width: min(100cqw, calc((100cqh - var(--portrait-headroom) + 15px) * var(--portrait-aspect) / (var(--portrait-foot-y) + var(--portrait-aspect) * var(--portrait-ground-ratio) * .16)));
+   * Support sits halfway up the 459 × 165 pedestal, including its 15px offset. */
+  --portrait-body-width: min(100cqw, calc((100cqh - var(--portrait-headroom) + 15px) * var(--portrait-aspect) / (var(--portrait-foot-y) + var(--portrait-aspect) * var(--portrait-ground-ratio) * var(--portrait-ground-center))));
   --portrait-ground-width: min(100cqw, calc(var(--portrait-body-width) * var(--portrait-ground-ratio)));
 }
 .codex-profile-portrait .codex-scan-image-container:has(.life-sup) { --portrait-headroom: 44px; }
 .codex-portrait-ground { position: absolute; bottom: 0; left: 50%; width: var(--portrait-ground-width); aspect-ratio: 459 / 165; transform: translateX(-50%); pointer-events: none; }
 .codex-portrait-pedestal { position: absolute; bottom: -15px; left: 0; width: 100%; height: auto; aspect-ratio: 459 / 165; pointer-events: none; }
 .codex-portrait-figure { position: absolute; inset: 0; z-index: 1; }
-.codex-portrait-sprite { position: absolute; bottom: calc(var(--portrait-ground-width) * .16 - 15px - var(--portrait-body-width) / var(--portrait-aspect) * (1 - var(--portrait-foot-y))); left: 50%; width: var(--portrait-body-width); aspect-ratio: var(--portrait-aspect); transform: translateX(-50%); }
+.codex-portrait-sprite { position: absolute; bottom: calc(var(--portrait-ground-width) * var(--portrait-ground-center) - 15px - var(--portrait-body-width) / var(--portrait-aspect) * (1 - var(--portrait-foot-y))); left: 50%; width: var(--portrait-body-width); aspect-ratio: var(--portrait-aspect); transform: translateX(-50%); }
 .codex-profile-portrait .codex-portrait-sprite > .codex-scan-image { position: absolute; left: var(--portrait-image-left, 0%); bottom: var(--portrait-image-bottom, 0%); width: var(--portrait-image-width, 100%); height: var(--portrait-image-height, 100%); max-width: none; max-height: none; transform-origin: center bottom; }
 .codex-profile-portrait .codex-portrait-sprite > .aura-container { inset: 0; width: 100%; height: 100%; margin: 0; transform: none; }
 .codex-profile-portrait .codex-portrait-sprite > .aura-container > .life-sup { inset: -24px 0 auto; width: 100%; height: 0; transform: none; }

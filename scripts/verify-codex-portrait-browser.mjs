@@ -60,7 +60,7 @@ try {
       const before = await sample();
       assert.ok(before.hasAsset); assert.equal(before.ornaments, 4); assert.equal(before.animations, 0);
       assert.equal(before.overflow, false);
-      assert.ok(before.foot > before.base.top + before.base.height * .4 && before.foot < before.base.top + before.base.height * .7, `${model}: feet rest on the top surface`);
+      assert.ok(Math.abs(before.foot - (before.base.top + before.base.height / 2)) <= 1.5, `${model}: support stays at half the pedestal height`);
       assert.ok(Math.abs(before.base.top + before.base.height - before.frame.height - 15) <= 1, 'Pedestal stays lowered by 15px');
       assert.ok(Math.abs(before.body.width / before.body.height - before.aspect) < .02, 'Silhouette keeps its proportions');
       assert.ok(before.body.top >= 0 && before.body.width <= before.frame.width + 1, 'Silhouette fits in the portrait');
@@ -77,15 +77,17 @@ try {
         const socket = attack.locator('.attack-essence-socket').first();
         if (await socket.count()) assert.ok(await attack.locator('.attack-image-frame').evaluate((node, size) => node.clientWidth > size * 3, await socket.evaluate(node => node.clientWidth)), 'Illustration remains larger than the essence');
       }
+      if (model === 'cockroach-king') await page.locator('.codex-profile-portrait').screenshot({ path: resolve(output, `support-centered-${mobile ? 'mobile' : 'desktop'}.png`) });
       await page.locator('.codex-profile-portrait > .codex-scan-name').evaluate(node => { node.textContent += ' avec un nom beaucoup plus long sur plusieurs lignes'; });
       assert.deepEqual((await sample()).base, before.base, 'Wrapping the caption does not raise the pedestal');
       await page.screenshot({ path: resolve(output, `${model}-${mobile ? 'mobile' : 'desktop'}.png`) });
-      if (model === 'profanateur-engoulmort') {
+      if (['cockroach-king', 'profanateur-engoulmort'].includes(model)) {
         await page.setViewportSize(mobile ? { width: 915, height: 412 } : { width: 1152, height: 800 });
         const after = await sample();
         assert.equal(after.calibration, before.calibration, 'Resize reuses the measured silhouette without a new pixel scan');
         assert.equal(after.overflow, false);
-        assert.ok(after.foot > after.base.top && after.foot < after.base.top + after.base.height, 'Feet stay on the pedestal after resize');
+        assert.ok(Math.abs(after.foot - (after.base.top + after.base.height / 2)) <= 1.5, `${model}: support stays centered after resize`);
+        await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       }
     }
     assert.ok(sizes['grouille-doigt'] < sizes['mouche-asticoteuse'], 'Pedestal adapts to a narrow silhouette');
@@ -94,5 +96,5 @@ try {
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS Codex portraits: six silhouettes, adaptive lowered pedestal, feet, centered auras, profile attack frame, caption wrapping, resize and mobile landscape.');
+  console.log('PASS Codex portraits: six silhouettes, support at half the pedestal height, centered auras, profile attack frame, caption wrapping, resize and mobile landscape.');
 } finally { await browser.close(); await new Promise(done => server.close(done)); }
