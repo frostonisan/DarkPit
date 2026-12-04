@@ -326,6 +326,16 @@ try {
       'Codex timings keep cooldown and the three phases in four columns');
     const checkTotalTiming = (card, isRange = false) => {
       const total = card.querySelector('.attack-speed-summary');
+      const phaseRow = card.querySelector('.attack-more-details-reveal');
+      const separator = card.querySelector('.attack-timing-separator');
+      check(total.nextElementSibling === phaseRow
+        && total.getBoundingClientRect().bottom <= phaseRow.getBoundingClientRect().top + 1
+        && separator.getBoundingClientRect().width > 0
+        && separator.getBoundingClientRect().height > 20
+        && [...card.querySelectorAll('.attack-timing-step + .attack-timing-step')].every(node => {
+          const arrow = getComputedStyle(node, '::before');
+          return arrow.borderTopWidth === '1px' && arrow.borderRightWidth === '1px' && arrow.transform !== 'none';
+        }), 'Attack speed precedes the phases; cooldown stays separate and arrows link the three phases');
       const phases = [...card.querySelectorAll('.attack-timing-step')]
         .filter(node => !isRange || !node.classList.contains('attack-timing-step--last'));
       const effective = phases.reduce((sum, node) => sum + JSON.parse(node.dataset.timingDetail).effectiveMs, 0);
@@ -638,6 +648,7 @@ try {
     check(spectralAttack.displayName === 'Quick Attack' && spectralAttack.magicalRatio === 0.8
       && spectralAttack.piercingRatio === 0.2 && matchingEntity.attackDetails[0].displayName === 'Quick Attack',
       'The suffix does not alter stored names or ratios');
+    let stableAttackLayout;
     for (const [colors, key, label, asset, expected] of [
       [['red'], 'red', 'physique', 'physic', 'Précision'],
       [['blue'], 'blue', 'magique', 'magic', 'Chaque explosion peut critiquer à partir de ses propres dégâts'],
@@ -658,6 +669,22 @@ try {
       const panel = ratioCodex.querySelector('.codex-attack-context .attack-critical-panel');
       const sheet = ratioCodex.querySelector('.attack-property-sheet');
       const themedSheet = sheet.closest('.attack-sheet');
+      const card = ratioCodex.querySelector('.attack-details--codex');
+      const rect = node => node.getBoundingClientRect();
+      const origin = rect(card);
+      const stableNodes = ['.attack-image-container', '.attack-text-container', '.attack-description-wrapper', '.attack-timing-settings-row'];
+      const currentLayout = stableNodes.flatMap(selector => {
+        const box = rect(card.querySelector(selector));
+        return [box.left - origin.left, box.top - origin.top, box.width];
+      });
+      if (stableAttackLayout) check(currentLayout.every((value, index) => Math.abs(value - stableAttackLayout[index]) < 1),
+        `${label}: changing nature and essence count retains image, metadata, description and timing positions ${JSON.stringify({ before: stableAttackLayout, after: currentLayout })}`);
+      stableAttackLayout = currentLayout;
+      check(getComputedStyle(card.querySelector('.attack-rate-preview')).borderTopWidth === '1px'
+        && getComputedStyle(card.querySelector('.attack-description-wrapper')).borderTopWidth === '1px'
+        && [...sheet.querySelectorAll('.attack-property-heading, .stat-name, .entite-stat, .attack-critical-panel > strong')]
+          .every(node => getComputedStyle(node).fontFamily === getComputedStyle(card.querySelector('.attack-description-wrapper')).fontFamily),
+        `${label}: DPS has a discreet frame, description a separator, and effects use the page typeface`);
       check(themedSheet.dataset.attackNature === getAttackNatureRules(attack).stat
         && getComputedStyle(themedSheet).getPropertyValue('--attack-sheet-accent').trim()
           === getComputedStyle(sheet).getPropertyValue('--property-accent').trim()
@@ -993,7 +1020,7 @@ try {
     assert.ok(restored.framedMetrics, 'Critical statistics retain their original two-column cards');
     assert.equal(restored.leftTitle, 14);
     assert.ok(restored.mainTitle >= 16, 'Attack title leads the sheet');
-    assert.ok(restored.values.every(size => size === 12 || size === 18), 'Critical metrics stand out from effect row values');
+    assert.ok(restored.values.every(size => size === 12 || size === 17), 'Critical metrics stand out from effect row values');
     const compactLayout = await sheet.evaluate(root => {
       const card = root.closest('.section-attaques').querySelector('.attack-details--codex');
       const rect = node => node.getBoundingClientRect();
@@ -1001,14 +1028,17 @@ try {
       const [role, target, range, nature] = rows.map(rect);
       const title = rect(card.querySelector('.attack-loot-name'));
       const control = rect(card.querySelector('.attack-heading .attack-enabled-control'));
+      const image = rect(card.querySelector('.attack-image-container > .attack-img-complete > .attack-image-frame'));
+      const gauge = rect(card.querySelector('.attack-mastery-gauge'));
       return {
+        centeredImage: Math.abs((image.left + image.right - gauge.left - gauge.right) / 2) < 1,
         columns: Math.abs(role.top - range.top) < 1 && Math.abs(target.top - nature.top) < 1 && range.left > role.left,
         separator: getComputedStyle(rows[0]).borderRightWidth,
         activation: control.left >= title.right && Math.abs((control.top + control.bottom - title.top - title.bottom) / 2) < 1,
         overflow: card.scrollWidth - card.clientWidth,
       };
     });
-    assert.ok(compactLayout.columns && compactLayout.separator === '0px' && compactLayout.activation && compactLayout.overflow <= 1,
+    assert.ok(compactLayout.centeredImage && compactLayout.columns && compactLayout.separator === '0px' && compactLayout.activation && compactLayout.overflow <= 1,
       JSON.stringify({ viewport, compactLayout }));
     await page.screenshot({ path: `outputs/codex-attacks-tests/properties-piercing-${viewport.width}.png` });
     if (viewport.width === 1812) {

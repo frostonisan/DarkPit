@@ -773,7 +773,6 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
     heading.append(title);
     if (activationControl) heading.append(activationControl);
     if (!descriptionOnly) {
-      timingSettingsRow.append(attackMoreDetailsReveal);
       const speed = document.createElement('div');
       speed.className = 'attack-speed-summary';
       const effectiveMs = timings.effective.preparationTime + timings.impactExecutionTime
@@ -784,7 +783,7 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
       speed.append('Vitesse d’attaque : ', value);
       speed.dataset.effectiveMs = String(effectiveMs);
       bindAttackAttributeHelper(speed, 'attackCycleSpeed', HELPER_TEXT.attackCycleSpeed(isRangeAttack), entity, attack);
-      timingSettingsRow.append(speed);
+      timingSettingsRow.append(speed, attackMoreDetailsReveal);
       attackMoreDetails.appendChild(timingSettingsRow);
       const adminControls = attackMoreDetails.querySelector('.admin-attack-card-controls');
       if (adminControls) attackMoreDetails.appendChild(adminControls);
@@ -2236,8 +2235,7 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
     panel.dataset.contributionView = mode;
     heading.textContent = descriptions[mode];
     heading.hidden = mode === 'effects';
-    if (mode === 'umbra') heading.append(document.createElement('br'),
-      'La nature de l’attaque détermine quelles Umbras sont actives.');
+    if (mode === 'umbra') heading.append(' La nature de l’attaque détermine quelles Umbras sont actives.');
     if (effects) effects.hidden = mode !== 'effects';
     umbras.hidden = mode !== 'umbra';
     if (statistics) statistics.hidden = mode !== 'stats';

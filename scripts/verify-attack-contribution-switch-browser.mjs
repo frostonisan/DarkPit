@@ -111,10 +111,15 @@ try {
         return readAttackDefinitionsForEntity(entites.at(-1))[0].displayName;
       });
       const expected = mode === 'effects' ? 'Vous trouverez ici les effets actifs sur l’attaque « ' + selectedName + ' ».'
-        : mode === 'umbra' ? 'Vous trouverez ici la liste des Umbras compatibles avec l’attaque « ' + selectedName + ' ».La nature de l’attaque détermine quelles Umbras sont actives.'
+        : mode === 'umbra' ? 'Vous trouverez ici la liste des Umbras compatibles avec l’attaque « ' + selectedName + ' ». La nature de l’attaque détermine quelles Umbras sont actives.'
         : 'Vous trouverez ici toutes les caractéristiques de l’entité dont bénéficie directement l’attaque « ' + selectedName + ' ».';
       assert.equal(await heading.textContent(), expected);
-      assert.equal(await heading.locator('br').count(), mode === 'umbra' ? 1 : 0);
+      assert.equal(await heading.locator('br').count(), 0);
+      assert.equal(await heading.evaluate(node => getComputedStyle(node).color), 'rgb(153, 153, 153)');
+      if (mode === 'stats') assert.ok(await heading.evaluate(node => {
+        const stats = node.parentElement.querySelector('.attack-applied-stats');
+        return stats.offsetTop - node.offsetTop - node.offsetHeight >= 12;
+      }), name + ': statistics stay separated from the introduction');
       const icon = livePanel.locator('[data-mode="' + mode + '"] .attack-contribution-icon');
       assert.equal(await icon.getAttribute('aria-hidden'), 'true');
       const visual = await icon.evaluate(async n => {
