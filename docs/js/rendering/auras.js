@@ -1054,9 +1054,22 @@ function getActiveAuraGlows(entite) {
   });
 }
 
-function buildAuraGlowKeyframes(animationName, activeAuras) {
+function buildAuraGlowKeyframes(animationName, activeAuras, portraitBackdrop = false) {
   if (!activeAuras.length) {
     return "";
+  }
+
+  if (portraitBackdrop) {
+    const steps = activeAuras.flatMap((aura, index) => [
+      `${(index / activeAuras.length * 100).toFixed(2)}% {
+        background-color: ${aura.color}; opacity: .14;
+      }`,
+      `${((index + .5) / activeAuras.length * 100).toFixed(2)}% {
+        background-color: ${aura.color}; opacity: .22;
+      }`
+    ]);
+    steps.push(`100% { background-color: ${activeAuras[0].color}; opacity: .14; }`);
+    return `@keyframes ${animationName} { ${steps.join("\n")} }`;
   }
 
   // Une seule aura : pulsation simple.
@@ -1157,6 +1170,7 @@ function syncEntityAuraGlow(entite, container, ctxKey) {
   }
 
   const activeAuras = getActiveAuraGlows(entite);
+  const portraitBackdrop = target.parentElement?.classList.contains("codex-profile-portrait") === true;
 
   const className =
     `dynamic-aura-glow-${safeEntityId}-${safeContextId}`;
@@ -1230,7 +1244,7 @@ function syncEntityAuraGlow(entite, container, ctxKey) {
    * La signature change dès qu'une aura apparaît,
    * disparaît ou change de priorité/mode/couleur.
    */
-  const signature = activeAuras
+  const signature = (portraitBackdrop ? "portrait-backdrop|" : "") + activeAuras
     .map(aura =>
       [
         aura.name,
@@ -1290,20 +1304,35 @@ function syncEntityAuraGlow(entite, container, ctxKey) {
 
   style.id = styleId;
 
-style.textContent = `
-  .${className}:not(.aura-container) {
+  // The portrait backdrop shares the aura's colors, lifecycle and animation.
+  // Its pseudo-element disappears with this class/style; no extra view state.
+  style.textContent = `
+  ${portraitBackdrop ? `.${className} { isolation: isolate; }
+  .${className}::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    left: 50%;
+    bottom: -15px;
+    width: min(100cqh, max(180px, calc(var(--portrait-body-width) * 1.25)));
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transform: translateX(-50%);
+    filter: blur(24px);
+    pointer-events: none;` : `.${className}:not(.aura-container) {`}
     animation:
       ${animationName}
       5s
       ease-in-out
       infinite !important;
 
-    will-change: filter;
+    ${portraitBackdrop ? "" : "will-change: filter;"}
   }
 
   ${buildAuraGlowKeyframes(
     animationName,
-    activeAuras
+    activeAuras,
+    portraitBackdrop
   )}
 `;
 
