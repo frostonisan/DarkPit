@@ -3287,9 +3287,11 @@ width: 330px;
 .codex-profile-portrait .codex-scan-image-container {
   --portrait-aspect: 1; --portrait-foot-y: 1; --portrait-ground-ratio: 1.12; --portrait-headroom: 8px;
   --portrait-ground-center: calc(165 / 459 / 2);
+  /* Wide silhouettes may overlap part of the equipment columns, within the card. */
+  --portrait-side-bleed: clamp(0px, calc((var(--portrait-aspect) - 1.25) * 64px), min(40px, calc(var(--profile-column-width) - 8px)));
   /* Fit the opaque body between the aura clearance and its support point.
    * Support sits halfway up the 459 × 165 pedestal, including its 15px offset. */
-  --portrait-body-width: min(100cqw, calc((100cqh - var(--portrait-headroom) + 15px) * var(--portrait-aspect) / (var(--portrait-foot-y) + var(--portrait-aspect) * var(--portrait-ground-ratio) * var(--portrait-ground-center))));
+  --portrait-body-width: min(calc(100cqw + 2 * var(--portrait-side-bleed)), calc((100cqh - var(--portrait-headroom) + 15px) * var(--portrait-aspect) / (var(--portrait-foot-y) + var(--portrait-aspect) * var(--portrait-ground-ratio) * var(--portrait-ground-center))));
   --portrait-ground-width: min(100cqw, calc(var(--portrait-body-width) * var(--portrait-ground-ratio)));
 }
 .codex-profile-portrait .codex-scan-image-container:has(.life-sup) { --portrait-headroom: 44px; }
@@ -3309,7 +3311,7 @@ width: 330px;
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) > .codex-colomn-1 .life-sup { top: 0; transform-origin: top center; }
 
-:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) > .codex-colomn-1 .codex-profile-portrait .entity-equipement { --profile-slot-size: min(var(--profile-slot-max), calc((var(--profile-equipment-height) - (var(--profile-row-count) - 1) * 6px) / var(--profile-row-count))); position: absolute; inset: 40px 4px 8px; display: block; width: auto; max-width: none; height: var(--profile-equipment-height); margin: 0; overflow: visible; pointer-events: none; }
+:is(.section-profil, .section-attaques, .section-stats, .section-inventaire) > .codex-colomn-1 .codex-profile-portrait .entity-equipement { --profile-slot-size: min(var(--profile-slot-max), calc((var(--profile-equipment-height) - (var(--profile-row-count) - 1) * 6px) / var(--profile-row-count))); position: absolute; z-index: 2; inset: 40px 4px 8px; display: block; width: auto; max-width: none; height: var(--profile-equipment-height); margin: 0; overflow: visible; pointer-events: none; }
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-profile-portrait .stuff-slot { --profile-slot-inset: calc((var(--profile-column-width) - var(--profile-slot-size) * var(--profile-column-count) - 8px * (var(--profile-column-count) - 1)) / 2 + var(--profile-slot-column) * (var(--profile-slot-size) + 8px)); position: absolute; top: var(--profile-slot-y); transform: translateY(var(--profile-slot-offset)); width: var(--profile-slot-size); height: var(--profile-slot-size); background-size: contain; pointer-events: auto; }
 

@@ -47,6 +47,11 @@ try {
         const figure = card.querySelector('.codex-portrait-figure'), sprite = card.querySelector('.codex-portrait-sprite');
         const frame = card.querySelector('.codex-scan-image-container');
         const style = getComputedStyle(frame), aura = sprite.querySelector('.aura-container');
+        const cardRect = card.getBoundingClientRect(), bodyRect = sprite.getBoundingClientRect();
+        const slots = [...card.querySelectorAll('.stuff-slot')].map(slot => {
+          const rect = slot.getBoundingClientRect();
+          return [.25, .5, .75].every(fraction => slot.contains(document.elementFromPoint(rect.left + rect.width * fraction, rect.top + rect.height / 2)));
+        });
         return { base: { top: ground.offsetTop + base.offsetTop, width: base.clientWidth, height: base.clientHeight },
           frame: { width: frame.clientWidth, height: frame.clientHeight },
           body: { width: sprite.clientWidth, height: sprite.clientHeight, top: sprite.offsetTop },
@@ -54,6 +59,9 @@ try {
           foot: sprite.offsetTop + sprite.clientHeight * Number(style.getPropertyValue('--portrait-foot-y')),
           aura: aura ? { width: aura.clientWidth, height: aura.clientHeight, left: aura.offsetLeft, top: aura.offsetTop } : null,
           hasAsset: base.naturalWidth > 0, ornaments: card.querySelectorAll('.codex-portrait-corner').length,
+          withinCard: bodyRect.left >= cardRect.left - 1 && bodyRect.right <= cardRect.right + 1
+            && bodyRect.top >= cardRect.top - 1 && bodyRect.bottom <= cardRect.bottom + 1,
+          slots,
           overflow: card.scrollWidth > card.clientWidth + 4,
           animations: base.getAnimations().length, calibration: sprite.style.cssText };
       });
@@ -63,7 +71,12 @@ try {
       assert.ok(Math.abs(before.foot - (before.base.top + before.base.height / 2)) <= 1.5, `${model}: support stays at half the pedestal height`);
       assert.ok(Math.abs(before.base.top + before.base.height - before.frame.height - 15) <= 1, 'Pedestal stays lowered by 15px');
       assert.ok(Math.abs(before.body.width / before.body.height - before.aspect) < .02, 'Silhouette keeps its proportions');
-      assert.ok(before.body.top >= 0 && before.body.width <= before.frame.width + 1, 'Silhouette fits in the portrait');
+      assert.ok(before.body.top >= 0 && before.withinCard, 'Silhouette fits inside the portrait card');
+      assert.ok(before.body.width <= before.frame.width + 81, 'Side overlap stays within 40px per side');
+      assert.ok(before.base.width <= before.frame.width + 1, 'Pedestal stays between the equipment columns');
+      assert.ok(before.slots.every(Boolean), 'Equipment slots stay accessible above the silhouette');
+      if (before.aspect <= 1.25) assert.ok(before.body.width <= before.frame.width + 1, 'Narrow silhouettes keep their previous width limit');
+      if (model === 'cockroach-king') assert.ok(before.body.width > before.frame.width * 1.15 && before.slots.length > 0, 'Wide equipped portrait uses the side allowance');
       if (before.aura) {
         assert.ok(Math.abs(before.aura.width - before.body.width) <= 1 && Math.abs(before.aura.height - before.body.height) <= 1, `${model}: aura follows the displayed silhouette`);
         assert.equal(before.aura.left, 0); assert.equal(before.aura.top, 0);
@@ -77,7 +90,7 @@ try {
         const socket = attack.locator('.attack-essence-socket').first();
         if (await socket.count()) assert.ok(await attack.locator('.attack-image-frame').evaluate((node, size) => node.clientWidth > size * 3, await socket.evaluate(node => node.clientWidth)), 'Illustration remains larger than the essence');
       }
-      if (model === 'cockroach-king') await page.locator('.codex-profile-portrait').screenshot({ path: resolve(output, `support-centered-${mobile ? 'mobile' : 'desktop'}.png`) });
+      if (model === 'cockroach-king') await page.locator('.codex-profile-portrait').screenshot({ path: resolve(output, `wide-portrait-${mobile ? 'mobile' : 'desktop'}.png`) });
       await page.locator('.codex-profile-portrait > .codex-scan-name').evaluate(node => { node.textContent += ' avec un nom beaucoup plus long sur plusieurs lignes'; });
       assert.deepEqual((await sample()).base, before.base, 'Wrapping the caption does not raise the pedestal');
       await page.screenshot({ path: resolve(output, `${model}-${mobile ? 'mobile' : 'desktop'}.png`) });
@@ -86,6 +99,7 @@ try {
         const after = await sample();
         assert.equal(after.calibration, before.calibration, 'Resize reuses the measured silhouette without a new pixel scan');
         assert.equal(after.overflow, false);
+        assert.ok(after.withinCard && after.slots.every(Boolean), 'Resized portrait keeps the silhouette contained and equipment accessible');
         assert.ok(Math.abs(after.foot - (after.base.top + after.base.height / 2)) <= 1.5, `${model}: support stays centered after resize`);
         await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       }
@@ -96,5 +110,5 @@ try {
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS Codex portraits: six silhouettes, support at half the pedestal height, centered auras, profile attack frame, caption wrapping, resize and mobile landscape.');
+  console.log('PASS Codex portraits: six silhouettes, bounded side overlap, accessible equipment, centered support and auras, profile attack frame, caption wrapping, resize and mobile landscape.');
 } finally { await browser.close(); await new Promise(done => server.close(done)); }
