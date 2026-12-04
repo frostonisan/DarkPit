@@ -1073,11 +1073,6 @@ function MultiAttackDisplay(entite, { selectedAttackKey = null, onSelect = null,
             }
             else detail.prepend(label);
         }
-        if (codexLayout) {
-            const imageColumn = detail.querySelector('.attack-details-colomne > .attack-image-container');
-            imageColumn.classList.add('attack-image-container--picker');
-            imageColumn.appendChild(bottomBlock);
-        }
         topBlock.replaceChildren(detail);
         for (const [nodeKey, node] of nodes) {
             node.img.classList.toggle('focus', nodeKey === key);
@@ -1115,6 +1110,12 @@ function MultiAttackDisplay(entite, { selectedAttackKey = null, onSelect = null,
             img.addEventListener('keydown', event => {
                 if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); focus(key); }
             });
+            if (codexLayout) {
+                container.addEventListener('click', event => {
+                    if (event.target.closest('button, .attack-essence-socket, img.attack-image')) return;
+                    focus(key);
+                });
+            }
             const picto = createAttackTargetPictogram(attack, { codex: true });
             const { badge: rank, text: rankValue } = createAttackPriorityBadge();
             const cooldown = document.createElement('span');

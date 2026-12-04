@@ -388,10 +388,10 @@ try {
     }
     const otherThumb = [...surface.querySelectorAll('.attack-browser-thumb')]
       .find(node => node.dataset.attackKey !== 'resurrection');
-    otherThumb.querySelector('img.attack-image').click();
+    otherThumb.querySelector('.attack-loot-name').click();
     check(attackSide.querySelector('.attack-context-title')?.textContent.includes(otherThumb.dataset.attackKey === 'soin' ? 'Soin' : 'Résurrection')
       && umbras !== umbraBand.querySelector('.attack-umbra-panel'),
-      'Changing the focused attack refreshes the skills and Umbra section');
+      'Clicking the attack name selects it and refreshes the skills and Umbra section');
     const supportToggle = surface.querySelector('.attack-details .attack-heading input[role="switch"]');
     check(supportToggle.checked && supportToggle.getAttribute('aria-checked') === 'true',
       'Settings switch reflects the focused attack activation state');
@@ -418,6 +418,7 @@ try {
     const pilotRect = attackPilot.getBoundingClientRect();
     const pilotParentRect = attackPilot.parentElement.getBoundingClientRect();
     const pilotStyle = getComputedStyle(attackPilot);
+    const headingRect = surface.querySelector('.attack-heading').getBoundingClientRect();
     const pilotDebug = {
       position: pilotStyle.position,
       width: attackPilot.clientWidth,
@@ -429,13 +430,16 @@ try {
       thumbTops: thumbRects.map(rect => rect.top),
     };
     check(pilotStyle.position === 'relative'
-      && attackPilot.parentElement.classList.contains('attack-image-container--picker')
+      && attackPilot === attackPilot.parentElement.firstElementChild
+      && attackPilot.nextElementSibling.classList.contains('attack-details-multi')
+      && attackPilot.clientWidth === attackPilot.parentElement.clientWidth
       && Math.abs((pilotRect.left + pilotRect.width / 2) - (pilotParentRect.left + pilotParentRect.width / 2)) <= 2
       && Math.abs(thumbRects[0].width - thumbRects[1].width) <= 1
       && Math.abs(thumbRects[0].top - thumbRects[1].top) <= 1
-      && selectedFrame.getBoundingClientRect().top >= pilotRect.bottom
+      && headingRect.top >= pilotRect.bottom
+      && selectedFrame.getBoundingClientRect().top >= headingRect.bottom
       && thumbFrame.getBoundingClientRect().width < selectedFrame.getBoundingClientRect().width,
-      `Multi-attack selector is centered above the selected illustration ${JSON.stringify(pilotDebug)}`);
+      `Full-width multi-attack selection precedes the title and selected illustration ${JSON.stringify(pilotDebug)}`);
     check(getComputedStyle(surface.querySelector('.attack-submenu > .submenu-header')).display === 'none',
       'No redundant Attacks heading or reserved header space');
     const headerBefore = getComputedStyle(attackPilot, '::before');
@@ -454,7 +458,7 @@ try {
       && browserSocketLayer && getComputedStyle(browserSocketLayer).display === 'contents'
       && [...attackPilot.querySelectorAll('.attack-essence-socket')].every(socket => getComputedStyle(socket).display === 'grid')
       && Number.parseFloat(getComputedStyle(browserName).fontSize) <= 13,
-      `Floating selector stays compact and displays its essence sockets ${JSON.stringify(compactDebug)}`);
+      `Selection bar stays compact and displays its essence sockets ${JSON.stringify(compactDebug)}`);
     check(surface.querySelector('.attack-priority-auto')?.dataset.helperText.includes('cooldown le plus long')
       && surface.querySelector('.attack-priority-label')?.dataset.helperText.includes('La priorité 1 est la plus forte')
       && surface.querySelector('.attack-priority-label')?.dataset.helperText.includes('échange les deux attaques'),
