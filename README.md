@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.40.1-dev — 4 décembre 2026
+## Version actuelle : 0.93.41-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Admin : ressources actuelles de l’entité — 0.93.41-dev — 4 décembre 2026
+
+L’onglet Général de l’entité sélectionnée propose HP actuels, Armure actuelle et
+Déplacements actuels, avec saisie numérique et boutons −/+. Valider applique les
+réserves et actualise les compteurs ; changer d’entité abandonne le brouillon.
+Les HP restent compris entre zéro et leur maximum, tandis que les déplacements
+conservent leurs possibilités de dépassement et de dette. Les ressources des
+équipements suivent les mêmes règles que dans le jeu et sont conservées après
+recalcul ou rechargement, sans modifier la sauvegarde joueur hors session admin.
 
 ### Jauge de vie et d’armure : HP manquants visibles — 0.93.40.1-dev — 4 décembre 2026
 

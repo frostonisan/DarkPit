@@ -53,7 +53,7 @@ function cloneArmorLayers(entite) {
   return JSON.parse(JSON.stringify(entite.armorLayers));
 }
 
-function persistEquippedArmorReserves(entite) {
+export function persistEquippedArmorReserves(entite) {
   if (!entite?.armorLayers?.stuff) return;
 
   const equippedItems = loadFromLocalStorage('equippedItems', []);

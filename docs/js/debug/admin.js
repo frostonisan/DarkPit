@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.93.40.1-dev';
+export const GAME_VERSION = '0.93.41-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { ENTITY_SIZE_OPTIONS, entitySizeInCells, setEntitySizeInCells, planEntityPlacements, releaseEntityFootprint, hexCoordonne, syncEntityFootprints } from "../board/controller.js";
@@ -32,8 +32,9 @@ import {
   generateUniqueID,
 } from "../entities/runtime.js";
 import { createEntityIngame, spawnEntiteIngame, prepareHexForSide } from "../entities/spawn.js";
-import { applyResourceStocksToEquippedItems } from "../items/resourceStocks.js";
-import { applyArmorLayersToEquippedItems } from "../items/armor.js";
+import { applyResourceStocksToEquippedItems, addMovementCharges, spendMovementCharges } from "../items/resourceStocks.js";
+import { applyArmorLayersToEquippedItems, consumeEntityArmor, grantEntityExternalArmor } from "../items/armor.js";
+import { persistEquippedArmorReserves, persistEquippedResourceStocks } from "../storage/entityStorage.js";
 import { createLinkedEssenceId, createLinkedEssenceItem, createAttackEssenceSocketId, createUniversalEssenceId } from "../items/essenceInventory.js";
 import { eventList } from "../data/eventList.js";
 import { stats as ADMIN_STATS_DATA } from "../data/statsData.js";
@@ -97,7 +98,11 @@ const ADMIN_EVENT_LIST = Object.freeze(
 );
 
 function recomputeAdminEntityStats(entity) {
-    recomputeEntityStats(entity);
+    // A draft owns its current reserves. Recalculating must not refill armor
+    // from the still-unmodified equipped item stored outside that draft.
+    const equippedItems = applyArmorLayersToEquippedItems(entity,
+        applyResourceStocksToEquippedItems(entity, loadEquippedItems()));
+    recomputeEntityStats(entity, { equippedItems });
     syncEntityLinkedEssenceInventory(entity);
     return entity;
 }
@@ -687,6 +692,16 @@ function refreshAdminVisibleAllStatInputs(editorKey, entity, options = {}) {
     }
     document.querySelectorAll('.admin-stat-editor-row').forEach(row => {
         if (row.dataset.adminEditorKey !== editorKey) return;
+        const resource = row.dataset.adminResourceCurrent;
+        if (resource) {
+            const value = Number(entity.stats?.[resource]?.current) || 0;
+            const input = row.querySelector('input');
+            if (document.activeElement !== input || options.resetInitial) input.value = String(value);
+            if (resource === 'HP') input.max = String(entity.stats?.HP?.max || 0);
+            if (options.resetInitial) row.dataset.initialValue = String(value);
+            row.classList.toggle('is-edited', value !== Number(row.dataset.initialValue));
+            return;
+        }
         const key = normalizeAdminEditorStatKey(row.dataset.statKey);
         if (key && key !== 'level') keys.add(key);
     });
@@ -2583,6 +2598,8 @@ export function applyAdminLiveEntityDraft(liveTarget, draft, { refresh = true } 
     recomputeAdminEntityStats(liveTarget);
 
     if (refresh) {
+        persistEquippedArmorReserves(liveTarget);
+        persistEquippedResourceStocks(liveTarget);
         if (previousSide !== nextSide) refreshAdminEntitySide(liveTarget);
         refreshAdminEditedLiveEntity(liveTarget, oldStats);
     }
@@ -4996,6 +5013,81 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         };
     };
 
+    const createAdminCurrentResourceRow = (entity, editorKey, key, name) => {
+        const row = document.createElement('div');
+        row.className = 'admin-entity-row admin-stat-editor-row';
+        row.dataset.adminEditorKey = editorKey;
+        row.dataset.adminResourceCurrent = key;
+        const read = () => Number(entity.stats?.[key]?.current) || 0;
+        row.dataset.initialValue = String(read());
+        const label = document.createElement('span');
+        label.className = 'admin-stat-editor-name';
+        const picto = document.createElement('span');
+        picto.className = `picto-stat ${key}`;
+        label.append(picto, document.createTextNode(name));
+        const controls = document.createElement('span');
+        controls.className = 'admin-stat-editor-controls';
+        const input = document.createElement('input');
+        input.className = 'admin-stat-editor-input';
+        input.type = 'number';
+        input.step = '1';
+        if (key !== 'shift') input.min = '0';
+        if (key === 'HP') input.max = String(entity.stats?.HP?.max || 0);
+        input.value = String(read());
+        input.setAttribute('aria-label', name);
+        input.title = 'Valeur actuelle de la réserve. Appliquée à l’entité avec Valider.';
+        const apply = () => {
+            const raw = input.value.trim();
+            const value = Number(raw);
+            if (!raw || !Number.isFinite(value)) return;
+            const desired = key === 'shift' ? Math.trunc(value) : Math.max(0, Math.trunc(value));
+            const delta = desired - read();
+            if (key === 'HP') {
+                entity.stats.HP.current = Math.min(desired, entity.stats.HP.max);
+            } else if (key === 'armor') {
+                if (delta < 0) consumeEntityArmor(entity, -delta);
+                else if (delta > 0) grantEntityExternalArmor(entity, delta, 'spell');
+            } else {
+                entity.stats.shift ??= { current: 0, max: 0 };
+                if (delta < 0) spendMovementCharges(entity, -delta);
+                else if (delta > 0) addMovementCharges(entity, delta, 'spell');
+            }
+            row.classList.toggle('is-edited', read() !== Number(row.dataset.initialValue));
+            eventStatus.textContent = `${entity.name || 'Entité'} : ${name} = ${read()} (à valider)`;
+            eventStatus.hidden = false;
+        };
+        const stepButton = (step, text, action) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'admin-stat-editor-step-button';
+            button.textContent = text;
+            button.setAttribute('aria-label', `${action} 1 ${name}`);
+            button.addEventListener('click', event => {
+                event.stopPropagation();
+                input.value = String(read() + step);
+                apply();
+                input.value = String(read());
+            });
+            return button;
+        };
+        // Commit the completed number, not each typed digit: temporary values
+        // must not spend equipment reserves and then replace them with a grant.
+        input.addEventListener('keydown', event => {
+            event.stopPropagation();
+            if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+        });
+        input.addEventListener('change', () => { apply(); input.value = String(read()); });
+        row.addEventListener('click', event => event.stopPropagation());
+        row.addEventListener('dblclick', event => event.stopPropagation());
+        controls.append(stepButton(-1, '<', 'Retirer'), input, stepButton(1, '>', 'Ajouter'));
+        row.append(label, controls);
+        return { element: row, searchText: `${name} ${key} current réserve actuelle`, refresh() {
+            input.value = String(read());
+            if (key === 'HP') input.max = String(entity.stats?.HP?.max || 0);
+            row.classList.toggle('is-edited', read() !== Number(row.dataset.initialValue));
+        } };
+    };
+
     const createAdminEntitySideRow = (entity, editorKey, liveTarget) => {
         const row = document.createElement('div');
         row.className = 'admin-entity-row admin-stat-editor-row admin-entity-side-row';
@@ -5116,6 +5208,11 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             createAdminEntitySizeRow(entity, liveEdit ? liveTarget : null),
             ...(liveEdit ? [createAdminEntitySideRow(entity, editorKey, liveTarget)] : []),
             createAdminLevelEditorRow(entity, editorKey),
+            ...(liveEdit ? [
+                createAdminCurrentResourceRow(entity, editorKey, 'HP', 'HP actuels'),
+                createAdminCurrentResourceRow(entity, editorKey, 'armor', 'Armure actuelle'),
+                createAdminCurrentResourceRow(entity, editorKey, 'shift', 'Déplacements actuels'),
+            ] : []),
             createAdminStatsActionRow(entity, editorKey, { liveEdit, liveTarget })
         ];
         const definitions = getAdminStatEditorDefinitions(entity);
@@ -5141,6 +5238,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
                 filterTabs.update();
                 backRow.element.lastElementChild.textContent = entity.name || entity.class || '';
                 if (view.navigation.section === 'general') {
+                    generalRows.forEach(row => row.refresh?.());
                     view.placeholder = 'Rechercher un réglage…';
                     return [backRow, sectionTabs, ...generalRows];
                 }
