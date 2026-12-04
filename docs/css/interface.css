@@ -3300,7 +3300,7 @@ width: 330px;
 
 :is(.section-profil, .section-attaques, .section-stats, .section-inventaire) .codex-entite-HP .battle-stats { display: none; }
 
-.codex-profile-submenu { margin-top: 12px; min-width: 0; container-type: inline-size; }
+.codex-profile-submenu { margin-top: -5px; min-width: 0; container-type: inline-size; }
 
 .codex-fixed-menu {
   position: absolute; top: 8px; right: 8px; z-index: 2;
