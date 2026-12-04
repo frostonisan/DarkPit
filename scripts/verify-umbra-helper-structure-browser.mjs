@@ -197,11 +197,12 @@ try {
         const failed = [];
         for (const anchor of anchors) {
           anchor.focus();
+          anchor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
           const detail = [...document.querySelectorAll('[data-umbra-detail]:not([data-helper-closing])')].find(node => node._sourceAnchor === anchor);
           const text = detail?.querySelector('.stat-hover-body')?.textContent.trim();
           if (!detail?.isConnected || !text || /undefined|NaN/.test(text)) failed.push({ label: anchor.textContent, data: { ...anchor.dataset } });
           if (detail?.querySelector('[data-helper-technical]')) failed.push({ label: anchor.textContent, reason: 'Player technical leak' });
-          if (detail?.querySelector('[data-helper-close], .helper-close-button')) failed.push({ label: anchor.textContent, reason: 'Unexpected close cross' });
+          if (detail?.querySelectorAll('[data-helper-close], .helper-close-button').length !== 1) failed.push({ label: anchor.textContent, reason: 'Activated detail must have one close cross' });
           if (detail) root.querySelector('.stat-hover-header').click();
           anchor.blur();
         }

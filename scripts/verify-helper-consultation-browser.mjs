@@ -30,7 +30,7 @@ try {
     const C = await import('/js/ui/statistics/components.js'), H = await import('/js/ui/statistics/helpers.js');
     const e = structuredClone(E.entitesNestUp.find(entity => entity.sprite && entity.type === 'sbire'));
     Object.assign(e, { id: 986754, side: 'A', name: 'Consultation HELPER', attacks: ['autoAttack'], stuff: {},
-      baseStats: { HP: 1000, strength: 50, agility: 50, intelligence: 50, resilience: 50, physicalDamage: 30, vitality: 50 } });
+      baseStats: { HP: 1000, strength: 50, agility: 50, intelligence: 50, resilience: 50, bloodFury: 50, brutality: 50, physicalDamage: 30, vitality: 50 } });
     E.recomputeEntityStats(e, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
     E.entites.splice(0, E.entites.length, e);
     G.saveToLocalStorage('selectedArmyA', [e]); G.saveToLocalStorage('equippedItems', []);
@@ -45,7 +45,7 @@ try {
         const row = C.createFullStatDom({ stat, label, entite: e, showZero: true });
         row.tabIndex = 0; H.bindHelperEntity(row, e); host.append(row);
       }
-      C.createUmbraBlock(host, 'Résilience', () => e.stats.resilience, e, 'resilience');
+      for (const [key, label] of [['resilience', 'Résilience'], ['bloodFury', 'Fureur sanguinaire'], ['brutality', 'Brutalité']]) C.createUmbraBlock(host, label, () => e.stats[key], e, key);
       host.querySelectorAll('.stat-container').forEach(row => H.bindHelperEntity(row, e));
     }, move(selector) {
       const next = selector ? document.querySelector(selector) : document.body;
@@ -77,20 +77,18 @@ try {
     assert.equal(await helpers.count(), 0, className + ': no name hover before 2 seconds');
     await move(value('strength')); await advance(110);
     assert.equal(await main.count(), 1, className + ': moving from name to number in the same row preserves the wait');
-    await move(name('agility'));
-    assert.equal(await main.getAttribute('data-stat'), 'agility', 'Next name opens instantly after the wait');
-    await advance(4000);
-    await move(name('strength'));
-    assert.equal(await main.getAttribute('data-stat'), 'strength', 'Visible helper keeps quick mode alive');
-    await move(null); await advance(690);
-    assert.equal(await helpers.count(), 0);
-    await move(name('agility'));
-    assert.equal(await main.count(), 1, 'Quick mode is retained just before half an empty second');
-    await move(null); await advance(701);
     await move(name('agility')); await advance(1900);
-    assert.equal(await helpers.count(), 0, 'Half an empty second resets quick mode');
+    assert.equal(await main.count(), 0, 'Another statistic always waits the full 2 seconds');
+    await advance(110); assert.equal(await main.getAttribute('data-stat'), 'agility');
+    await move(name('strength')); await advance(1900);
+    assert.equal(await main.count(), 0, 'Returning to a previous statistic also waits');
+    await advance(110); assert.equal(await main.getAttribute('data-stat'), 'strength');
+    await move(null); await advance(201);
+    assert.equal(await helpers.count(), 0);
+    await move(name('agility')); await advance(1900);
+    assert.equal(await helpers.count(), 0, 'Closing a helper never enables instant hover');
     await advance(110); assert.equal(await main.count(), 1);
-    checks.push(className + ': 2-second opening delay, same-source travel, instant mode and 0.5-second reset');
+    checks.push(className + ': every opening waits 2 seconds, same-source travel preserves the wait');
   }
 
   await reset(); await move(icon('strength'));
@@ -100,11 +98,13 @@ try {
   await move(value('strength')); await advance(20);
   assert.equal(await main.count(), 1, 'Moving across icon, name and value preserves the wait');
   await move(name('agility'));
-  assert.equal(await main.getAttribute('data-stat'), 'agility', 'Completing the icon wait activates consultation mode');
+  await advance(1900); assert.equal(await main.count(), 0, 'An icon hover never enables instant opening afterwards');
+  await advance(110); assert.equal(await main.getAttribute('data-stat'), 'agility');
   await reset(); await click(source('strength'));
   await move(name('agility')); await advance(1900);
   assert.equal(await main.count(), 1, 'Click opens and pins directly without bypassing the next hover wait');
-  await advance(110); assert.equal(await main.count(), 2);
+  await advance(110); assert.equal(await main.count(), 1);
+  assert.equal(await main.getAttribute('data-stat'), 'agility', 'A new main helper replaces the pinned one');
   await reset(); await move(icon('strength')); await advance(1000);
   await move(null); await advance(2100);
   assert.equal(await helpers.count(), 0, 'Leaving cancels pending opening');
@@ -120,13 +120,18 @@ try {
   assert.equal(await main.locator('[data-helper-close]').count(), 1);
   await move(null); await advance(7000);
   assert.equal(await main.count(), 1, 'Click pins the aid away from the source');
-  await move(name('agility'));
-  assert.equal(await main.count(), 2, 'Quick mode still opens another statistic beside a pinned aid');
-  await move(null); await advance(201);
-  assert.equal(await main.count(), 1, 'Leaving removes the new hover while retaining the pinned aid');
+  await click(source('strength'));
+  assert.equal(await main.count(), 1, 'Another click on the source keeps its helper displayed');
+  await move(name('agility')); await advance(1900);
+  assert.equal(await main.getAttribute('data-stat'), 'strength', 'The pinned aid stays until the next opening');
+  await advance(110);
+  assert.equal(await main.count(), 1, 'Only one main helper may be displayed');
+  assert.equal(await main.getAttribute('data-stat'), 'agility');
+  await click(source('agility'));
   await main.locator('[data-helper-close]').dispatchEvent('click');
-  await move(name('agility'));
-  assert.equal(await main.getAttribute('data-stat'), 'agility', 'Pinned visible helper kept quick mode alive');
+  await move(name('strength')); await advance(1900);
+  assert.equal(await main.count(), 0, 'Closing an aid does not shorten the next wait');
+  await advance(110); assert.equal(await main.getAttribute('data-stat'), 'strength');
   await escape(); assert.equal(await helpers.count(), 0);
 
   await reset(); await move(icon('strength')); await advance(2200);
@@ -187,7 +192,9 @@ try {
   }
   await reset();
   await page.locator(source('strength')).dispatchEvent('focusin');
-  assert.equal(await main.count(), 1, 'Keyboard focus exposes the aid');
+  assert.equal(await main.count(), 0, 'Keyboard focus does not bypass the delay');
+  await page.locator(source('strength')).dispatchEvent('focusout', { relatedTarget: null });
+  await advance(2100); assert.equal(await main.count(), 0, 'Leaving keyboard focus cancels the pending opening');
   await page.locator(source('strength')).focus(); await page.keyboard.press('Enter');
   assert.equal(await main.getAttribute('data-umbra-pinned'), 'true');
   await escape(); assert.equal(await helpers.count(), 0);
@@ -211,63 +218,55 @@ try {
   }
   checks.push('Attack role, target, range and nature pictograms use the same rules');
 
-  // Keep the UI clock paused but use real Web Animations. Stagger two actual
-  // fade completions so the reset must start at the last one, not the close click.
+  // Finite fades are retained without any warm-mode or reset clock.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const finishVisibleAnimations = () => page.evaluate(async () => {
     await Promise.all([...document.querySelectorAll('.stat-hover')].flatMap(node => node.getAnimations()).map(animation => {
       const finished = new Promise(resolve => animation.addEventListener('finish', resolve, { once: true }));
-      animation.finish();
-      return finished;
+      animation.finish(); return finished;
     }));
   });
-  for (const closeMethod of ['outside', 'escape']) for (const companion of ['hover', 'nested']) for (const elapsed of [499, 501]) {
-    await reset(); await move(name('strength')); await advance(2050);
-    if (companion === 'hover') {
-      await click(source('strength'));
-      await move(name('agility'));
-    } else {
-      await click(source('resilience'));
-      await advance(50); await finishVisibleAnimations();
-      await move(nestedIcon);
-      await click(nestedIcon);
-    }
+  for (const closeMethod of ['outside', 'escape']) {
+    await reset(); await click(source('resilience'));
     await advance(50); await finishVisibleAnimations();
-    assert.equal(await helpers.count(), 2, companion + ': two visible helpers before closing');
+    await click(nestedIcon); await advance(50); await finishVisibleAnimations();
+    assert.equal(await helpers.count(), 2, 'A main helper and its calculation detail may coexist');
     await page.evaluate(closeMethod => {
       if (closeMethod === 'escape') document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       else document.body.click();
-      audit.outgoing = [...document.querySelectorAll('.stat-hover[data-helper-closing]')];
-      for (const helper of audit.outgoing) {
+      for (const helper of document.querySelectorAll('.stat-hover')) {
         const animation = helper.getAnimations()[0];
         if (!animation) throw Error('Expected an outgoing fade');
         animation.pause(); animation.currentTime = animation.effect.getTiming().duration / 2;
       }
     }, closeMethod);
     assert.equal(await page.locator('[data-helper-closing]').count(), 2);
-    await advance(2000);
-    const finishOutgoing = index => page.evaluate(async index => {
-      const helper = audit.outgoing[index], animation = helper.getAnimations()[0];
-      const finished = new Promise(resolve => animation.addEventListener('finish', resolve, { once: true }));
-      animation.finish(); await finished;
-      if (helper.isConnected) throw Error('Finished fade must remove its helper');
-    }, index);
-    await finishOutgoing(0);
-    await advance(2000);
-    assert.equal(await page.locator('[data-helper-closing]').count(), 1, 'The last fading helper remains visible');
-    await finishOutgoing(1);
+    await advance(2000); await finishVisibleAnimations();
     assert.equal(await helpers.count(), 0);
-    await advance(elapsed);
-    await move(name('agility'));
-    if (elapsed < 500) {
-      assert.equal(await main.count(), 1, companion + ': still instant 499 ms after the final fade');
-    } else {
-      assert.equal(await main.count(), 0, companion + ': reset 501 ms after the final fade');
-      await advance(1900); assert.equal(await main.count(), 0, 'Reset restores the full opening wait');
-      await advance(110); assert.equal(await main.count(), 1);
-    }
-    checks.push(`${closeMethod}/${companion}: staggered fades, instant at 499 ms / reset at 501 ms (checked ${elapsed} ms)`);
+    await move(name('agility')); await advance(1900);
+    assert.equal(await main.count(), 0, 'Completed fades never shorten a new hover wait');
+    await advance(110); assert.equal(await main.count(), 1);
+    checks.push(closeMethod + ': parent and detail fade out, the next hover still waits 2 seconds');
   }
+  // Main Umbra exclusivity applies even while cards are appearing/disappearing.
+  await reset(); await click(source('bloodFury')); await advance(50);
+  await move(source('brutality')); await advance(1990);
+  assert.equal(await main.count(), 1);
+  assert.equal(await main.getAttribute('data-stat'), 'bloodFury');
+  await advance(20);
+  assert.equal(await main.count(), 1, 'Hover replaces the pinned Umbra without overlapping outgoing cards');
+  assert.equal(await main.getAttribute('data-stat'), 'brutality');
+  await click(source('bloodFury'));
+  assert.equal(await main.count(), 1, 'Click replacement is immediate during the opening fade');
+  await main.locator('[data-helper-close]').dispatchEvent('click');
+  await click(source('brutality'));
+  assert.equal(await main.count(), 1, 'Opening during an exit fade retires the previous Umbra');
+  assert.equal(await main.getAttribute('data-stat'), 'brutality');
+  await click(source('resilience')); await advance(50); await finishVisibleAnimations();
+  await click(nestedIcon); await advance(50);
+  await click(source('bloodFury'));
+  assert.equal(await helpers.count(), 1, 'Replacement also removes the old Umbra calculation branch');
+  checks.push('Blood Fury / Brutality: exactly one main Umbra during click, hover, opening and exit fades; old details cleaned');
   await page.clock.resume();
 
   // Measure rendered opacity, not just the presence of a transition declaration.
@@ -299,6 +298,7 @@ try {
     await page.waitForFunction((node) => !node.isConnected || !node.getAnimations().length, card);
   };
   await move(icon('strength'));
+  await active.waitFor({ state: 'visible' });
   await sampleFade(await active.elementHandle(), 'Main helper appears');
   await active.locator('.stat-hover-header').dispatchEvent('click');
   let outgoing = await active.elementHandle();
@@ -321,6 +321,7 @@ try {
   await page.waitForFunction(() => document.querySelector('.stat-hover')?.dataset.umbraFocus === 'centered'
     && !document.querySelector('.stat-hover').getAnimations().length);
   await move(nestedIcon);
+  await details.waitFor({ state: 'visible' });
   await sampleFade(await details.elementHandle(), 'Nested helper appears');
   await details.locator('.stat-hover-header').dispatchEvent('click');
   outgoing = await details.elementHandle();
@@ -339,10 +340,10 @@ try {
   });
   outgoing = await active.elementHandle();
   await page.locator('body').dispatchEvent('click');
-  await move(icon('strength'));
-  assert.equal(await active.count(), 1, 'Reopening during fade creates an active helper');
+  await click(source('strength'));
+  assert.equal(await active.count(), 1, 'A click during fade immediately opens a new helper');
   assert.equal(await active.evaluate((node, previous) => node !== previous, outgoing), true);
-  assert.equal(await outgoing.evaluate(node => node.inert), true, 'The outgoing helper never intercepts the reopened helper');
+  assert.equal(await outgoing.evaluate(node => node.isConnected), false, 'Replacement retires the outgoing helper immediately');
   await sampleFade(await active.elementHandle(), 'Rapid reopening fades in');
   await page.locator('body').dispatchEvent('click');
   await sampleFade(await helpers.last().elementHandle(), 'Outside click fades out', true);
@@ -354,6 +355,46 @@ try {
   assert.equal(await helpers.count(), 0, 'Drag cancels an active fade immediately');
   await page.evaluate(async () => (await import('/js/ui/drag.js')).endDragHelperCleanup());
   checks.push('Rendered fade-in/fade-out, nested aids, Escape, cross, hover exit, outside click, rapid reopening and animation cleanup');
+
+  // Real attack content includes essence requirements: the long Blood Fury card
+  // must retain a compact width and make its entire body reachable by scrolling.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reset();
+  await page.evaluate(async () => {
+    const A = await import('/js/ui/attacks.js'), { attackDetails } = await import('/js/data/attackList.js');
+    audit.host.append(A.AttackDetailInfos(attackDetails.find(attack => attack.functionName === 'autoAttack'), audit.e, false, 0, { codexLayout: true }));
+  });
+  for (const [width, height] of [[1920, 860], [1280, 720], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => audit.H.closeOpenHelpers());
+    await click('#consultation-audit .attack-umbra-entry[data-stat="bloodFury"]');
+    await active.waitFor({ state: 'visible' });
+    assert.equal(await active.locator('.attack-umbra-requirements').count(), 1, 'Real attack requirements are present');
+    for (const expanded of [false, true, false]) {
+      if ((await active.locator('[data-umbra-info-toggle]').getAttribute('aria-expanded') === 'true') !== expanded) {
+        await active.locator('[data-umbra-info-toggle]').dispatchEvent('click');
+      }
+      const layout = await active.evaluate(async node => {
+        const { overlayRect, overlayBounds } = await import('/js/ui/viewport.js');
+        const rect = overlayRect(node, node), bounds = overlayBounds(node), body = node.querySelector('.stat-hover-body');
+        body.scrollTop = body.scrollHeight;
+        const end = body.querySelector('.attack-umbra-requirements').getBoundingClientRect();
+        const bodyRect = body.getBoundingClientRect();
+        return { rect, bounds, horizontalOverflow: body.scrollWidth > body.clientWidth + 2,
+          endVisible: end.bottom <= bodyRect.bottom + 2, scrollTop: body.scrollTop };
+      });
+      assert.ok(layout.rect.width <= 900, 'A long Blood Fury card never stretches to desktop viewport width');
+      assert.ok(layout.rect.left >= layout.bounds.left && layout.rect.right <= layout.bounds.right
+        && layout.rect.top >= layout.bounds.top && layout.rect.bottom <= layout.bounds.bottom, 'Whole frame stays inside the viewport');
+      assert.equal(layout.horizontalOverflow, false, 'Body does not overflow horizontally');
+      assert.equal(layout.endVisible, true, 'Last essence requirement remains accessible');
+      await active.locator('.stat-hover-body').evaluate(node => node.scrollTop = 0);
+    }
+    await page.screenshot({ path: resolve(output, 'blood-fury-' + width + '.png') });
+    checks.push('Blood Fury ' + width + ': compact frame, contained height, reachable attack requirements and expanded calculations');
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
 
   // Real hit testing during the opening fade: no synthetic click may hide a
   // pointer-events/inert bug by dispatching straight to a non-interactive card.
@@ -378,6 +419,7 @@ try {
         await click(nestedIcon);
       }
     }
+    await (kind === 'nested' ? details : active).waitFor({ state: 'visible' });
     const card = await (kind === 'nested' ? details : active).elementHandle();
     await page.waitForFunction(node => {
       const animation = node.getAnimations().find(animation => animation.playState === 'running');
@@ -431,6 +473,21 @@ try {
     await visual.screenshot({ path: resolve(output, `codex-${width}.png`) });
     await aid.locator('[data-helper-close]').click(); await aid.waitFor({ state: 'detached' });
     assert.equal(await visual.locator('.stat-hover').count(), 0);
+    await visual.locator('.codex-inner-menu[data-section="Stats"]').click();
+    await visual.locator('.codex-stats-tabs [data-mode="umbra"]').click();
+    const blood = visual.locator('.codex-substat-panel--umbra .stat-container[data-stat="bloodFury"]').first();
+    if (width === 390) await blood.tap(); else await blood.click();
+    await aid.waitFor({ state: 'visible' });
+    await visual.waitForFunction(() => {
+      const helper = document.querySelector('.stat-hover[data-stat="bloodFury"]');
+      return helper?.dataset.umbraFocus === 'centered' && !helper.getAnimations().length;
+    });
+    const bloodBounds = await aid.boundingBox();
+    assert.ok(bloodBounds.x >= -1 && bloodBounds.y >= -1 && bloodBounds.x + bloodBounds.width <= width + 1
+      && bloodBounds.y + bloodBounds.height <= height + 1, 'Real Codex Blood Fury stays inside the rotated viewport');
+    assert.equal(await visual.locator('.umbra-helper-card').count(), 1);
+    await visual.screenshot({ path: resolve(output, 'codex-blood-fury-' + width + '.png') });
+    await aid.locator('[data-helper-close]').click(); await aid.waitFor({ state: 'detached' });
     await visual.evaluate(async () => {
       const { entites } = await import('/js/entities/runtime.js');
       const R = await import('/js/rendering/entities.js');

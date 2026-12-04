@@ -3724,7 +3724,6 @@ width: 15px;
 [data-umbra-passives="esoterism"] > .umbra-passive-group + .umbra-passive-group::before { content: ''; position: absolute; left: -12px; top: 5px; bottom: 5px; width: 1px; background: linear-gradient(transparent, var(--umbra-border), transparent); }
 [data-umbra-passives="esoterism"] .umbra-effect-sentence { text-align: center; }
 
-.umbra-helper-card:is([data-stat="bloodFury"], [data-stat="ambidextry"], [data-stat="esoterism"], [data-stat="mysticism"], [data-stat="occultism"], [data-stat="weaponMastery"], [data-stat="movement"]) > .stat-hover-body { overflow: visible; flex-shrink: 0; }
 .umbra-helper-card[data-stat="bloodFury"] .umbra-card-line { margin-block: 2px; }
 .umbra-helper-card[data-stat="bloodFury"] .umbra-effect-row { padding-block: 4px; }
 [data-passive-group="bloodExecution"] {

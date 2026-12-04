@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.94.0-dev — 4 décembre 2026
+## Version actuelle : 0.94.1-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Helpers : ouverture simple et une seule fiche principale — 0.94.1-dev — 4 décembre 2026
+
+Dans le Codex et Battle Infos, un clic affiche immédiatement l’aide ; chaque
+survol attend deux secondes, sur le nom, le pictogramme comme sur la valeur.
+Le mode de consultation accélérée et son délai de réinitialisation sont supprimés.
+Une nouvelle aide principale remplace la précédente et ses sous-détails, même
+si elle était épinglée ou en cours de fondu : deux fiches d’Umbra principales
+ne se superposent plus. Cliquer à nouveau sur la même source conserve sa fiche.
+Les fondus progressifs et la protection des clics pendant l’apparition restent actifs.
+Fureur sanguinaire et les autres longues fiches gardent leur largeur de carte ;
+leur contenu défile dans la hauteur disponible, y compris les prérequis d’essences
+et les calculs dépliés. Le titre et la fermeture restent accessibles.
 
 ### Power : barème indépendant et export de partie — 0.94.0-dev — 4 décembre 2026
 

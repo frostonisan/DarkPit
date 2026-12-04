@@ -129,7 +129,7 @@ try {
           row.click();
           const card = document.querySelector('.stat-hover[data-umbra-pinned="true"]:not([data-helper-closing])');
           const value = card?.querySelector('[data-autonomous-calculation]');
-          if (row.dataset.statEffect && value) value.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+          if (row.dataset.statEffect && value) value.dispatchEvent(new MouseEvent('click', { bubbles: true }));
           const detail = document.querySelector('[data-umbra-detail]:not([data-helper-closing])');
           results.push({ stat: row.dataset.stat, effect: row.dataset.statEffect,
             label: H.readStatLabel(row), value: row.querySelector('.entite-stat')?.textContent,

@@ -48,20 +48,17 @@ const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
 const helperTimers = new Map();
 
-// Codex/Battle Infos only. One pending opening and one cooldown, on the UI
-// clock. At most one pinned card, one hover card and one current detail. It is
-// released on closure, source removal, view changes and drag cleanup.
+// Codex/Battle Infos only. One pending opening on the UI clock, always 2 seconds.
+// One main card and its current detail; opening another main card replaces it.
+// Released on closure, source removal, view changes and drag cleanup.
 const CONSULTATION_SCOPE = '.codex-entity-scan, .codex-information-battle, .entite-details';
 const consultationHelpers = new Set();
 const CONSULTATION_DELAY = 2000;
-const CONSULTATION_RESET_DELAY = 500;
 const CONSULTATION_FADE_DURATION = 500;
 // Only the three most recent outgoing cards survive for their finite fade.
 // They are inert, excluded from active lookup and cleared on view/drag cleanup.
 const closingConsultationHelpers = new Set();
 let pendingConsultation = null;
-let consultationInstant = false;
-let consultationCooldown = null;
 let consultationHover = null;
 
 function consultationRoot(target) {
@@ -79,26 +76,12 @@ function cancelConsultationOpening() {
   syncHelperObserver();
 }
 
-function syncConsultationCooldown() {
-  // Closing cards still count as visible: start only after the last fade finishes.
-  if (consultationHelpers.size || closingConsultationHelpers.size || !consultationInstant) {
-    clearTimeout(consultationCooldown);
-    consultationCooldown = null;
-  } else if (consultationCooldown === null) {
-    consultationCooldown = setTimeout(() => {
-      consultationInstant = false;
-      consultationCooldown = null;
-    }, CONSULTATION_RESET_DELAY);
-  }
-  syncHelperObserver();
-}
-
 function forgetConsultationHelper(helper) {
   clearTimeout(helperTimers.get(helper));
   helperTimers.delete(helper);
   consultationHelpers.delete(helper);
   if (consultationHover?.target && helper.contains(consultationHover.target)) consultationHover = null;
-  syncConsultationCooldown();
+  syncHelperObserver();
 }
 
 function trackConsultationHelper(helper) {
@@ -108,7 +91,7 @@ function trackConsultationHelper(helper) {
   helper.style.pointerEvents = 'auto';
   helper.style.transition = 'none';
   activateHelperPictograms(helper);
-  syncConsultationCooldown();
+  syncHelperObserver();
 }
 
 function addConsultationClose(helper) {
@@ -143,7 +126,6 @@ function isHelperSourceVisible(source) {
 function openConsultation(source) {
   if (!isHelperSourceVisible(source.anchor) || isDragDropActive()) return;
   if (source.parent) return showUmbraDetail(source.target);
-  // A pinned card remains available while another statistic is consulted.
   return showStatHelper({ target: source.anchor });
 }
 
@@ -156,16 +138,10 @@ function hoverConsultation(target, { focus = false } = {}) {
   consultationHover = source;
   cancelConsultationOpening();
   if (!source || (!focus && umbraCalculationHoverSuspended)) return;
-  if (focus || consultationInstant) {
-    openConsultation(source);
-    return;
-  }
   pendingConsultation = { ...source, timer: setTimeout(() => {
     pendingConsultation = null;
-    const helper = openConsultation(source);
-    // Only completing the requested wait starts the quick consultation mode.
-    if (helper) consultationInstant = true;
-    syncConsultationCooldown();
+    openConsultation(source);
+    syncHelperObserver();
   }, CONSULTATION_DELAY) };
   syncHelperObserver();
 }
@@ -198,7 +174,7 @@ function finishConsultationClosing(helper) {
   cancelHelperOpacityAnimation(helper);
   helper.remove();
   closingConsultationHelpers.delete(helper);
-  syncConsultationCooldown();
+  syncHelperObserver();
 }
 
 function removeHelperElement(helper, { animate = true } = {}) {
@@ -223,11 +199,6 @@ function removeHelperElement(helper, { animate = true } = {}) {
 
 function resetConsultation({ animate = false } = {}) {
   cancelConsultationOpening();
-  if (!animate) {
-    clearTimeout(consultationCooldown);
-    consultationCooldown = null;
-    consultationInstant = false;
-  }
   consultationHover = null;
   for (const helper of [...consultationHelpers]) {
     if (helper.hasAttribute('data-umbra-detail')) closeUmbraDetail(helper, { animate });
@@ -439,12 +410,11 @@ function placeHelperInBounds(helperEl, anchorEl, { offset = 5, margin = 8, prese
   // Shared overlay coordinates preserve mobile rotation and viewport containment.
   const focusBounds = column ? overlayRect(helperEl, column) : bounds;
   const nested = Boolean(helperEl._parentHelper?.isConnected);
-  const naturalCard = helperEl.classList.contains('umbra-helper-card') && ['bloodFury', 'ambidextry', 'esoterism', 'mysticism', 'occultism', 'weaponMastery', 'movement'].includes(helperEl.dataset.stat);
   const width = Math.max(1, bounds.right - bounds.left - margin * 2);
   const previousTop = preservePosition ? parseFloat(helperEl.style.top) : NaN;
   const previousLeft = preservePosition ? parseFloat(helperEl.style.left) : NaN;
   const fixedTop = !centered && !nested && Number.isFinite(previousTop) ? Math.max(bounds.top + margin, previousTop) : null;
-  const height = Math.max(1, bounds.bottom - margin - (naturalCard ? bounds.top + margin : fixedTop ?? bounds.top + margin));
+  const height = Math.max(1, bounds.bottom - margin - (fixedTop ?? bounds.top + margin));
   const visibility = helperEl.style.visibility;
   const framed = helperEl.classList.contains('umbra-helper-card');
   helperEl._helperMeasureStyle ??= { width: helperEl.style.width, minWidth: helperEl.style.minWidth };
@@ -455,7 +425,7 @@ function placeHelperInBounds(helperEl, anchorEl, { offset = 5, margin = 8, prese
     transitionProperty: 'opacity', right: 'auto', bottom: 'auto',
     left: `${bounds.left + margin}px`, top: `${bounds.top + margin}px`,
     width: helperEl._helperMeasureStyle.width, minWidth: helperEl._helperMeasureStyle.minWidth,
-    maxWidth: `${width}px`, maxHeight: nested || naturalCard ? 'none' : `${height}px`,
+    maxWidth: `${width}px`, maxHeight: nested ? 'none' : `${height}px`,
     overflowX: nested ? 'visible' : '', overflowY: framed || nested ? 'visible' : 'auto', transform: '', transformOrigin: 'top left',
     overflowWrap: 'anywhere', whiteSpace: 'normal',
   });
@@ -481,10 +451,10 @@ function placeHelperInBounds(helperEl, anchorEl, { offset = 5, margin = 8, prese
   }
   if (!framed) fitUmbraCardText(helperEl);
   let size = overlayRect(helperEl, helperEl);
-  if ((nested || naturalCard) && size.height > height) {
+  if (nested && size.height > height) {
     // Very long explanations may use more width before placement. Never turn
     // a subhelper into a scroll box just to keep its top level with the source.
-    const parent = nested ? overlayRect(helperEl, helperEl._parentHelper) : anchor;
+    const parent = overlayRect(helperEl, helperEl._parentHelper);
     const sideWidth = Math.max(bounds.right - margin - parent.right - offset,
       parent.left - offset - bounds.left - margin);
     for (const candidate of [Math.min(sideWidth, width), width]) {
@@ -999,6 +969,16 @@ function showStatHelper(e) {
 
   if (!helperHTML || !helperHTML.trim()) return;
 
+  // Replace the entire previous route, including pinned and fading cards. A
+  // cross-fade would still display two main Umbras simultaneously. Ordinary
+  // closure retains its progressive fade; replacement retires the old aid now.
+  if (consultationRoot(host)) {
+    for (const helper of [...consultationHelpers]) {
+      if (!helper.hasAttribute('data-umbra-detail')) removePinnedUmbra(helper, { animate: false });
+    }
+    for (const helper of [...closingConsultationHelpers]) finishConsultationClosing(helper);
+  }
+
   // Un seul hover à la fois
   document.querySelectorAll('.stat-hover:not([data-helper-closing]):not([data-umbra-pinned="true"]):not([data-umbra-detail])').forEach(el => {
     closeUmbraDetailChildren(el);
@@ -1364,8 +1344,11 @@ function togglePinnedUmbra(host) {
     && helper.dataset.statEffect === host.dataset.statEffect
     && helper.dataset.entityUid === resolveEntityUidForHost(host).entityUid
     && (!host.dataset.timingDetail || helper._helperHost === host));
-  if (existing) { removePinnedUmbra(existing); layoutPinnedUmbras(); return; }
-  [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
+  if (existing) {
+    if (!consultationRoot(host)) { removePinnedUmbra(existing); layoutPinnedUmbras(); }
+    return;
+  }
+  if (!consultationRoot(host)) [...pinnedUmbraHelpers].forEach(removePinnedUmbra);
   showStatHelper({ target: host });
   const helper = [...document.querySelectorAll('.stat-hover:not([data-helper-closing])')].find(node => node._helperHost === host);
   if (!helper) return;
@@ -1959,7 +1942,13 @@ export function initializeStatHelpers() {
   });
 
   for (const name of ['mouseout', 'focusout']) document.addEventListener(name, event => {
-    if (name === 'focusout' && consultationRoot(event.target)) updateConsultationExit(event.relatedTarget);
+    if (name === 'focusout' && consultationRoot(event.target)) {
+      if (pendingConsultation && !sameConsultationSource(pendingConsultation, consultationSource(event.relatedTarget))) {
+        cancelConsultationOpening();
+        consultationHover = null;
+      }
+      updateConsultationExit(event.relatedTarget);
+    }
     for (const detail of [...umbraDetailHelpers]) {
       if (consultationHelpers.has(detail)) continue;
       const anchor = detail._sourceAnchor;
