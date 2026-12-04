@@ -1157,7 +1157,8 @@ if (hasBloodCrazy) {
   if (!deferCombatEffect(logImpact)) logImpact();
       applyAttackNatureEffect(target, attacker, attackDetail);
       if (criticalEffects) applyCriticalNatureEffects(target, attacker, attackDetail, criticalEffects, 0, finalLog.input.hpMax);
-      return { hit: true, critical: critRoll.isCritical };
+      // A fully cancelled hit earns impact mastery only; prior armor damage still counts as a critical hit.
+      return { hit: true, critical: critRoll.isCritical && armorDamageApplied > 0 };
     }
   }
 

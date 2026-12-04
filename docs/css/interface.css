@@ -10077,6 +10077,7 @@ display: -webkit-box;
 }
 
 .section-content.attaques .attack-details--codex .attack-more-details-reveal {
+  --attack-timing-separator-height: 36px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 1px repeat(3, minmax(0, 1fr));
   gap: 3px;
@@ -10116,10 +10117,10 @@ display: -webkit-box;
 .section-content.attaques .attack-details--codex .attack-timing-step + .attack-timing-step::before {
   content: '';
   position: absolute;
-  left: -5px; top: 50%; width: 7px; height: 7px;
-  border-top: 1px solid var(--codex-attack-gold);
-  border-right: 1px solid var(--codex-attack-gold);
-  transform: translateY(-50%) rotate(45deg);
+  left: -8px; top: 50%; width: 14px; height: var(--attack-timing-separator-height);
+  background: var(--codex-attack-edge);
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 0 calc(100% - 2px), calc(100% - 1.5px) 50%, 0 2px);
+  transform: translateY(-50%);
   pointer-events: none;
 }
 
@@ -10143,7 +10144,7 @@ display: -webkit-box;
 .section-content.attaques .attack-details--codex .attack-timing-separator {
   display: block;
   grid-column: 2; grid-row: 1;
-  width: 1px; height: 36px;
+  width: 1px; height: var(--attack-timing-separator-height);
   background: var(--codex-attack-edge);
 }
 

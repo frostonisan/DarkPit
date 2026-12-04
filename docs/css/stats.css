@@ -4073,15 +4073,15 @@ width: 15px;
 .section-attaques .codex-attack-context [data-attack-property-group="modifiers"] { grid-column: 2; }
 .section-attaques .codex-attack-context [data-attack-property-group="criticals"] { grid-column: 3; }
 .section-attaques .codex-attack-context .attack-property-heading {
-  justify-content: flex-start; margin: 0; padding: 9px 12px; min-height: 44px;
+  justify-content: flex-start; margin: 0; padding: 6px 10px; min-height: 34px; gap: 8px;
   box-sizing: border-box; border-bottom: 1px solid var(--property-edge);
-  background: color-mix(in srgb, var(--property-accent) 8%, #151719);
-  font-size: 12px; font-weight: 600; letter-spacing: .12em;
+  background: color-mix(in srgb, var(--property-accent) 4%, #151719);
+  font-size: 11px; font-weight: 600; letter-spacing: .07em;
 }
 .section-attaques .attack-property-heading::before,
 .section-attaques .attack-property-heading::after { content: none; }
 .section-attaques .attack-property-heading > .attack-property-icon {
-  flex: 0 0 25px; width: 25px; height: 25px; margin: 0 3px 0 0; background-size: contain;
+  flex: 0 0 20px; width: 20px; height: 20px; margin: 0 3px 0 0; background-size: contain;
 }
 .section-attaques .attack-property-heading > .attack-modifiers-icon {
   color: var(--property-bright);
@@ -4318,9 +4318,9 @@ width: 15px;
 .attack-property-sheet .attack-critical-metrics + .attack-critical-panel { border-top: 1px solid var(--property-line); }
 .attack-property-sheet .attack-critical-panel > strong {
   margin: 0; padding: 0;
-  color: var(--property-bright); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.4;
+  color: var(--property-bright); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.4;
 }
-.attack-property-sheet .attack-critical-panel > strong .picto-stat { width: 32px; height: 32px; flex-basis: 32px; }
+.attack-property-sheet .attack-critical-panel > strong .picto-stat { width: 24px; height: 24px; flex-basis: 24px; }
 .attack-property-sheet .attack-critical-bonus { display: table; padding: 4px 8px; border: 1px solid var(--property-edge); border-radius: 5px 1px; color: var(--property-bright); font-size: 12px; }
 .attack-property-sheet .attack-critical-panel ul { padding-left: 16px; color: #e4dfce; font: inherit; line-height: 1.5; }
 .attack-property-sheet .attack-critical-panel > ul { list-style: none; padding: 0; }

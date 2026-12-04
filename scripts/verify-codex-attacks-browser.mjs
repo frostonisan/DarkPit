@@ -334,8 +334,8 @@ try {
         && separator.getBoundingClientRect().height > 20
         && [...card.querySelectorAll('.attack-timing-step + .attack-timing-step')].every(node => {
           const arrow = getComputedStyle(node, '::before');
-          return arrow.borderTopWidth === '1px' && arrow.borderRightWidth === '1px' && arrow.transform !== 'none';
-        }), 'Attack speed precedes the phases; cooldown stays separate and arrows link the three phases');
+          return arrow.height === getComputedStyle(separator).height && arrow.clipPath !== 'none' && arrow.transform !== 'none';
+        }), 'Attack speed precedes the phases; cooldown and phase arrows share the same separator height');
       const phases = [...card.querySelectorAll('.attack-timing-step')]
         .filter(node => !isRange || !node.classList.contains('attack-timing-step--last'));
       const effective = phases.reduce((sum, node) => sum + JSON.parse(node.dataset.timingDetail).effectiveMs, 0);

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.45.1-dev — 4 décembre 2026
+## Version actuelle : 0.93.46-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Maîtrise et Indestructibilité — 0.93.46-dev — 4 décembre 2026
+
+Un impact entièrement annulé par Indestructibilité accorde le point de maîtrise
+d’impact, sans point critique supplémentaire. Les critiques ayant déjà endommagé
+l’armure conservent leurs deux points ; le cooldown et les effets restent inchangés.
+
+Dans les fiches d’attaque, les flèches des phases ont la même hauteur que le
+séparateur du cooldown. Les titres, pictogrammes et bandeaux d’effets sont plus discrets.
 
 ### Présentation harmonisée des fiches d’attaque — 0.93.45.1-dev — 4 décembre 2026
 

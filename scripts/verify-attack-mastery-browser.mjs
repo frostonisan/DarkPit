@@ -340,6 +340,7 @@ try {
     target.stats.dodge = 0;
     entites.push(striker);
     const criticalAttack = striker.attackDetails[0];
+    const indestructibilityEffects = await import('/js/combat/effects.js');
     const oldRandom = Math.random;
     Math.random = () => 0;
     try {
@@ -352,7 +353,23 @@ try {
       await combat.resolveAttackImpact(createAttackFlight(striker, target, criticalAttack, { piercingDamage: 20 }));
       check(criticalAttack.mastery.points === 3 && target.stats.HP.current === hp,
         'Indestructibility prevents damage but a landed impact still earns one point, without a critical point');
-    } finally { Math.random = oldRandom; }
+      check(indestructibilityEffects.indestructibilityCooldownRemaining(target) > 0,
+        'Cancelled critical starts the normal Indestructibility cooldown');
+      await combat.resolveAttackImpact(createAttackFlight(striker, target, criticalAttack, { piercingDamage: 20 }));
+      check(criticalAttack.mastery.points === 5 && target.stats.HP.current < hp,
+        'During the cooldown, a damaging critical still earns impact and critical mastery');
+      indestructibilityEffects.clearIndestructibilityCooldown(target);
+      const { grantEntityExternalArmor } = await import('/js/items/armor.js');
+      grantEntityExternalArmor(target, 200);
+      const armoredHp = target.stats.HP.current;
+      await combat.resolveAttackImpact(createAttackFlight(striker, target, criticalAttack, { piercingDamage: 20 }));
+      check(criticalAttack.mastery.points === 7 && target.stats.HP.current === armoredHp
+        && target.stats.armor.current === 0 && indestructibilityEffects.indestructibilityCooldownRemaining(target) > 0,
+        'Critical damage to armor retains both mastery points when Indestructibility cancels the remaining HP damage');
+    } finally {
+      Math.random = oldRandom;
+      indestructibilityEffects.clearIndestructibilityCooldown(target);
+    }
     const many = fixture(['physicalDamage']);
     many.attackDetails[0].mastery.points = 2699;
     mastery.awardAttackMastery(many, many.attackDetails[0], { impact: true, critical: true });
@@ -411,10 +428,16 @@ try {
     check(piercePreview.totalDamage === 90, 'Pure yellow ten adds 30 percent agility without replacing the power calculation');
     const rp = damage.calculateAttackDamagePreview(bare, rawAttack(['red', 'yellow', 'yellow']));
     check(rp.sources.physical === 20 && rp.sources.piercingDamage === 40, 'Composition routes the fixed piercing-powered damage in essence proportions');
-    const def = { stats: { physicalResistance: 200, magicalResistance: 100 } };
-    const mitigation = calculateResistances(def, { physical: 100, magical: 100, piercingDamage: 100, hybridalDamage: 100 });
-    check(mitigation.reducedpiercingDamage === 100 && mitigation.reducedPhysicalDamage === Math.floor(100 * 70 / 270),
-      'Existing resistance formulas retained, without importing the V11 simulator');
+    for (const [physicalResistance, magicalResistance, piercing, physical, magical, hybrid] of [
+      [200, 100, 160, 26, 41, 33], [100, 200, 55, 41, 26, 33], [100, 100, 100, 41, 41, 40],
+    ]) {
+      const def = { stats: { physicalResistance, magicalResistance } };
+      const mitigation = calculateResistances(def, { physical: 100, magical: 100, piercingDamage: 100, hybridalDamage: 100 });
+      check(Math.abs(mitigation.reducedpiercingDamage - piercing) < 1e-8
+        && mitigation.reducedPhysicalDamage === physical && mitigation.reducedMagicalDamage === magical
+        && mitigation.reducedHybridalDamage === hybrid,
+        `Approved resistance rules: 99% curve ceiling, proportional piercing differential and hybrid split (${physicalResistance}/${magicalResistance})`);
+    }
     check(resolution.getAttackResonance(rawAttack(['red', 'blue']), 100, 29).bonus === 0
       && resolution.getAttackResonance(rawAttack(['red', 'blue']), 100, 100).bonus === 40
       && resolution.getAttackResonance(rawAttack(Array(5).fill('red').concat(Array(5).fill('blue'))), 100, 100).bonus === 50,
@@ -434,7 +457,7 @@ try {
     check(inheritedEntity.attackDetails[0].mastery.level === 2 && essence.validateEntityEssenceLedger(inheritedEntity).ok,
       'Inherited native sockets receive coherent mastery and independent ownership');
     const victim = fixture();
-    Object.assign(victim.baseStats, { physicalResistance: 40, magicalResistance: 40, dodge: 0, indestructibility: 0,
+    Object.assign(victim.baseStats, { physicalResistance: 80, magicalResistance: 40, dodge: 0, indestructibility: 0,
       resilience: 0, astrality: 0, armor: { current: 0, max: 0 }, HP: { current: 10000, max: 10000 } });
     const recomputeCombatant = entity => recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
     recomputeCombatant(victim);
@@ -451,32 +474,32 @@ try {
       const result = attributes.applyDamage(victim, 0, casterNature, supported);
       check(result.hit && getComputedStyle(document.body) && !resolution.getAttackResolutionFlags(magic).canBeDodged,
         'Successful zero heal and pure magic immunity to dodge');
-      check((await import("/js/entities/rules.js")).getSafe(victim, 'physicalResistance') === 45,
+      check((await import("/js/entities/rules.js")).getSafe(victim, 'physicalResistance') === 85,
         'Successful support applies Consolidation even at zero effective healing');
       effects.clearAttackNatureEffects(victim);
       const rupture = rawAttack(['red', 'yellow']);
-      for (let i = 0; i < 7; i++) effects.applyAttackNatureEffect(victim, casterNature, rupture);
+      for (let i = 0; i < 12; i++) effects.applyAttackNatureEffect(victim, casterNature, rupture);
       const safe = (await import("/js/entities/rules.js")).getSafe;
-      check(safe(victim, 'physicalResistance') === 15 && victim.baseStats.physicalResistance === 40,
-        'Rupture caps at five shared stacks without changing base stats');
+      check(safe(victim, 'physicalResistance') === 30 && victim.baseStats.physicalResistance === 80,
+        'Rupture caps at ten shared stacks without changing base stats');
       effects.applyAttackNatureEffect(victim, casterNature, rawAttack(['red', 'red', 'yellow', 'yellow']));
-      check(safe(victim, 'physicalResistance') === 14, 'Higher signature replaces only the weakest stack');
+      check(safe(victim, 'physicalResistance') === 29, 'Higher signature replaces only the weakest stack');
       effects.applyAttackNatureEffect(victim, casterNature, { ...rupture, type: ['alteration'] });
-      check(safe(victim, 'physicalResistance') === 14, 'Periodic effects cannot grow signature stacks');
+      check(safe(victim, 'physicalResistance') === 29, 'Periodic effects cannot grow signature stacks');
       const storage = await import("/js/storage/gameStorage.js");
       storage.saveToLocalStorage('nature-effect-save-test', victim);
       const savedVictim = JSON.parse(localStorage.getItem('nature-effect-save-test'));
-      check(safe(savedVictim, 'physicalResistance') === 40 && safe(victim, 'physicalResistance') === 14,
+      check(safe(savedVictim, 'physicalResistance') === 80 && safe(victim, 'physicalResistance') === 29,
         'Saving excludes temporary nature stacks without removing them from the running battle');
       localStorage.removeItem('nature-effect-save-test');
       window.dispatchEvent(new Event('battleStopped'));
-      check(safe(victim, 'physicalResistance') === 40, 'Battle cleanup removes all nature resistance contributions');
+      check(safe(victim, 'physicalResistance') === 80, 'Battle cleanup removes all nature resistance contributions');
       const beforeDuration = balanceData.attackNature.rupture.durationMs;
       try {
         balanceData.attackNature.rupture.durationMs = 50;
         effects.applyAttackNatureEffect(victim, casterNature, rupture);
         await sleep(280);
-        check(safe(victim, 'physicalResistance') === 40, 'Stack expiration restores resistance');
+        check(safe(victim, 'physicalResistance') === 80, 'Stack expiration restores resistance');
       } finally { balanceData.attackNature.rupture.durationMs = beforeDuration; }
       const effusion = rawAttack(['red', 'blue', 'yellow'], true);
       victim.stats.HP.current = 9000;
