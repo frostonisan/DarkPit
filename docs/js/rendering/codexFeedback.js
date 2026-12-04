@@ -8,19 +8,22 @@ function targets(entity, includeArmy = false) {
   const hosts = [document.getElementById(`codex-image_${entity.id}`)];
   if (includeArmy) hosts.push(document.getElementById(`codex-entity-sprite-container_${entity.id}`));
   const views = hosts.filter(host => host?.getClientRects().length && getComputedStyle(host).visibility !== 'hidden')
-    .map(host => ({ host, sprite: host.querySelector(':scope > .codex-scan-image, :scope > .codex-entity-sprite') }))
+    .map(host => ({ host, sprite: host.querySelector('.codex-scan-image, .codex-entity-sprite') }))
     .filter(view => view.sprite);
   // All geometry is local to the sprite's positioned parent, so the shared
   // game-shell rotation/scale needs no second screen-coordinate conversion.
-  const measured = views.map(view => ({ ...view, width: view.sprite.offsetWidth, height: view.sprite.offsetHeight,
+  const measured = views.map(view => ({ ...view, parent: view.sprite.parentElement,
+    width: view.sprite.offsetWidth, height: view.sprite.offsetHeight,
     x: view.sprite.offsetLeft + view.sprite.offsetWidth / 2,
     y: view.sprite.offsetTop + view.sprite.offsetHeight / 2 }));
   return measured.map(view => {
-    let anchor = view.host.querySelector(':scope > .codex-feedback-anchor');
+    // The full portrait image lives inside its positioned silhouette wrapper;
+    // army thumbnails still live directly in their host. Share the image's origin.
+    let anchor = view.parent.querySelector(':scope > .codex-feedback-anchor');
     if (!anchor) {
       anchor = document.createElement('div');
       anchor.className = 'codex-feedback-anchor combat-popup-damages';
-      view.host.append(anchor);
+      view.parent.append(anchor);
     }
     anchor.style.left = `${view.x}px`; anchor.style.top = `${view.y}px`;
     anchor.style.setProperty('--codex-feedback-width', `${view.width}px`);

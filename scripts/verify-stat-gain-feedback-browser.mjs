@@ -206,14 +206,30 @@ try {
     const gain = UI.showStatGainFeedback({ id: 981750 }, [{ stat: 'fadedLife', amount: 1 }]);
     const result = portrait.contains(gain) && gain.closest('.combat-popup-flight')
       && !sprite.childElementCount && !hidden.childElementCount;
+    // Rebuild the same portrait with the positioned wrappers used by the Codex.
+    // A surviving image must receive a fresh anchor in its own coordinate space.
+    const figure = document.createElement('div');
+    figure.style.cssText = 'position:absolute;left:15px;top:25px;width:120px;height:120px';
+    const body = document.createElement('div');
+    body.style.cssText = 'position:relative;width:120px;height:120px;transform:translateX(10px)';
+    image.style.cssText += ';position:absolute;left:7px;top:11px';
+    body.append(image); figure.append(body); portrait.replaceChildren(figure);
+    const nestedGain = UI.showStatGainFeedback({ id: 981750 }, [{ stat: 'physicalResistance', amount: 5 }]);
+    const anchor = nestedGain.closest('.codex-feedback-anchor');
+    const imageRect = image.getBoundingClientRect(), point = anchor?.getBoundingClientRect();
+    const nested = anchor?.parentElement === body && nestedGain.closest('.combat-popup-flight')
+      && Math.abs(point.left - imageRect.left - imageRect.width / 2) < 1
+      && Math.abs(point.top - imageRect.top - imageRect.height / 2) < 1
+      && nestedGain.querySelector('[data-stat-gain="physicalResistance"]')?.dataset.amount === '5';
     portrait.remove();
     const fallback = UI.showStatGainFeedback({ id: 981750 }, [{ stat: 'fadedLife', amount: 1 }]);
     const noArmyGains = !sprite.childElementCount && fallback.classList.contains('stat-gain-feedback--global');
     sprite.remove(); hidden.remove();
-    return !!result && noArmyGains;
+    return !!result && !!nested && noArmyGains;
   });
   assert.ok(codex);
   report.checks.push('Gains use the large Codex portrait and the combat popup renderer; army miniatures and hidden combat hosts stay clear');
+  report.checks.push('Rebuilding the portrait with nested positioned wrappers keeps gains centered on the image');
   await page.clock.runFor(1000);
   assert.equal(await page.locator('.stat-gain-feedback, .stat-gain-host').count(), 0);
   report.checks.push('Feedback cleanup leaves no notification containers behind');

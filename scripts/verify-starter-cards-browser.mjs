@@ -490,8 +490,10 @@ try {
     await page.waitForFunction(() => document.querySelector('.codex-profile-portrait .stuff-slot img'));
     assert.equal(await inventory.locator('.stuff').count(), 0, 'Equipping removes the item from the open inventory');
     assert.equal(await page.locator('.codex-inventory').getAttribute('data-inventory-tab'), 'equipment', 'Equipping keeps the current tab');
-    assert.ok(await page.locator('.codex-scan-image-container .combat-popup-flight .stat-gain-feedback [data-stat-gain]').count() > 0,
+    assert.equal(await page.locator('.codex-scan-image-container .combat-popup-flight .stat-gain-feedback [data-stat-gain="physicalResistance"]').getAttribute('data-amount'), '5',
       'Equipment gains use the combat popup renderer on the large portrait');
+    assert.equal(await page.locator('.stat-gain-feedback--global').count(), 0,
+      'An open portrait receives equipment gains without a global fallback');
     assert.equal(await page.locator('.codex-entity-sprite-container .stat-gain-feedback').count(), 0,
       'The army menu never receives equipment gain pictograms');
     const equipped = await page.locator('.codex-profile-portrait .stuff-slot img').evaluate(async image => {
@@ -522,7 +524,7 @@ try {
       const entity = loadFromLocalStorage('selectedArmyA')[0];
       return [`codex-image_${entity.id}`, `codex-entity-sprite-container_${entity.id}`].map(id => {
         const host = document.getElementById(id);
-        const sprite = host.querySelector(':scope > img');
+        const sprite = host.querySelector('.codex-scan-image, .codex-entity-sprite');
         const anchor = host.querySelector('.codex-feedback-anchor');
         const rect = screenEffectRect(sprite.getBoundingClientRect());
         const point = screenEffectRect(anchor.getBoundingClientRect());
@@ -548,7 +550,7 @@ try {
       const applied = [];
       for (let i = 0; i < 2; i++) applied.push((await itemApplyEffect(entity, 'itemDamage', { piercingDamage: 1 })).ok);
       const views = [`codex-image_${entity.id}`, `codex-entity-sprite-container_${entity.id}`].map(id => {
-        const host = document.getElementById(id), sprite = host.querySelector(':scope > img');
+        const host = document.getElementById(id), sprite = host.querySelector('.codex-scan-image, .codex-entity-sprite');
         const frames = sprite.getAnimations().flatMap(animation => animation.effect.getKeyframes());
         return { labels: [...host.querySelectorAll('.codex-item-feedback.physicalDamage')].map(node => node.textContent),
           vfx: !!host.querySelector('[data-codex-vfx="damage"]'),
