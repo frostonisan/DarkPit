@@ -237,6 +237,8 @@ try {
       'Effects are selected by default with Umbras and Stats alongside');
     umbras.querySelector('[data-mode="stats"]').click();
     check(attackSide.hidden && !umbras.querySelector('.attack-applied-stats').hidden, 'Stats hides effects');
+    check([...umbras.querySelectorAll('.attack-applied-stats .stat-container')].every(row => row.parentElement.matches('.attack-applied-stat-group'))
+      && !umbras.querySelector('.attack-applied-stats h3'), 'Applied statistics are grouped without visible headings');
     umbras.querySelector('[data-mode="umbra"]').click();
     check(attackSide.hidden && !umbras.querySelector('.attack-umbra-content').hidden, 'Umbras hides effects');
     const selectedDefinition = readAttackDefinitionsForEntity(entity).find(attack => attack.functionName === 'resurrection');
@@ -672,14 +674,19 @@ try {
       const card = ratioCodex.querySelector('.attack-details--codex');
       const rect = node => node.getBoundingClientRect();
       const origin = rect(card);
-      const stableNodes = ['.attack-image-container', '.attack-text-container', '.attack-description-wrapper', '.attack-timing-settings-row'];
+      const stableNodes = ['.attack-image-container', '.attack-text-container'];
       const currentLayout = stableNodes.flatMap(selector => {
         const box = rect(card.querySelector(selector));
         return [box.left - origin.left, box.top - origin.top, box.width];
       });
       if (stableAttackLayout) check(currentLayout.every((value, index) => Math.abs(value - stableAttackLayout[index]) < 1),
-        `${label}: changing nature and essence count retains image, metadata, description and timing positions ${JSON.stringify({ before: stableAttackLayout, after: currentLayout })}`);
+        `${label}: changing nature and essence count retains image and metadata anchors ${JSON.stringify({ before: stableAttackLayout, after: currentLayout })}`);
       stableAttackLayout = currentLayout;
+      const description = rect(card.querySelector('.attack-description-wrapper'));
+      const precedingBottom = Math.max(...[...card.querySelectorAll('.attack-attribute-row, .attack-nature-distribution, .attack-rate-preview:not([hidden])')].map(node => rect(node).bottom));
+      const scale = origin.width / card.offsetWidth;
+      check(description.top >= precedingBottom - 1 && description.top - precedingBottom <= 8 * scale,
+        `${label}: description follows the present metadata without a reserved empty row`);
       check(getComputedStyle(card.querySelector('.attack-rate-preview')).borderTopWidth === '1px'
         && getComputedStyle(card.querySelector('.attack-description-wrapper')).borderTopWidth === '1px'
         && [...sheet.querySelectorAll('.attack-property-heading, .stat-name, .entite-stat, .attack-critical-panel > strong')]
@@ -727,6 +734,28 @@ try {
       check(panel.scrollWidth <= panel.clientWidth + 1, `${label}: critical panel has no horizontal overflow`);
     }
     ratioCodex.remove();
+    const { getAttackAppliedStats } = await import('/js/combat/statistics.js');
+    const groupedOwner = structuredClone(ratioEntity);
+    groupedOwner.baseStats = { ...groupedOwner.baseStats, physicalDamage: 20, physicalPen: 5, precision: 8,
+      attackCooldownReduc: 4, attackPreparationReduc: 5, attackExecutionReduc: 6, attackRecoveryReduc: 7,
+      attackProjectileSpeed: 10, criticalChance: 6, criticalDamage: 20, bloodThirsty: 3 };
+    recomputeEntityStats(groupedOwner, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
+    const groupedAttack = { ...groupedOwner.attackDetails[0], combatFunction: 'Attaquant', attackRange: ['range'],
+      essenceSlots: [{ color: 'red', active: true }], physicalRatio: 1, magicalRatio: 0, piercingRatio: 0 };
+    const groupedPanel = _ui.createAttackUmbraPanel(groupedOwner, groupedAttack, { initialMode: 'stats' });
+    const groupedStats = groupedPanel.querySelector('.attack-applied-stats');
+    const groupedKeys = key => [...groupedStats.querySelectorAll(`[data-stat-group="${key}"] > .stat-container`)].map(row => row.dataset.stat);
+    check(groupedKeys('speed').join('|') === 'attackCooldownReduc|attackPreparationReduc|attackExecutionReduc|attackRecoveryReduc|attackProjectileSpeed'
+      && groupedKeys('damage').includes('physicalDamage')
+      && groupedKeys('accuracy').includes('physicalPen') && groupedKeys('accuracy').includes('precision')
+      && groupedKeys('critical').join('|') === 'criticalChance|criticalDamage'
+      && groupedKeys('life').includes('bloodThirsty'), 'Speed, damage, accuracy, criticals and life contributions stay together');
+    const appliedKeys = getAttackAppliedStats(groupedOwner, groupedAttack).map(entry => entry.key).sort();
+    const displayedKeys = [...groupedStats.querySelectorAll('.stat-container')].map(row => row.dataset.stat).sort();
+    check(JSON.stringify(appliedKeys) === JSON.stringify(displayedKeys)
+      && [...groupedStats.children].every(group => group.children.length > 0 && group.getAttribute('aria-label')
+        && [...group.children].every(row => row.matches('.stat-container'))), 'Grouping preserves every engine contribution exactly once, with accessible labels and no visible titles');
+    window.__groupedContributionFixture = { owner: groupedOwner, attack: groupedAttack };
     const disabled = structuredClone(saved);
     disabled.id = single.id + 1;
     disabled.attackSelection.disabled = Object.fromEntries(disabled.attacks.map(key => [key, true]));
@@ -1155,6 +1184,53 @@ try {
     }));
     assert.ok(ornaments.length > 3 && ornaments.every(item => item.centered), label + ': ornaments centered on their icon: ' + JSON.stringify(ornaments));
     await view.screenshot({ path: `outputs/codex-attacks-tests/soul-ornaments-${label}.png` });
+  }
+  for (const [view, label] of [[page, 'desktop'], [touchPage, 'mobile']]) {
+    await view.evaluate(async () => {
+      const { entites, entitesNestUp } = await import('/js/entities/runtime.js');
+      const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
+      const owner = structuredClone(entitesNestUp.find(entity => entity.attacks?.includes('profanation')));
+      owner.side = 'A';
+      entites.splice(0, entites.length, owner);
+      window.selectedArmyA = [owner];
+      localStorage.setItem('selectedArmyA', JSON.stringify([owner]));
+      const host = document.querySelector('#game-windows .Game-UI');
+      const menu = document.createElement('div'); menu.className = 'menu-map-container';
+      host.replaceChildren(menu);
+      const codex = createCodexEntityScan(owner, menu, `codex-entity_${owner.id}`);
+      codex.querySelector('.codex-attacks').parentElement.click();
+    });
+    const card = view.locator('.attack-details--codex');
+    const compact = await card.evaluate(root => {
+      const top = node => { let y = 0; for (; node; node = node.offsetParent) y += node.offsetTop; return y; };
+      const description = root.querySelector('.attack-description-wrapper');
+      const attributes = [...root.querySelectorAll('.attack-attribute-row')];
+      const descriptionGap = top(description) - Math.max(...attributes.map(row => top(row) + row.offsetHeight));
+      const effects = root.querySelector('.attack-effects-list');
+      const timings = root.querySelector('.attack-timing-settings-row');
+      return { descriptionGap, timingGap: top(timings) - top(effects) - effects.offsetHeight,
+        columns: getComputedStyle(root.querySelector('.attack-text-container')).gridTemplateColumns.split(' ').length,
+        overflow: root.scrollWidth - root.clientWidth,
+        rate: Boolean(root.querySelector('.attack-rate-preview:not([hidden])')) };
+    });
+    assert.ok(!compact.rate && compact.columns === 2 && compact.descriptionGap >= 0 && compact.descriptionGap <= 8
+      && compact.timingGap >= 0 && compact.timingGap <= 10 && compact.overflow <= 1,
+      label + ': Profanation keeps no empty rate/distribution track: ' + JSON.stringify(compact));
+    await view.screenshot({ path: `outputs/codex-attacks-tests/profanation-compact-${label}.png` });
+    if (label === 'desktop') await view.locator('.attack-sheet').screenshot({ path: 'outputs/codex-attacks-tests/profanation-compact-sheet.png' });
+    await view.locator('.attack-contribution-switch [data-mode="stats"]').click();
+    assert.ok(await view.locator('.attack-applied-stats').evaluate(root => root.scrollWidth <= root.clientWidth + 1
+      && [...root.querySelectorAll('.stat-picto-valeur')].every(row => row.scrollWidth <= row.clientWidth + 1)),
+    label + ': grouped statistics fit the available width');
+    await view.screenshot({ path: `outputs/codex-attacks-tests/profanation-stats-${label}.png` });
+    await view.locator('.attack-umbra-panel').evaluate(async (root, { owner, attack }) => {
+      const { createAttackUmbraPanel } = await import('/js/ui/attacks.js');
+      root.replaceWith(createAttackUmbraPanel(owner, attack, { initialMode: 'stats' }));
+    }, await page.evaluate(() => window.__groupedContributionFixture));
+    assert.ok(await view.locator('.attack-applied-stats').evaluate(root => root.scrollWidth <= root.clientWidth + 1
+      && [...root.querySelectorAll('.stat-picto-valeur')].every(row => row.scrollWidth <= row.clientWidth + 1)),
+    label + ': all five speed rows and the other themes fit without horizontal overflow');
+    await view.locator('.attack-submenu-umbra').screenshot({ path: `outputs/codex-attacks-tests/grouped-stats-${label}.png` });
   }
   await touchPage.close();
   assert.deepEqual(errors, [], 'No browser runtime errors');

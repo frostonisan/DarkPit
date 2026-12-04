@@ -9836,7 +9836,7 @@ display: -webkit-box;
 .section-content.attaques .attack-details {
   border: 0;
   margin-top: 0;
-  padding: 0 0 12px;
+  padding: 0 0 4px;
 }
 
 .section-content.attaques .attack-details .attack-loot-name {
@@ -9868,9 +9868,12 @@ display: -webkit-box;
 }
 .section-content.attaques .attack-heading .attack-enabled-control { flex-shrink: 0; margin: 0; }
 .section-content.attaques .attack-details--codex .attack-text-container {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(110px, .75fr); gap: 6px 16px;
-  grid-template-rows: minmax(28px, auto) minmax(28px, auto) minmax(36px, auto) minmax(56px, auto);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px;
+  grid-template-rows: repeat(2, minmax(28px, auto));
   align-content: start;
+}
+.section-content.attaques .attack-details--codex .attack-text-container:has(> .attack-rate-preview:not([hidden])) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(110px, .75fr);
 }
 .section-content.attaques .attack-text-container > .attack-attribute-row {
   margin: 0; padding: 2px 0; min-width: 0; box-sizing: border-box;
@@ -9880,13 +9883,15 @@ display: -webkit-box;
 .section-content.attaques .attack-text-container > .attack-attribute-row:nth-child(4) { grid-column: 2; grid-row: 2; }
 .section-content.attaques .attack-text-container > :not(.attack-attribute-row) { grid-column: 1 / -1; }
 .section-content.attaques .attack-text-container > .attack-nature-distribution {
-  grid-row: 3; margin: 0; font-size: 12px; line-height: 1.4;
+  margin: 0; font-size: 12px; line-height: 1.4;
 }
 .section-content.attaques .attack-text-container > .attack-description-wrapper {
-  grid-row: 4; min-height: 56px; padding-top: 8px; box-sizing: border-box;
+  padding-top: 6px; box-sizing: border-box;
   border-top: 1px solid var(--codex-attack-line);
 }
-.section-content.attaques .attack-text-container > .attack-effects-list { grid-row: 5; }
+.section-content.attaques .attack-text-container > .attack-effects-list:empty { display: none; }
+.section-content.attaques .attack-effects-list > .effect-description { margin-block: 0; }
+.section-content.attaques .attack-effects-list > .effect-description + .effect-description { margin-top: 6px; }
 
 .section-content.attaques .attack-details--codex .attack-text-container .attack-role-value {
   color: var(--attack-function-color) !important;
@@ -9933,11 +9938,15 @@ display: -webkit-box;
 .section-content.attaques .attack-details--codex .attack-details-colomne,
 .section-content.attaques .attack-details-multi > .attack-details--codex .attack-details-colomne {
   display: grid;
-  grid-template-columns: minmax(230px, 28%) minmax(0, 1fr);
+  grid-template-columns: var(--attack-illustration-column, clamp(230px, 25%, 280px)) minmax(0, 1fr);
   align-items: start;
-  gap: 12px 26px;
+  gap: 10px 18px;
   margin: auto;
   width: 100%;
+}
+
+.section-content.attaques .attack-details--codex .attack-details-colomne:has(> .attack-image-container--picker) {
+  --attack-illustration-column: minmax(230px, 28%);
 }
 
 .section-content.attaques .attack-details--codex .attack-details-colomne > .attack-image-container,
@@ -10019,9 +10028,9 @@ display: -webkit-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   width: 100%;
-  margin-top: 10px;
+  margin-top: 8px;
   padding-top: 0;
   box-sizing: border-box;
   border-top: 0;
@@ -10276,13 +10285,10 @@ display: -webkit-box;
 }
 
 @container (max-width: 850px) {
-  .section-content.attaques .attack-details--codex .attack-text-container {
+  .section-content.attaques .attack-details--codex .attack-text-container,
+  .section-content.attaques .attack-details--codex .attack-text-container:has(> .attack-rate-preview:not([hidden])) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(28px, auto) minmax(28px, auto) minmax(36px, auto) minmax(36px, auto) minmax(56px, auto);
   }
-  .section-content.attaques .attack-text-container > .attack-nature-distribution { grid-row: 4; }
-  .section-content.attaques .attack-text-container > .attack-description-wrapper { grid-row: 5; }
-  .section-content.attaques .attack-text-container > .attack-effects-list { grid-row: 6; }
   .section-content.attaques .attack-details--codex .attack-rate-preview {
     grid-column: 1 / -1; grid-row: 3; justify-self: end; min-height: 36px;
   }

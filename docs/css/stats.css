@@ -3328,7 +3328,9 @@ width: 15px;
   border-bottom-color: var(--codex-attack-gold);
   color: var(--codex-attack-ink);
 }
-.attack-applied-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 2px 18px; }
+.attack-applied-stats { display: block; columns: 260px; column-gap: 18px; column-rule: 1px solid var(--codex-attack-line, #79613440); }
+.attack-applied-stat-group { display: grid; gap: 2px; min-width: 0; margin-bottom: 12px; break-inside: avoid; }
+.attack-applied-stats > .attack-umbra-empty { display: block; column-span: all; }
 .attack-applied-stats .stat-container { margin: 0; min-width: 0; }
 .attack-applied-stats .stat-picto-valeur { display: grid; grid-template-columns: 20px minmax(0, 1fr) max-content; align-items: center; gap: 6px; width: 100%; min-height: 22px; margin: 0; }
 .attack-applied-stats .stat-picto-valeur > .picto-stat { width: 20px; height: 20px; margin: 0; transform: none; background-size: contain; }
@@ -4473,8 +4475,8 @@ width: 22px;
 }
 
 .section-content.attaques .attack-submenu-umbra {
-  margin-top: 12px;
-  padding: 12px 0 8px;
+  margin-top: 6px;
+  padding: 6px 0 8px;
   border-top: 1px solid var(--codex-attack-line);
 }
 
@@ -4482,32 +4484,6 @@ width: 22px;
   border: 0;
   padding: 0;
   container: attack-contributions / inline-size;
-}
-
-/* Match the existing 260px auto-fit tracks and 18px gaps, up to the
- * five columns that fit in the 1536px logical viewport. No outside border. */
-.attack-submenu-umbra .attack-applied-stats > .stat-container::before {
-  content: "";
-  display: none;
-  position: absolute;
-  inset-block: -1px;
-  left: -9px;
-  width: 1px;
-  background: var(--codex-attack-line);
-  pointer-events: none;
-}
-
-@container attack-contributions (538px <= width < 816px) {
-  .attack-submenu-umbra .attack-applied-stats > .stat-container:not(:nth-child(2n + 1))::before { display: block; }
-}
-@container attack-contributions (816px <= width < 1094px) {
-  .attack-submenu-umbra .attack-applied-stats > .stat-container:not(:nth-child(3n + 1))::before { display: block; }
-}
-@container attack-contributions (1094px <= width < 1372px) {
-  .attack-submenu-umbra .attack-applied-stats > .stat-container:not(:nth-child(4n + 1))::before { display: block; }
-}
-@container attack-contributions (width >= 1372px) {
-  .attack-submenu-umbra .attack-applied-stats > .stat-container:not(:nth-child(5n + 1))::before { display: block; }
 }
 
 .section-content.attaques .attack-submenu-umbra .attack-umbra-content:not([hidden]) {

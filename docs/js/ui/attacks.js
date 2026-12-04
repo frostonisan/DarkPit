@@ -2206,6 +2206,16 @@ function createAttackNatureSignature(entity, attack) {
 
 let attackContributionMode = 'umbra';
 
+// Presentation order only; the engine supplies the applicable entries and values.
+const ATTACK_STAT_GROUPS = [
+  ['speed', 'Vitesse', ['attackCooldownReduc', 'attackPreparationReduc', 'attackExecutionReduc', 'attackRecoveryReduc', 'attackProjectileSpeed']],
+  ['damage', 'Dégâts', ['physicalDamage', 'magicalDamage', 'piercingDamage', 'cognitiveExplosion']],
+  ['accuracy', 'Précision et pénétration', ['precision', 'bullsEye', 'physicalPen', 'magicalPen']],
+  ['critical', 'Critiques', ['criticalChance', 'criticalDamage']],
+  ['execution', 'Exécution', ['bloodFuryExecutionChance', 'bloodFuryExecutionDamage', 'bloodFuryTargetThreshold']],
+  ['life', 'Vol de vie', ['bloodThirsty']],
+];
+
 function createAttackUmbraPanel(entity, attack, options = {}) {
   const panel = document.createElement('div');
   panel.className = 'attack-umbra-panel';
@@ -2230,12 +2240,24 @@ function createAttackUmbraPanel(entity, attack, options = {}) {
     if (mode === 'stats' && !statistics) {
       statistics = document.createElement('div');
       statistics.className = 'attack-applied-stats codex-attack-stat-block';
-      for (const entry of getAttackAppliedStats(entity, attack)) {
-        const row = createFullStatDom({ stat: entry.key, label: entry.name, entite: entry.view,
-          value: entry.unit ? '${value}' + entry.unit : undefined });
-        row.dataset.autonomousHelper = 'true';
-        bindHelperEntity(row, entry.view);
-        statistics.append(row);
+      const entries = new Map(getAttackAppliedStats(entity, attack).map(entry => [entry.key, entry]));
+      for (const [key, label, keys] of [...ATTACK_STAT_GROUPS, ['other', 'Autres apports', [...entries.keys()]]]) {
+        const group = document.createElement('div');
+        group.className = 'attack-applied-stat-group';
+        group.dataset.statGroup = key;
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', label);
+        for (const stat of keys) {
+          const entry = entries.get(stat);
+          if (!entry) continue;
+          const row = createFullStatDom({ stat: entry.key, label: entry.name, entite: entry.view,
+            value: entry.unit ? '${value}' + entry.unit : undefined });
+          row.dataset.autonomousHelper = 'true';
+          bindHelperEntity(row, entry.view);
+          group.append(row);
+          entries.delete(stat);
+        }
+        if (group.childElementCount) statistics.append(group);
       }
       if (!statistics.childElementCount) {
         const empty = document.createElement('small');
