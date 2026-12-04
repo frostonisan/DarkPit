@@ -4367,6 +4367,9 @@ width: 15px;
 .attack-property-sheet .attack-critical-details summary:focus-visible { outline: 1px solid var(--property-bright); outline-offset: 3px; }
 .attack-property-sheet .attack-critical-details[open] summary { border-bottom: 1px solid var(--property-line); }
 .attack-property-sheet .attack-nature-signature { padding: 10px 0; border: 0; }
+.attack-property-sheet .attack-nature-signature.inerte { color: #e4dfd5; line-height: 1.5; }
+.attack-property-sheet .attack-nature-signature.inerte > .picto-stat { filter: brightness(1.9); }
+.section-attaques .attack-rate-value.inerte { color: #e4dfd5; }
 .attack-property-sheet .attack-nature-signature + .attack-nature-signature { border-top: 1px solid var(--property-line); }
 .attack-property-sheet .attack-nature-signature strong { color: var(--property-bright); font-size: 13px; }
 

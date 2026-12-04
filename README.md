@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.93.51-dev — 4 décembre 2026
+## Version actuelle : 0.93.52-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### DPS total et lecture des attaques — 0.93.52-dev — 4 décembre 2026
+
+Le DPS précède la vitesse d’attaque sur une ligne juste au-dessus des timers.
+Venin et Incinération affichent un DPS total : impact direct, poison et brûlure,
+avec les paramètres actuels des effets. L’estimation utilise une cadence moyenne
+d’impact et respecte rafraîchissement, cumul, décroissance et extinction ; le helper
+détaille les contributions et les hypothèses. Les calculs du combat restent inchangés.
+Les deux textes d’effet de nature des attaques inertes sont éclaircis.
 
 ### Helpers : fondus et remise à zéro — 0.93.51-dev — 4 décembre 2026
 

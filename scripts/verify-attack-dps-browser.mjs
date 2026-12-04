@@ -130,7 +130,8 @@ try {
       missingRange: getAttackResolutionFlags({ ...melee, attackRange: undefined }),
       explicitRange: getAttackResolutionFlags({ ...melee, attackRange: ['range'] }),
       excluded: ['Venin', 'Incinération', 'Soin', 'Lancé de jarret', 'Profanation']
-        .map(name => ({ name, calculation: calculateDirectAttackDps(catalog(name), catalogEntity), visible: Boolean(display(name)) })),
+        .map(name => ({ name, calculation: calculateDirectAttackDps(catalog(name), catalogEntity),
+          visible: Boolean(display(name)), helper: display(name)?.dataset.helperText })),
     };
   });
   assert.equal(result.direct.expectedDamage, result.directPreview, 'DPS uses the combat damage preview');
@@ -202,8 +203,49 @@ try {
     && result.shown.helper?.includes('Dégâts par seconde bruts estimés')
     && !result.shown.helper?.includes('100 cycles') && result.shown.hover === 'true',
   'Codex displays compact DPS with a player explanation, without admin calculations');
-  assert.ok(result.excluded.every(entry => entry.calculation === null && !entry.visible),
+  assert.ok(result.excluded.every(entry => entry.calculation === null && entry.visible === ['Venin', 'Incinération'].includes(entry.name)),
     JSON.stringify(result.excluded));
+  assert.ok(result.excluded.filter(entry => entry.visible).every(entry => entry.helper.includes('DPS total, effets inclus')
+    && entry.helper.includes('cadence moyenne')), 'Periodic DPS explains its contributions and approximation');
+  const periodic = await page.evaluate(async () => {
+    const { calculateAttackDps, createAttackStatView } = await import('/js/combat/statistics.js');
+    const { previewAttackEffects } = await import('/js/combat/effectParameters.js');
+    const owner = { id: 990300, stats: { physicalDamage: 0, magicalDamage: 0, piercingDamage: 0,
+      speed: 1000, criticalChance: 0, criticalPower: 0, ambidextry: 0, agility: 0, strength: 0 } };
+    const attack = { combatFunction: 'Attaquant', attackTarget: ['enemy'], attackRange: ['melee'],
+      attacknature: ['physicalDamage'], physicalRatio: 0, magicalRatio: 0, piercingRatio: 0,
+      preparationTime: 0, executionTime: 200, recoveryTime: 0, cooldown: 6000, effets: ['poison'],
+      effectOverrides: { poison: { effectDot: 15, effectDuration: 5, effectTickInterval: 1,
+        effectPhysicalRatio: 0, effectMagicalRatio: 0 } } };
+    const rate = (spell, entity = owner) => calculateAttackDps(spell, entity, previewAttackEffects(spell, createAttackStatView(entity, spell)));
+    const burning = { ...attack, effets: ['brulure'], effectOverrides: { brulure: { effectDot: 5, effectStack: 5 } } };
+    const saved = JSON.stringify({ owner, attack });
+    const random = Math.random;
+    let unchanged;
+    try {
+      Math.random = () => { throw Error('Total DPS must not roll combat randomness'); };
+      for (let i = 0; i < 10; i++) rate(attack);
+      unchanged = JSON.stringify({ owner, attack }) === saved;
+    } finally { Math.random = random; }
+    return { slow: rate(attack), refreshed: rate({ ...attack, cooldown: 2000 }),
+      stronger: rate({ ...attack, effectOverrides: { poison: { ...attack.effectOverrides.poison, effectDot: 30 } } }),
+      power: rate({ ...attack, effectOverrides: { poison: { ...attack.effectOverrides.poison, effectPhysicalRatio: 1 } } },
+        { ...owner, stats: { ...owner.stats, physicalDamage: 7 } }),
+      burnFast: rate({ ...burning, cooldown: 2000 }), burnExpired: rate({ ...burning, cooldown: 20000 }),
+      burnCap: rate({ ...burning, cooldown: 2000, effectOverrides: { brulure: { effectDot: 5, effectStack: 1 } } }),
+      combined: rate({ ...attack, effets: ['poison', 'brulure'], cooldown: 2000,
+        effectOverrides: { ...attack.effectOverrides, ...burning.effectOverrides } }), unchanged };
+  });
+  assert.equal(periodic.slow.directDps, 0);
+  assert.equal(periodic.slow.dps, 2.5, '15 poison damage every six seconds remains visible with no direct damage');
+  assert.equal(periodic.refreshed.dps, 3, 'Refreshing poison does not stack copies of its damage');
+  assert.equal(periodic.stronger.dps, 5, 'Effect overrides are reflected immediately');
+  assert.equal(periodic.power.dps, 22 / 6, 'Poison uses current source statistics');
+  assert.equal(periodic.burnFast.dps, 24.5, 'Burn builds to five contributions over the projected applications');
+  assert.equal(periodic.burnExpired.dps, 1.75, 'Burn includes maintenance, decay and extinction between slow applications');
+  assert.equal(periodic.burnCap.dps, 5, 'Burn respects its per-source cap');
+  assert.equal(periodic.combined.dps, 27.5, 'Poison and burn both contribute without counting the direct hit twice');
+  assert.ok(periodic.unchanged, 'Total DPS reads do not mutate attack or owner');
   const healingReports = await page.evaluate(async () => {
     const calc = await import("/js/combat/statistics.js");
     const { attackDetails } = await import('/js/data/attackList.js');

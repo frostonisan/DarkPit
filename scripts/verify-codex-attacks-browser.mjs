@@ -337,8 +337,8 @@ try {
       const phaseRow = card.querySelector('.attack-more-details-reveal');
       const separator = card.querySelector('.attack-timing-separator');
       check(total.parentElement === summary
-        && summary.nextElementSibling.matches('.attack-description-wrapper')
-        && summary.getBoundingClientRect().top >= Math.max(...[...card.querySelectorAll('.attack-attribute-row')].map(row => row.getBoundingClientRect().bottom)) - 1
+        && summary.nextElementSibling === phaseRow
+        && summary.getBoundingClientRect().top >= card.querySelector('.attack-text-container').getBoundingClientRect().bottom - 1
         && total.getBoundingClientRect().bottom <= phaseRow.getBoundingClientRect().top + 1
         && getComputedStyle(total.querySelector('.attack-speed-icon')).backgroundImage.includes('picto-attackspeed.svg')
         && separator.getBoundingClientRect().width > 0
@@ -346,7 +346,7 @@ try {
         && [...card.querySelectorAll('.attack-timing-step + .attack-timing-step')].every(node => {
           const arrow = getComputedStyle(node, '::before');
           return arrow.height === getComputedStyle(separator).height && arrow.clipPath !== 'none' && arrow.transform !== 'none';
-        }), 'Attack speed uses its pictogram beneath the attributes; cooldown and phase arrows keep their shared height');
+        }), 'Attack speed uses its pictogram immediately above the timers; cooldown and phase arrows keep their shared height');
       const phases = [...card.querySelectorAll('.attack-timing-step')]
         .filter(node => !isRange || !node.classList.contains('attack-timing-step--last'));
       const effective = phases.reduce((sum, node) => sum + JSON.parse(node.dataset.timingDetail).effectiveMs, 0);
@@ -692,7 +692,7 @@ try {
         `${label}: changing nature and essence count retains image and metadata anchors ${JSON.stringify({ before: stableAttackLayout, after: currentLayout })}`);
       stableAttackLayout = currentLayout;
       const description = rect(card.querySelector('.attack-description-wrapper'));
-      const precedingBottom = rect(card.querySelector('.attack-performance-summary')).bottom;
+      const precedingBottom = Math.max(...[...card.querySelectorAll('.attack-attribute-row, .attack-nature-distribution')].map(row => rect(row).bottom));
       const scale = origin.width / card.offsetWidth;
       check(description.top >= precedingBottom - 1 && description.top - precedingBottom <= 8 * scale,
         `${label}: description follows the present metadata without a reserved empty row`);
@@ -1076,8 +1076,9 @@ try {
         columns: Math.abs(role.top - range.top) < 1 && Math.abs(target.top - nature.top) < 1 && range.left > role.left,
         separator: getComputedStyle(rows[0]).borderRightWidth,
         activation: control.left >= title.right && Math.abs((control.top + control.bottom - title.top - title.bottom) / 2) < 1,
-        sharedSummary: speed.top >= Math.max(target.bottom, nature.bottom) - 1
-          && rate.left >= speed.right && Math.abs((speed.top + speed.bottom - rate.top - rate.bottom) / 2) < 1,
+        sharedSummary: rate.top >= rect(card.querySelector('.attack-text-container')).bottom - 1
+          && speed.left >= rate.right && Math.abs((speed.top + speed.bottom - rate.top - rate.bottom) / 2) < 1
+          && card.querySelector('.attack-performance-summary').nextElementSibling.matches('.attack-more-details-reveal'),
         overflow: card.scrollWidth - card.clientWidth,
       };
     });
@@ -1222,11 +1223,11 @@ try {
       const description = root.querySelector('.attack-description-wrapper');
       const summary = root.querySelector('.attack-performance-summary');
       const attributes = [...root.querySelectorAll('.attack-attribute-row')];
-      const descriptionGap = top(description) - top(summary) - summary.offsetHeight;
-      const summaryGap = top(summary) - Math.max(...attributes.map(row => top(row) + row.offsetHeight));
+      const descriptionGap = top(description) - Math.max(...attributes.map(row => top(row) + row.offsetHeight));
       const effects = root.querySelector('.attack-effects-list');
-      const timings = root.querySelector('.attack-timing-settings-row');
-      return { descriptionGap, summaryGap, timingGap: top(timings) - top(effects) - effects.offsetHeight,
+      const summaryGap = top(summary) - top(effects) - effects.offsetHeight;
+      const timings = root.querySelector('.attack-more-details-reveal');
+      return { descriptionGap, summaryGap, timingGap: top(timings) - top(summary) - summary.offsetHeight,
         columns: getComputedStyle(root.querySelector('.attack-text-container')).gridTemplateColumns.split(' ').length,
         overflow: root.scrollWidth - root.clientWidth,
         rate: Boolean(root.querySelector('.attack-rate-preview:not([hidden])')) };
@@ -1257,6 +1258,7 @@ try {
       const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
       const owner = enrichEntityStats({ id: 777030, name: 'Altérations', side: 'A', type: 'sbire', level: 1,
         attacks: ['venin'], baseStats: { HP: 100, will: 1 }, stuff: {} });
+      for (const attack of owner.attackDetails) { attack.essenceSlots = []; attack.attacknature = []; }
       entites.splice(0, entites.length, owner);
       window.selectedArmyA = [owner];
       const host = document.querySelector('#game-windows .Game-UI');
@@ -1288,6 +1290,20 @@ try {
     assert.ok(frame.loaded && frame.first && frame.width === 24 && frame.height === 24 && frame.border === '1px'
       && frame.color === '#9be83c' && frame.correctSource, label + ': Poison has its small framed artwork before the name');
     assert.ok(await poison.evaluate(row => row.scrollWidth <= row.clientWidth + 1), label + ': effect description fits');
+    const total = await view.locator('.attack-details--codex').evaluate(card => {
+      const summary = card.querySelector('.attack-performance-summary');
+      return { dps: summary.querySelector('.attack-dps-value')?.textContent,
+        color: getComputedStyle(summary.querySelector('.attack-dps-value')).color,
+        order: [...summary.children].map(node => node.className),
+        aboveTimers: summary.nextElementSibling.matches('.attack-more-details-reveal') };
+    });
+    assert.ok(Number(total.dps?.replace(',', '.')) > 0 && total.order[0].includes('attack-dps-preview')
+      && total.order[1] === 'attack-speed-summary' && total.aboveTimers && total.color === 'rgb(228, 223, 213)',
+      label + ': Venin displays readable total DPS before speed above the timers');
+    const inertRows = view.locator('.attack-property-sheet .attack-nature-signature.inerte');
+    assert.equal(await inertRows.count(), 2);
+    assert.ok(await inertRows.evaluateAll(rows => rows.every(row => getComputedStyle(row).color === 'rgb(228, 223, 213)'
+      && getComputedStyle(row).opacity === '1')), label + ': both inert nature effects have opaque, readable text');
     await poison.scrollIntoViewIfNeeded();
     await view.screenshot({ path: `outputs/codex-attacks-tests/venin-effects-${label}.png` });
     if (label === 'desktop') await view.locator('.attack-sheet').screenshot({ path: 'outputs/codex-attacks-tests/venin-effect-sheet.png' });

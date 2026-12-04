@@ -51,7 +51,7 @@ import {
   getAttackResonance,
 } from "../combat/attackResolution.js";
 import {
-  createAttackStatView, getAttackPurity, calculateAttackDamagePreview, calculateDirectAttackDps,
+  createAttackStatView, getAttackPurity, calculateAttackDamagePreview, calculateAttackDps,
   calculateDirectAttackHps, calculateProfanationSummonLevel, getFinalAttackProjectileSpeed, getEffectiveAttackTimings,
   calculateCritTotalChance, calculateCritDamageBonus, getRangePenaltyDetails, totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi,
   calculateMeleeExecBonus, getAttackUmbraAccess, getAttackAppliedStats
@@ -485,7 +485,8 @@ function attackNameWithMastery(attack) {
 
 function createAttackRatePreview(attack, owner) {
   const isHealing = attack.combatFunction === 'Support';
-  const calculate = isHealing ? calculateDirectAttackHps : calculateDirectAttackDps;
+  const calculate = isHealing ? calculateDirectAttackHps : (currentAttack, currentOwner) =>
+    calculateAttackDps(currentAttack, currentOwner, previewAttackEffects(currentAttack, createAttackStatView(currentOwner, currentAttack)));
   const key = isHealing ? 'hps' : 'dps';
   const title = isHealing ? 'HPS théorique' : 'DPS';
   const format = value => Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
@@ -808,12 +809,10 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
       bindAttackAttributeHelper(speed, 'attackCycleSpeed', HELPER_TEXT.attackCycleSpeed(isRangeAttack), entity, attack);
       const summary = document.createElement('div');
       summary.className = 'attack-performance-summary';
-      summary.append(speed);
       const rate = createAttackRatePreview(attack, owner);
       if (rate) summary.append(rate);
-      const description = attackMoreDetails.querySelector('.attack-text-container');
-      description.insertBefore(summary, description.querySelector('.attack-description-wrapper'));
-      timingSettingsRow.append(attackMoreDetailsReveal);
+      summary.append(speed);
+      timingSettingsRow.append(summary, attackMoreDetailsReveal);
       attackMoreDetails.appendChild(timingSettingsRow);
       const adminControls = attackMoreDetails.querySelector('.admin-attack-card-controls');
       if (adminControls) attackMoreDetails.appendChild(adminControls);

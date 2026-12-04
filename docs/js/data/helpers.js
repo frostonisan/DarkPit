@@ -2335,7 +2335,9 @@ return `<strong>Niveau de maîtrise ${progress.level}</strong><br>`
 
 export function buildAttackRateHelper({ isHealing, title, rate, format, admin = false }) {
     const playerExplanation = `<strong>DPS : Dégâts par seconde bruts estimés</strong><br><br>Ce montant est théorique et ne tient pas compte des résistances de la cible.<br><br>Il estime les dégâts moyens de cette attaque utilisée en continu, avec les statistiques actuelles de l'entité, son rythme d'attaque, ses critiques et ses effets supplémentaires possibles. Les coups sont supposés toucher ; les bonus dépendant de la cible ne sont pas inclus.`;
-    if (!isHealing && !admin) return playerExplanation;
+    const effectExplanation = !isHealing && rate.periodicEffects?.length
+      ? `<br><br><strong>DPS total, effets inclus</strong><br>Impacts : ${format(rate.directDps)} DPS. ${rate.periodicEffects.map(effect => `${escapeEssenceHTML(effect.label)} : ${format(effect.perSecond)} DPS`).join(' ; ')}.<br>Effets sur une cible unique, estimés sur ${rate.projectedCycles} applications à cadence moyenne. Le rafraîchissement du poison, le plafond de cumul et la décroissance de la brûlure sont inclus. Les résistances et les protections de la cible sont exclues.` : '';
+    if (!isHealing && !admin) return playerExplanation + effectExplanation;
     const convention = isHealing
       ? 'Capacité utilisée seule, en boucle, sur une cible alliée vivante toujours suffisamment blessée. Tous les impacts sont supposés réussir, sans sursoin.'
       : 'Sans défense ni esquive de la cible. Les impacts sont supposés atteindre une cible valide.';
@@ -2348,7 +2350,7 @@ export function buildAttackRateHelper({ isHealing, title, rate, format, admin = 
       }
     }
 
-return isHealing ? html : `${playerExplanation}<br><br><div class="attack-rate-technical"><strong>Détail technique (admin)</strong><br>${html}</div>`;
+return isHealing ? html : `${playerExplanation}${effectExplanation}<br><br><div class="attack-rate-technical"><strong>Détail technique (admin)</strong><br>${html}</div>`;
 }
 
 export function buildAttackPurityHelper(level) {

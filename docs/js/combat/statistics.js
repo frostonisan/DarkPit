@@ -51,6 +51,7 @@ import { animateAstrality, animateMysticism, animateOccultism } from "../renderi
 import { battleLogs } from "./journal.js";
 
 import { attackEffects } from "../data/attackEffects.js";
+import { burnRules, feedBurn, decayBurn, burnPower } from './effectRules.js';
 
 // Attack stat contributions and essence affinity.
 const projectedAttack = Symbol('projected-attack');
@@ -1190,14 +1191,15 @@ const totalRecoveryReduc = clampPercent(
   };
 }
 
-function isDirectAttackRateEligible(attack, entity, combatFunction) {
+function isDirectAttackRateEligible(attack, entity, combatFunction, includePeriodic = false) {
   if (!entity || !attack || attack.combatFunction !== combatFunction) return false;
   const targets = normArr(attack?.attackTarget);
   const flags = getAttackResolutionFlags(attack);
   const effects = normArr(attack?.effets);
   const hasExcludedEffect = effects.some(name => {
     const effect = attackEffects.find(entry => entry.effectName === name);
-    return !effect || (Number(effect.effectDot) > 0 && Number(effect.effectDuration) > 0)
+    return !effect || (Number(effect.effectDot) > 0 && Number(effect.effectDuration) > 0
+        && !(includePeriodic && ['poison', 'brulure'].includes(name)))
       || Boolean(effect.summonType || effect.effectSummon)
       || (combatFunction === 'Support' && !['none', 'heal'].includes(name));
   });
@@ -1469,6 +1471,91 @@ export function calculateDirectAttackDps(attack, entity) {
   const rate = calculateDirectAttackRate(attack, entity);
   return rate && { ...rate, dps: rate.perSecond, damagePerMinute: rate.perMinute,
     expectedDamage: rate.expectedAmount, directDamage: rate.directAmount, procDamage: rate.procAmount };
+}
+
+// UI-only projection: 100 applications at the mean successful-impact cadence.
+// State is local to this read; ticks are integrated in batches, never scheduled.
+// Reuse the combat burn quotas/decay and resolved effect parameters.
+function projectPeriodicAttackRate(effect, view, interval, cycles) {
+  if (!(interval > 0) || !Number.isFinite(interval)) return 0;
+  const duration = effect.effectDuration * 1000, tick = effect.effectTickInterval * 1000;
+  if (!(duration > 0 && tick > 0) || ![duration, tick, effect.effectDot].every(Number.isFinite)) return 0;
+  const burning = effect.effectName === 'brulure';
+  const rules = burning ? { ...burnRules() } : null;
+  const poisonPower = burning ? 0 : effect.effectDot
+    + Math.ceil(getSafe(view, 'physicalDamage', 0) * effect.effectPhysicalRatio)
+    + Math.ceil(getSafe(view, 'magicalDamage', 0) * effect.effectMagicalRatio);
+  let state = null, damage = 0;
+  const advance = until => {
+    if (!state) return;
+    if (burning) {
+      let decays = 0;
+      while (state && state.expiresAt <= until) {
+        // Guard malformed/extreme configurations without returning a partial estimate.
+        if (++decays > 256) { damage = NaN; state = null; return; }
+        burnTicks(state.expiresAt);
+        if (!decayBurn(state, rules)) state = null;
+      }
+      if (state) burnTicks(until);
+    } else {
+      const end = Math.min(until, state.expiresAt);
+      const ticks = Math.max(0, Math.floor((end - state.nextTickAt) / tick + 1e-9) + 1);
+      const expiry = state.expiresAt <= until;
+      if (!ticks && !expiry) return;
+      const accruedAt = expiry ? end : state.nextTickAt + (ticks - 1) * tick;
+      state.pending += (accruedAt - state.accruedAt) / duration * poisonPower;
+      const dealt = Math.floor(state.pending + 1e-9);
+      damage += dealt; state.pending -= dealt;
+      state.accruedAt = accruedAt;
+      state.nextTickAt += ticks * tick;
+      if (expiry) state = null;
+    }
+  };
+  const burnTicks = until => {
+    const ticks = Math.max(0, Math.floor((until - state.nextTickAt) / tick + 1e-9) + 1);
+    state.pending += ticks * burnPower(state);
+    const dealt = Math.floor(state.pending + 1e-9);
+    damage += dealt; state.pending -= dealt;
+    state.nextTickAt += ticks * tick;
+  };
+  for (let index = 0; index < cycles; index++) {
+    const now = index * interval;
+    advance(now);
+    if (!Number.isFinite(damage)) return NaN;
+    if (burning) {
+      state ||= { sources: {}, nextTickAt: now + tick, pending: 0 };
+      feedBurn(state, { ...effect, provenance: 'preview' }, 'preview', now, rules);
+    } else {
+      const previous = state;
+      state = { expiresAt: now + duration, nextTickAt: previous?.nextTickAt ?? now + tick,
+        accruedAt: now, pending: previous && effect.applicationMode !== 'replace'
+          ? previous.pending + (now - previous.accruedAt) / duration * poisonPower : 0 };
+    }
+  }
+  advance(cycles * interval);
+  return damage * 1000 / (cycles * interval);
+}
+
+// Effects are evaluated by the caller through previewAttackEffects, using the attack stat view.
+export function calculateAttackDps(attack, entity, effects) {
+  if (!Array.isArray(effects)) return null;
+  if (!isDirectAttackRateEligible(attack, entity, 'Attaquant', true)) return null;
+  const direct = calculateDirectAttackRate(attack, entity);
+  if (!direct) return null;
+  const view = createAttackStatView(entity, attack);
+  const applications = (direct.range === 'melee' ? 1 : 1 - direct.brokenChance)
+    + direct.expectedProcs / direct.projectedCycles;
+  const periodicEffects = effects
+    .filter(effect => ['poison', 'brulure'].includes(effect.effectName))
+    .map(effect => ({ name: effect.effectName, label: effect.effectDisplay,
+      perSecond: projectPeriodicAttackRate(effect, view, direct.expectedCycle / applications, direct.projectedCycles) }));
+  const periodicDps = periodicEffects.reduce((sum, effect) => sum + effect.perSecond, 0);
+  if (!Number.isFinite(periodicDps)) return null;
+  const perSecond = direct.perSecond + periodicDps;
+  const expectedAmount = direct.expectedAmount + periodicDps * direct.expectedCycle / 1000;
+  return { ...direct, perSecond, dps: perSecond, perMinute: perSecond * 60, damagePerMinute: perSecond * 60,
+    expectedAmount, expectedDamage: expectedAmount, directDamage: direct.directAmount, procDamage: direct.procAmount,
+    directDps: direct.perSecond, periodicDps, periodicEffects };
 }
 
 export function calculateDirectAttackHps(attack, entity) {
