@@ -241,11 +241,11 @@ body.combat-paused:not(.combat-pause-absolute) .battle-actions > [data-order] { 
 #combat-pause-fx .pause-dim { position: absolute; inset: 0;
   background: radial-gradient(ellipse at center, #ffffff05 0%, #050a120d 44%, #03080e38 100%); }
 #combat-pause-fx .pause-edge { position: absolute; inset: 0;
-  background: linear-gradient(90deg, #02070fdb 0%, #0814228f 10%, #163a5438 22%, transparent 36%, transparent 64%, #163a5438 78%, #0814228f 90%, #02070fdb 100%); }
+  background: linear-gradient(90deg, #02070f70 0%, #08142240 8%, #163a541a 17%, transparent 27%, transparent 73%, #163a541a 83%, #08142240 92%, #02070f70 100%); }
 #combat-pause-fx .pause-breath { position: absolute; inset: 0;
   background: radial-gradient(ellipse 48% 36% at 50% 48%, #a0dcff0d, transparent 70%);
   animation: combat-pause-breath 6s ease-in-out infinite; }
-#combat-pause-fx .pause-mist { position: absolute; top: 0; bottom: 0; width: 31%; overflow: hidden; filter: saturate(1.03); }
+#combat-pause-fx .pause-mist { position: absolute; top: 0; bottom: 0; width: 25%; overflow: hidden; opacity: .55; filter: saturate(1.03); }
 #combat-pause-fx .pause-left { left: 0; }
 #combat-pause-fx .pause-right { right: 0; transform: scaleX(-1); }
 #combat-pause-fx .pause-glow { position: absolute; inset: 0;

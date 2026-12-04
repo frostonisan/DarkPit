@@ -160,12 +160,12 @@ function setCodexFocusedAttackKey(entite, attack) {
 }
 
 function getCodexSubstatMode() {
-  const mode = loadFromLocalStorage(CODEX_SUBSTAT_MODE_KEY, "stat");
-  return ["stat", "umbra"].includes(mode) ? mode : "stat";
+  const mode = loadFromLocalStorage(CODEX_SUBSTAT_MODE_KEY, "umbra");
+  return ["stat", "umbra"].includes(mode) ? mode : "umbra";
 }
 
 function setCodexSubstatMode(mode) {
-  if (!["stat", "umbra"].includes(mode)) mode = "stat";
+  if (!["stat", "umbra"].includes(mode)) mode = "umbra";
   saveToLocalStorage(CODEX_SUBSTAT_MODE_KEY, mode);
 }
 

@@ -728,6 +728,18 @@ if (section === "Informations") {
     const identity = document.createElement('div');
     identity.className = 'codex-profile-identity';
     heading.append(createCodexProfileHistory(entite), identity);
+    const portrait = document.createElement('div');
+    portrait.className = 'codex-profile-title-portrait portrait-container sbire';
+    const portraitImage = document.createElement('img');
+    portraitImage.className = `portrait-sprite side-${entite.side}`;
+    portraitImage.src = cachedResourceUrl(entite.portrait || './media/portrait/unknown.jpg');
+    portraitImage.alt = `Portrait de ${entite.name}`;
+    portraitImage.draggable = false;
+    const portraitFrame = document.createElement('div');
+    portraitFrame.className = `portrait-cadre sbire ${entite.side}`;
+    portraitFrame.setAttribute('aria-hidden', 'true');
+    portrait.append(portraitImage, portraitFrame);
+    heading.append(portrait);
     entityStatsDiv.appendChild(heading);
 
     const StatEntityInfos = document.createElement("div");
@@ -806,7 +818,7 @@ if (section === "Stats") {
     text: ""
   });
 
-  subStatToggle.append(statTab, umbraTab);
+  subStatToggle.append(umbraTab, statTab);
 
   const subStatContainer = document.createElement("div");
 subStatContainer.className = "codex-substat-container codex-substat-panel codex-substat-panel--umbra";

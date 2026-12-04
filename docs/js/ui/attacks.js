@@ -2320,7 +2320,6 @@ function createAttackUmbraList(entity, attack, { availableOnly = false } = {}) {
   const panel = document.createElement('div');
   panel.className = 'attack-umbra-content';
   const entries = getAttackUmbraAccess(entity, attack).filter(entry => entry.owned > 0);
-  const attackView = createAttackStatView(entity, attack);
   const availableEntries = entries.filter(entry => entry.usable);
   const unavailableEntries = entries.filter(entry => !entry.usable);
   if (!availableEntries.length && (!unavailableEntries.length || availableOnly)) {
@@ -2369,20 +2368,18 @@ function createAttackUmbraList(entity, attack, { availableOnly = false } = {}) {
       label.append(icon, document.createTextNode(entry.name));
       row.append(label);
 
-      const normalHelper = calculateStatsDisplay(entry.key, attackView)?.helpContent || '';
-      attachHelper(row, entry.key, `${normalHelper}${statSourcesHelper(entity, entry.key)}`, entity, attack);
-      if (!entry.compatible) {
-        // Read stock only when the helper opens, including after an inventory change.
-        // The callback belongs to this row and disappears with the attack view.
-        row.dataset.helperSuffix = '';
-        row._readHelperSuffix = () => {
+      attachHelper(row, `attackUmbraAccess-${entry.key}`, '<strong>Conditions d’activation</strong>', entity, attack);
+      // Resolve both access and inventory when opened; this callback belongs to
+      // the row, with no retained cache or periodic refresh outside the helper.
+      row.dataset.helperSuffix = '';
+      row._readHelperSuffix = () => {
           const owner = getBoundHelperEntity(row) || entity;
-          const stock = !entry.usable ? getAttackEssenceAvailabilityForSlot(owner, attack) : null;
-          return buildAttackUmbraCompatibilityHelper({ entry,
+          const currentEntry = getAttackUmbraAccess(owner, attack).find(item => item.key === entry.key) || entry;
+          const stock = getAttackEssenceAvailabilityForSlot(owner, attack);
+          return buildAttackUmbraCompatibilityHelper({ entry: currentEntry,
             available: (stock?.linked[entry.color] || 0) + (stock?.universal[entry.color] || 0),
             spriteClass: getEssenceItemDefinition(entry.color).spriteClass });
-        };
-      }
+      };
       list.append(row);
     }
 

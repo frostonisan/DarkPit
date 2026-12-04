@@ -1,5 +1,5 @@
 import { consumeEntityMovement, ensureMovementState } from "./deployment.js";
-import { bindTouchEntityDrag, cancelTouchEntityDrag } from './touchDrag.js';
+import { bindTouchDrag, cancelTouchDrag } from '../ui/touchDrag.js';
 import {
   updateRoleInDOM, updateMovementDisplay,
 } from "../rendering/hud.js";
@@ -376,7 +376,7 @@ droppableElements.forEach(element => {
 });
 
 export function restoreEntityDragAndDrop() {
-    cancelTouchEntityDrag();
+    cancelTouchDrag();
     document.querySelectorAll('.hex').forEach(DragnDrop);
     entityDragActive = false;
     if (lastHoveredHex) lastHoveredHex.classList.remove('hovered');
@@ -397,4 +397,4 @@ export function restoreEntityDragAndDrop() {
     });
 }
 
-bindTouchEntityDrag();
+bindTouchDrag();

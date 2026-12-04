@@ -57,6 +57,27 @@ import { applyCombatProfileView } from "../rendering/hud.js";
 
 let activeShop = null;
 
+const SHOP_DRAG_TYPE = 'application/x-game-shop-item';
+const SHOP_BUY_TARGET = '.shop-interface .seller-button, .inventory-interface .inventory-content, .codex-inventory .inventory-content';
+// Delegate to the current offer and the ordinary purchase transaction. Never
+// expose a shop ID as an owned-item payload before payment has succeeded.
+for (const type of ['dragover', 'drop']) document.addEventListener(type, event => {
+    const sourceId = event.dataTransfer?.getData(SHOP_DRAG_TYPE)
+        || (event.dataTransfer?.types?.includes(SHOP_DRAG_TYPE)
+            ? activeShop?.mosaic.querySelector('[data-shop-dragging]')?.closest('[data-item-id]')?.dataset.itemId : '');
+    if (!sourceId) return;
+    event.stopImmediatePropagation();
+    const target = event.target.closest?.(SHOP_BUY_TARGET);
+    const offer = activeShop?.mosaic.isConnected
+        && activeShop.mosaic.querySelector(`[data-item-id="${CSS.escape(sourceId)}"]:not([hidden])`);
+    if (!target || !offer || !getStageAccess().menusAllowed) return;
+    event.preventDefault();
+    if (type !== 'drop') { event.dataTransfer.dropEffect = 'copy'; return; }
+    const item = offer._shopEntity || getIngameItemById(sourceId);
+    if (item) BuyItems(item, sourceId);
+    endDragHelperCleanup();
+}, true);
+
 window.addEventListener('adminModeChanged', () => {
   if (activeShop?.mosaic.isConnected) {
     displayShopItems(activeShop.mosaic, activeShop.shopRight);
@@ -1547,6 +1568,19 @@ export function createAllItems(
     }
 
     itemWrapper.appendChild(image);
+    if (source === 'worldmap-shop') {
+        itemWrapper.draggable = true;
+        image.draggable = false;
+        itemWrapper.title = 'Glisser vers Acheter ou vers l’inventaire pour acheter';
+        itemWrapper.addEventListener('dragstart', event => {
+            if (!requireSafeMenuAccess()) { event.preventDefault(); return; }
+            event.dataTransfer.setData(SHOP_DRAG_TYPE, itemId);
+            event.dataTransfer.setData('text/plain', `SHOP:${itemId}`);
+            event.dataTransfer.effectAllowed = 'copy';
+            itemWrapper.dataset.shopDragging = 'true';
+        });
+        itemWrapper.addEventListener('dragend', () => { delete itemWrapper.dataset.shopDragging; });
+    }
     appendCollectorLootMark(itemWrapper, item);
 
     const caption = document.createElement('div');

@@ -397,7 +397,7 @@ opacity: 0.9;
 
 .entite-role-name.Support{color:#2844CE;}
 
-.target-role-img-container.Support .role-img{border: 3px double #2844CE;}
+.target-role-img-container.Support .role-img{border: 1px solid #2844CE;}
 
 .Attaquant .targetrole-img-hud{border: 3px outset rgb(208, 0, 0);}
 
@@ -486,7 +486,7 @@ opacity: 0.9;
 
 .attack-description .picto-stat{margin-top: -10px;}
 
-.focus-listing.Support .entite-role-detail-listing .entity-role-listing.target-zone {border: 5px double #2844CE;background-color: #2844CE26;}
+.focus-listing.Support .entite-role-detail-listing .entity-role-listing.target-zone {border: 1px solid #2844CE;background-color: #2844CE26;}
 
 .focus-listing.Support .entite-role-detail-listing .entity-role-listing.target-zone::before {background-image: url("../media/assets/ui/picto-target-support.svg");
    display: inline-block;
@@ -2226,7 +2226,7 @@ margin-right: 10px;
 }
 
 .stat-hover.essence-universal-hover {
-  border: 4px double rgba(255, 180, 0, 0.78);
+  border: 1px solid rgba(255, 180, 0, 0.78);
   box-shadow:
     0 0 18px rgba(0, 0, 0, 0.72),
     0 0 20px rgba(255, 180, 0, 0.16),
@@ -2234,7 +2234,7 @@ margin-right: 10px;
 }
 
 .stat-hover.essence-linked-hover {
-  border: 4px double rgba(192, 0, 255, 0.74);
+  border: 1px solid rgba(192, 0, 255, 0.74);
   box-shadow:
     0 0 18px rgba(0, 0, 0, 0.72),
     0 0 16px rgba(192, 0, 255, 0.12),

@@ -34,6 +34,7 @@ try {
     document.getElementById('game-container').append(grid);
     window.setup = async (kinds, stats = {}) => {
       G.StopGame({ preserveScene: true }); G.setOrderSide(null); G.resetBattleResolution();
+      document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(element => element.remove());
       document.querySelectorAll('.runaway-msg, .fade-to-black').forEach(element => element.remove());
       E.entites.length = 0; grid.innerHTML = '';
       for (const [i, kind] of kinds.entries()) {
@@ -149,6 +150,45 @@ try {
     return result;
   });
   assert.deepEqual(partialPlayerFlight, { fled: true, dead: true, message: true }, 'A death during the player order must not block the surviving ally’s escape');
+  await page.evaluate(async () => {
+    await setup(['offense', 'heal', 'offense'], { velocity: 100 });
+    C.createHeadUpInDom(E.entites[1].id);
+    G.restoreRunningBattle();
+    await O.attemptEffectRunaway(E.entites[1]);
+  });
+  await page.waitForTimeout(140);
+  await page.evaluate(async () => { await (await import('/js/combat/pause.js')).pauseCombat(); });
+  const departure = () => page.evaluate(() => {
+    const hud = document.getElementById('hudIngame_997711');
+    const sprite = document.getElementById('Animationsprite_997711');
+    const headsup = document.getElementById('headsup-container_997711');
+    return { hud: hud ? Number(getComputedStyle(hud).opacity) : null,
+      headsup: headsup ? Number(getComputedStyle(headsup).opacity) : null,
+      sprite: sprite ? Number(getComputedStyle(sprite).opacity) : null,
+      progress: sprite?.getAnimations().find(animation => animation.effect.getTiming().delay === 400)?.currentTime };
+  });
+  const heldDeparture = await departure();
+  assert.ok(heldDeparture.hud > 0 && heldDeparture.hud < 1, 'HUD fades before departure');
+  assert.ok(heldDeparture.headsup > 0 && heldDeparture.headsup < 1, 'Open heads-up display fades with the board HUD');
+  assert.equal(heldDeparture.sprite, 1, 'Entity stays visible during the HUD fade');
+  await page.waitForTimeout(500);
+  assert.deepEqual(await departure(), heldDeparture, 'Tactical pause freezes both phases of departure');
+  await page.screenshot({ path: resolve(output, 'hud-first-paused.png') });
+  await page.reload();
+  await page.evaluate(async () => { await (await import('/js/combat/pause.js')).restorePausedCombat(); });
+  const restoredDeparture = await departure();
+  assert.ok(Math.abs(restoredDeparture.hud - heldDeparture.hud) < .02, 'Reload restores HUD fade progress');
+  assert.ok(Math.abs(restoredDeparture.headsup - heldDeparture.headsup) < .02, 'Reload restores the open heads-up display fade');
+  assert.ok(Math.abs(restoredDeparture.progress - heldDeparture.progress) < 20, 'Reload preserves the pending departure delay');
+  await page.evaluate(async () => {
+    const pause = await import('/js/combat/pause.js');
+    await pause.resumeCombat({ automatic: true }); await pause.resumeCombat();
+  });
+  await page.waitForFunction(() => !document.getElementById('hudIngame_997711'));
+  assert.equal(await page.locator('#headsup-container_997711').count(), 0, 'Open heads-up display disappears before departure ends');
+  assert.equal(await page.locator('#Box_Entite_997711').count(), 1, 'HUD is removed while the entity is still leaving');
+  await page.waitForFunction(() => !document.getElementById('Box_Entite_997711'));
+  console.log('PASS: HUD-first departure, tactical pause, reload, resume and final removal.');
   assert.deepEqual(errors, []);
   console.log('PASS: last offensive death triggers retreat, correct solo/group messages, B leaves, A stays on the board, no world-map transition, stopped fights cannot flee later.');
 } finally { await browser.close(); await new Promise(done => server.close(done)); }

@@ -52,6 +52,10 @@ try {
     check([...codex.querySelectorAll('.codex-inner-menu')].map(node => node.textContent).join('|') === 'Profil|Attaques|Stats|Soul|Informations|Objets', 'Attack tab appears immediately after Profile, with Objets appended');
 
     codex.querySelector('.codex-profil').parentElement.click();
+    const titlePortrait = codex.querySelector('.codex-profile-heading .codex-profile-title-portrait');
+    check(titlePortrait?.querySelector('.portrait-cadre.sbire')
+      && titlePortrait.querySelector('img')?.getAttribute('src').endsWith(entity.portrait.replace(/^\.\//, '')),
+      'Profile heading includes the selected entity portrait in the existing minion frame');
     const profileEntityView = codex.querySelector(':scope > .codex-colomn-1 .codex-entity-view');
     let profileOverview = codex.querySelector('.section-content.profil .attack-readonly-overview');
     check(profileOverview?.querySelectorAll('.attack-details').length === 2
@@ -89,8 +93,10 @@ try {
     codex.querySelector('.codex-stat').parentElement.click();
     check(codex.querySelector(':scope > .codex-colomn-1 .codex-entity-view')
       && !codex.querySelector(':scope > .codex-colomn-1 .codex-colomn-5'), 'Stats retains the shared profile rail');
-    check([...codex.querySelectorAll('.codex-stats-tabs > [data-mode]')].map(tab => tab.dataset.mode).join('|') === 'stat|umbra',
-      'Stats exposes only Statistics and Umbras');
+    check([...codex.querySelectorAll('.codex-stats-tabs > [data-mode]')].map(tab => tab.dataset.mode).join('|') === 'umbra|stat',
+      'Stats puts Umbras before Statistics');
+    check(codex.querySelector('.codex-stats-tabs > [data-mode="umbra"]').getAttribute('aria-pressed') === 'true',
+      'Stats opens on Umbras by default');
     check(!codex.querySelector('.codex-stats-details, .codex-stats-detail-panel, .codex-substat-tab--details'),
       'The removed Details view is not built or hidden in the page');
 
@@ -125,15 +131,14 @@ try {
       && !attributeHelperTexts[2].includes('Prismatique')
       && attributeHelperTexts[3].includes('résistance magique'),
     'Role, target, range and nature expose helpers conditioned to the selected attack');
-    // Pictograms open immediately; hovering a label now waits for consultation mode.
+    // Click opens immediately; hovering pictograms now uses the shared delay.
     closeOpenHelpers();
     const rangeIcon = attributeHelperHosts[2].querySelector('.picto-stat');
-    rangeIcon.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, movementX: 1, pointerType: 'mouse' }));
-    rangeIcon.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
+    rangeIcon.click();
     await nextFrame();
     check(document.querySelector('.Game-helper .stat-hover-body')?.textContent.includes('Projectile guidé')
       && !document.querySelector('.Game-helper .stat-hover-body')?.textContent.includes('Cinétique'),
-    'Range pictogram immediately renders its conditional helper instead of the generic nature catalogue');
+    'Clicking the range pictogram renders its conditional helper instead of the generic nature catalogue');
     closeOpenHelpers();
 
     const spectralDescription = _ui.createAttackDescriptionContent({
@@ -366,6 +371,21 @@ try {
     const unavailableUmbra = umbras.querySelector('.attack-umbra-entry.is-unavailable');
     if (unavailableUmbra) check(getComputedStyle(unavailableUmbra.querySelector('span')).color === 'rgb(133, 133, 133)'
       && getComputedStyle(unavailableUmbra.querySelector('.picto-stat')).filter !== 'none', 'Unavailable umbras are greyed out');
+    for (const selector of ['.is-available', '.is-unavailable']) {
+      const accessRow = umbras.querySelector('.attack-umbra-entry' + selector);
+      if (!accessRow) continue;
+      closeOpenHelpers(); accessRow.click();
+      await new Promise(resolve => setTimeout(resolve, 350));
+      const accessHelper = document.querySelector('.stat-hover:not([data-helper-closing])');
+      check(accessHelper?.textContent.includes('Conditions d’activation')
+        && accessHelper.querySelector('.attack-umbra-requirements')
+        && !accessHelper.classList.contains('umbra-helper-card'), 'Attack Umbra opens only essence activation conditions');
+      accessHelper.querySelector('[data-helper-picto-stat]').click();
+      await new Promise(resolve => setTimeout(resolve, 350));
+      check(document.querySelector('[data-umbra-detail]')?.classList.contains('umbra-helper-card'),
+        'Umbra link inside activation conditions opens the full nested Umbra card');
+      closeOpenHelpers();
+    }
     const otherThumb = [...surface.querySelectorAll('.attack-browser-thumb')]
       .find(node => node.dataset.attackKey !== 'resurrection');
     otherThumb.querySelector('img.attack-image').click();
@@ -986,7 +1006,7 @@ try {
     await page.locator('.codex-inner-menu:has(.codex-stat)').click();
     await page.waitForFunction(() => document.querySelector('.section-stats')?.dataset.navigationRestoring === 'false');
     const rail = await page.locator('.section-stats > .codex-colomn-1 .codex-entity-view').elementHandle();
-    assert.deepEqual(await page.locator('.codex-stats-tabs > [data-mode]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Voir les caractéristiques', 'Voir les Umbras']);
+    assert.deepEqual(await page.locator('.codex-stats-tabs > [data-mode]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Voir les Umbras', 'Voir les caractéristiques']);
     assert.equal(await page.locator('.codex-stats-details, .codex-stats-detail-panel, .codex-substat-tab--details').count(), 0);
     for (const mode of ['stat', 'umbra']) {
       await page.locator('.section-content.stats [data-mode="' + mode + '"]').click();

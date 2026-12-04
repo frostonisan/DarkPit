@@ -434,7 +434,7 @@ display: flex;
   border-radius: 80%;
   width: 7px;
   height: 7px;
-  border: 3px double #5d5d5d;
+  border: 1px solid #5d5d5d;
   background-position: center;
   padding: 2px;}
 
@@ -774,7 +774,7 @@ left: -1px;
  background-image: url("../media/assets/ui/picto-target-general-lord.svg");width: 52px;z-index: 10;height: 52px;
 }
 
-.target-role-img-container.Attaquant .role-img::not(.role-img.lord){border: 3px double #ff1717;}
+.target-role-img-container.Attaquant .role-img::not(.role-img.lord){border: 1px solid #ff1717;}
 
 .role-img.sbire.role-lord{background-image: url('../media/assets/ui/picto-lord.svg');
   width: 30px;
@@ -823,7 +823,7 @@ top: 50%;
 
 .lord-target-pic{border-radius: 100%;
   width: 50px;
-  height: 50px;border: 3px double #FFB933;}
+  height: 50px;border: 1px solid #FFB933;}
 
 .lord-focuslisting-target{
  background-image: url("../media/assets/ui/picto-target-general-lord.svg");
@@ -865,14 +865,14 @@ top: 50%;
 
 .role-img.lord{
 background-image: url('../media/assets/ui/picto-lord.svg');
-  border: 3px double #FFB933;
+  border: 1px solid #FFB933;
   width: 30px;
   height: 30px;
   background-size: 25px;
   background-position-y: 3px;background-color: black;}
 
 .role-img-container.lord{
- /* border: 3px double #FFB933; */
+ /* border: 1px solid #FFB933; */
   width: 30px;
   height: 30px;
   background-position-x: -7px;
@@ -1252,7 +1252,7 @@ padding: 5%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  border: 5px double #ffa800;
+  border: 1px solid #ffa800;
   transition: transform 1.3s ease-in-out, filter 0.3s ease;
   margin: auto;}
 
@@ -1301,7 +1301,7 @@ padding: 5%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  border: 5px double #ffa800;}
+  border: 1px solid #ffa800;}
 
 .entitylootContainer {
   box-sizing: border-box;

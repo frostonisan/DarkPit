@@ -23,6 +23,9 @@ try {
     const page = await browser.newPage({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile });
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
+    // This fixture opens its Codex directly. A delayed starter transition must
+    // not hide its host while the mobile portraits are being measured.
+    await page.addStyleTag({ content: '.Game-UI:has(.codex-entity-scan) { display: block !important; }' });
     await page.evaluate(() => document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove()));
     const sizes = {};
     for (const model of ['mouche-asticoteuse', 'grouille-doigt', 'porc-des-bas-fond', 'torche-noire', 'cockroach-king', 'profanateur-engoulmort']) {

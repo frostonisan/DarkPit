@@ -2302,7 +2302,9 @@ return `Les ratios de l’attaque sont réduits de ${helperFigure('inerte', loss
 }
 
 export function buildAttackUmbraCompatibilityHelper({ entry, available = 0, spriteClass = '' }) {
-  if (!entry.usable) {
+    const name = `<span class="${escapeEssenceAttribute(entry.key)}" data-helper-picto-stat="${escapeEssenceAttribute(entry.key)}" tabindex="0"><span class="picto-stat ${escapeEssenceAttribute(entry.key)}"></span>${escapeEssenceAttribute(entry.name)}</span>`;
+    const status = entry.compatible ? 'Active grâce aux essences enchâssées.'
+      : entry.usable && entry.equipment > 0 ? 'Seule la contribution de l’équipement est active.' : 'Inactive pour cette attaque.';
     const color = { red: 'rouge', blue: 'bleue', yellow: 'jaune' }[entry.color];
     const states = { socketed: ['✓', 'Enchâssée'], available: ['•', 'Disponible, non enchâssée'], missing: ['×', 'Manquante'] };
     const lines = count => Array.from({ length: count }, (_, index) => {
@@ -2312,10 +2314,7 @@ export function buildAttackUmbraCompatibilityHelper({ entry, available = 0, spri
     }).join('');
     const pureOption = entry.tier > 1
       ? `<div class="attack-umbra-requirement-condition">Une essence seule, sans autre couleur :</div><ul data-requirement-route="pure">${lines(1)}</ul><div class="attack-umbra-requirement-condition">Ou ${entry.tier} essences ${color}s si d’autres couleurs sont présentes :</div>` : '';
-    return `<div class="attack-umbra-requirements"><div class="separation-line golden"></div><strong>Nécessite :</strong>${pureOption}<ul data-requirement-route="mixed">${lines(entry.tier)}</ul></div>`;
-  }
-  return !entry.compatible && entry.equipment > 0
-    ? `<div class="separation-line golden"></div>Pour cette attaque, seule la contribution accordée par l'équipement est active.` : '';
+    return `<div class="attack-umbra-requirements"><p>${name}</p><p>${status}</p><strong>Nécessite :</strong>${pureOption}<ul data-requirement-route="mixed">${lines(entry.tier)}</ul></div>`;
 }
 
 export function buildAttackActivationHelper(enabled) {

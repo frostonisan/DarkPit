@@ -789,17 +789,17 @@ filter: drop-shadow(0 0 5px rgba(235, 237, 255, 0.30));}
 .projectile-parent.physical-projectile.mysticism-projectile::before { display: none; }
 
 /* A held entity belongs to the board gesture, including in automatic landscape. */
-#hexGrid .entite-box { touch-action: none; -webkit-touch-callout: none; user-select: none; }
+#hexGrid .entite-box, #game-shell [draggable="true"] { touch-action: none; -webkit-touch-callout: none; user-select: none; }
 .touch-entity-drag-preview {
-  position: fixed;
+  position: absolute;
   left: 0;
   top: 0;
   z-index: 2147483646;
   pointer-events: none;
   opacity: .85;
   transform-origin: 0 0;
-  will-change: transform;
 }
+.touch-entity-drag-preview * { pointer-events: none; }
 
 .cast.boulassefeu {
     animation: rotateGlow 3s linear infinite, pulsateFlame 1.5s ease-in-out infinite alternate;

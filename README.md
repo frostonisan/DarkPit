@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.94.1.1-dev — 4 décembre 2026
+## Version actuelle : 0.94.2-dev — 4 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,21 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Fuite, Codex et interactions tactiles — 0.94.2-dev — 4 décembre 2026
+
+Une fuite réussie efface le HUD en fondu pendant 0,4 seconde, puis lance le départ
+de l’entité. Les animations et leurs délais suivent la pause du combat.
+Le Codex élargit sa première colonne, ouvre Stats sur Umbras par défaut et place
+cet onglet en premier. Le titre du Profil affiche le portrait avec son cadre sbire.
+Les anciens contours doubles deviennent des bordures simples et les panneaux du
+Codex reprennent les traits sobres du menu. La pause active atténue le voile et
+la brume latérale pour laisser le plateau plus lisible.
+
+Le glisser-déposer tactile s’applique aussi aux équipements, objets de boutique,
+d’inventaire et de sacoche, avec les mêmes règles que sur ordinateur et le paysage
+automatique. Les Umbras des fiches d’attaque ouvrent uniquement leurs conditions
+d’activation par les essences ; leur nom dans cette aide ouvre la fiche Umbra.
 
 ### Portrait : contours lumineux conservés — 0.94.1.1-dev — 4 décembre 2026
 

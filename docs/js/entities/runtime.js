@@ -3,6 +3,7 @@ import { releaseEntityFootprint } from "../board/controller.js";
 import { corruptHealthCapacity } from './healthCapacity.js';
 import { removeCombatVisualAfter } from "../combat/clock.js";
 import { setTimeout } from "../combat/clock.js";
+import { playRunawayDeparture } from '../rendering/entityDeparture.js';
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { filterRestrictedUmbras } from "../procedural/proc-bareme.js";
 import { calculateStatSources, applyStatSystemTotals, getStatSystemResult, getPointLimitedStatKeys, getStatPointThreshold, getUmbraThreshold, calculateStatPointLimit, STAT_POINT_INPUTS, isStatSystemReady } from "./statSystem.js";
@@ -2690,30 +2691,18 @@ export function RemoveEntite(entite, mode = null) {
         console.warn(`RemoveEntite : ${entite.id} non trouvée dans le tableau.`);
     }
 
-    const sprite = document.getElementById(`Animationsprite_${entite.id}`);
     const box = document.getElementById(`Box_Entite_${entite.id}`);
-    const effects = document.getElementById(`effectsContainer_${entite.id}`);
-
-    if (sprite && mode === 'runaway') {
-        entite.isInvincible = true;
-        sprite.style.transition = 'opacity 2s ease, transform 2s ease';
-        sprite.style.opacity = '0';
-        sprite.style.transform = 'translateX(100px)';
-        if (effects) {
-            effects.style.transition = 'opacity 2s ease, transform 2s ease';
-            effects.style.opacity = '0';
-            effects.style.transform = 'translateX(-100px)';
-        }
-    }
 
     if (box) {
         if (mode === 'runaway') {
-            removeCombatVisualAfter(box, 2000);
+            entite.isInvincible = true;
+            const duration = playRunawayDeparture(entite);
+            removeCombatVisualAfter(box, duration);
             setTimeout(() => {
                 box.remove();
                 entite.isInvincible = false;
                 console.log(`✴️ RemoveEntite (runaway) : Box_Entite_${entite.id} retirée du DOM.`);
-            }, 2000);
+            }, duration);
         } else {
             box.remove();
             console.log(`✅ RemoveEntite : Box_Entite_${entite.id} retirée du DOM.`);
