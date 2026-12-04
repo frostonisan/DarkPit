@@ -4361,7 +4361,7 @@ padding: 5%;}
 .attack-umbra-panel .attack-contribution-switch { flex-wrap: wrap; }
 .attack-umbra-panel .attack-contribution-switch button { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 7px; }
 .attack-contribution-icon { display: inline-grid; place-items: center; flex: 0 0 20px; width: 20px; height: 20px; }
-.attack-contribution-icon--effects { background: currentColor; mask: url('../media/assets/ui/picto-proc-effect-neutral.svg') center / contain no-repeat; }
+.attack-contribution-icon--effects { background: currentColor; mask: url('../media/assets/ui/picto-effect-menu.svg') center / contain no-repeat; }
 .attack-contribution-icon--umbra { background: currentColor; mask: url('../media/assets/ui/picto-umbras.svg') center / contain no-repeat; }
 .attack-contribution-icon--stats { background: currentColor; mask: url('../media/assets/ui/picto-statistiques.svg') center / contain no-repeat; }
 .attack-umbra-heading.attack-contribution-intro { cursor: auto; line-height: 1.5; margin-bottom: 12px; }

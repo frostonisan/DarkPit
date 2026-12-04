@@ -124,7 +124,7 @@ try {
         return { mask: style.maskImage, content: percent.content, weight: percent.fontWeight };
       });
       if (mode === 'stats') { assert.ok(visual.mask.includes('picto-statistiques.svg')); assert.notEqual(visual.content, '"%"'); }
-      else assert.ok(visual.mask.includes(mode === 'effects' ? 'picto-proc-effect-neutral.svg' : 'picto-umbras.svg'));
+      else assert.ok(visual.mask.includes(mode === 'effects' ? 'picto-effect-menu.svg' : 'picto-umbras.svg'));
       assert.ok(await icon.evaluate(n => { const a = n.getBoundingClientRect(), b = n.parentElement.getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom; }), 'Icon stays inside its button');
       await currentPage.screenshot({path: resolve(output, name + '-' + mode + '.png')});
     }
