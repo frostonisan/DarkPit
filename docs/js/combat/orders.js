@@ -1,10 +1,17 @@
+import { setEnemyRunaway } from "./orderState.js";
+import { fledEntities, enemyRunaway, isEnemyFleeing, isEntityAlreadyDead } from './orderState.js';
 import { finishOrderBar } from "../rendering/timers.js";
-import { registerCombatState, waitForCombatResume, isCombatPaused, isCombatInteractionBlocked, notifyCombatAction, setTimeout, clearTimeout } from "./clock.js";
-import { entites, RemoveEntite } from "../entities/runtime.js";
-import { runPhaseTimer } from "./vitals.js";
+import {
+  registerCombatState, waitForCombatResume, isCombatPaused, isCombatInteractionBlocked, notifyCombatAction,
+  setTimeout, clearTimeout,
+} from "./clock.js";
+import { RemoveEntite } from '../entities/lifecycle.js';
+import { entites } from '../entities/battleRoster.js';
+import { runPhaseTimer } from './phases.js';
 import { isEntityMovementBlocked, waitForEntityMovement, getOriginalCombatSide } from "./control.js";
-import { setOrderSide, gameStarted, isBattleFinished, checkGameOver } from "../app/state.js";
-import { settleSideCombatTurns, entiteTurn } from "./loop.js";
+import { checkGameOver } from './battleState.js';
+import { setOrderSide, gameStarted, isBattleFinished } from './battleState.js';
+import { settleSideCombatTurns, entiteTurn } from './turnRequests.js';
 import { readAttackDefinitionsForEntity, attackSelectionKey, subscribeAttackSelection } from './attackResolution.js';
 import { attackDetails } from "../data/attackList.js";
 import {
@@ -13,20 +20,19 @@ import {
   runawayInfosBulle,
 } from "../rendering/animations.js";
 import { battleLogs } from "./journal.js";
-import { getSafe } from "../entities/rules.js";
-import { recordEntityCombatAmount, endEntityBattleRole } from "../storage/entityStorage.js";
-import { showGamePopupMessage } from "../ui/display.js";
+import { getSafe } from '../entities/statAccess.js';
+import { recordEntityCombatAmount, endEntityBattleRole } from '../storage/combatLedger.js';
+import { showGamePopupMessage } from '../ui/popups.js';
 
 // Durée commune de la réaction visuelle aux ordres et au réveil d'une
 // attaque surprise. Modifier cette valeur met à jour les deux systèmes.
 export const ORDER_DECISION_DURATION = 2000;
 
-export const fledEntities = [];
 // Variables globales entites fuites 
 let remainingRunaways = 0;
 let successfulRunaways = 0;
 let totalRunawayCandidates = 0;
-let enemyRunaway = null;
+
 let pendingPlayerOrder = null;
 let playerOrder = null;
 let attackSelectionSubscribed = false;
@@ -80,11 +86,6 @@ function refreshOrderControls() {
 }
 const cycleFor = entity => entity.side === 'B' ? enemyRunaway : playerOrder;
 
-export function isEnemyFleeing(entity) {
-    return entity?.side === 'B' && enemyRunaway?.candidates.has(entity) === true
-        && !entity.hasFled && !isEntityAlreadyDead(entity);
-}
-
 export function hasEnemyOffensiveSpell(entityList = entites) {
     return entityList.some(entity => entity?.side === 'B' && !entity.hasFled && !isEntityAlreadyDead(entity)
         && readAttackDefinitionsForEntity(entity, attackDetails).some(attack =>
@@ -98,7 +99,7 @@ export function tryEnemyRunaway(entityList = entites) {
     const living = entityList.filter(entity => !entity.hasFled && !isEntityAlreadyDead(entity));
     const candidates = living.filter(entity => entity.side === 'B');
     if (!candidates.length || !living.some(entity => entity.side === 'A') || hasEnemyOffensiveSpell(living)) return false;
-    const cycle = enemyRunaway = { candidates: new Set(candidates) };
+    const cycle = setEnemyRunaway({ candidates: new Set(candidates) });
     battleLogs('runaway_order_launched', { side: 'B' });
     // Mark the order first, then let interrupted attacks release their own timers.
     // Only B changes orders; A continues attacking while B attempts to escape.
@@ -112,7 +113,7 @@ export function tryEnemyRunaway(entityList = entites) {
 
 window.addEventListener('battleStarted', () => {
     clearRunawayNotices();
-    enemyRunaway = null; pendingPlayerOrder = null; playerOrder = null;
+    setEnemyRunaway(null); pendingPlayerOrder = null; playerOrder = null;
     for (let i = fledEntities.length - 1; i >= 0; i--) if (fledEntities[i]?.side === 'B') fledEntities.splice(i, 1);
     if (!attackSelectionSubscribed) {
         attackSelectionSubscribed = true;
@@ -122,7 +123,7 @@ window.addEventListener('battleStarted', () => {
     }
 });
 for (const event of ['battleStopped', 'battleResolved', 'stageInterfaceClosing']) {
-    window.addEventListener(event, () => { clearRunawayNotices(); enemyRunaway = null; pendingPlayerOrder = null; playerOrder = null; });
+    window.addEventListener(event, () => { clearRunawayNotices(); setEnemyRunaway(null); pendingPlayerOrder = null; playerOrder = null; });
 }
 
 function orderCanContinue(entity, cycle) {
@@ -138,12 +139,6 @@ function finishInterruptedOrder(entity, cycle) {
         remainingRunaways -= 1;
         checkRunawayEnd();
     }
-}
-
-function isEntityAlreadyDead(entite) {
-    return entite?.isDEAD === true
-        || entite?.statut?.includes?.('dead')
-        || Number(entite?.stats?.HP?.current ?? 0) <= 0;
 }
 
 window.addEventListener('combatResumed', () => {
@@ -238,7 +233,6 @@ export async function startOrderCycle(entite, orderType, cycle = cycleFor(entite
     const phase = entite.currentPhase || 'inconnue';
     console.warn(`🚫 L'ordre "${orderType}" interrompt ${entite.name} pendant la phase : [${phase}]`);
 
-
     // Enregistrer la jauge actuelle avant l'ordre (si besoin ailleurs)
     entite.ATBfillBeforeOrder = ((speedTotal - speedRestant) / speedTotal) * 100;
 
@@ -260,7 +254,6 @@ export async function startOrderCycle(entite, orderType, cycle = cycleFor(entite
         return;
     }
     console.log(`🧠 [FIN] Phase "1 Ordre" terminée pour ${entite.name}`);
-
 
     // === PHASE 2 : Exécution de l'ordre ===
     console.log(`🚀 ORDRE lancé pour ${entite.name} (ID: ${entite.id})`);
@@ -346,8 +339,6 @@ export async function RunawayFunction(entite, cycle = cycleFor(entite)) {
 		await runawayLoop(entite, cycle);
     }
 }
-
-
 
 function registerSuccessfulRunaway(entite) {
     if (entite.isDEAD) {
@@ -471,7 +462,7 @@ registerCombatState('orders', () => ({
     pendingPlayerOrder = saved.pendingPlayerOrder || null;
     remainingRunaways = saved.remainingRunaways; successfulRunaways = saved.successfulRunaways;
     totalRunawayCandidates = saved.totalRunawayCandidates;
-    enemyRunaway = saved.candidates ? { candidates: new Set(saved.candidates.map(find).filter(Boolean)) } : null;
+    setEnemyRunaway(saved.candidates ? { candidates: new Set(saved.candidates.map(find).filter(Boolean)) } : null);
     playerOrder = saved.player ? { ...saved.player, candidates: new Set(saved.player.candidates.map(find).filter(Boolean)) } : null;
     fledEntities.splice(0, fledEntities.length, ...saved.fled.map(find).filter(Boolean));
     for (const id of saved.active) {
@@ -486,3 +477,5 @@ registerCombatState('orders', () => ({
         });
     }
 });
+
+export { fledEntities, isEnemyFleeing } from './orderState.js';

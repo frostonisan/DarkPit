@@ -2,14 +2,11 @@
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
 import { isEntityAvailableInMode } from '../data/entityTemplates.js';
-import { isAdminMode, loadFromLocalStorage, saveToLocalStorage } from "../storage/gameStorage.js";
-import { enrichEntityStats } from "../entities/runtime.js";
-import {
-  ATTACK_ESSENCE_MAX_SLOTS,
-  readAttackDefinitionKey,
-  ensureEntityAttackInstances,
-  updateEntityAttackDefinition,
-} from "../combat/attackResolution.js";
+import { isAdminMode } from '../storage/playerState.js';
+import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
+import { enrichEntityStats } from '../entities/model.js';
+import { ATTACK_ESSENCE_MAX_SLOTS } from '../data/attackList.js';
+import { readAttackDefinitionKey, ensureEntityAttackInstances, updateEntityAttackDefinition } from '../combat/attackResolution.js';
 import {
   buildAttackEssenceSocketPatch,
   calculateEntityLinkedEssenceAvailability,
@@ -25,7 +22,7 @@ import {
   syncEntityLinkedEssenceInventory,
 } from "../items/essences.js";
 import { createLinkedEssenceItem } from "../items/essenceInventory.js";
-import { getStageAccess, requireSafeMenuAccess } from "../app/state.js";
+import { getStageAccess, requireSafeMenuAccess } from '../app/stageAccess.js';
 import { cssEscape } from "./statistics/helpers.js";
 import {
   toggleWindowInMenuMap,

@@ -1,7 +1,8 @@
-import { resetAttackBar, updateAttackBarFromRemaining, beginRecoveryBar } from "../rendering/timers.js";
-import { setDOMAttribute, replaceDOMClassGroup } from "../rendering/displayBatch.js";
+import { configureImpactResolution } from "./impactDispatch.js";
+import { normalizeEffectValues as normArr } from "./attackNature.js";
+
 import { updateScore, deductScore } from "./score.js";
-import { advanceCombatTimerState } from "./timerState.js";
+
 import {
   updateBonusLifeCounters, updateHealthBar, updateHPCounters, presentEntityVitals,
   presentSupportHealing, presentDamageOutcome, presentExecutionHealing, presentVitalImpact,
@@ -14,99 +15,70 @@ import { calculateHpDamage, finalizeHpDamage, calculateHpHealing, calculateFullH
 import { applyHpChange, applyArmorDamage, applySupportHealing, recordDamageResolution } from "./vitalApplication.js";
 import { effectProvenance } from './effectRules.js';
 import { evaluateAttackEffect } from './effectParameters.js';
-import {
-  getAttackEffect, attackEffects,
-} from "../data/attackEffects.js";
-import {
-  getActionElapsed, getMovementElapsed, getPhaseElapsed, isEntityActionPaused,
-  isEntityMovementBlocked, recordSpectralTimingDelay
-} from "./control.js";
+import { getAttackEffect } from '../data/attackEffects.js';
+
 import {
   removeCombatVisualAfter, setTimeout, clockNow,
 } from "./clock.js";
 
-import { combatNow, combatDelay, deferCombatDeath } from "./timeline.js";
+import { deferCombatDeath } from './timeline.js';
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { consumeFadedLife, consumeRechargeableLife } from "../items/resourceStocks.js";
 import {
-  createAttackStatView, toNumber, attemptAttackerDamages, attemptIndestructibility,
-  resolveEsoterismProtection, attemptAstrality, attemptBloodFuryExec, calculateBloodFuryTargetThreshold,
-  calculateBloodFuryExecutionPercent, calculateBloodThirstyPercent, attemptResilience, attemptAlterationResistance,
-  isAlterationEffect, isHindranceEffect, prepareResilienceEffect,
-  calculateExtraLifeResurrect, attemptTranscendenceConsoProtection, calculateRangeRatio, caluclateIndestructibilityReductionTotal,
-  calculateMysticismTotalDamageBonus, calculateOccultismShadowFragilityPercent, calculateResilienceCritTotalBonus,
-  calculateResilienceAlterationTotalBonus, rollAttackCritical
-} from "./statistics.js";
-import { criticalNaturePlan, DAMAGE_SOURCE_KEYS, splitDamageByNature, piercingResistanceMultiplier } from "./damageRules.js";
-import { checkGameOver, OrderEntity} from "../app/state.js";
+  attemptAttackerDamages, attemptIndestructibility, resolveEsoterismProtection, attemptAstrality,
+  attemptBloodFuryExec, attemptResilience, attemptAlterationResistance, prepareResilienceEffect,
+  attemptTranscendenceConsoProtection, rollAttackCritical,
+} from './statistics.js';
 import {
-  entites,
-  calculateResistances,
-  updateEternalLifeRegenOrders,
-  updateExtraLifeRegenOrders,
-  ensureExtraLifeRegen,
-  ensureEternalLifeRegen,
-} from "../entities/runtime.js";
-import {
-  updateTimerDisplay,
-  updateKillsCounter,
-  updateTotalDamageCounter,
-  updateTotalHealCounter,
-  updateScoreDisplay,
-} from "../rendering/hud.js";
+  createAttackStatView, calculateBloodFuryTargetThreshold, calculateBloodThirstyPercent, isAlterationEffect,
+  isHindranceEffect, calculateExtraLifeResurrect, calculateRangeRatio,
+  caluclateIndestructibilityReductionTotal, calculateMysticismTotalDamageBonus,
+  calculateOccultismShadowFragilityPercent, calculateResilienceAlterationTotalBonus,
+} from './statCalculations.js';
 
+import { criticalNaturePlan, DAMAGE_SOURCE_KEYS, splitDamageByNature, piercingResistanceMultiplier } from "./damageRules.js";
+import { checkGameOver } from './battleState.js';
 import {
-  EffectMessage, blocksAstralSpell, startAstralReturn,
-  toggleEffectClass,
-  poison,
-  brulure,
-  heal,
-  rez,
-  lifesteal,
-  LifestealBloodFury,
-  applyAttackNatureEffect, applyCriticalNatureEffects, prepareCriticalImpact, applySpectralRecoil, enphasage, benedictionPrismatique,
-  clearCombatEffects, exaust, dephasage, corruptionPrismatique, grab, lourdeur, gigantisme, statModifier, immobilisation, stun, silence, interruption, bafouillage, lenteur, folie, confusion, charme, insolence, effroi, sommeil, wakeFromDamage,
-  withSleepImpact, deferSleepImpactEffect as deferCombatEffect,
-} from "./effects.js";
+  updateEternalLifeRegenOrders, updateExtraLifeRegenOrders, ensureExtraLifeRegen, ensureEternalLifeRegen,
+} from '../entities/model.js';
+import { entites } from '../entities/battleRoster.js';
+import { calculateResistances } from './resistance.js';
+import { updateKillsCounter, updateTotalDamageCounter, updateTotalHealCounter, updateScoreDisplay } from '../rendering/hud.js';
+
+import { EffectMessage } from '../rendering/effectFeedback.js';
+import {
+  toggleEffectClass, poison, brulure, heal, rez, lifesteal, LifestealBloodFury, applyAttackNatureEffect,
+  applyCriticalNatureEffects, prepareCriticalImpact, applySpectralRecoil, enphasage, benedictionPrismatique,
+  clearCombatEffects, exaust, dephasage, corruptionPrismatique, grab, lourdeur, gigantisme, statModifier,
+  immobilisation, stun, silence, interruption, bafouillage, lenteur, folie, confusion, charme, insolence,
+  effroi, sommeil, wakeFromDamage, withSleepImpact, deferSleepImpactEffect as deferCombatEffect,
+} from './effects.js';
+import { startAstralReturn } from './passives.js';
+import { blocksAstralSpell } from './passiveState.js';
 import { summonJarret, summonProfanation } from "./summons.js";
 
 import { attackDetails } from "../data/attackList.js";
 import { updateCombatantRoleIndex, updateCombatantTargetZones } from "../board/deployment.js";
-import { entiteCamp } from "./loop.js";
-import { saveToLocalStorage, loadFromLocalStorage, isAdminMode } from "../storage/gameStorage.js";
+import { entiteCamp } from './turnRequests.js';
+import { isAdminMode } from '../storage/playerState.js';
+import { loadFromLocalStorage } from '../storage/valueStorage.js';
 import {
-  updateEntityStatusInStorage,
-  saveEntityHPToStorage,
-  saveEntityCombatTotals,
-  recordEntityCombatStat,
-  recordEntityDamageDetails,
-  recordEntityDamageReceived,
-  recordEntityHealingDone,
-  recordEntityHealingReceived,
-  recordEntityCombatProc,
-  saveEntityextraLifeToStorage,
-  saveEntityfadedLifeToStorage,
-  saveEntityEternalLifeToStorage,
-  saveEntityEternalLifeRegenToStorage,
+  updateEntityStatusInStorage, saveEntityHPToStorage, saveEntityextraLifeToStorage,
+  saveEntityfadedLifeToStorage, saveEntityEternalLifeToStorage, saveEntityEternalLifeRegenToStorage,
   saveEntityExtraLifeRegenToStorage,
-  recordEntityDefenseHp,
-  recordEntityLifeUsed,
-  recordEntityKill,
-  recordInertResistance,
-} from "../storage/entityStorage.js";
+} from '../storage/entityStorage.js';
 import {
-  updateSpriteUI,
-  renderEntityTint,
-  animateRecuperation,
-} from "../rendering/animations.js";
-import { getSafe, getBattleEntityElement } from "../entities/rules.js";
+  recordEntityCombatStat, recordEntityDamageDetails, recordEntityDamageReceived, recordEntityHealingDone,
+  recordEntityHealingReceived, recordEntityCombatProc, recordEntityDefenseHp, recordEntityLifeUsed,
+  recordEntityKill, recordInertResistance,
+} from '../storage/combatLedger.js';
+
+import { getSafe } from '../entities/statAccess.js';
+import { getBattleEntityElement } from '../entities/identity.js';
 import { stabilizeDeadEntityVisual } from "../rendering/entities.js";
-import {
-  getAttackResolutionFlags,
-  getAttackNatureRules,
-  resolveAttackDefinitionForEntity,
-} from "./attackResolution.js";
+import { resolveAttackDefinitionForEntity } from './attackResolution.js';
+import { getAttackResolutionFlags, getAttackNatureRules } from './attackNature.js';
 import { balanceData } from "../data/balanceData.js";
 
 import { battleLogs } from "./journal.js";
@@ -492,13 +464,6 @@ export function attemptExtraLife(entite, {
   return true;
 }
 
-
-
-
-
-
-
-
 export function extraLifeConsumption(entite) {
   ensureExtraLifeRegen(entite, entite.stats?.extraLife);
   updateExtraLifeRegenOrders(entite);
@@ -516,13 +481,6 @@ export function eternalLifeConsumption(entite) {
   saveEntityEternalLifeRegenToStorage(entite);
   return true;
 }
-
-
-
-
-
-
-
 
 export function loadEntitiesStatus() {
     const selectedArmy = loadFromLocalStorage('selectedArmyA', []);
@@ -554,126 +512,10 @@ export function CreateDeadSprite(entite, { playDeathBlood = true } = {}) {
     return stabilizeDeadEntityVisual(entite, { playDeathBlood });
 }
 
-
-
-
-
 //TIMER ATTAQUE ACTIVE ATTAQUANT
 export function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
-}  // Fonction pour créer un délai.
-function shouldUpdateAttackBar(phase) {
-  // ✅ uniquement pendant la PREPARATION
-  return phase === "preparationTime";
 }
-
-export async function runPhaseTimer(attacker, phase, duration, { canContinue = null } = {}) {
-  const movementOrder = Boolean(attacker.orderPhase);
-  const elapsed = movementOrder ? getMovementElapsed : (entity, from, to) => getPhaseElapsed(entity, from, to, phase);
-  const blocked = movementOrder ? isEntityMovementBlocked : isEntityActionPaused;
-  const saved = attacker._resumePhaseTimer?.phase === phase ? attacker._resumePhaseTimer : null;
-  if (saved) delete attacker._resumePhaseTimer;
-  const dur = saved?.duration ?? Math.max(1, Number(duration) || 1);
-  let endTime = saved?.endTime ?? combatNow() + dur;
-  let lastTick = saved?.lastTick ?? combatNow();
-  const state = attacker._phaseTimer = { phase, duration: dur, endTime, lastTick, nextAt: saved?.nextAt, recoils: saved?.recoils || [],
-    ...(saved?.spectralDelayUntil ? { spectralDelayUntil: saved.spectralDelayUntil } : {}) };
-  const interrupted = () => attacker._phaseTimer !== state || (canContinue && !canContinue()) || attacker.isDEAD
-    || attacker.statut?.includes('dead') || Number(attacker.stats?.HP?.current) <= 0 || attacker.battleStopped;
-  if (interrupted()) return false;
-
-  // console.log(`Timer started for phase: ${phase}, duration: ${dur}ms`);
-
-  // ✅ Initialisation propre du remaining dès le début
-  attacker[phase] = Math.max(0, endTime - combatNow());
-  updateTimerDisplay(attacker, advanceCombatTimerState(attacker));
-
-  // ✅ Barre: reset + premier affichage UNIQUEMENT si PREPARATION
-  if (shouldUpdateAttackBar(phase)) {
-    if (!saved) resetAttackBar(attacker);
-    updateAttackBarFromRemaining(attacker, phase, dur);
-  }
-
-  while (true) {
-    if (interrupted()) return false;
-    const now = combatNow();
-    let cursor = lastTick;
-    for (const recoil of state.recoils.splice(0)) {
-      const at = Math.max(cursor, Math.min(now, recoil.at));
-      endTime += at - cursor - elapsed(attacker, cursor, at);
-      const beforeRecoil = endTime;
-      endTime = Math.min(at + dur, endTime + dur * recoil.percent / 100);
-      if (recoil.spectral) recordSpectralTimingDelay(state, endTime - beforeRecoil, now);
-      cursor = at;
-    }
-    endTime += now - cursor - elapsed(attacker, cursor, now);
-    state.endTime = endTime; state.lastTick = lastTick = now;
-    if (now >= endTime && !blocked(attacker, now)) break;
-
-    // ✅ Update remaining AVANT le delay (évite le “préremplissage”)
-    attacker[phase] = Math.max(0, endTime - combatNow());
-    updateTimerDisplay(attacker, advanceCombatTimerState(attacker));
-
-    // ✅ Barre: UNIQUEMENT si PREPARATION
-    if (shouldUpdateAttackBar(phase)) {
-      updateAttackBarFromRemaining(attacker, phase, dur);
-    }
-
-    state.nextAt = state.nextAt > combatNow() ? state.nextAt : Math.max(combatNow() + 1, Math.min(endTime, combatNow() + 50));
-    await combatDelay(Math.max(0, state.nextAt - combatNow()));
-    state.nextAt = null;
-  }
-
-  // Fin
-  if (interrupted()) return false;
-  if (attacker._phaseTimer === state) delete attacker._phaseTimer;
-  attacker[phase] = (phase === "speedTimer") ? attacker.baseSpeedTimer : 0;
-  // console.log(`Timer for phase: ${phase} has finished.`);
-  updateTimerDisplay(attacker, advanceCombatTimerState(attacker));
-
-
-  return;
-}
-
-export async function runEntityRecovery(attacker, duration, {
-  canContinue = null,
-  source = 'attack',
-} = {}) {
-  const recoveryDuration = Math.max(1, Number(duration) || 1);
-  const isTargetSearchRecovery = source === 'target-search';
-
-  attacker.currentPhase = isTargetSearchRecovery
-    ? 'target-search-recovery'
-    : 'attack_5';
-  attacker.maxRecoveryTime = recoveryDuration;
-  attacker.recoveryTime = recoveryDuration;
-  if (isTargetSearchRecovery) {
-    attacker.speedTimer = 0;
-    attacker.preparationTime = 0;
-    attacker.executionTime = 0;
-    attacker.isATBFull = false;
-  }
-
-  const clearRecoveryBar = beginRecoveryBar(attacker, isTargetSearchRecovery);
-  updateTimerDisplay(attacker, advanceCombatTimerState(attacker));
-
-  const stopRecoveryAnimation = animateRecuperation(attacker, isTargetSearchRecovery ? null : attacker.currentAttack || null);
-  const recovery = runPhaseTimer(attacker, 'recoveryTime', recoveryDuration, { canContinue });
-  const phaseState = attacker._phaseTimer;
-  try {
-    const completed = await recovery;
-    return completed !== false;
-  } finally {
-    stopRecoveryAnimation?.();
-    if ((!canContinue || canContinue()) && (!attacker._phaseTimer || attacker._phaseTimer === phaseState)) {
-      attacker.recoveryTime = 0;
-      clearRecoveryBar();
-      updateTimerDisplay(attacker, advanceCombatTimerState(attacker));
-    }
-  }
-}
-
-
 
 // detection armure
 function hasActiveArmor(target) {
@@ -720,7 +562,7 @@ function applyMysticismBonusToSources(sources, attacker, currentAttack) {
 }
 // APPLYDAMAGES
 //Éxécution → Armure → indestructibilité → Dégats Bruts + Résistances → Ésotérisme → Blood Fury → Dégâts appliqués sur HP → Astralité
-export const normArr = v => Array.isArray(v) ? v : (v == null ? [] : [v]);
+export { normalizeEffectValues as normArr } from "./attackNature.js";
 
 function combatDamageNature(attackDetail) {
   const derived = getAttackNatureRules(attackDetail).stat;
@@ -1807,38 +1649,8 @@ export function applyEffect(target, effectName, attacker, attack = null, evaluat
   toggleEffectClass(target, effectName, 'remove');
 }
 
-export function updateCurrentAttackDisplay(entite) {
-    const img = document.getElementById(`currentAttackImage_${entite.id}`);
-    if (!img) return;
+export { runPhaseTimer, runEntityRecovery } from './phases.js';
 
-    const attack = resolveAttackDefinitionForEntity(
-        entite,
-        entite.currentAttackId || entite.attacks?.[0],
-        attackDetails
-    );
+export { updateCurrentAttackDisplay } from '../rendering/combatProfile.js';
 
-    if (attack) {
-        if (entite.type === 'lord') {
-            const root = getBattleEntityElement(entite);
-            if (root) {
-                setDOMAttribute(root, 'data-attack-function', attack.combatFunction);
-                setDOMAttribute(root, 'data-attack-domain', attack.attackTarget[0] === 'hexa' ? 'invocateur'
-                    : attack.deadTarget?.includes('yes') ? 'necro' : 'combattant');
-            }
-        }
-        const visual = img.closest('.active-attack-visual');
-        if (visual) {
-            replaceDOMClassGroup(visual, ['Attaquant', 'Support', 'Arbitre', 'Necro', 'Invocateur'],
-                [attack.combatFunction, ...(attack.deadTarget?.includes('yes') ? ['Necro'] : []),
-                    ...(attack.attackTarget?.includes('hexa') ? ['Invocateur'] : [])]);
-        }
-        setDOMAttribute(img, 'src', cachedResourceUrl(attack.attackAsset
-            ? `${attack.attackAsset}-ld.jpg`
-            : ''));
-
-        setDOMAttribute(img, 'alt', attack.displayName || 'Attaque en cours');
-    } else {
-        setDOMAttribute(img, 'src', cachedResourceUrl(''));
-        setDOMAttribute(img, 'alt', 'Attaque inconnue');
-    }
-}
+configureImpactResolution({ applyDamage, LifeandDeath });

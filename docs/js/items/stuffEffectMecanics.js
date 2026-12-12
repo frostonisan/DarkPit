@@ -1,15 +1,12 @@
 import { updateHealthBar } from "../rendering/vitalFeedback.js";
-import {
-  removeCombatVisualAfter, setTimeout,
-} from "../combat/clock.js";
+import { removeCombatVisualAfter } from '../combat/clock.js';
 
-import {
-  applyItemHPChange, itemSaveEntityHPToStorage, saveEntireEntityToStorage,
-} from "../storage/entityStorage.js";
+import { applyItemHPChange, saveEntireEntityToStorage } from '../storage/entityStorage.js';
 import { itemEffects } from './itemEffects.js';
-import { showHealingFeedback, toggleEffectClass } from "../combat/effects.js";
+import { showHealingFeedback } from '../rendering/effectFeedback.js';
+import { toggleEffectClass } from '../combat/effects.js';
 
-import { calculateResistances } from "../entities/runtime.js";
+import { calculateResistances } from '../combat/resistance.js';
 
 export function calculateItemDamages(target, effect, item) {
     if (!target || !target.stats.HP) {
@@ -103,7 +100,6 @@ export function playItemEffectVFX(target, effet) {
 
     removeCombatVisualAfter(vfx, duration);
 }
-
 
 export function itemHeal(target, effect, item, onComplete) {
     if (!target || !target.stats.HP) {

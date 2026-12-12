@@ -1,9 +1,10 @@
+import { configureTurnScheduler } from "./turnRequests.js";
 import { advanceCombatTimerState } from "./timerState.js";
 import {
   updateEntityAttackTargetDisplay, presentMovementRefill, updateTimerDisplay,
 } from "../rendering/hud.js";
-import { refillEntityMovement } from "../board/deployment.js";
-import { ensureAstralityEffects } from "./effects.js";
+import { refillEntityMovement } from './movementCharges.js';
+import { ensureAstralityEffects } from './passives.js';
 import {
   isEntityActionPaused, isEntityAsleep, getControlState, getCombatSide, getOriginalCombatSide,
   isCombatEnemy, isCharmedEnemyTarget, isEntitySilenced, waitForEntityControl, waitForEntitySilence,
@@ -14,33 +15,37 @@ import {
   combatTarget,
 } from "./clock.js";
 import { combatNow, combatDelay, atCombatStart, scheduleCombatTask, cancelCombatTask } from "./timeline.js";
-import { gameStarted, checkGameOver, stopAllIntervals, OrderEntity, getOrderSide, isBattleFinished } from "../app/state.js";
-import { createOrderButton, createQuitButton } from "../app/stages.js";
-import { entites } from "../entities/runtime.js";
+import { checkGameOver } from './battleState.js';
+import { OrderEntity } from './orderState.js';
+import { gameStarted, getOrderSide, isBattleFinished } from './battleState.js';
+let createOrderButton, createQuitButton;
+export function configureTurnControls(controls) {
+  if (typeof controls.createOrderButton !== 'function' || typeof controls.createQuitButton !== 'function') throw new TypeError('Missing combat controls.');
+  ({ createOrderButton, createQuitButton } = controls);
+}
+import { entites } from '../entities/battleRoster.js';
 import { attackDetails } from "../data/attackList.js";
 import {
   executeAttack, buildAttackTimingsWithHaste, cancelEntityAttackAction, getAttackTransportDeadline,
 } from "./attackExecution.js";
 import { acceptsSelectedTarget, isAttackEntityAlive } from "./targeting.js";
 import { isHexTarget } from "../board/targets.js";
-import { runPhaseTimer, runEntityRecovery, updateCurrentAttackDisplay } from "./vitals.js";
+import { updateCurrentAttackDisplay } from '../rendering/combatProfile.js';
+import { runPhaseTimer, runEntityRecovery } from './phases.js';
 import { sbireEnemyTarget, sbireAllyTarget, invokerHexTarget } from "./minionTurn.js";
 import { lordEnemyTarget } from "./lordTurn.js";
-import { calculateHexes } from "../board/controller.js";
+import { calculateHexes } from '../board/hexRegistry.js';
 import { clearForcedInvisibleTargetAccuracy } from "./statistics.js";
-import { getSafe, isLord, isNonLordCombatant } from "../entities/rules.js";
-import { withStatReadSnapshot } from "../entities/statSystem.js";
-import {
-  saveEntityMovementState,
-  saveEntityHPToStorage,
-  applyHpBattleRegenAtTurnStart,
-  recordEntityCombatProc,
-  recordEntityCombatAmount,
-} from "../storage/entityStorage.js";
+import { getSafe } from '../entities/statAccess.js';
+import { isLord, isNonLordCombatant } from '../entities/identity.js';
+import { withStatReadSnapshot } from '../entities/statReadContext.js';
+import { saveEntityMovementState, applyHpBattleRegenAtTurnStart } from '../storage/entityStorage.js';
+import { recordEntityCombatProc, recordEntityCombatAmount } from '../storage/combatLedger.js';
 import { battleLogs } from "./journal.js";
 import { orderAnimation, pulseTargetSearchAtb, setTargetSearchVisual } from "../rendering/animations.js";
-import { ORDER_DECISION_DURATION, isEnemyFleeing } from "./orders.js";
-import { getSurprisedSide, releaseSurprisedSide } from "../events/runtime.js";
+import { ORDER_DECISION_DURATION } from './orders.js';
+import { isEnemyFleeing } from './orderState.js';
+import { getSurprisedSide, releaseSurprisedSide } from './surprise.js';
 import {
   readAttackDefinitionsForEntity,
   clearExpiredEntityAttackModifiers,
@@ -52,7 +57,7 @@ import {
   subscribeAttackSelection,
   resetAttackSelectionRuntime,
 } from "./attackResolution.js";
-import { createCooldownWaitView } from "../ui/attacks.js";
+import { createCooldownWaitView } from '../ui/attackSummary.js';
 
 const TARGET_SEARCH_INTERVAL = 1000;
 const targetSearchCycles = new Map();
@@ -934,32 +939,6 @@ export async function entiteLoop(attacker) {
     }
 }
 
-export function updateTargetStatut(attacker, targetEntity) {
-    // Sélectionne l'élément avec l'id 'role-img_{attacker.id}'
-    const lordRoleImg = document.getElementById(`Targetrole-img_${attacker.id}`);
+export { updateTargetStatut } from './targeting.js';
 
-    if (lordRoleImg) {
-        // Supprimer les anciennes classes 'new-target', 'active-target', 'last-target'
-        lordRoleImg.classList.remove('new-target', 'active-target', 'last-target');
-        console.log(`ID de l'attaquant: ${attacker.id}`);
-
-        // Ajouter la nouvelle classe en fonction du statut de la cible
-        if (targetEntity.targetStatut === 'newTarget') {
-            lordRoleImg.classList.add('new-target');
-            console.log(`lordtarget : ajout de la classe 'new-target'`);
-        } else if (targetEntity.targetStatut === 'activeTarget') {
-            lordRoleImg.classList.add('active-target');
-            console.log(`lordtarget : ajout de la classe 'active-target'`);
-        } else if (targetEntity.targetStatut === 'lastTarget') {
-            lordRoleImg.classList.add('last-target');
-            console.log(`lordtarget : ajout de la classe 'last-target'`);
-        }
-
-        // Log pour vérifier les classes après l'ajout
-        console.log(`Classes actuelles de l'élément : ${[...lordRoleImg.classList].join(', ')}`);
-    } else {
-        // Avertissement si l'élément avec l'id 'role-img_{attacker.id}' n'est pas trouvé
-        console.warn(`L'élément avec l'id 'role-img_${attacker.id}' n'a pas été trouvé dans le DOM.`);
-    }
-}
-
+configureTurnScheduler({ entiteTurn, entiteCamp, settleSideCombatTurns });

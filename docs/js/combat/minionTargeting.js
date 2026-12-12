@@ -1,6 +1,9 @@
 import { AttackerSbireTargetPriority, AllySbireTargetPriority } from "./roles.js";
-import { calculateOccultismTargetableChanceDisplay, calculateEquilibreInvisibleDetection, clearForcedInvisibleTargetAccuracy, isOccultismInvisibleTarget, markForcedInvisibleTargetAccuracy } from "./statistics.js";
-import { EffectMessage } from "./effects.js";
+import { clearForcedInvisibleTargetAccuracy, markForcedInvisibleTargetAccuracy } from './statistics.js';
+import {
+  calculateOccultismTargetableChanceDisplay, calculateEquilibreInvisibleDetection, isOccultismInvisibleTarget,
+} from './statCalculations.js';
+import { EffectMessage } from '../rendering/effectFeedback.js';
 
 export function sbireFocusEnemy(attacker, validTargets, attackerRole, defenserRole) {
   clearForcedInvisibleTargetAccuracy(attacker);

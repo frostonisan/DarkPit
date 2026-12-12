@@ -50,11 +50,13 @@ export async function installEntityTestEnvironment(initialEntries = []) {
     "combat/effects.js": noops(['getAstralityRuntime', 'isAstralReturnActive'])
       + '\nexport const astralCooldownRemaining = () => 0; export const transcendentalCooldownRemaining = () => 0; export const indestructibilityCooldownRemaining = () => 0; export const esoterismCooldownRemaining = () => 0;\n'
       + unexpected(['EffectMessage', 'showHealingFeedback', 'startAstralCooldown', 'startTranscendentalCooldown', 'startIndestructibilityCooldown', 'startEsoterismCooldown']),
+    "combat/passives.js": unexpected(['startAstralCooldown', 'startTranscendentalCooldown',
+      'startIndestructibilityCooldown', 'startEsoterismCooldown']),
     "rendering/animations.js": unexpected(['animationProjectile', 'animateDodge', 'animateIndestructibility', 'animateEsoterism',
       'animateAstrality', 'animateAmbidextry', 'animationMelee', 'animateMysticism', 'animateOccultism', 'damageImpact']),
     "combat/summons.js": unexpected(['inheritSummonEssences']),
     "combat/journal.js": 'export const battleLogs = [];',
-    "app/state.js": 'export const requireSafeMenuAccess = () => true;' + unexpected(['StopGame', 'refreshStageAccess']),
+    "app/state.js": 'export const requireSafeMenuAccess = () => true;' + unexpected(['StopGame', 'refreshStageAccess', 'resetFullGame']),
     "ui/display.js": String.raw`
       export const isRegenKey = key => /^\d{3,}$/.test(key);
       export const toNonNegInt = value => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
@@ -65,7 +67,7 @@ export async function installEntityTestEnvironment(initialEntries = []) {
     if (stubs.has(url)) return { format: 'module', source: stubs.get(url), shortCircuit: true };
     return nextLoad(url, context);
   } });
-  // Bootstrap the shared cyclic graph through the same entry as the reset suite.
+  // Keep the public entity entry available; only browser execution is stubbed.
   await import("../docs/js/entities/runtime.js");
   return { storage, get writes() { return writes; } };
 }

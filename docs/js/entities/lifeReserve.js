@@ -2,6 +2,15 @@
 // Store contiguous cohorts instead of allocating one object per possible life.
 // Size follows actual distinct consumption/recharge histories, never capacity.
 // Plain data is saved by the existing entity storage; there is no runtime cache.
+export function isRegenKey(key) {
+  return /^\d{3,}$/.test(key);
+}
+
+export function toNonNegInt(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(0, Math.floor(number)) : 0;
+}
+
 const count = value => Math.max(0, Math.round(Number(value) || 0));
 const length = group => Math.max(0, group.to - group.from + 1);
 const duration = (reserve, index) => Math.min(Number.MAX_VALUE, reserve.base + (index - 1) * reserve.step);

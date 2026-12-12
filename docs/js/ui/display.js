@@ -1,14 +1,11 @@
-import { removeCombatVisualAfter } from "../combat/clock.js";
-import { showDamagePopup, showEffectPopup, formatEffectPopup } from "../rendering/popups.js";
-import { showCodexStatGains } from "../rendering/codexFeedback.js";
-import { HelpText, HELPER_PICTOGRAM_NAMES, formatStatNumber } from "../data/helpers.js";
-import { getDisplayStatKey, normalizeStatKey } from "../entities/rules.js";
-import { calculateStatSources } from "../entities/statSystem.js";
-import { stats as STATS_DATA } from "../data/statsData.js";
-import { playCachedGif } from "../data/loaderList.js";
-import { createEntiteScanInDOM, createHeadUpInDom } from "../rendering/entities.js";
+import { showStatGainFeedback } from '../rendering/statFeedback.js';
+import { showGamePopupMessage } from './popups.js';
+
+import { HelpText } from '../data/helpers.js';
+
+import { createEntiteScanInDOM, createHeadUpInDom } from './entityInspection.js';
 import { renderCurrentBattleLog } from "../combat/journal.js";
-import { getVisibleHexes, setVisibleHexes } from "../storage/gameStorage.js";
+import { getVisibleHexes, setVisibleHexes } from '../storage/gameSession.js';
 import { hideCombatAttackControlPanel, isCombatAttackControlPanelOpenFor, showCombatAttackControlPanel } from "./attacks.js";
 
 export function getOrCreateGameContainer() {
@@ -29,32 +26,6 @@ export function getOrCreateGameContainer() {
 }
 
 let openWindows = [];
-export function goldTitle(text, tag = "p", opts = {}) {
-  const {
-    containerClass = "entity-stats-title statistiques",
-    titleClass = "title",
-    lineClass = "separation-line golden",
-  } = opts;
-
-  const container = document.createElement("div");
-  container.className = containerClass;
-
-  const lineTop = document.createElement("div");
-  lineTop.className = lineClass;
-
-  const titleEl = document.createElement(tag);
-  titleEl.className = titleClass;
-  titleEl.textContent = text;
-
-  const lineBottom = document.createElement("div");
-  lineBottom.className = lineClass;
-
-  container.appendChild(lineTop);
-  container.appendChild(titleEl);
-  container.appendChild(lineBottom);
-
-  return container;
-}
 
 // MASQUER LE BOUTON LVL
 export function HideGenerateLevelButton() {
@@ -501,7 +472,6 @@ if (entitePrioPhrase && listingTab && listingContent) {
     console.warn(`⚠️ Les éléments pour l'entité ${numericId} n'ont pas été trouvés pour le système d'onglets.`);
 }
 
-
 if (listingTab && listingContent) {
     if (!listingTab.classList.contains('event-added')) {
         listingTab.addEventListener('click', function () {
@@ -511,7 +481,6 @@ if (listingTab && listingContent) {
         listingTab.classList.add('event-added');
     }
 }
-
 
     if (!shiftKey) {
         document.querySelectorAll('.entite-details').forEach(scanEntity => {
@@ -661,10 +630,6 @@ export function checkFocused() {
     }
 }
 
-
-
-
-
 // Observer les changements de classe sur les éléments .hex
 const hexElements = document.querySelectorAll('.hex');
 hexElements.forEach((hex) => {
@@ -673,7 +638,6 @@ hexElements.forEach((hex) => {
     });
     observer.observe(hex, { attributes: true, attributeFilter: ['class'] });
 });
-
 
 function CloseScan() {
   // Sélectionne tous les éléments dont l’ID commence par "closeScan_"
@@ -730,9 +694,7 @@ function positionWindows() {
     }
 }
 
-
 let globalFoundEntity = null; // Variable globale pour stocker foundEntity
-
 
 // HIDE SHOW HEX BUTTON
 export let soclesVisible = false;
@@ -901,8 +863,6 @@ export function LevelUi(){
     setResetViewButtonVisible(false);
 }
 
-	
-	
 export function setInitialParallaxValues() {
     // console.log("Définition des valeurs de base dans setInitialParallaxValues");
 
@@ -1060,10 +1020,6 @@ setTimeout(() => {
     }, 1000);
 }
 
-
-
-
-
 let parallaxResetHandler = null;
 let parallaxIntermediateHandler = null;
 let parallaxWheelTarget = null;
@@ -1091,7 +1047,6 @@ function setResetViewButtonVisible(visible) {
         button.style.pointerEvents = visible ? 'auto' : 'none';
     });
 }
-
 
 /**
  * Applique une légère perspective intermédiaire.
@@ -1510,652 +1465,22 @@ export function restoreParallaxViewAndControls() {
     return resetParallaxView({ force: true });
 }
 
-
-export function adjustFontSize(element, minFontSize = 6) {
-  let fontSize = parseFloat(getComputedStyle(element).fontSize);
-
-  while (element.scrollWidth > element.clientWidth && fontSize > minFontSize) {
-    fontSize -= 0.5;
-    element.style.fontSize = fontSize + "px";
-  }
-}
-export function toRoman(n) {
-  n = Math.max(1, Math.floor(n || 0));
-  const map = [
-    [1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],
-    [100,'C'],[90,'XC'],[50,'L'],[40,'XL'],
-    [10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']
-  ];
-  let res = '';
-  for (const [val, sym] of map) {
-    while (n >= val) { res += sym; n -= val; }
-  }
-  return res;
-}
-
- export function isRegenKey(k) {
-  return /^\d{3,}$/.test(k);
-}
-export function toNonNegInt(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
-}
-
-const HEALING_FEEDBACK_DURATION = 1000;
-
-export function showHealingFeedback(target, restoredHP, { critical = false, nature = '' } = {}) {
-    const amount = Math.max(0, Math.round(Number(restoredHP) || 0));
-    if (!target?.id || amount <= 0) return false;
-
-    const effectsContainer = document.getElementById(`effectsContainer_${target.id}`)
-        || document.getElementById(`codex-entity-sprite-container_${target.id}`);
-    if (effectsContainer) {
-        const vfx = document.createElement('img');
-        vfx.dataset.effectAsset = 'heal-green.gif';
-        vfx.className = 'effect-vfx heal healing-feedback-vfx';
-        vfx.alt = '';
-        vfx.setAttribute('aria-hidden', 'true');
-        effectsContainer.appendChild(vfx);
-        const remove = () => {
-            vfx.remove();
-        };
-        const timeout = removeCombatVisualAfter(vfx, 10000);
-        vfx.addEventListener('load', () => {
-            timeout.cancel();
-            removeCombatVisualAfter(vfx, HEALING_FEEDBACK_DURATION);
-        }, { once: true });
-        vfx.addEventListener('error', () => { timeout.cancel(); remove(); }, { once: true });
-        // Fetch once, but use an independent decoded GIF for each impact.
-        playCachedGif(vfx, './media/assets/effects/heal-green.gif');
-    }
-
-    const line = document.createElement('div');
-    line.className = `healing-feedback-line${critical ? ' support-properties' : ''}`;
-
-    const icon = document.createElement('span');
-    icon.className = critical ? `picto-stat criticalHit ${nature}` : 'healing-feedback-icon';
-    icon.setAttribute('aria-hidden', 'true');
-
-    const text = document.createElement('span');
-    text.className = 'healing-feedback-value';
-    text.textContent = `+${amount} HP`;
-
-    line.append(icon, text);
-    EffectMessage(target, line, 'heal healing-feedback');
-
-    return true;
-}
-
-export function EffectMessage(target, customText = "MISS", messageType = "normal", options = {}) {
-    const { container = null } = options;
-    if (!target?.id || typeof document === 'undefined') return null;
-    const isContentNode = customText instanceof Node;
-    if (customText === 'OVERKILL !' && !container) {
-        const damageHost = document.getElementById(`PopUp_${target.id}`);
-        if (damageHost) return showDamagePopup(damageHost, {
-            className: 'damage-popup damage-popup--overkill', iconClass: 'picto-stat overkill',
-            valueClass: 'damage-popup-value', label: customText,
-        }, 2);
-    }
-    const healingMatch = !isContentNode && String(customText).match(/^\+(\d+)\s*HP$/i);
-    if (healingMatch) {
-        showHealingFeedback(target, Number(healingMatch[1]));
-        return;
-    }
-
-    const id = CSS.escape(String(target.id));
-    const battleHost = document.getElementById(`PopDow_${target.id}`);
-    const directHost = container || (battleHost?.classList.contains('combat-popup-status') && battleHost);
-    const potentialContainers = directHost ? [] : [...document.querySelectorAll(`[id="PopDow_${id}"], [id="codex-entity-sprite-container_${id}"]`)];
-    const foundContainer = directHost
-        || potentialContainers.find(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
-        || potentialContainers[0];
-
-    if (!foundContainer) {
-        console.error(`🚨 Aucun conteneur PopUp trouvé pour target.id: ${target.id}.`);
-        return;
-    }
-
-    const messageDiv = document.createElement("div");
-    messageDiv.className = "BattleText";
-    if (!isContentNode) messageDiv.id = `message_${target.id}`;
-    messageDiv.classList.add("absolute");
-    messageDiv.dataset.entityId = String(target.id);
-
-    if (formatEffectPopup(messageDiv, options)) {
-        messageDiv.classList.add('combat-effect-text');
-    } else if (isContentNode) {
-        messageDiv.classList.add(...messageType.split(/\s+/).filter(Boolean));
-        messageDiv.appendChild(customText);
-    } else switch (customText) {
-        case "MISS":
-            messageDiv.classList.add("miss");
-            messageDiv.textContent = customText;
-            break;
-
-        case "Raté !":
-            messageDiv.classList.add("miss");
-
-            {
-                const missLine = document.createElement("div");
-                missLine.className = "effect-message-line miss";
-
-                const missIcon = document.createElement("div");
-                missIcon.className = "picto-stat miss-shot";
-
-                const missText = document.createElement("span");
-                missText.textContent = customText;
-
-                missLine.appendChild(missIcon);
-                missLine.appendChild(missText);
-                messageDiv.appendChild(missLine);
-            }
-            break;
-
-case "Esquive !":
-case "Esquive partielle !":
-    messageDiv.classList.add("dodge");
-
-    {
-        const dodgeLine = document.createElement("div");
-        dodgeLine.className = "effect-message-line dodge";
-
-        const dodgeIcon = document.createElement("div");
-        dodgeIcon.className = "picto-stat dodge";
-
-        const dodgeText = document.createElement("span");
-        dodgeText.textContent = customText;
-
-        dodgeLine.appendChild(dodgeIcon);
-        dodgeLine.appendChild(dodgeText);
-        messageDiv.appendChild(dodgeLine);
-    }
-    break;
-        case "Éxecution !":
-            messageDiv.classList.add("bloodFury");
-
-            {
-                const execText = document.createElement("p");
-                execText.textContent = customText;
-                messageDiv.appendChild(execText);
-            }
-            break;
-
-        case "Indestructible !":
-            messageDiv.classList.add("indestructibility");
-            messageDiv.textContent = customText;
-            break;
-
-        case "Ambidextrie !":
-            messageDiv.classList.add("ambidextry");
-            messageDiv.textContent = customText;
-            break;
-
-        case "Ésotérisme !":
-            messageDiv.classList.add("esoterism");
-            messageDiv.textContent = customText;
-            break;
-
-        case "Astralité !":
-            messageDiv.classList.add("astrality");
-            messageDiv.textContent = customText;
-            break;
-
-        case "Transe mystique !":
-            messageDiv.classList.add("mysticism");
-
-            {
-                const mysticismLine = document.createElement("div");
-                mysticismLine.className = "effect-message-line mysticism";
-
-                const mysticismIcon = document.createElement("div");
-                mysticismIcon.className = "picto-stat mysticism";
-
-                const mysticismText = document.createElement("span");
-                mysticismText.textContent = customText;
-
-                mysticismLine.appendChild(mysticismIcon);
-                mysticismLine.appendChild(mysticismText);
-                messageDiv.appendChild(mysticismLine);
-            }
-            break;
-case "Fragilité !":
-    messageDiv.classList.add("fragility");
-
-    {
-        const fragilityLine = document.createElement("div");
-        fragilityLine.className = "effect-message-line fragility";
-
-        const fragilityIcon = document.createElement("div");
-        fragilityIcon.className = "picto-stat fragility";
-
-        const fragilityText = document.createElement("span");
-        fragilityText.textContent = customText;
-
-        fragilityLine.appendChild(fragilityIcon);
-        fragilityLine.appendChild(fragilityText);
-        messageDiv.appendChild(fragilityLine);
-    }
-    break;
-	case "Perseption équilibrée !":
-    messageDiv.classList.add("balance-view");
-
-    {
-        const balanceLine = document.createElement("div");
-        balanceLine.className = "effect-message-line balance-view";
-
-        const balanceIcon = document.createElement("div");
-        balanceIcon.className = "picto-stat balance-view";
-
-        const balanceText = document.createElement("span");
-        balanceText.className = "effect-txt balance-view";
-        balanceText.textContent = customText;
-
-        balanceLine.appendChild(balanceIcon);
-        balanceLine.appendChild(balanceText);
-        messageDiv.appendChild(balanceLine);
-    }
-    break;
-        case "Déplacement !":
-            messageDiv.classList.add("move");
-
-            {
-                const moveLine = document.createElement("div");
-                moveLine.className = "effect-message-line move";
-
-                const moveIcon = document.createElement("div");
-                moveIcon.className = "picto-stat move";
-
-                const moveText = document.createElement("span");
-                moveText.textContent = customText;
-
-                moveLine.appendChild(moveIcon);
-                moveLine.appendChild(moveText);
-                messageDiv.appendChild(moveLine);
-            }
-            break;
-
-   case "Déplacement impossible !":
-            messageDiv.classList.add("nomove");
-
-            {
-                const noMoveLine = document.createElement("div");
-                noMoveLine.className = "effect-message-line nomove";
-
-                const noMoveIcon = document.createElement("div");
-                noMoveIcon.className = "picto-stat nomove";
-
-                const noMoveText = document.createElement("span");
-                noMoveText.textContent = customText;
-				noMoveText.className = "effect-txt";
-
-                noMoveLine.appendChild(noMoveIcon);
-                noMoveLine.appendChild(noMoveText);
-                messageDiv.appendChild(noMoveLine);
-            }
-            break;
-	case "Marathon !":
-            messageDiv.classList.add("marathon");
-
-            {
-                const marathonLine = document.createElement("div");
-                marathonLine.className = "effect-message-line marathon";
-
-                const marathonIcon = document.createElement("div");
-                marathonIcon.className = "picto-stat marathon";
-
-                const marathonText = document.createElement("span");
-                marathonText.textContent = customText;
-
-                marathonLine.appendChild(marathonIcon);
-                marathonLine.appendChild(marathonText);
-                messageDiv.appendChild(marathonLine);
-            }
-            break;
-	case "OVERKILL !":
-    messageDiv.classList.add("overkill");
-
-    {
-        const overkillLine = document.createElement("div");
-        overkillLine.className = "effect-message-line overkill";
-
-        const overkillIcon = document.createElement("div");
-        overkillIcon.className = "picto-stat overkill";
-
-        overkillLine.appendChild(overkillIcon);
-        messageDiv.appendChild(overkillLine);
-    }
-
-    break;
-case messageType === "execution-critical" ? customText : null:
-    messageDiv.classList.add("execution-critical");
-
-    {
-        const execCritLine = document.createElement("div");
-        execCritLine.className = "effect-message-line execution-critical";
-
-        const execCritIcon = document.createElement("div");
-        execCritIcon.className = "picto-stat execution-critical big-exec-critical";
-
-        const execCritText = document.createElement("span");
-        execCritText.className = "effect-txt execution-critical-text";
-
-        const damageMatch = String(customText).match(/(\d+)/);
-        const damageValue = damageMatch ? damageMatch[1] : "0";
-
-        const execCritDamage = document.createElement("span");
-        execCritDamage.className = "critical-exec-dmg";
-        execCritDamage.textContent = ` ${damageValue} !!!`;
-
-        execCritText.appendChild(execCritDamage);
-
-        execCritLine.appendChild(execCritIcon);
-        execCritLine.appendChild(execCritDamage);
-        messageDiv.appendChild(execCritLine);
-    }
-
-    break;
-case messageType === "blood-glutony" ? customText : null:
-    messageDiv.classList.add("blood-glutony");
-
-{
-    const bloodGlutonyLine = document.createElement("div");
-    bloodGlutonyLine.className = "effect-message-line blood-glutony";
-
-    const bloodGlutonyIcon = document.createElement("div");
-    bloodGlutonyIcon.className = "picto-stat bloodGlutony";
-
-    const [, healPart] = String(customText).split("|");
-
-    const bloodGlutonyHeal = document.createElement("span");
-    bloodGlutonyHeal.className = "blood-glutony-heal-text heal";
-    bloodGlutonyHeal.textContent = `${healPart || ""} !`;
-
-    bloodGlutonyLine.appendChild(bloodGlutonyIcon);
-    bloodGlutonyLine.appendChild(bloodGlutonyHeal);
-    messageDiv.appendChild(bloodGlutonyLine);
-}
-
-    break;
-        default:
-            messageDiv.classList.add("generic");
-            messageDiv.textContent = customText;
-            break;
-    }
-
-    if (foundContainer.classList.contains('combat-popup-status')) {
-        messageDiv.removeAttribute('id');
-        return showEffectPopup(foundContainer, messageDiv);
-    }
-    foundContainer.appendChild(messageDiv);
-
-const duration =
-    customText === "OVERKILL !" || messageType === "execution-critical"
-        ? 1500
-        : HEALING_FEEDBACK_DURATION;
-
-removeCombatVisualAfter(messageDiv, duration);
-    return messageDiv;
-}
-
-const POPUP_ROOT_CLASS = "inventory-transfer-popup";
-
-function getPopupHost() {
-  if (typeof document === "undefined") return null;
-  return document.querySelector(".Game-helper") || document.body;
-}
-
-function normalizePopupMode(mode = "auto") {
-  return mode === "manual" ? "manual" : "auto";
-}
-
-function normalizePopupTone(tone = "normal") {
-  return ["passive", "warning", "normal"].includes(tone) ? tone : "normal";
-}
-
-function setPopupContent(node, content, allowHTML = false) {
-  if (!node) return;
-  if (content instanceof Node) {
-    node.appendChild(content);
-    return;
-  }
-  if (allowHTML) {
-    node.innerHTML = String(content ?? "");
-    return;
-  }
-  node.textContent = String(content ?? "");
-}
-
-function removeExistingPopups(key = "global") {
-  if (typeof document === "undefined") return;
-  document
-    .querySelectorAll(`.${POPUP_ROOT_CLASS}[data-popup-key="${key}"]`)
-    .forEach(node => node.dismissPopup ? node.dismissPopup() : closePopupPanel(node));
-}
-
-export function dismissGamePopups() {
-  document.querySelectorAll(`.${POPUP_ROOT_CLASS}`).forEach(panel => {
-    if (panel.dismissPopup) panel.dismissPopup();
-    else closePopupPanel(panel);
-  });
-}
-
-function closePopupPanel(panel, { fade = false, fadeMs = 1500 } = {}) {
-  if (!panel?.isConnected) return;
-  const layer = panel.closest('.game-popup-layer') || panel;
-
-  if (!fade) {
-    layer.remove();
-    return;
-  }
-
-  panel.classList.add("is-leaving");
-  layer.classList.add("is-leaving");
-  window.setTimeout(() => layer.remove(), Math.max(0, Number(fadeMs) || 0));
-}
-
-function buildPopupPanel({
-  title = "",
-  message = "",
-  html = "",
-  allowHTML = false,
-  mode = "auto",
-  tone = "normal",
-  key = "global",
-  className = "",
-} = {}) {
-  const normalizedMode = normalizePopupMode(mode);
-  const normalizedTone = normalizePopupTone(tone);
-  const panel = document.createElement("div");
-  panel.className = [
-    "inventory-transfer-confirm",
-    "inventory-transfer-message",
-    POPUP_ROOT_CLASS,
-    `inventory-transfer-popup--${normalizedMode}`,
-    `inventory-transfer-popup--${normalizedTone}`,
-    className,
-  ].filter(Boolean).join(" ");
-  panel.dataset.popupKey = key;
-
-  if (normalizedMode === "manual") {
-    panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-modal", "true");
-    panel.tabIndex = -1;
-  } else {
-    panel.setAttribute("role", "status");
-    panel.setAttribute("aria-live", "polite");
-  }
-
-  const titleNode = document.createElement("div");
-  titleNode.className = "inventory-transfer-confirm-title";
-  titleNode.textContent = title;
-
-  const text = document.createElement("div");
-  text.className = "inventory-transfer-confirm-text";
-  setPopupContent(text, html || message, allowHTML || Boolean(html));
-
-  panel.append(titleNode, text);
-  return panel;
-}
-
-// Called by committed actions, never by stat projection or recomputation.
-export function showStatGainFeedback(entity, gains = []) {
-  if (!entity?.id || typeof document === 'undefined') return null;
-  const lines = document.createElement('div');
-  lines.className = 'stat-gain-lines';
-  for (const { stat, amount, unit, sign = 1 } of gains) {
-    const key = normalizeStatKey(stat);
-    const visual = getDisplayStatKey(key);
-    const name = STATS_DATA.find(entry => getDisplayStatKey(entry.key) === visual)?.name || HELPER_PICTOGRAM_NAMES[visual];
-    const value = Number(Number(amount).toFixed(4));
-    if (!name || !Number.isFinite(value) || value <= 0) continue;
-    const suffix = unit ?? (calculateStatSources({}, key.replace(/Plus$/, '')).unit
-      || ({ HP: ' HP', speed: ' ms', shift: ' ch. max', dayHpRegen: ' HP/j', lifesteal: ' %' })[visual] || '');
-    const row = document.createElement('span');
-    row.className = 'stat-gain-line';
-    row.dataset.statGain = key;
-    row.dataset.amount = String(sign === -1 ? -value : value);
-    const displayedValue = formatStatNumber(value);
-    const displayedSign = sign === -1 ? '−' : '+';
-    row.title = `${name}${key.endsWith('Plus') ? ' +' : ''}`;
-    row.setAttribute('aria-label', `${row.title} : ${displayedSign}${displayedValue}${suffix}`);
-    const icon = document.createElement('span');
-    icon.className = `picto-stat ${visual}`;
-    icon.setAttribute('aria-hidden', 'true');
-    const text = document.createElement('span');
-    text.className = `${visual} stat-gain-value`;
-    if (key.endsWith('Plus')) text.dataset.statState = '+';
-    text.textContent = `${displayedSign}${displayedValue}${suffix}`;
-    row.append(icon, text);
-    lines.appendChild(row);
-  }
-  if (!lines.childElementCount) return null;
-  const codex = showCodexStatGains(entity, lines);
-  if (codex) return codex;
-  const id = CSS.escape(String(entity.id));
-  const anchor = [...document.querySelectorAll(`[id="PopDow_${id}"]`)]
-    .find(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden');
-  const panel = EffectMessage(entity, lines, 'stat-gain-feedback', { container: anchor || document.body });
-  if (!panel) return null;
-  if (!anchor) panel.classList.add('stat-gain-feedback--global');
-  panel.setAttribute('role', 'status');
-  panel.setAttribute('aria-live', 'polite');
-  return panel;
-}
-
-export function showStatGainsFromDiff(entity, before = {}, after = entity?.stats || {}, extraShiftGain) {
-  const gains = [];
-  for (const [stat, value] of Object.entries(after)) {
-    const capacity = entry => Number(entry?.totalMax ?? entry?.max ?? entry?.current ?? entry) || 0;
-    const delta = capacity(value) - capacity(before[stat]);
-    if (delta > 0) gains.push({ stat, amount: delta });
-    // Current-only charges are a separate contribution, not a second max-stat gain.
-    if (stat === 'shift' && extraShiftGain === undefined && delta <= 0 && value?.current > (before[stat]?.current ?? 0)) {
-      gains.push({ stat, amount: value.current - (before[stat]?.current ?? 0), unit: ' ch. sup.' });
-    }
-  }
-  if (extraShiftGain > 0) gains.push({ stat: 'shift', amount: extraShiftGain, unit: ' ch. sup.' });
-  return showStatGainFeedback(entity, gains);
-}
-
-export function showGamePopupMessage(options = {}) {
-  if (typeof document === "undefined") {
-    return normalizePopupMode(options.mode) === "manual"
-      ? Promise.resolve(options.fallbackValue ?? false)
-      : null;
-  }
-
-  const {
-    mode = "auto",
-    tone = "normal",
-    key = "global",
-    dismissExisting = true,
-    duration = 2000,
-    fadeMs = 1500,
-    enterMs = 250,
-    actions = null,
-    extraContent = null,
-    closeOnEscape = true,
-    focusSelector = ".primary",
-  } = options;
-  const normalizedMode = normalizePopupMode(mode);
-  const host = getPopupHost();
-  if (!host) {
-    return normalizedMode === "manual"
-      ? Promise.resolve(options.fallbackValue ?? false)
-      : null;
-  }
-
-  if (dismissExisting) removeExistingPopups(key);
-
-  const panel = buildPopupPanel({ ...options, mode: normalizedMode, tone, key });
-  const layer = document.createElement('div');
-  layer.className = `game-popup-layer game-popup-layer--${normalizedMode}`;
-  layer.style.setProperty('--popup-enter-duration', `${Math.max(0, Number(enterMs) || 0)}ms`);
-  layer.style.setProperty('--popup-exit-duration', `${Math.max(0, Number(fadeMs) || 0)}ms`);
-  const backdrop = document.createElement('div');
-  backdrop.className = 'game-popup-backdrop';
-  backdrop.setAttribute('aria-hidden', 'true');
-  layer.append(backdrop, panel);
-
-  if (extraContent instanceof Node) {
-    panel.appendChild(extraContent);
-  }
-
-  if (normalizedMode === "auto") {
-    host.appendChild(layer);
-    const leaveDelay = Math.max(0, Number(enterMs) || 0) + Math.max(0, Number(duration) || 0);
-    const removeDelay = leaveDelay + Math.max(0, Number(fadeMs) || 0);
-    window.setTimeout(() => closePopupPanel(panel, { fade: true, fadeMs }), leaveDelay);
-    window.setTimeout(() => layer.remove(), removeDelay + 25);
-    return panel;
-  }
-
-  return new Promise(resolve => {
-    const actionList = Array.isArray(actions) && actions.length
-      ? actions
-      : [
-          { label: "Annuler", value: false },
-          { label: "Continuer", value: true, primary: true },
-        ];
-
-    const actionRoot = document.createElement("div");
-    actionRoot.className = "inventory-transfer-confirm-actions";
-
-    let settled = false;
-    const close = value => {
-      if (settled) return;
-      settled = true;
-      closePopupPanel(panel, { fade: false });
-      resolve(value);
-    };
-    panel.dismissPopup = () => close(false);
-
-    actionList.forEach(action => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = action.label || "OK";
-      if (action.primary) button.classList.add("primary");
-      if (action.className) button.classList.add(action.className);
-      button.addEventListener("click", () => close(action.value));
-      actionRoot.appendChild(button);
-    });
-
-    if (closeOnEscape) {
-      panel.addEventListener("keydown", event => {
-        if (event.key === "Escape") close(false);
-      });
-    }
-
-    panel.appendChild(actionRoot);
-    host.appendChild(layer);
-
-    const focusTarget = panel.querySelector(focusSelector) || panel.querySelector("button") || panel;
-    focusTarget.focus?.({ preventScroll: true });
-  });
-}
+export { isRegenKey, toNonNegInt } from '../entities/lifeReserve.js';
 
 if (typeof window !== "undefined") {
   window.showGamePopupMessage = showGamePopupMessage;
   window.addEventListener('entityStatsGained', ({ detail }) => showStatGainFeedback(detail?.entity, detail?.gains));
 }
+
+export { showHealingFeedback, EffectMessage } from '../rendering/effectFeedback.js';
+
+export { dismissGamePopups, showGamePopupMessage } from './popups.js';
+
+export { adjustFontSize } from '../rendering/textLayout.js';
+
+export { showStatGainFeedback, showStatGainsFromDiff } from '../rendering/statFeedback.js';
+
+export { goldTitle, toRoman } from '../rendering/textLayout.js';
+
+// The scene announces creation; inspection owns its interactive listeners.
+window.addEventListener('entitySceneCreated', toggleScanEntityListener);

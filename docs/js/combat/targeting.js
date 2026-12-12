@@ -1,6 +1,6 @@
-import { normArr } from "./attackResolution.js";
+import { normArr } from './attackNature.js';
 import { getControlState, getCombatSide, isCombatEnemy, isCharmedEnemyTarget } from "./control.js";
-import { entites } from "../entities/runtime.js";
+import { entites } from '../entities/battleRoster.js';
 import { isHexTarget, getEntityHex } from '../board/targets.js';
 
 export const isAttackEntityAlive = entity => Boolean(entity && !entity.isDEAD && Number(entity.stats?.HP?.current) > 0);
@@ -36,4 +36,33 @@ export function acceptsExecutionTarget(attacker, attack, target) {
   return !entites.some(candidate => !candidate.hasFled && isAttackEntityAlive(candidate)
     && getCombatSide(candidate) !== getCombatSide(attacker)
     && acceptsSelectedTarget(attacker, currentAttack, candidate));
+}
+
+export function updateTargetStatut(attacker, targetEntity) {
+    // Sélectionne l'élément avec l'id 'role-img_{attacker.id}'
+    const lordRoleImg = document.getElementById(`Targetrole-img_${attacker.id}`);
+
+    if (lordRoleImg) {
+        // Supprimer les anciennes classes 'new-target', 'active-target', 'last-target'
+        lordRoleImg.classList.remove('new-target', 'active-target', 'last-target');
+        console.log(`ID de l'attaquant: ${attacker.id}`);
+
+        // Ajouter la nouvelle classe en fonction du statut de la cible
+        if (targetEntity.targetStatut === 'newTarget') {
+            lordRoleImg.classList.add('new-target');
+            console.log(`lordtarget : ajout de la classe 'new-target'`);
+        } else if (targetEntity.targetStatut === 'activeTarget') {
+            lordRoleImg.classList.add('active-target');
+            console.log(`lordtarget : ajout de la classe 'active-target'`);
+        } else if (targetEntity.targetStatut === 'lastTarget') {
+            lordRoleImg.classList.add('last-target');
+            console.log(`lordtarget : ajout de la classe 'last-target'`);
+        }
+
+        // Log pour vérifier les classes après l'ajout
+        console.log(`Classes actuelles de l'élément : ${[...lordRoleImg.classList].join(', ')}`);
+    } else {
+        // Avertissement si l'élément avec l'id 'role-img_{attacker.id}' n'est pas trouvé
+        console.warn(`L'élément avec l'id 'role-img_${attacker.id}' n'a pas été trouvé dans le DOM.`);
+    }
 }

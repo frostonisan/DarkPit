@@ -197,6 +197,7 @@ try {
   });
   for (const [label, value] of Object.entries(further)) check(value, label);
   const navigation = await page.evaluate(async () => {
+    const inspectionViews1 = await import('/js/ui/entityInspection.js');
     const C = await import("/js/rendering/entities.js");
     const S = await import("/js/storage/gameStorage.js");
     const settle = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -211,7 +212,7 @@ try {
       };
     }
     const open = async (entity, shiftKey = false) => {
-      C.createEntiteScanInDOM(entity.id);
+      inspectionViews1.createEntiteScanInDOM(entity.id);
       await settle();
       const button = document.getElementById(`adminSoulScan_${entity.id}`);
       if (!button) throw Error('Missing admin Codex opener');

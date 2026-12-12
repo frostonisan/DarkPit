@@ -1,23 +1,26 @@
 import { setTimeout, trackCombatOperation } from "../combat/clock.js";
-import { enrichEntityStats, entites, generateUniqueID } from "./runtime.js";
+import { enrichEntityStats } from './model.js';
+import { entites } from './battleRoster.js';
+import { generateUniqueID } from '../storage/identifiers.js';
 import { isEntityAvailableInMode } from '../data/entityTemplates.js';
-import { isAdminMode } from '../storage/gameStorage.js';
-import { refreshStageAccess, gameStarted, isBattleFinished } from "../app/state.js";
+import { isAdminMode } from '../storage/playerState.js';
+import { refreshStageAccess } from '../app/stageAccess.js';
+import { gameStarted, isBattleFinished } from '../combat/battleState.js';
 import { collectEntityResources, prepareLevelResources } from "../data/loaderList.js";
 import { createEntiteInDOM } from "../rendering/entities.js";
-import { toggleScanEntityListener } from "../ui/display.js";
+
 import {
   getRoleFromHex, findNearestAvailableHex, isHexOccupied,
 } from "../rendering/boardElements.js";
-import { planEntityPlacements, commitEntityPlacements, entityFootprint, releaseEntityFootprint } from "../board/controller.js";
+import { commitEntityPlacements } from '../board/placement.js';
+import { releaseEntityFootprint } from '../rendering/footprints.js';
+import { planEntityPlacements, entityFootprint } from '../board/occupancy.js';
 import { getHexEntity } from "../board/targets.js";
-import { notifyProjectileTargetMoved } from "../rendering/animations.js";
-import { saveEntityPositionState, recordEntityCombatStat, recordEntityCombatMovement, beginEntityBattleRole } from "../storage/entityStorage.js";
-import {
-  determineClasse, observeRoleChanges, positionnerEntites, updateCombatantTargetZones,
-  updateCombatantRoleIndex,
-} from "../board/deployment.js";
-import { updateRoleInDOM } from "../rendering/hud.js";
+import { notifyCombatantMoved } from '../combat/movement.js';
+import { saveEntityPositionState } from '../storage/entityStorage.js';
+import { recordEntityCombatStat, recordEntityCombatMovement, beginEntityBattleRole } from '../storage/combatLedger.js';
+import { observeRoleChanges, positionnerEntites, updateCombatantTargetZones, updateCombatantRoleIndex } from '../board/deployment.js';
+import { determineClasse } from '../combat/attackResolution.js';
 
 const cloneEntity = (entity) => {
     if (typeof structuredClone === 'function') return structuredClone(entity);
@@ -132,7 +135,7 @@ async function spawnEntiteIngameInternal(entity, options) {
     determineClasse(entity);
     const domSpawn = createEntiteInDOM(entity);
     observeRoleChanges(entity);
-    toggleScanEntityListener();
+    window.dispatchEvent(new CustomEvent('entitySceneCreated', { detail: { entity } }));
 
     const element = domSpawn?.element || document.getElementById(`Box_Entite_${entity.id}`);
     if (!element) {
@@ -148,7 +151,7 @@ async function spawnEntiteIngameInternal(entity, options) {
     }
     for (const id of landingPlan.pushed) {
         const displaced = landingPlan.moves.get(id).entity;
-        saveEntityPositionState(displaced);recordEntityCombatMovement(displaced,{forced:true});notifyProjectileTargetMoved(displaced);
+        saveEntityPositionState(displaced);recordEntityCombatMovement(displaced,{forced:true});notifyCombatantMoved(displaced);
     }
     updateCombatantRoleIndex();
     updateCombatantTargetZones();
@@ -279,7 +282,7 @@ export function makeRoomForSummon(hex) {
     const from = hex.dataset.position;
     if (!commitEntityPlacements(planEntityPlacements([{entity:occupant,hex:destination}]),{animate:true})) return false;
     saveEntityPositionState(occupant);
-    notifyProjectileTargetMoved(occupant);
+    notifyCombatantMoved(occupant);
     destination.dispatchEvent(new Event('hexOccupied'));
     console.info('[SummonDisplacement]', { entityId: occupant.id, from, to: occupant.position });
     return true;

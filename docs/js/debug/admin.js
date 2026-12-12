@@ -1,15 +1,21 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.96.0-dev';
+export const GAME_VERSION = '0.96.1-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
-import { ENTITY_SIZE_OPTIONS, entitySizeInCells, setEntitySizeInCells, planEntityPlacements, releaseEntityFootprint, hexCoordonne, syncEntityFootprints } from "../board/controller.js";
+import { ENTITY_SIZE_OPTIONS, entitySizeInCells } from '../board/model.js';
+import { setEntitySizeInCells } from '../board/placement.js';
+import { hexCoordonne } from '../board/hexRegistry.js';
+import { releaseEntityFootprint, syncEntityFootprints } from '../rendering/footprints.js';
+import { planEntityPlacements } from '../board/occupancy.js';
 import { gameStorage as localStorage, beginAdminSession } from "../storage/sessionStorage.js";
-import {
-  isAdminMode, setAdminMode, getAvailablePlayerExperience, loadFromLocalStorage, saveToLocalStorage,
-  armyAConfig, loadCurrentGameData, getOrCreateGameID, getVisibleHexes, purgeStatPreview,
-  loadPlayerInfo, loadEquippedItems, addToEquippedItemsStorage, removeFromEquippedItemsStorage,
-  getChestStorage, CHESTS_STORAGE_KEY,
-} from "../storage/gameStorage.js";
+import { loadPlayerInfo } from '../storage/playerState.js';
+import { getChestStorage, CHESTS_STORAGE_KEY } from '../storage/lootStorage.js';
+import { loadCurrentGameData, getVisibleHexes } from '../storage/gameSession.js';
+import { getOrCreateGameID } from '../storage/gameSession.js';
+
+import { isAdminMode, setAdminMode, getAvailablePlayerExperience } from '../storage/playerState.js';
+import { addToEquippedItemsStorage, removeFromEquippedItemsStorage } from '../storage/equipmentStorage.js';
+import { loadFromLocalStorage, saveToLocalStorage, purgeStatPreview, loadEquippedItems } from '../storage/valueStorage.js';
 import { setBattleSlotCount, removeItem, isBattleConsumable, spawnBattleGroundItem, spawnAdminGroundSummon,
     setAdminGroundItemsInfinite, restoreBattleGroundItems, clearBattleGroundItems } from "../items/itemManager.js";
 import { releaseGroundItem } from "../combat/summons.js";
@@ -19,57 +25,45 @@ import { summons } from "../data/summons.js";
 import { createIngameItem } from "../items/items.js";
 import { createUmbraCrystal, getPermanentStatChoices } from "../items/permanentItems.js";
 import { PERMANENT_CRYSTAL_LEVELS } from "../data/permanentCrystalData.js";
-import {
-  removeBattleElementFromDOM, isHexOccupied,
-} from "../rendering/boardElements.js";
-import {
-  assignUniqueIDToEntities,
-  entites,
-  entitesNestUp,
-  recomputeEntityStats,
-  BASE_MAX_LEVEL,
-  maxLevel,
-  calculateLvlMaxBonus,
-  generateUniqueID,
-} from "../entities/runtime.js";
+import { removeBattleElementFromDOM } from '../rendering/boardElements.js';
+import { assignUniqueIDToEntities } from '../entities/model.js';
+import { entitesNestUp } from '../entities/catalog.js';
+import { recomputeEntityStats } from '../entities/model.js';
+import { entites } from '../entities/battleRoster.js';
+import { BASE_MAX_LEVEL, maxLevel, calculateLvlMaxBonus } from '../entities/levelRules.js';
+import { generateUniqueID } from '../storage/identifiers.js';
 import { createEntityIngame, spawnEntiteIngame, prepareHexForSide } from "../entities/spawn.js";
 import { applyResourceStocksToEquippedItems, addMovementCharges, spendMovementCharges } from "../items/resourceStocks.js";
 import { applyArmorLayersToEquippedItems, consumeEntityArmor, grantEntityExternalArmor } from "../items/armor.js";
 import { persistEquippedArmorReserves, persistEquippedResourceStocks } from "../storage/entityStorage.js";
-import { createLinkedEssenceId, createLinkedEssenceItem, createAttackEssenceSocketId, createUniversalEssenceId } from "../items/essenceInventory.js";
+import {
+  createLinkedEssenceId, createLinkedEssenceItem, createAttackEssenceSocketId, createUniversalEssenceId,
+} from "../items/essenceInventory.js";
 import { eventList } from "../data/eventList.js";
 import { stats as ADMIN_STATS_DATA } from "../data/statsData.js";
 import { attackDetails as ADMIN_ATTACK_DETAILS } from "../data/attackList.js";
-import { getAttackEffectDefinition, listAttackEffects, EFFECT_PARAMETER_SCHEMAS, EFFECT_APPLICATION_MODES, effectApplicationModes } from "../data/attackEffects.js";
+import { getAttackEffectDefinition, listAttackEffects, EFFECT_PARAMETER_SCHEMAS, effectApplicationModes } from '../data/attackEffects.js';
+import { EFFECT_APPLICATION_MODES } from '../combat/effectRules.js';
 import { previewAttackEffects } from "../combat/effectParameters.js";
-import { createAttackStatView } from "../combat/statistics.js";
+import { createAttackStatView } from '../combat/statCalculations.js';
+import { CLASS_INDEX } from '../data/cycleData.js';
+import { entityBattleBooste } from '../entities/rules.js';
 import {
-  getDisplayStatKey,
-  normalizeStatKey,
-  CLASS_INDEX,
-  calculateAwakeningStepCount,
-  getArchetypeTargetRatios,
-  getClassFromAttributs,
-  getClassLabel,
-  getCycleForKey,
+  calculateAwakeningStepCount, getArchetypeTargetRatios, getClassFromAttributs, getClassLabel, getCycleForKey,
   normalizeArchetypeKey,
-  entityBattleBooste,
-  isNonLordCombatant,
-} from "../entities/rules.js";
+} from '../entities/archetypeRules.js';
+import { getDisplayStatKey, normalizeStatKey } from '../entities/statModifiers.js';
+import { isNonLordCombatant } from '../entities/identity.js';
 import { levelBiome } from "../biome/level.js";
 import { balanceData } from "../data/balanceData.js";
-import { determineClasse, updateCombatantRoleIndex, updateCombatantTargetZones } from "../board/deployment.js";
+import { updateCombatantRoleIndex, updateCombatantTargetZones } from '../board/deployment.js';
+import { determineClasse } from '../combat/attackResolution.js';
+import { ATTACK_ESSENCE_MAX_SLOTS } from '../data/attackList.js';
 import {
-  ATTACK_ESSENCE_MAX_SLOTS,
-  getAttackEssenceColorsFromNatures,
-  getAttackNatureRules,
-  readAttackDefinitionsForEntity,
-  normalizeAttackArrayValue,
-  normalizeAttackDefinitionForEntity,
-  refreshEntityCurrentAttackDefinition,
-  setEntityAttackDefinitions,
-  updateEntityAttackDefinition,
-} from "../combat/attackResolution.js";
+  readAttackDefinitionsForEntity, normalizeAttackDefinitionForEntity, refreshEntityCurrentAttackDefinition,
+  setEntityAttackDefinitions, updateEntityAttackDefinition,
+} from '../combat/attackResolution.js';
+import { getAttackEssenceColorsFromNatures, getAttackNatureRules, normalizeAttackArrayValue } from '../combat/attackNature.js';
 import { syncEntityLinkedEssenceInventory } from "../items/essences.js";
 import { closePlayerArmyCodex } from "../ui/codex/index.js";
 import { mountCombatSimulation, unmountCombatSimulation } from "./simulation.js";
@@ -3293,7 +3287,6 @@ const blob = new Blob([armyAJson], { type: 'application/json' });
             console.log('📥 Army B JSON téléchargé :', armyBJson);
         });
     }
-	
 
 // DL JSON Items
 const btnItems = document.getElementById('downloadItems');
@@ -3348,7 +3341,6 @@ const equippedItems = Array.isArray(playerSave?.equippedItems) ? playerSave.equi
     console.error("❌ Le bouton 'downloadItems' n’a pas été trouvé dans le DOM.");
 }
 
-
     // DL JSON Coffres / Loot persistants
     const btnChestLoot = document.getElementById('downloadChestLoot');
     if (btnChestLoot) {
@@ -3364,7 +3356,6 @@ const equippedItems = Array.isArray(playerSave?.equippedItems) ? playerSave.equi
             console.log('📥 Coffres / loot téléchargés :', chestLoot);
         });
     }
-
 
     // DL JSON Entités issues des coffres
     const btnEntityLoot = document.getElementById('downloadEntityLoot');
@@ -7440,3 +7431,6 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
 // Alias temporaire pour les anciens imports pendant la migration.
 export const selectAdminEntitiesForSideB = initializeAdminLevel;
 export const enableDeleteKeyForFocusedEntity = enableAdminDeleteKey;
+
+window.addEventListener('entityInspectionFocused', ({ detail }) => setAdminSelectedEntity(detail.entityId));
+window.addEventListener('armyCodexOpening', closeAdminEntityFormOnly);

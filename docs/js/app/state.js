@@ -1,51 +1,32 @@
+import { clearAllGameData } from '../storage/gameSession.js';
+import { getOrCreateGameID, resetCurrentLevel } from '../storage/gameSession.js';
+import { initializeArmyConfig, ResetGameStages, ResetEntitesB, ResetXp, ResetGameDay } from '../ui/armySetup.js';
+import { configureBattleResolution } from "../combat/battleState.js";
+import { refreshStageAccess, hasSideBThreat } from './stageAccess.js';
+import { updateBattleState } from '../combat/battleState.js';
+import { setOrderSide, gameStarted, stopAllIntervals, battleOutcome, isBattleFinished } from '../combat/battleState.js';
 import { setPowerCombatActive } from '../procedural/proc-bareme.js';
 import { ensureGameShell } from '../ui/viewport.js';
-import { clearCombatClock, clearInterval, setTimeout, clearTimeout, clockNow } from "../combat/clock.js";
+import { clearCombatClock, setTimeout } from '../combat/clock.js';
 import { isResolvingCombatImpacts } from "../combat/timeline.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
-import { entitesNestUp, entites, RemoveEntite, removedEntities } from "../entities/runtime.js";
+import { RemoveEntite } from '../entities/lifecycle.js';
+
+import { entites, removedEntities } from '../entities/battleRoster.js';
 import { isAdminEntity } from '../data/entityTemplates.js';
 import { entiteCamp, initFightEntites } from "../combat/loop.js";
-import {
-  resetFullGame,
-  isAdminMode,
-  saveToLocalStorage,
-  loadFromLocalStorage,
-  armyAConfig,
-  registerStageVictory,
-} from "../storage/gameStorage.js";
+import { registerStageVictory } from '../storage/lootStorage.js';
+import { armyAConfig } from '../storage/armyConfig.js';
+import { isAdminMode } from '../storage/playerState.js';
+import { saveToLocalStorage, loadFromLocalStorage } from '../storage/valueStorage.js';
 import { resetAttackSelectionRuntime } from "../combat/attackResolution.js";
-import { createChestLoot, rewardPlayerA } from "../items/loot.js";
-import { fledEntities, isEnemyFleeing, tryEnemyRunaway } from "../combat/orders.js";
+
+import { tryEnemyRunaway } from '../combat/orders.js';
+import { fledEntities } from '../combat/orderState.js';
 import { battleLogs } from "../combat/journal.js";
 import { clearProjectileEffects, playRunawaySuccessAnimation } from "../rendering/animations.js";
-import { showGamePopupMessage } from "../ui/display.js";
-import { recordEntityCombatStat, beginEntityBattleRole } from "../storage/entityStorage.js";
 
-let stageInterfaceLoading = false;
-let stageInterfaceFailed = false;
-let lastStageAccess = '';
-
-export function getStageAccess() {
-    const inStage = Boolean(window.levelRunning && window.levelRunning !== 'worldmap');
-    const admin = isAdminMode() && window.levelRunning === 'admin';
-    const loading = inStage && stageInterfaceLoading;
-    const unavailable = inStage && (stageInterfaceLoading || stageInterfaceFailed);
-    const threatened = inStage && (unavailable || hasSideBThreat() || (gameStarted && !battleOutcome));
-    const finished = isBattleFinished();
-    const battleActive = inStage && gameStarted && !finished;
-    return { inStage, admin, loading, unavailable, finished, battleActive, threatened, menusAllowed: admin || !threatened };
-}
-
-export function refreshStageAccess() {
-    const access = getStageAccess();
-    const signature = JSON.stringify(access);
-    if (signature !== lastStageAccess) {
-        lastStageAccess = signature;
-        window.dispatchEvent(new CustomEvent('stageAccessChanged', { detail: access }));
-    }
-    return access;
-}
+import { recordEntityCombatStat, beginEntityBattleRole } from '../storage/combatLedger.js';
 
 window.addEventListener('adminModeChanged', refreshStageAccess);
 // Mode changes are rare: remove test actors once, never during the combat loop.
@@ -70,22 +51,6 @@ window.addEventListener('adminModeChanged', ({ detail }) => {
     }
     refreshStageAccess();
 });
-
-export function setStageInterfaceLoading(loading, { failed = false } = {}) {
-    stageInterfaceLoading = Boolean(loading);
-    stageInterfaceFailed = !loading && failed;
-    if (loading) window.dispatchEvent(new Event('stageInterfaceClosing'));
-    return refreshStageAccess();
-}
-
-export function requireSafeMenuAccess() {
-    if (getStageAccess().menusAllowed) return true;
-    showGamePopupMessage({
-        mode: 'auto', tone: 'warning', key: 'nearby-threat',
-        message: 'Vous ne pouvez pas faire cela quand une menace est proche.',
-    });
-    return false;
-}
 
 function normalizeStoredExperience(value) {
     if (value && typeof value === 'object') {
@@ -193,12 +158,14 @@ const battleActionFactories = {
     quit: null
 };
 let battleActionFleeLocked = () => false;
+let exitCurrentStage = null;
 
 export function configureBattleActionManager({
     createStartButton,
     createFleeButton,
     createQuitButton,
-    isFleeLocked
+    isFleeLocked,
+    exitStage
 } = {}) {
     if (typeof createStartButton === 'function') {
         battleActionFactories.start = createStartButton;
@@ -215,19 +182,7 @@ export function configureBattleActionManager({
     if (typeof isFleeLocked === 'function') {
         battleActionFleeLocked = isFleeLocked;
     }
-}
-
-function isExplicitlyRemovedEnemy(entity) {
-    const status = entity?.statut;
-    const markedDead = Array.isArray(status)
-        ? status.includes('dead')
-        : status === 'dead';
-
-    return (
-        entity?.hasFled === true ||
-        entity?.isDEAD === true ||
-        markedDead
-    );
+    if (typeof exitStage === 'function') exitCurrentStage = exitStage;
 }
 
 /**
@@ -238,14 +193,6 @@ function isExplicitlyRemovedEnemy(entity) {
  * état. Tant que l'entité B existe dans le niveau et n'est pas explicitement
  * morte ou en fuite, elle représente une menace et autorise le combat.
  */
-export function hasSideBThreat(entityList = null) {
-    const list = Array.isArray(entityList) ? entityList : entites;
-
-    return list.some(entity => (
-        entity?.side === 'B' &&
-        !isExplicitlyRemovedEnemy(entity)
-    ));
-}
 
 function removeStartAndQuitButtons() {
     document.querySelectorAll([
@@ -419,52 +366,8 @@ window.addEventListener('battleActionContextChanged', event => {
 let GameWon = false;
 let GameLost = false;
 
-// BattleORDRE 
-let orderSide = null;
-
-export function setOrderSide(side) {
-    const previousSide = orderSide;
-    orderSide = side;
-    if (previousSide !== side) window.dispatchEvent(new CustomEvent('combatOrderSideChanged', { detail: { previousSide, side } }));
-}
-
-export function getOrderSide() {
-    return orderSide;
-}
-
-export function OrderEntity(entite) {
-    if (isEnemyFleeing(entite)) return true;
-    if (orderSide !== null && entite.side === orderSide) {
-        if (!entite.hasResetOrderTimers) {
-            console.log(`🚨 BattleORDRE CONFIRMÉE pour ${entite.name} (phase actuelle : ${entite.currentPhase || 'indéterminée'})`);
-            resetAllTimersForOrderSide();
-            entite.hasResetOrderTimers = true; 
-        }
-        return true;
-    }
-    return false;
-}
-
-async function resetAllTimersForOrderSide() {
-    const side = getOrderSide();
-    if (!side) return;
-
-    entites.forEach(entite => {
-        if (entite.side === side) {
-            entite.speedTimer = 0;
-            entite.preparationTime = 0;
-            entite.executionTime = 0;
-            entite.recoveryTime = 0;
-            entite.cooldownTimer = 0;
-            entite.hasResetOrderTimers = true;
-
-            console.log(`⏹️ Timers remis à zéro pour ${entite.name} (ID: ${entite.id})`);
-        }
-    });
-}
-
 // START GAME
-export let gameStarted = false;
+
 export function startGame() {
     try {
         if (gameStarted) {
@@ -476,7 +379,7 @@ export function startGame() {
         // Release the previous battle's stop flags before dispatching any turns.
         initFightEntites();
         setPowerCombatActive(true);
-        gameStarted = true;
+        updateBattleState({ gameStarted: true });
         const participants = entites.filter(entity =>
             (entity?.side === 'A' || entity?.side === 'B')
             && !entity.isDEAD && !entity.statut?.includes('dead')
@@ -502,7 +405,7 @@ export function startGame() {
 }
 export function StopGame({ preserveScene = false } = {}) {
     setPowerCombatActive(false);
-    gameStarted = false;
+    updateBattleState({ gameStarted: false });
     window.dispatchEvent(new Event('battleStopped'));
     console.warn("🛑 Arrêt total du combat déclenché.");
 
@@ -522,21 +425,12 @@ export function StopGame({ preserveScene = false } = {}) {
 }
 
 // STOP TIMINGS
-export let activeIntervals = []; // Liste pour suivre les intervalles actifs
-export function stopAllIntervals() {
-    activeIntervals.forEach(clearInterval);
-    activeIntervals = []; // Réinitialisation du tableau
-}
+ // Liste pour suivre les intervalles actifs
 
 // GAME OVER
-export let gameOver = false;
-export let isGameOverHandled = false;
-export let battleOutcome = null; // null | "victory" | "defeat" | "draw" | "escape"
-let battleResolutionInProgress = false;
 
-export function isBattleFinished() {
-    return battleOutcome !== null || gameOver === true;
-}
+// null | "victory" | "defeat" | "draw" | "escape"
+let battleResolutionInProgress = false;
 
 function removeFleeControls() {
     document.querySelectorAll(
@@ -569,31 +463,30 @@ function freezeBattleEntities({ notifyResolved = true } = {}) {
 function lockBattle(outcome) {
     if (battleOutcome) return false;
     window.dispatchEvent(new Event('battleEnding'));
-    battleOutcome = outcome;
-    gameOver = true;
-    isGameOverHandled = true;
+    updateBattleState({ battleOutcome: outcome });
+    updateBattleState({ gameOver: true });
+    updateBattleState({ isGameOverHandled: true });
     setPowerCombatActive(false);
-    gameStarted = false;
+    updateBattleState({ gameStarted: false });
     stopAllIntervals();
     freezeBattleEntities();
     return true;
 }
 
- 
 export function setGameOver(value) {
-    gameOver = value;
+    updateBattleState({ gameOver: value });
     if (value === false) {
-        battleOutcome = null;
-        isGameOverHandled = false;
+        updateBattleState({ battleOutcome: null });
+        updateBattleState({ isGameOverHandled: false });
         battleResolutionInProgress = false;
     }
 }
 
 export function resetBattleResolution() {
     resetAttackSelectionRuntime();
-    battleOutcome = null;
-    gameOver = false;
-    isGameOverHandled = false;
+    updateBattleState({ battleOutcome: null });
+    updateBattleState({ gameOver: false });
+    updateBattleState({ isGameOverHandled: false });
     battleResolutionInProgress = false;
 }
 
@@ -708,7 +601,7 @@ export function resolveBattleOutcome(entityList = entites) {
             battleLogs("battle_escape");
             removeFleeControls();
             manageBattleActions({ mode: BATTLE_ACTION_MODE.QUIT });
-            playRunawaySuccessAnimation();
+            playRunawaySuccessAnimation(exitCurrentStage);
             return true;
         }
 
@@ -758,15 +651,14 @@ function GameStatut() {
     if (allDead) {
         GameWon = false;
         GameLost = true;
-        isGameOverHandled = true;
+        updateBattleState({ isGameOverHandled: true });
 		afficherEchecGlobal(); 
-		
-		
-    }
+
+}
     else if (!allDead && allStagesFinished) {
         GameWon = true;
         GameLost = false;
-        isGameOverHandled = true;
+        updateBattleState({ isGameOverHandled: true });
         afficherVictoireGlobale(); 
     }
 }
@@ -893,7 +785,7 @@ export function triggerAdminStageGameOver({ source = 'admin-event' } = {}) {
 
     GameWon = false;
     GameLost = true;
-    isGameOverHandled = true;
+    updateBattleState({ isGameOverHandled: true });
 
     console.log('Défaite administrateur : affichage du véritable Game Over.');
     battleLogs('battle_defeat');
@@ -1046,7 +938,42 @@ function addLastBattleReportButton(container) {
 // Restore flags without resetting cooldowns or counting another battle.
 export function restoreRunningBattle(orderSide = null) {
     setPowerCombatActive(true);
-    gameStarted = true; gameOver = false; isGameOverHandled = false;
-    battleOutcome = null; battleResolutionInProgress = false;
+    updateBattleState({ gameStarted: true }); updateBattleState({ gameOver: false }); updateBattleState({ isGameOverHandled: false });
+    updateBattleState({ battleOutcome: null }); battleResolutionInProgress = false;
     setOrderSide(orderSide); refreshStageAccess();
+}
+
+export {
+  setOrderSide, getOrderSide, gameStarted, activeIntervals, stopAllIntervals, gameOver, isGameOverHandled,
+  battleOutcome, isBattleFinished,
+} from '../combat/battleState.js';
+
+export { getStageAccess, refreshStageAccess, setStageInterfaceLoading, requireSafeMenuAccess, hasSideBThreat } from './stageAccess.js';
+
+export { OrderEntity } from '../combat/orderState.js';
+
+configureBattleResolution(checkGameOver);
+
+export function resetFullGame() {
+    // End the old fight before clearing its world. This also invalidates the
+    // paused checkpoint, so the ensuing reload cannot resurrect that fight.
+    StopGame();
+    sessionStorage.removeItem('globalGameOverScreen');
+    const previousGameID = localStorage.getItem('currentGameID');
+    if (previousGameID) {
+        localStorage.removeItem(previousGameID);
+    }
+
+    clearAllGameData();
+	resetCurrentLevel();
+	clearAllGameData();
+    const newGameID = getOrCreateGameID();
+    console.log(`🆕 Nouvelle partie initialisée avec ID : ${newGameID}`);
+
+    initializeArmyConfig();
+    ResetGameStages();
+    ResetEntitesB();
+    ResetXp();
+	ResetGameDay();
+    return newGameID;
 }

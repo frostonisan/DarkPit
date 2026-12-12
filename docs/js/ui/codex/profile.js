@@ -1,12 +1,14 @@
-import { createMovementDisplay } from "../../rendering/hud.js";
+import { createMovementDisplay } from '../../rendering/movementCounter.js';
 import { getOpenViewRoots } from '../viewRoots.js';
 import { createCodexSubstatTab } from '../navigation.js';
-import { ensureMovementState } from "../../board/deployment.js";
+import { ensureMovementState } from '../../combat/movementCharges.js';
 import { cachedResourceUrl } from "../../data/loaderList.js";
 import { getScoredItemQuality } from "../../procedural/proc-bareme.js";
-import { loadFromLocalStorage, getEquippedItemById } from "../../storage/gameStorage.js";
-import { normalizeStatKey, getSafe, getDisplayStatKey } from "../../entities/rules.js";
-import { getEquipmentSlotKeys, getMovementWeightMalus } from "../../entities/runtime.js";
+import { loadFromLocalStorage, getEquippedItemById } from '../../storage/valueStorage.js';
+import { getSafe } from '../../entities/statAccess.js';
+import { normalizeStatKey, getDisplayStatKey } from '../../entities/statModifiers.js';
+import { getMovementWeightMalus } from '../../entities/statSummary.js';
+import { getEquipmentSlotKeys } from '../../entities/model.js';
 import {
   DropFromCodexToInventory, setupDragAndDropItem, DropEquipementtoInventory, DclicSlottoInventory,
   getIngameItemById, equippedHoverDescription, bindPersistentDescription, createItemPowerValue,
@@ -18,17 +20,15 @@ import {
 } from "../statistics/components.js";
 import { buildDefenseHpHelper, buildRoleDurationHelper, formatStatText, HELPER_TEXT } from "../../data/helpers.js";
 import { attackDetails } from "../../data/attackList.js";
-import {
-  getAttackResolutionFlags, getAttackNatureRules, resolveAttackDefinitionForEntity,
-} from "../../combat/attackResolution.js";
+import { resolveAttackDefinitionForEntity } from '../../combat/attackResolution.js';
+import { getAttackResolutionFlags, getAttackNatureRules } from '../../combat/attackNature.js';
 
 import { calculateStatsDisplay, getStatImprovement } from "../statistics/details.js";
-import { getEntityCombatDetails, COMBAT_ROLES } from "../../storage/entityStorage.js";
-import { createNicknameForm } from "../../entities/progression.js";
-import {
-  createLifeBars, createLifeCounter, createArmorCounter, createMovementCounter,
-} from "../../rendering/entities.js";
-import { normArr } from "../../combat/vitals.js";
+import { getEntityCombatDetails, COMBAT_ROLES } from '../../storage/combatLedger.js';
+import { createNicknameForm } from '../nickname.js';
+import { createLifeBars } from '../../rendering/lifeBars.js';
+import { createLifeCounter, createArmorCounter, createMovementCounter } from '../../rendering/resourceCounters.js';
+import { normalizeEffectValues as normArr } from '../../combat/attackNature.js';
 import { entitesLore } from "../../data/entityLore.js";
 import { statsByKey, umbraDetection } from "../statistics/helpers.js";
 

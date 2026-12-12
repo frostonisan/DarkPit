@@ -1,9 +1,9 @@
 import { registerCombatState } from "../combat/clock.js";
 import { removeCombatVisualAfter } from "../combat/clock.js";
 import { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, clockNow } from "../combat/clock.js";
-import { playCachedGif, cachedResourceUrl } from "../data/loaderList.js";
+import { playCachedGif } from '../data/loaderList.js';
 import { applyEntityTint, releaseEntityTint } from "./animations.js";
-import { getSafe } from "../entities/rules.js";
+import { getSafe } from '../entities/statAccess.js';
 
 /*
  * rendering/auras.js

@@ -1,8 +1,10 @@
 import { ItemDetails } from '../data/itemList.js';
-import { loadFromLocalStorage, saveToLocalStorage } from "../storage/gameStorage.js";
-import { generateUniqueID } from "../entities/runtime.js";
-import { getDisplayStatKey, normalizeStatKey } from "../entities/rules.js";
-import { POWER_RULES, evaluateItemPower, qualityFromPower, getPowerStatDefinition, isPowerCalculationAllowed } from '../procedural/proc-bareme.js';
+import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
+import { generateUniqueID } from '../storage/identifiers.js';
+
+import {
+  POWER_RULES, evaluateItemPower, qualityFromPower, getPowerStatDefinition, isPowerCalculationAllowed,
+} from '../procedural/proc-bareme.js';
 
 // Compatibility entry points used by item helpers and equipment.
 export const ITEM_POWER_BALANCE = POWER_RULES;

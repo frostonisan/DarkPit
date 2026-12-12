@@ -4,8 +4,9 @@ import { clockNow, combatClockSequence, isCombatPaused, freezeCombatClock, resum
   restoreCombatClock, settleCombatOperations, captureCombatState, restoreCombatState,
   isCombatInteractionBlocked, setCombatInteractionBlocked, combatData, removeCombatVisualAfter } from "./clock.js";
 import { combatNow, settleCombatTimeline } from "./timeline.js";
-import { gameStarted, isBattleFinished, getOrderSide, restoreRunningBattle, manageBattleActions } from "../app/state.js";
-import { entites, removedEntities } from "../entities/runtime.js";
+import { restoreRunningBattle, manageBattleActions } from '../app/state.js';
+import { gameStarted, isBattleFinished, getOrderSide } from './battleState.js';
+import { entites, removedEntities } from '../entities/battleRoster.js';
 import { captureAdminSession, restoreAdminSession } from "../storage/sessionStorage.js";
 
 import { persistentMediaMarkup, loadResource } from "../data/loaderList.js";
@@ -82,7 +83,6 @@ function resumeCombatVisuals() {
   for (const media of audioHeld) if (media.isConnected) void media.play().catch(() => {});
   audioHeld.clear();
 }
-
 
 function captureCombatVisuals() {
   flushCombatDisplay();

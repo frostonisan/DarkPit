@@ -1,13 +1,16 @@
-import { ESSENCE_LEDGER_SCHEMA_VERSION, ESSENCE_COLORS, ESSENCE_HISTORY_LIMIT, ESSENCE_PROVENANCE_VERSION, ESSENCE_OBJECT_TYPES } from "../data/attackList.js";
+import {
+  ESSENCE_LEDGER_SCHEMA_VERSION, ESSENCE_COLORS, ESSENCE_HISTORY_LIMIT, ESSENCE_PROVENANCE_VERSION,
+  ESSENCE_OBJECT_TYPES,
+} from "../data/attackList.js";
 export { ESSENCE_OBJECT_TYPES } from "../data/attackList.js";
-import { getCycleForKey, getStatKeyForArchetypeStep, getSafe } from "../entities/rules.js";
+import { getSafe } from '../entities/statAccess.js';
+import { getCycleForKey, getStatKeyForArchetypeStep } from '../entities/archetypeRules.js';
 import { balanceData } from "../data/balanceData.js";
-import { getStatSystemResult } from "../entities/statSystem.js";
-import { getAttackNatureRules } from "../combat/attackResolution.js";
+import { getStatSystemResult } from '../entities/statRead.js';
+import { getAttackNatureRules } from '../combat/attackNature.js';
 
-export function calculateHypercognitionEssenceCount(value, limit) {
-  return globalThis.umbraProgression.hypercognitionEssenceDetails(value, limit).value;
-}
+import { calculateHypercognitionEssenceCount } from '../entities/statMath.js';
+export { calculateHypercognitionEssenceCount } from '../entities/statMath.js';
 
 export function calculateCognitiveEssenceCount(entity = {}) {
   const system = getStatSystemResult(entity, 'cognitiveGenerator');
@@ -70,13 +73,6 @@ export function syncHypercognitionEssences(entity = {}) {
     }));
   });
 }
-
-
-
-
-
-
-
 
 function clonePlainValue(value, fallback = null) {
   if (value === undefined || value === null) return fallback;

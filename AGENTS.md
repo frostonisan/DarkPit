@@ -41,6 +41,9 @@ Le jeu est une application statique en modules JavaScript natifs, servie depuis
   ni créer des variantes `new`, `v2`, `final` ou un dossier `utils` sans rôle précis.
 - Utiliser des imports/exports explicites, sans nouvelles dépendances circulaires.
   Ne pas ajouter d'état global sur `window` pour contourner les frontières des modules.
+  `npm run verify` contrôle aussi les réexports et les imports différés littéraux.
+  Importer le propriétaire décrit dans [docs/MODULES.md](docs/MODULES.md) ; conserver
+  un seul résolveur et un seul ordonnanceur lors des raccordements du combat.
 - Garder les catalogues communs comme source unique : pas de copie locale de formule,
   couleur de nature, définition d'attaque ou configuration de statistique.
 - Le code de production ne dépend jamais de `scripts/`, d'`outputs/` ou d'une page de

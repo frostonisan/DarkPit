@@ -1,4 +1,4 @@
-import { getAttackEssenceColorsFromNatures } from '../combat/attackResolution.js';
+import { getAttackEssenceColorsFromNatures } from '../combat/attackNature.js';
 
 // The same nature colors as the combat damage feedback. Resolved only at launch.
 const tones = [

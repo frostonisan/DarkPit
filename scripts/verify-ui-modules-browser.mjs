@@ -119,7 +119,28 @@ try {
     const attack = entries[0], codex = entries[1], inventory = entries[5], helpers = entries[8];
     const catalogue = await import('/js/data/attackList.js');
     const resolution = await import("/js/combat/attackResolution.js");
+    const [turns, loop, impacts, vitals, battle, application, mechanics] = await Promise.all([
+      import('/js/combat/turnRequests.js'), import('/js/combat/loop.js'),
+      import('/js/combat/impactDispatch.js'), import('/js/combat/vitals.js'),
+      import('/js/combat/battleState.js'), import('/js/app/state.js'), import('/js/data/effectMechanics.js'),
+    ]);
+    const dispatchShared = turns.entiteTurn === loop.entiteTurn && turns.entiteCamp === loop.entiteCamp
+      && turns.settleSideCombatTurns === loop.settleSideCombatTurns
+      && impacts.applyDamage === vitals.applyDamage && impacts.LifeandDeath === vitals.LifeandDeath
+      && battle.checkGameOver === application.checkGameOver;
+    const effectNames = [...Object.keys(mechanics.EFFECT_MECHANICS), 'bonus-force', 'malus-force',
+      'lenteur', 'folie', 'insolence', 'confusion', 'charme', 'effroi', 'sommeil', 'unknown'];
+    let effectMetadataShared = true;
+    for (const self of [false, true]) for (const name of effectNames) {
+      const handler = vitals.getAttackEffectHandler(name, { self });
+      const descriptor = mechanics.getAttackEffectMechanics(name, { self });
+      if (Boolean(handler) !== Boolean(descriptor)) effectMetadataShared = false;
+      if (handler && descriptor) for (const key of ['tacticalConsequence', 'tacticalEffects', 'tacticalScope', 'tacticalMechanics']) {
+        if (handler[key] !== descriptor[key]) effectMetadataShared = false;
+      }
+    }
     return { before, after: window.__uiRegistrations,
+      dispatchShared, effectMetadataShared,
       shared: game.MultiAttackDisplay === attack.MultiAttackDisplay && game.createCodexEntityScan === codex.createCodexEntityScan
         && game.createInventory === inventory.createInventory && game.helperEntityByRoot === helpers.helperEntityByRoot,
       constants: catalogue.ATTACK_ESSENCE_COLORS === resolution.ATTACK_ESSENCE_COLORS
@@ -128,6 +149,8 @@ try {
   });
   assert.equal(result.after, result.before, 'Repeated UI initialization adds no handlers');
   assert.equal(result.shared, true, 'Entry exports and direct module imports share functions and helper state');
+  assert.equal(result.dispatchShared, true, 'Effects, orders and application use the sole combat resolvers');
+  assert.equal(result.effectMetadataShared, true, 'Scoring descriptors and actual effect handlers share their metadata');
   assert.equal(result.constants, true, 'Essence constants have a single catalogue owner');
   assert.equal(result.gameContainers, 1);
   assert.deepEqual(requests.filter(url => /^\/js\/debug\/admin\.js(?:\?|$)/.test(url)), ["/js/debug/admin.js"], 'One canonical admin module');

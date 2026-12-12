@@ -1,5 +1,5 @@
-import { entites } from '../entities/runtime.js';
-import { isAdminMode } from '../storage/gameStorage.js';
+import { entites } from '../entities/battleRoster.js';
+import { isAdminMode } from '../storage/playerState.js';
 import { isCombatInteractionBlocked } from '../combat/clock.js';
 import { endDragHelperCleanup } from './drag.js';
 import { ensureGameShell, overlayPoint, overlayRect } from './viewport.js';

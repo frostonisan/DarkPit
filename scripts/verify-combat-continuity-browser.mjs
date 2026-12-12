@@ -28,7 +28,7 @@ const server = createServer(async (req, res) => {
       if (attacker.__lostTargetOnce) { delete attacker.__lostTargetOnce; attacker.__lateTarget = () => resolve(defendingEntites[0]); return; }
       if (attacker.__throwTargetOnce) { delete attacker.__throwTargetOnce; throw Error('Injected target failure'); }
       clearForcedInvisibleTargetAccuracy(attacker);`);
-    if (file.endsWith('vitals.js')) data = data.replace('    await combatDelay(Math.max(0, state.nextAt - combatNow()));', `
+    if (file.endsWith('phases.js')) data = data.replace('    await combatDelay(Math.max(0, state.nextAt - combatNow()));', `
       if (attacker.__stallPhaseOnce) { delete attacker.__stallPhaseOnce; await new Promise(resolve => { attacker.__releasePhase = resolve; }); }
       else await combatDelay(Math.max(0, state.nextAt - combatNow()));`);
     if (file.endsWith('attackExecution.js')) data = data.replace('    if (!canPrepare()) return false;', `

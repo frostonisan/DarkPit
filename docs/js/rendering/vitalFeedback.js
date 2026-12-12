@@ -1,9 +1,9 @@
 import { setDisplayStyle, setDisplayText } from "./displayBatch.js";
-import { createArmorCounter, createExtraLifeCounter, createFadedLifeCounter } from "./entities.js";
+import { createArmorCounter, createExtraLifeCounter, createFadedLifeCounter } from './resourceCounters.js';
 // Presentation of resolved vital outcomes; never changes HP, armor, scores or persistence.
 import { PopUpDamages, updateTotalHealCounter } from "./hud.js";
 
-import { showHealingFeedback } from "../combat/effects.js";
+import { showHealingFeedback } from './effectFeedback.js';
 import {
   damageImpact, damageArmorImpact, shakeImpact, brokenMagicImpact, applyEntityTint, releaseEntityTint,
 } from "./animations.js";

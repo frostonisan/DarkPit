@@ -44,6 +44,7 @@ function run(args, quiet = false) {
   if (result.status !== 0) process.exit(result.status || 1);
 }
 console.log('Checking game and tooling JavaScript syntax...');
+run(['scripts/verify-module-graph.mjs']);
 const gameFiles = await walk('docs/js');
 const domains = (await readdir('docs/js', { withFileTypes: true })).filter(e => e.isDirectory()).map(e => e.name);
 assert.ok(!domains.some(name => ['entity', 'entite', 'entites'].includes(name)),

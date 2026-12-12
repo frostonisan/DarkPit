@@ -1,29 +1,31 @@
+import { updateExperienceDisplay } from '../../rendering/playerCounters.js';
 import { getLifeSlots } from "../../items/resourceStocks.js";
 import { buildLifeSlotHelper, buildMilestoneEssenceHelper } from "../../data/helpers.js";
 import { attackDetails } from "../../data/attackList.js";
-import {
-  getArchetypeConfig, getClassFromAttributs, CLASS_INDEX, DEFAULT_CYCLE, getSafe, getDisplayStatKey,
-  normalizeStatKey,
-} from "../../entities/rules.js";
+import { CLASS_INDEX, DEFAULT_CYCLE } from '../../data/cycleData.js';
+import { getSafe } from '../../entities/statAccess.js';
+import { getArchetypeConfig, getClassFromAttributs } from '../../entities/archetypeRules.js';
+import { getDisplayStatKey, normalizeStatKey } from '../../entities/statModifiers.js';
 import { resolveAttackDefinitionForEntity } from "../../combat/attackResolution.js";
-import { calculateStatGraphValue } from "../../combat/statistics.js";
+import { calculateStatGraphValue } from '../../combat/statCalculations.js';
 import {
-  prepareLevelUpInvestment, applyLevelUpInvestmentCost, resolveLevelUpReward,
-  refundLevelUpInvestmentCost, restoreLevelUpArchetypeStage, completeLevelUpArchetypeCycle,
-  snapshotLevelUpSaveState, refreshLevelUpStateAfterSave, getActiveLevelUpArchetypeKey,
-  getSkippedLevelUpArchetypeStage, advanceLevelUpArchetypeStage, addLevelUpPreviewStat,
-  removeLevelUpPreviewStat, applyLevelUpPreview, createLevelUpDraft, getEntityLevelCurrent,
-  getEntityLevelMax, playerExperience, ComputeStatPreview, buildCostMap, getLevelUpAttributes,
-  attributS, costAt, getPreviewStats, isObjStat, attribut_SHORT_TO_NAME, getConfirmedStatValue,
-  saveEntityLevelUP, getClassLabel, getCycleForKey, getCycleLenFor, getArchetypeMilestones,
-} from "../../entities/progression.js";
-import { isEntiteAlive } from "../../app/stages.js";
+  prepareLevelUpInvestment, applyLevelUpInvestmentCost, resolveLevelUpReward, refundLevelUpInvestmentCost,
+  restoreLevelUpArchetypeStage, completeLevelUpArchetypeCycle, snapshotLevelUpSaveState,
+  refreshLevelUpStateAfterSave, getActiveLevelUpArchetypeKey, getSkippedLevelUpArchetypeStage,
+  advanceLevelUpArchetypeStage, addLevelUpPreviewStat, removeLevelUpPreviewStat, applyLevelUpPreview,
+  createLevelUpDraft, playerExperience, buildCostMap, getLevelUpAttributes, attributS, costAt,
+  attribut_SHORT_TO_NAME, saveEntityLevelUP,
+} from '../../entities/progression.js';
+import { getEntityLevelCurrent, getEntityLevelMax, getPreviewStats } from '../../entities/progressionState.js';
+import { ComputeStatPreview, isObjStat, getConfirmedStatValue } from '../../entities/statPreview.js';
+import { getClassLabel, getCycleForKey, getCycleLenFor, getArchetypeMilestones } from '../../entities/archetypeRules.js';
+import { isEntiteAlive } from '../../entities/identity.js';
 import {
   stats as STATS_DATA, stats,
 } from "../../data/statsData.js";
-import {
-  showStatGainsFromDiff, toRoman, toNonNegInt, goldTitle,
-} from "../display.js";
+import { toRoman, goldTitle } from '../../rendering/textLayout.js';
+import { showStatGainsFromDiff } from '../../rendering/statFeedback.js';
+import { toNonNegInt } from '../../entities/lifeReserve.js';
 import { closeAttackEssenceSocketPopups, updateMilestoneEssenceElement } from "../../items/essences.js";
 import { getMilestoneEssenceColor } from "../../items/essenceInventory.js";
 import {
@@ -41,10 +43,10 @@ import {
   createEquipmentSubmenu,
 } from "./profile.js";
 import { createAttackReadOnlyOverview } from "../attacks.js";
-import { levelDetails, getStatMalusSources } from "../../entities/runtime.js";
-import {
-  getAvailablePlayerExperience, saveToLocalStorage, loadFromLocalStorage, saveUpgradedEntity,
-} from "../../storage/gameStorage.js";
+import { getStatMalusSources } from '../../entities/statSummary.js';
+import { levelDetails } from '../../entities/levelRules.js';
+import { getAvailablePlayerExperience } from '../../storage/playerState.js';
+import { saveToLocalStorage, loadFromLocalStorage, saveUpgradedEntity } from '../../storage/valueStorage.js';
 import { soulScaling, updategraph, playAwakeningExtasis } from "../../rendering/animations.js";
 import { startArchup } from "../../biome/meteo.js";
 import {
@@ -2040,13 +2042,6 @@ if (type !== 'bouton' && parentEl) {
   return el;
 }
 
-export function updateExperienceDisplay() {
-    const scoringDiv = document.getElementById('score');
-    if (scoringDiv) {
-        scoringDiv.textContent = `Experience : ${playerExperience}`;
-    }
-}
-
 function createLevelElements(entite) {
 
 	const levelUpSection = document.createElement('div');
@@ -2574,13 +2569,11 @@ Object.defineProperty(nodes, 'statsRoot', { get() {
     }
   }
 
-
   function updateButtons() {
     const hasHistory = state.history.length > 0;
     setInvisible(nodes.confirm, !hasHistory);
     setInvisible(nodes.clear,   state.history.length <= 1);
   }
-
 
   const GAUGE_ANIM_DELAY = 450;  // délai pour la grosse jauge seulement
   let archetypeUpdateTimeout = null;
@@ -2760,7 +2753,6 @@ function advanceArchetypeStage(classKey, entite) {
   return result;
 }
 
-
 function previewStats(entite) {
   // 🧩 On récupère les stats fusionnées avec les fonctions existantes
   const merged = getPreviewStats(entite);
@@ -2795,7 +2787,6 @@ existing.textContent = displayVal;
   console.log(`⚠️ [previewStats] Bloc DOM manquant pour "${def.key}", non recréé.`);
 }
   }
-
 
   // 🔍 Debug
   console.groupCollapsed(`🔍 [previewStats] Stats preview pour entité ${entite.id}`);
@@ -3024,8 +3015,7 @@ if (chargeBlockMissing && hasChargeDelta) {
   console.warn(`[invest] Pas de sous-stat trouvée pour ${nextKey} (${stageName})`);
 }
 
-
-    }
+}
 
     // 🧾 Historique
     state.history.push({
@@ -3439,13 +3429,6 @@ function removeNewStatClasses(entite) {
   });
 }
 
-
-
-
-
-
-
-
   // Init
   dom.initialXPDisplay.textContent = `${playerExperience}`;
   renderAll();
@@ -3733,3 +3716,5 @@ else if (nature === "attaque") el.classList.add("shape-diamond");
   });
   existingMilestones.forEach(el => el.remove());
 }
+
+export { updateExperienceDisplay } from '../../rendering/playerCounters.js';

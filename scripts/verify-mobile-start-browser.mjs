@@ -169,7 +169,8 @@ try {
         await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
         const bars = await page.evaluate(async () => {
           const E = await import('/js/entities/runtime.js');
-          const R = await import('/js/rendering/entities.js');
+          const inspectionViews1 = await import('/js/ui/entityInspection.js');
+    const R = await import('/js/rendering/entities.js');
           const H = await import('/js/rendering/hud.js');
           const template = (await import('/js/data/entityTemplates.js')).entitesNest.find(entity => entity.serial === 900013);
           const { getSafe } = await import('/js/entities/rules.js');
@@ -192,7 +193,7 @@ try {
             const attackHost = document.createElement('div'); attackHost.style.cssText = 'position:relative;width:100%;height:5px';
             attackHost.innerHTML = `<div class="attack-bar-fill" id="currentAttackBar_${entity.id}"></div>`;
             row.append(attackHost); host.append(row);
-            R.createHeadUpInDom(entity.id);
+            inspectionViews1.createHeadUpInDom(entity.id);
           }
           await new Promise(done => setTimeout(done, 150));
           const frameStart = __testFrameRequests;

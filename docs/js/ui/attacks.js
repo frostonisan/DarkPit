@@ -1,114 +1,65 @@
+import {
+  generateAttackDescription, getAttackCombatFunctionClass, effectDescriptionOwners, renderAttackEffects,
+  createAttackDescriptionContent, bindAttackAttributeHelper, createAttackLightDescription, attackDisplayName,
+  createAttackImageOrnament, attackNatureRange, createEntityAttackDisplay, formatAttackCooldown,
+  createCooldownWaitView,
+} from './attackSummary.js';
 import { ensureGameShell, overlayRect } from './viewport.js';
-import { flushCombatDisplay, setDOMText } from "../rendering/displayBatch.js";
+
 import { getOpenViewRoots } from './viewRoots.js';
 import { getAttackControlValue } from "../combat/control.js";
 import { previewAttackEffects } from "../combat/effectParameters.js";
 // Attack cards, descriptions, progression and combat controls.
 import { clockNow, requestAnimationFrame, cancelAnimationFrame } from "../combat/clock.js";
 import {
-  buildAttackLightDescription,
-  formatStatNumber, formatStatText,
-  renderAttackDescription,
-  buildAttackAttributeHelpers,
-  buildAttackRateHelper,
-  HELPER_TEXT,
-  buildAttackActivationHelper,
-  buildAttackSignatureHelper,
-  buildAttackCriticalDescription,
-  buildAttackUmbraCompatibilityHelper,
-  buildInertEnergyHelper,
-  buildAttackMasteryHelper,
-} from "../data/helpers.js";
+  formatStatNumber, buildAttackRateHelper, HELPER_TEXT, buildAttackActivationHelper,
+  buildAttackSignatureHelper, buildAttackCriticalDescription, buildAttackUmbraCompatibilityHelper,
+  buildInertEnergyHelper, buildAttackMasteryHelper,
+} from '../data/helpers.js';
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { attackDetails } from "../data/attackList.js";
-import { EFFECT_VISUALS } from "../data/effectVisuals.js";
+
 import { balanceData } from "../data/balanceData.js";
 import { criticalNaturePlan } from "../combat/damageRules.js";
-import { isAdminMode } from "../storage/gameStorage.js";
-import { getSafe } from "../entities/rules.js";
-import { entites } from "../entities/runtime.js";
+import { isAdminMode } from '../storage/playerState.js';
+import { getSafe } from '../entities/statAccess.js';
+import { entites } from '../entities/battleRoster.js';
+import { ATTACK_ESSENCE_MAX_SLOTS } from '../data/attackList.js';
 import {
-  ATTACK_ESSENCE_MAX_SLOTS,
-  attackSelectionKey,
-  describeAttackChoices,
-  setAttackEnabled,
-  setAttackPriority,
-  setAttackPrioritiesAutomatic,
-  restoreManualAttackPriorities,
-  subscribeAttackSelection,
-  getAttackRuntime,
-  getAttackMastery,
-  getAttackResolutionFlags,
-  getAttackNatureRules,
-  getAttackPowerRatios,
-  isAttackSublime,
-  readAttackDefinitionKey,
-  readAttackDefinitionsForEntity,
-  resolveAttackDefinitionForEntity,
-  ensureEntityAttackInstances,
-  refreshEntityCurrentAttackDefinition,
+  attackSelectionKey, describeAttackChoices, setAttackEnabled, setAttackPriority, setAttackPrioritiesAutomatic,
+  restoreManualAttackPriorities, subscribeAttackSelection, getAttackRuntime, getAttackMastery,
+  getAttackPowerRatios, readAttackDefinitionKey, readAttackDefinitionsForEntity,
+  resolveAttackDefinitionForEntity, ensureEntityAttackInstances, refreshEntityCurrentAttackDefinition,
   setAllAttacksEnabled,
-  getAttackResonance,
-} from "../combat/attackResolution.js";
+} from '../combat/attackResolution.js';
+import { getAttackResolutionFlags, getAttackNatureRules, getAttackResonance } from '../combat/attackNature.js';
 import {
   createAttackStatView, getAttackPurity, calculateAttackDamagePreview, calculateAttackDps,
-  calculateDirectAttackHps, calculateProfanationSummonLevel, getFinalAttackProjectileSpeed, getEffectiveAttackTimings,
-  calculateCritTotalChance, calculateCritDamageBonus, getRangePenaltyDetails, totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi,
-  calculateMeleeExecBonus, getAttackUmbraAccess, getAttackAppliedStats
-} from "../combat/statistics.js";
-import { calculateStatsDisplay } from "./statistics/details.js";
+  calculateDirectAttackHps, getFinalAttackProjectileSpeed, getEffectiveAttackTimings, calculateCritTotalChance,
+  calculateCritDamageBonus, getRangePenaltyDetails, totalPiercingRecupReductionWithAgi,
+  totalTranspiercingRecupReductionWithAgi, calculateMeleeExecBonus, getAttackUmbraAccess,
+  getAttackAppliedStats,
+} from '../combat/statCalculations.js';
+
 import { saveEntityAttackSelection } from "../storage/entityStorage.js";
-import { resolveAttackEffects, describeAttackEffect, EFFECT_TYPES } from "../data/attackEffects.js";
-import { normArr } from "../combat/vitals.js";
+
+import { normalizeEffectValues as normArr } from '../combat/attackNature.js';
 import { createAttackEssenceSocketsElement, getAttackEssenceAvailabilityForSlot, getEssenceItemDefinition } from "../items/essences.js";
 import {
   getCodexFocusedAttackKey,
   setCodexFocusedAttackKey,
   getPendingInventoryCodexAttackTarget,
 } from "./navigation.js";
-import {
-  bindHelperEntity, getBoundHelperEntity, layoutOpenStatHelpers, cssEscape,
-  escape, statSourcesHelper, closeOpenHelpers
-} from "./statistics/helpers.js";
+import { bindHelperEntity, getBoundHelperEntity, layoutOpenStatHelpers, cssEscape, closeOpenHelpers } from './statistics/helpers.js';
 import { resolvePowerOwner, createAttackPowerValue } from "./statistics/components.js";
 import { applyAttackEssenceSocketChoice, applyAdminAttackCardChange } from "./essences.js";
 import { createFullStatDom, createEntityStatsTitleNode } from "./statistics/components.js";
 import { removeCombatVisualAfter } from "../combat/clock.js";
-import { gameStarted } from "../app/state.js";
-import { createLifeBars, CreateATBEntity } from "../rendering/entities.js";
-
-function generateAttackDescription(attack, attacker) {
-  const preview = calculateAttackDamagePreview(attacker, attack);
-  const description = attack?.attackDescription || '';
-  const summon = description.includes('{profanationLevel}') || description.includes('{profanationCalculation}')
-    ? calculateProfanationSummonLevel(attacker, attack) : null;
-  const powers = {
-    physical: Number(getSafe(attacker, 'physicalDamage', 0)) || 0,
-    magical: Number(getSafe(attacker, 'magicalDamage', 0)) || 0,
-    piercing: Number(getSafe(attacker, 'piercingDamage', 0)) || 0,
-  };
-  const evaluateFormula = expr => {
-    try {
-      const result = Function('"use strict"; return (' + expr + ')')();
-      return Math.round(result);
-    } catch {
-      return expr;
-    }
-  };
-  return renderAttackDescription(attack, preview, powers, summon, evaluateFormula);
-}
+import { gameStarted } from '../combat/battleState.js';
+import { CreateATBEntity } from '../rendering/timers.js';
+import { createLifeBars } from '../rendering/lifeBars.js';
 
 const ATTACK_SPARK_PHASE_STEP_MS = 160;
-
-function getAttackCombatFunctionClass(attack) {
-  const explicit = String(attack?.combatFunction || '').trim().toLowerCase();
-  if (explicit === 'support') return 'Support';
-  if (explicit === 'attaquant') return 'Attaquant';
-  const targets = normArr(attack?.attackTarget);
-  if (targets.includes('ally')) return 'Support';
-  if (targets.includes('enemy')) return 'Attaquant';
-  return '';
-}
 
 function getAttackTargetVisualClasses(attack) {
   const classes = [getAttackCombatFunctionClass(attack)];
@@ -277,59 +228,6 @@ function syncAttackActivationPresentation(root, owner, attack, frame = null, pha
   imageFrame.appendChild(spark);
 }
 
-const effectDescriptionOwners = new WeakMap();
-function renderAttackEffects(root, attack, entity) {
-  effectDescriptionOwners.set(root, entity);
-  const source = createAttackStatView(entity, attack);
-  const resolved = resolveAttackEffects({ ...attack });
-  root.replaceChildren();
-  root.dataset.entityId = String(entity?.id ?? '');
-  root.dataset.attackKey = attackSelectionKey(attack);
-  root.dataset.effectTypes = [...new Set([...resolved.effectTypes, ...resolved.selfEffectTypes])].join(' ');
-  bindHelperEntity(root, entity);
-  for (const self of [false, true]) {
-    for (const effect of previewAttackEffects(attack, source, self).filter(effect => !effect.tacticalVisualOnly)) {
-      const row = document.createElement('div');
-      row.className = 'effect-description';
-      row.dataset.effectName = effect.effectName;
-      row.dataset.effectTypes = effect.type.join(' ');
-      row.dataset.effectTarget = self ? 'self' : 'target';
-      const heading = document.createElement('strong');
-      heading.textContent = `${effect.effectDisplay}${self ? ' (sur soi)' : ''}`;
-      const visual = EFFECT_VISUALS[effect.effectName];
-      if (visual) {
-        const thumbnail = document.createElement('img');
-        thumbnail.className = 'attack-effect-thumbnail';
-        thumbnail.src = cachedResourceUrl(visual.src);
-        thumbnail.alt = '';
-        thumbnail.draggable = false;
-        thumbnail.width = thumbnail.height = 24;
-        thumbnail.style.setProperty('--effect-color', visual.color);
-        heading.prepend(thumbnail);
-      }
-      const categories = effect.type.map(type => EFFECT_TYPES[type] || type).join(' · ');
-      row.append(heading, document.createTextNode(categories ? ` — ${categories}` : ''));
-      if (effect.effectDescription) {
-        const detail = document.createElement('div');
-        detail.textContent = formatStatText(describeAttackEffect(effect));
-        if (effect.effectName === 'poison') {
-          // Same per-source rounding as poison(), before the target's defenses.
-          const total = effect.effectDot + Math.ceil(Math.max(0, Number(getSafe(source, 'physicalDamage', 0)) || 0) * effect.effectPhysicalRatio)
-            + Math.ceil(Math.max(0, Number(getSafe(source, 'magicalDamage', 0)) || 0) * effect.effectMagicalRatio);
-          detail.textContent += ` Dégâts sur la durée : ${formatStatNumber(total)}.`;
-        }
-        row.append(detail);
-      }
-      if (root.dataset.compact === 'true') {
-        const html = row.innerHTML;
-        row.replaceChildren(heading);
-        bindAttackAttributeHelper(row, effect.effectName, html, entity, attack);
-      }
-      root.append(row);
-    }
-  }
-}
-
 function refreshAttackEffectDescriptions(entity) {
   let changed = false;
   getOpenViewRoots('attackEffects').forEach(root => {
@@ -345,138 +243,11 @@ function refreshAttackEffectDescriptions(entity) {
   if (changed) layoutOpenStatHelpers();
 }
 
-function createAttackDescriptionContent(attack, entity, { descriptionOnly = false, compact = false } = {}) {
-  const attackTextContainer = document.createElement('div');
-  attackTextContainer.className = 'attack-text-container';
-  if (!descriptionOnly) {
-    const natureRules = getAttackNatureRules(attack);
-    const displayNature = natureRules.natures;
-    const natureStat = natureRules.stat;
-    const natureLabel = natureRules.label;
-    const functionClass = getAttackCombatFunctionClass(attack);
-    const roleLabel = functionClass === 'Support' ? 'Support' : 'Attaque';
-    const isNecro = normArr(attack?.deadTarget).includes('yes');
-    const isHex = !isNecro && normArr(attack?.attackTarget).includes('hexa');
-    const targetLabel = isNecro ? 'Cadavre' : isHex ? 'Terrain' : 'Entité';
-    const targetDomain = isNecro ? 'domain-necro' : isHex ? 'domain-invocateur' : 'domain-combattant';
-    const helpers = getAttackAttributeHelpers(attack, natureRules, { roleLabel, targetLabel });
-
-    const roleInfoDiv = document.createElement('div');
-    roleInfoDiv.className = 'ciblage-attack-detail-infos attack-attribute-row';
-    roleInfoDiv.innerHTML = `<span class="attack-info-type">Rôle :</span> <span class="attack-role-value ${functionClass}"><span class="attack-attribute-picto attack-role-picto ${functionClass}" aria-hidden="true"></span>${roleLabel}</span>`;
-    bindAttackAttributeHelper(roleInfoDiv.querySelector('.attack-role-value'), 'attackRole', helpers.role, entity, attack);
-
-    const targetingInfoDiv = document.createElement('div');
-    targetingInfoDiv.className = 'ciblage-attack-detail-infos attack-attribute-row';
-    targetingInfoDiv.innerHTML = `<span class="attack-info-type">Cible :</span> <span class="attack-target-value ${targetDomain}"><span class="attack-attribute-picto attack-target-picto ${functionClass} ${isNecro ? 'Necro' : ''} ${targetDomain}" aria-hidden="true"></span>${targetLabel}</span>`;
-    bindAttackAttributeHelper(targetingInfoDiv.querySelector('.attack-target-value'), 'attackTarget', helpers.target, entity, attack);
-
-    const attackTypeDiv = document.createElement('div');
-    attackTypeDiv.className = 'ciblage-attack-detail-infos attack-attribute-row';
-    attackTypeDiv.innerHTML = `
-      <div class="attack-type-container">
-        <span class="attack-info-type">Nature :</span>
-        <div class="attack-nature" data-stat="${natureStat}" data-hover="true">
-          <div class="picto-stat ${natureStat}"></div>
-          <div class="${natureStat}">${natureLabel}</div>
-        </div>
-      </div>
-    `;
-    bindAttackAttributeHelper(attackTypeDiv.querySelector('.attack-nature'), natureStat, helpers.nature, entity, attack);
-    attackTextContainer.append(roleInfoDiv, targetingInfoDiv, attackNatureRange(attack, entity, helpers.range), attackTypeDiv);
-    if (attack.combatFunction === 'Attaquant' && natureRules.colors.length > 1) {
-      const distribution = document.createElement('div');
-      distribution.className = 'attack-nature-distribution';
-      distribution.textContent = natureRules.key === 'hybrid' ? 'Encaissement : 50 % physique / 50 % magique.'
-        : `Répartition : ${natureRules.colors.map(color => `${(natureRules.profile[color] / natureRules.profile.total * 100).toFixed(1)} % ${{red: 'physique', blue: 'magique', yellow: 'perçant'}[color]}`).join(' / ')}.`;
-      attackTextContainer.append(distribution);
-    }
-  }
-
-  const description = document.createElement('div');
-  description.className = 'attack-description-wrapper';
-  if (attack.functionName === 'autoAttack' || normArr(attack.effets).includes('summonProfanation')) {
-    description.dataset.entityId = String(entity?.id ?? '');
-    description._refreshDescription = owner => {
-      const currentAttack = resolveAttackDefinitionForEntity(owner, attackSelectionKey(attack), attackDetails) || attack;
-      description.innerHTML = generateAttackDescription(currentAttack, owner);
-      bindHelperEntity(description.closest('.attack-details, .attack-light-description'), createAttackStatView(owner, currentAttack));
-      if (description.closest('.attack-light-description')) {
-        const hiddenDetails = !compact && currentAttack.functionName === 'autoAttack'
-          ? '.attack-damage-preview, .detail.total-damage'
-          : '.attack-damage-preview, .detail.total-damage, .attack-power-calculation';
-        description.querySelectorAll(hiddenDetails).forEach(node => node.remove());
-      }
-    };
-  }
-  description.innerHTML = generateAttackDescription(attack, entity);
-  attackTextContainer.append(description);
-  const effectsList = document.createElement('div');
-  effectsList.className = 'attack-effects-list';
-  if (compact) effectsList.dataset.compact = 'true';
-  renderAttackEffects(effectsList, attack, entity);
-  attackTextContainer.append(effectsList);
-  return attackTextContainer;
-}
-
-function bindAttackAttributeHelper(node, key, html, entity, attack) {
-  if (!node || !html) return;
-  const entityId = entity?.id ?? entity?.uniqueId ?? 'unknown';
-  const attackKey = attackSelectionKey(attack) || attack?.entityAttackId || 'attack';
-  node.dataset.stat = key;
-  node.dataset.hover = 'true';
-  node.dataset.helperKey = `${entityId}-${attackKey}-${key}`;
-  node.dataset.entityId = String(entityId);
-  node.dataset.helperText = html;
-  node.tabIndex = 0;
-}
-
-function getAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel }) {
-  return buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel }, { normArr, balanceData });
-}
-
-function createAttackLightDescription(attack, entity, { compact = false } = {}) {
-  const view = createAttackStatView(entity, attack);
-  const description = createAttackDescriptionContent(attack, view, { compact });
-  const removedDetails = !compact && attack.functionName === 'autoAttack'
-    ? '.attack-damage-preview, .detail.total-damage'
-    : '.attack-damage-preview, .detail.total-damage, .attack-power-calculation';
-  description.querySelectorAll(removedDetails).forEach(node => node.remove());
-  if (compact) {
-    const attributes = document.createElement('div');
-    attributes.className = 'starter-attack-attributes';
-    description.querySelectorAll('.attack-attribute-row').forEach(row => {
-      row.querySelectorAll('.attack-info-type').forEach(label => label.remove());
-      attributes.append(row);
-    });
-    description.prepend(attributes);
-    // Keep the full nature and effect explanations available through their helpers.
-    description.querySelector('.attack-nature-distribution')?.remove();
-  }
-  const preview = !normArr(attack.attackTarget).includes('hexa') && !normArr(attack.deadTarget).includes('yes')
-    && !description.querySelector('.attack-damage-summary') ? calculateAttackDamagePreview(view, attack) : null;
-  const content = buildAttackLightDescription({
-    attackKey: attackSelectionKey(attack),
-    attackClass: getAttackCombatFunctionClass(attack).toLowerCase(),
-    attackName: attackDisplayName(attack),
-    powerValue: createAttackPowerValue(attack, entity),
-    description, preview, isHealing: attack.combatFunction === 'Support',
-  });
-  bindHelperEntity(content, view);
-  return content;
-}
-
 function applyAttackNatureBorder(node, attack) {
   if (!node) return;
   const natureStat = getAttackNatureRules(attack).stat || 'neutral';
   node.classList.add('attack-nature-border', natureStat);
   node.dataset.attackNature = natureStat;
-}
-
-function attackDisplayName(attack, masteryLevel = 1) {
-  const name = attack?.displayName || attack?.name || 'Attaque';
-  const mastery = masteryLevel > 1 ? ` ${masteryLevel}` : '';
-  return `${name}${mastery}${isAttackSublime(attack) ? ' sublime' : ''}`;
 }
 
 function attackNameWithMastery(attack) {
@@ -549,18 +320,6 @@ function createAdminAttackCardControls(owner, attack) {
   }
   controls.addEventListener('click', event => event.stopPropagation());
   return controls;
-}
-
-function createAttackImageOrnament() {
-  const ornament = document.createElement('span');
-  ornament.className = 'attack-image-ornament';
-  ornament.setAttribute('aria-hidden', 'true');
-  for (const position of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
-    const corner = document.createElement('span');
-    corner.className = `attack-image-corner ${position}`;
-    ornament.appendChild(corner);
-  }
-  return ornament;
 }
 
 function AttackDetailInfos(attack, entity, fromMulti = false, attackIndex = null, {
@@ -853,36 +612,6 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
   return attackDetailsDiv;
 }
 
-function attackNatureRange(attack, entity = null, helperText = '') {
-  const toArr = (v) => (Array.isArray(v) ? v.filter(Boolean) : v ? [v] : []);
-  const rangeArr = toArr(attack?.attackRange);
-  let rangeLabel = "—";
-  let rangeKey = "unknownRange";
-
-  if (rangeArr.includes("melee")) {
-    rangeLabel = "Corps à corps";
-    rangeKey = "meleeAttack";
-  } else if (rangeArr.includes("range") || rangeArr.includes("ranged") || rangeArr.includes("distance")) {
-    rangeLabel = "À distance";
-    rangeKey = "rangeAttack";
-  }
-
-  const rangeDiv = document.createElement("div");
-  rangeDiv.className = "ciblage-attack-detail-infos attack-attribute-row";
-  rangeDiv.innerHTML = `
-    <span class="attack-info-type">Portée :</span>
-    <div class="attack-range"
-         data-hover="true"
-         data-stat="${rangeKey}">
-      <div class="picto-stat ${rangeKey}" data-stat="${rangeKey}"></div>
-     <span class="attack-range-type ${rangeKey}">${rangeLabel}</span>
-    </div>
-  `;
-  bindAttackAttributeHelper(rangeDiv.querySelector('.attack-range'), 'attackRange', helperText, entity, attack);
-
-  return rangeDiv;
-}
-
 const multiAttackViews = new Map();
 
 const syncOwnedAttackReferences = ({ type, detail }) => {
@@ -912,73 +641,6 @@ function refreshMultiAttackViews() {
         view.update();
     }
     if (multiAttackViews.size) multiAttackViewTimer = setTimeout(refreshMultiAttackViews, 100);
-}
-
-function createEntityAttackDisplay(entity, { presentation } = {}) {
-  if (!['starter', 'combat'].includes(presentation)) {
-    throw new TypeError('La présentation légère doit préciser starter ou combat.');
-  }
-  const attacks = readAttackDefinitionsForEntity(entity, attackDetails);
-  const root = document.createElement('div');
-  root.className = `attack-light-display attack-light-display--${presentation}`;
-  if (!attacks.length) return root;
-  const list = document.createElement('div');
-  list.className = 'attack-light-thumbnails';
-  list.setAttribute('role', 'group');
-  list.setAttribute('aria-label', 'Attaques');
-  root.append(list);
-  const detail = presentation === 'starter' ? document.createElement('div') : null;
-  if (detail) {
-    detail.className = 'attack-light-detail';
-    detail.setAttribute('aria-live', 'polite');
-    root.append(detail);
-  }
-  const select = key => {
-    const attack = readAttackDefinitionsForEntity(entity, attackDetails)
-      .find(candidate => attackSelectionKey(candidate) === key);
-    if (!attack || !detail) return;
-    detail.replaceChildren(createAttackLightDescription(attack, entity, { compact: true }));
-    list.querySelectorAll('button').forEach(button => {
-      button.setAttribute('aria-pressed', String(button.dataset.attackKey === key));
-    });
-  };
-  for (const attack of attacks) {
-    const key = attackSelectionKey(attack);
-    const selectable = Boolean(detail && attacks.length > 1);
-    const thumbnail = document.createElement(selectable ? 'button' : 'div');
-    thumbnail.className = `attack-light-thumbnail ${getAttackCombatFunctionClass(attack).toLowerCase()}`;
-    thumbnail.dataset.attackKey = key;
-    const image = document.createElement('img');
-    image.src = cachedResourceUrl(`${attack.attackAsset}-ld.jpg`);
-    image.alt = attack.displayName || 'Attaque';
-    image.draggable = false;
-    thumbnail.append(image);
-    if (presentation === 'starter') thumbnail.append(createAttackImageOrnament());
-    if (selectable) {
-      thumbnail.type = 'button';
-      thumbnail.setAttribute('aria-label', attack.displayName || 'Attaque');
-      thumbnail.addEventListener('click', () => select(key));
-    } else if (!detail) {
-      thumbnail.tabIndex = 0;
-      thumbnail.dataset.stat = `combatAttack-${key}`;
-      thumbnail.dataset.hover = 'true';
-      thumbnail.dataset.helperKey = `combat-scan-${entity.id}-${key}`;
-      thumbnail.dataset.helperClass = 'combat-attack-hover';
-      thumbnail.dataset.entityId = String(entity.id);
-      thumbnail.addEventListener('mouseover', event => {
-        if (thumbnail.contains(event.relatedTarget)) return;
-        const currentAttack = readAttackDefinitionsForEntity(entity, attackDetails)
-          .find(candidate => attackSelectionKey(candidate) === key);
-        thumbnail.dataset.helperText = currentAttack ? createAttackLightDescription(currentAttack, entity).outerHTML : '';
-      });
-    }
-    list.append(thumbnail);
-  }
-  // Attack inspection never selects or validates the surrounding starter.
-  root.addEventListener('click', event => event.stopPropagation());
-  root.addEventListener('dblclick', event => event.stopPropagation());
-  if (detail) select(attackSelectionKey(attacks[0]));
-  return root;
 }
 
 function attachAttackPriorityHelper(node, key, html, entityId, attackKey = '') {
@@ -1597,8 +1259,7 @@ frag.appendChild(
         })
       );
 
-	  
-    },
+},
 
     physicalDamage: (frag, entite, flags = {}) => {
       if (!flags.isPurePhysicalBrutality) return;
@@ -2091,56 +1752,6 @@ function createAttackSubmenuInfos(entite, attackDetails, { compact = true, attac
   root._refreshStats();
 
   return root;
-}
-
-function formatAttackCooldown(ms) {
-  return `${(Math.max(0, ms) / 1000).toFixed(2).replace('.', ',')} s`;
-}
-
-function createCooldownWaitView(entity) {
-  flushCombatDisplay();
-  const image = document.getElementById(`currentAttackImage_${entity.id}`);
-  const visual = image?.closest('.active-attack-visual');
-  const text = document.getElementById(`battlePreparation_${entity.id}`);
-  const bar = document.getElementById(`currentAttackBar_${entity.id}`);
-  const original = image ? { src: image.getAttribute('src'), alt: image.alt, executed: image.classList.contains('attack-executed') } : null;
-  image?.classList.remove('attack-executed');
-  const originalText = text?.innerHTML;
-  const countdown = document.createElement('span');
-  countdown.className = 'attack-cooldown-countdown';
-  visual?.appendChild(countdown);
-  visual?.classList.add('cooldown-preview');
-  if (bar) { bar.style.width = '0%'; bar.className = 'attack-bar-fill empty'; }
-  let previewKey = null;
-  return {
-    update(choice, now) {
-      if (!choice) return;
-      if (choice.key !== previewKey) {
-        previewKey = choice.key;
-        if (image) {
-          image.src = cachedResourceUrl(`${choice.attack.attackAsset}-ld.jpg`);
-          image.alt = choice.attack.displayName;
-        }
-        if (text) text.textContent = choice.attack.displayName;
-        if (visual) visual.dataset.pendingAttackKey = choice.key;
-      }
-      const remaining = formatAttackCooldown(choice.readyAt - now);
-      setDOMText(countdown, remaining);
-      countdown.title = `Disponible dans ${remaining}`;
-    },
-    clear() {
-      countdown.remove();
-      visual?.classList.remove('cooldown-preview');
-      if (visual) delete visual.dataset.pendingAttackKey;
-      if (image && original) {
-        if (original.src === null) image.removeAttribute('src');
-        else image.setAttribute('src', original.src);
-        image.alt = original.alt;
-        image.classList.toggle('attack-executed', original.executed);
-      }
-      if (text) text.innerHTML = originalText;
-    },
-  };
 }
 
 const views = new WeakMap();

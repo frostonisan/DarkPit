@@ -1,9 +1,10 @@
-import { entites } from "../entities/runtime.js";
+import { entites } from '../entities/battleRoster.js';
 import { gameStorage } from "../storage/sessionStorage.js";
-import { gameStarted } from "../app/state.js";
+import { gameStarted } from '../combat/battleState.js';
 import { getPermanentStatChoices } from "../items/permanentItems.js";
 import { balanceData } from "../data/balanceData.js";
-import { getSafe, normalizeStatKey } from "../entities/rules.js";
+import { getSafe } from '../entities/statAccess.js';
+import { normalizeStatKey } from '../entities/statModifiers.js';
 import { readAttackDefinitionsForEntity } from "../combat/attackResolution.js";
 import { cloneCombatSnapshot } from "../combat/snapshot.js";
 import { attackDetails } from "../data/attackList.js";

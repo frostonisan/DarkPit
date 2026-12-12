@@ -1,7 +1,8 @@
 import { stats } from '../data/statsData.js';
 import { HELPER_PICTOGRAM_NAMES } from '../data/helpers.js';
-import { normalizeStatKey, getDisplayStatKey } from "../entities/rules.js";
-import { STAT_SYSTEM_ORIGINS, calculateStatSources } from "../entities/statSystem.js";
+import { normalizeStatKey, getDisplayStatKey } from '../entities/statModifiers.js';
+import { STAT_SYSTEM_ORIGINS } from '../data/statSources.js';
+import { calculateStatSources } from '../entities/statFormula.js';
 import { registerIngameItem } from './items.js';
 
 export function getPermanentStatChoices() {

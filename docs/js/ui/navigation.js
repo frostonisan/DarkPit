@@ -1,9 +1,10 @@
 // Shared menu placement and navigation memory. No screen construction.
-import { loadFromLocalStorage, saveToLocalStorage, isAdminMode } from "../storage/gameStorage.js";
+import { isAdminMode } from '../storage/playerState.js';
+import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
 import { isEntityAvailableInMode } from '../data/entityTemplates.js';
 import { attackSelectionKey } from "../combat/attackResolution.js";
 import { closeAttackEssenceSocketPopups } from "../items/essences.js";
-import { requireSafeMenuAccess } from "../app/state.js";
+import { requireSafeMenuAccess } from '../app/stageAccess.js';
 
 const CODEX_MENU_KEY = 'CodexMenuIndex';
 
@@ -413,3 +414,14 @@ export {
   findInventoryEntityById,
   setPendingInventoryCodexAttackTarget,
 };
+
+// The embedded inventory requests navigation from the enclosing Codex.
+let navigateToInventoryEntity = () => { throw new Error('Codex navigation is not initialized.'); };
+export function configureInventoryEntityNavigation(open) {
+  if (typeof open !== 'function') throw new TypeError('Missing Codex navigation.');
+  navigateToInventoryEntity = open;
+}
+export async function openInventoryEntityCodexTarget(target) {
+  await Promise.resolve();
+  return navigateToInventoryEntity(target);
+}

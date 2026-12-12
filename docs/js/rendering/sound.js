@@ -1,5 +1,6 @@
 import { cachedResourceUrl } from "../data/loaderList.js";
-import { saveToLocalStorage, loadFromLocalStorage, soundSettings } from "../storage/gameStorage.js";
+import { soundSettings } from '../data/soundSettings.js';
+import { saveToLocalStorage, loadFromLocalStorage } from '../storage/valueStorage.js';
 
 export function createSoundControls(settingsMenu) {
     const soundControls = document.createElement('div');
@@ -69,7 +70,6 @@ export function createSoundControls(settingsMenu) {
 
     settingsMenu.appendChild(soundControls);
 }
-
 
 export function createSoundManager(soundSrc) {
     const soundControls = document.querySelector('.sound-controls');

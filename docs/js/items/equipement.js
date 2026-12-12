@@ -1,27 +1,20 @@
-import {
-  addToEquippedItemsStorage,
-  removeFromEquippedItemsStorage,
-  saveUpgradedEntity,
-  getEquippedItemById,
-  purgeStatPreview,
-} from "../storage/gameStorage.js";
-import {
-  removeItem,
-  addItemToInventory,
-  DclicSlottoInventory,
-  DropEquipementtoInventory,
-  equippedHoverDescription,
-  getBattleInventoryState,
-} from "./itemManager.js";
-import {
-  entites,
-  removeStuffModifier,
-  recomputeEntityStats,
-  getEquipmentSlotKeys,
-} from "../entities/runtime.js";
-import { showStatGainsFromDiff } from "../ui/display.js";
+import { addToEquippedItemsStorage, removeFromEquippedItemsStorage } from '../storage/equipmentStorage.js';
+import { saveUpgradedEntity, getEquippedItemById, purgeStatPreview } from '../storage/valueStorage.js';
+// Inventory operations and slot interactions are provided by itemManager.js.
+// Equipment owns the transaction; no inventory/UI module is loaded in return.
+let removeItem, addItemToInventory, DclicSlottoInventory, DropEquipementtoInventory, equippedHoverDescription, getBattleInventoryState;
+export function configureEquipmentInventory(operations) {
+  for (const name of ['removeItem', 'addItemToInventory', 'DclicSlottoInventory', 'DropEquipementtoInventory', 'equippedHoverDescription', 'getBattleInventoryState']) {
+    if (typeof operations[name] !== 'function') throw new TypeError('Missing equipment operation: ' + name);
+  }
+  ({ removeItem, addItemToInventory, DclicSlottoInventory, DropEquipementtoInventory, equippedHoverDescription, getBattleInventoryState } = operations);
+}
+import { removeStuffModifier } from '../entities/model.js';
+import { recomputeEntityStats, getEquipmentSlotKeys } from '../entities/model.js';
+import { entites } from '../entities/battleRoster.js';
+import { showStatGainsFromDiff } from '../rendering/statFeedback.js';
 import { beginDragHelperCleanup, endDragHelperCleanup } from "../ui/drag.js";
-import { requireSafeMenuAccess } from "../app/state.js";
+import { requireSafeMenuAccess } from '../app/stageAccess.js';
 import { ensureStuffArmorReserve } from './armor.js';
 import { ensureStuffResourceStocks, getEquipmentResourceCurrent } from './resourceStocks.js';
 import { persistEquippedResourceStocks } from "../storage/entityStorage.js";
@@ -123,12 +116,10 @@ export function stuffInteraction({
     break;
       }
 
-
 // SLOT TO INVENTORY
       case 'codex-to-inventory':
     console.log("CASE : codex-to-inventory ⚙️ Retrait d'équipement vers inventaire");
 
-  
 const slotElement = targetElement?.closest?.('.stuff-slot') || targetElement;
 
 if (targetEntity && slotElement?.id) {
@@ -142,7 +133,6 @@ if (targetEntity && slotElement?.id) {
     }
     break;
 
-
         default:
             console.warn("❓ Mode inconnu dans stuffInteraction");
             break;
@@ -150,37 +140,6 @@ if (targetEntity && slotElement?.id) {
 
     console.groupEnd();
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 function persistEquippedEntity(targetEntity) {
   persistEquippedResourceStocks(targetEntity);
@@ -193,7 +152,6 @@ function persistEquippedEntity(targetEntity) {
 
   saveUpgradedEntity(targetEntity);
 }
-
 
 // CONDITION D'EQUIPEMENT
 function canEquip(item, entity) {
@@ -641,7 +599,6 @@ console.log(`🧼 Slot "${slotKey}" nettoyé pour l'entité ${targetEntity.id}`)
 const cleanedItemId = removeFromEquippedItemsStorage(equippedId);
 console.log(`🧹 Nettoyage equippedItems via removeFromEquippedItemsStorage(${equippedId}) → ${cleanedItemId}`);
 
-
 // 🔁 Retrait du modifier du stuff puis recompute → sync DOM
 removeStuffModifier(targetEntity, equippedId);
 refreshCodexProfileSummaryAfterEquipmentChange(targetEntity, shouldRefreshProfileSummary);
@@ -685,4 +642,3 @@ refreshCodexEquipmentInventoryAfterEquipmentChange(targetEntity);
 
 console.groupEnd();
 }
-

@@ -1,10 +1,13 @@
-import { loadFromLocalStorage, normalizeEquippedItems } from '../storage/gameStorage.js';
+import { loadFromLocalStorage, normalizeEquippedItems } from '../storage/valueStorage.js';
 import { gameStorage } from '../storage/sessionStorage.js';
-import { entites } from '../entities/runtime.js';
+import { entites } from '../entities/battleRoster.js';
 import { attackDetails } from '../data/attackList.js';
-import { calculateEntityPower, calculateAttackPower } from '../combat/statistics.js';
-import { POWER_BAREME, evaluateItemPower, evaluateEncounterPower, readOwnedPowerAttacks,
-  isPowerCalculationAllowed, getPowerBreakdownLines } from './proc-bareme.js';
+import { calculateEntityPower, calculateAttackPower } from '../combat/statCalculations.js';
+import { POWER_BAREME } from '../data/powerBareme.js';
+import {
+  evaluateItemPower, evaluateEncounterPower, readOwnedPowerAttacks, isPowerCalculationAllowed,
+  getPowerBreakdownLines,
+} from './proc-bareme.js';
 
 // Read-only snapshot of generated instances still present in the current game.
 // Catalog templates are not generated instances; destroyed/deleted data is not invented.

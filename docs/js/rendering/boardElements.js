@@ -3,7 +3,7 @@
  * occupation, creation des elements et representation visuelle des roles.
  */
 
-import { getFootprintOccupant, getFootprintOccupants, getBoardHex, refreshHexOccupancy } from "../board/controller.js";
+import { getFootprintOccupant, getFootprintOccupants, getBoardHex, refreshHexOccupancy } from '../board/occupancy.js';
 
 const DEFAULT_OCCUPANT_SELECTOR = [
   ".entite-box[data-position]",

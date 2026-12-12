@@ -9,9 +9,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const root = resolve('docs'), output = resolve('outputs/levelup-performance');
 await mkdir(output, { recursive: true });
 const probes = {
-  "/js/entities/runtime.js": [['export function getStatSystemInputs(entity, { preview = true, combat = true } = {}) {', 'inputs']],
-  "/js/entities/progression.js": [['export function ComputeStatPreview(entite) {', 'preview']],
-  "/js/combat/statistics.js": [['export function calculateStatsDisplay(statKey, entite, statValue, options = {}) {', 'display']],
+  "/js/entities/statInputs.js": [['export function getStatSystemInputs(entity, { preview = true, combat = true } = {}) {', 'inputs']],
+  "/js/entities/statPreview.js": [['export function ComputeStatPreview(entite) {', 'preview']],
+  "/js/ui/statistics/details.js": [['export function calculateStatsDisplay(statKey, entite, statValue, options = {}) {', 'display']],
 };
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);

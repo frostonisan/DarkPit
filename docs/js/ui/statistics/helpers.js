@@ -3,36 +3,23 @@ import { overlayBounds, overlayPoint, overlayRect } from '../viewport.js';
 import { gameStorage as localStorage } from "../../storage/sessionStorage.js";
 import { readStatisticCalculationPreferences, statisticCalculationChoiceKey,
   saveStatisticCalculationChoice, saveStatisticCalculationDefault } from '../../storage/statisticPreferences.js';
-import { getStatSystemResult, STAT_SYSTEM_ORIGINS } from "../../entities/statSystem.js";
+import { STAT_SYSTEM_ORIGINS } from '../../data/statSources.js';
+import { getStatSystemResult } from '../../entities/statRead.js';
 import {
-  buildAttackPurityHelper,
-  buildHypercognitionBonusHelper,
-  buildAutonomousConversionHelper,
-  buildAutonomousCalculationHelper,
-  buildStatHoverCard,
-  buildUmbraContributionHelper,
-  buildRatioValueHelper,
-  buildStatDescriptionHelper,
-  selectStatisticHelper,
-  buildStatisticOrigins,
-  buildImprovementHelperFooter,
-  HELPER_TEXT,
-  HELPER_PICTOGRAM_NAMES,
-  UMBRA_PRESENTATIONS,
-  umbraDescription,
-  buildStatSourcesHelper,
-  buildPlayerStatDescription,
-  buildPlayerStatHelper,
-  buildUmbraEntryExplanation,
-  buildEntityStatTotal,
-  buildTechnicalStatCalculation,
-  buildUmbraCard,
-} from "../../data/helpers.js";
-import { getSafe, normalizeStatKey, getDisplayStatKey } from "../../entities/rules.js";
-import { entites } from "../../entities/runtime.js";
-import { createAttackStatView, getStatContributions } from "../../combat/statistics.js";
+  buildAttackPurityHelper, buildHypercognitionBonusHelper, buildAutonomousConversionHelper,
+  buildAutonomousCalculationHelper, buildStatHoverCard, buildUmbraContributionHelper, buildRatioValueHelper,
+  selectStatisticHelper, buildStatisticOrigins, buildImprovementHelperFooter, HELPER_TEXT,
+  HELPER_PICTOGRAM_NAMES, UMBRA_PRESENTATIONS, umbraDescription, buildStatSourcesHelper,
+  buildPlayerStatDescription, buildPlayerStatHelper, buildUmbraEntryExplanation, buildEntityStatTotal,
+  buildTechnicalStatCalculation, buildUmbraCard,
+} from '../../data/helpers.js';
+import { getSafe } from '../../entities/statAccess.js';
+import { normalizeStatKey, getDisplayStatKey } from '../../entities/statModifiers.js';
+import { entites } from '../../entities/battleRoster.js';
+import { createAttackStatView } from '../../combat/statCalculations.js';
+import { getStatContributions } from '../../entities/statProvenance.js';
 import { getStatisticSourceTotals, calculateStatsDisplay, isDisplayableStatContribution } from "./details.js";
-import { ComputeStatPreview } from "../../entities/progression.js";
+import { ComputeStatPreview } from '../../entities/statPreview.js';
 import { stats } from "../../data/statsData.js";
 import { EFFECT_VISUALS } from "../../data/effectVisuals.js";
 import { cachedResourceUrl } from "../../data/loaderList.js";
@@ -42,7 +29,7 @@ import {
   DRAG_HELPER_CLEANUP_EVENT,
   isDragDropActive,
 } from "../drag.js";
-import { getStageAccess } from "../../app/state.js";
+import { getStageAccess } from '../../app/stageAccess.js';
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 

@@ -1,27 +1,33 @@
-import { setDisplayStyle as setTimerStyle, setDisplayText as setTimerText, setDisplayClass as setTimerClass, toggleDisplayClass as toggleTimerClass, setDOMAttribute, setDOMText, replaceDOMClassGroup } from "./displayBatch.js";
+import { applyCombatProfileView, IngameListingFocus } from './combatProfile.js';
+import { updateMovementDisplay } from './movementCounter.js';
+import {
+  setDisplayStyle as setTimerStyle, setDisplayText as setTimerText, setDisplayClass as setTimerClass,
+  toggleDisplayClass as toggleTimerClass, setDOMAttribute, setDOMText, replaceDOMClassGroup,
+} from "./displayBatch.js";
 import { readTimerDisplayState } from "../combat/timerState.js";
 import { updateSpectralTimingFeedback } from './timers.js';
 import { getOpenViewRoots } from '../ui/viewRoots.js';
-import { getStatSystemResult } from "../entities/statSystem.js";
-import { getEquipmentResourceCurrent } from "../items/resourceStocks.js";
+
 import { showDamagePopup } from "./popups.js";
 import { setTimeout } from "../combat/clock.js";
-import { entites } from "../entities/runtime.js";
+import { entites } from '../entities/battleRoster.js';
 import { attackDetails } from "../data/attackList.js";
-import { gameStarted } from "../app/state.js";
-import { EffectMessage } from "../combat/effects.js";
-import {
-  isNonLordCombatant, getBattleEntityElement, getSafe,
-} from "../entities/rules.js";
+
+import { EffectMessage } from './effectFeedback.js';
+
+import { isNonLordCombatant, getBattleEntityElement } from '../entities/identity.js';
 import {
   subscribeAttackSelection, readEntityCombatProfile, resolveAttackDefinitionForEntity, resolveEntityAttackDisplayName
 } from "../combat/attackResolution.js";
-import { getEntityCombatDetails } from "../storage/entityStorage.js";
+import { getEntityCombatDetails } from '../storage/combatLedger.js';
 import { acceptsSelectedTarget } from "../combat/targeting.js";
 import { AttackerSbireTargetPriority, AllySbireTargetPriority } from "../combat/roles.js";
-import { calculateHexes } from "../board/controller.js";
+import { calculateHexes } from '../board/hexRegistry.js';
 
-export { DRAG_HELPER_CLEANUP_EVENT, isDragDropActive, clearDragTransientHelpers, beginDragHelperCleanup, endDragHelperCleanup, bindDragHelperCleanupGuards } from "../ui/drag.js";
+export {
+  DRAG_HELPER_CLEANUP_EVENT, isDragDropActive, clearDragTransientHelpers, beginDragHelperCleanup,
+  endDragHelperCleanup, bindDragHelperCleanupGuards,
+} from "../ui/drag.js";
 
 // Combat HUD and entity counters.
 // TIMERS ENTITES
@@ -168,7 +174,6 @@ if (battlePrepEl) {
   setTimerText(view.execution, `${execTime}s`);
 }
 
-
 const prepCurrent = isNaN(entite.preparationTime) ? 0 : (entite.preparationTime / 1000).toFixed(1);
 const prepMax = entite.currentAttack?.preparationTime ? (entite.currentAttack.preparationTime / 1000).toFixed(1) : '0.0';
 updateElementTextContent(`preparationTimer_${entite.id}`, `Preparation: ${prepCurrent} / ${prepMax}s`);
@@ -185,9 +190,7 @@ const recoveryCurrent = isNaN(entite.recoveryTime) ? 0 : (entite.recoveryTime / 
 const recoveryMax = entite.currentAttack?.recoveryTime ? (entite.currentAttack.recoveryTime / 1000).toFixed(1) : '0.0';
 updateElementTextContent(`recoveryTimer_${entite.id}`, `Recovery: ${recoveryCurrent} / ${recoveryMax}s`);
 
-	
 updateCurrentAttackBar();
-
 
 const prepSpan = hudNode(`attackPrep_${entite.id}`);
 const execSpan = hudNode(`attackExec_${entite.id}`);
@@ -451,114 +454,6 @@ export function updateScoreDisplay(score) {
   setTimerText(element, 'Score : ' + score);
 }
 
-// Compteurs de deplacement : lecture des ressources, mise en forme et animations.
-function getMovementCounterState(entite) {
-  const current = Math.round(Number(entite?.stats?.shift?.current) || 0);
-  const max = Math.max(0, Math.round(Number(entite?.stats?.shift?.max) || 0));
-  const durable = entite?.modifierStats?.durable;
-  // Keep progression, but exclude equipment and temporary effects from the comparison.
-  const native = entite?.baseStats ? getStatSystemResult({
-    ...entite,
-    modifierStats: { durable: { ...durable, stuff: { byId: {} } } },
-    battleBoosts: {},
-    _statSystemOverrides: undefined,
-  }, 'shift') : null;
-  const delta = entite?.baseStats ? max - (native?.value ?? 1) : 0;
-  const extra = getEquipmentResourceCurrent(entite, 'shift')
-    + Math.max(0, Number(entite?.resourceStocks?.shift?.temporary) || 0)
-    + Math.max(0, Number(entite?.resourceStocks?.shift?.spell) || 0);
-  return { current, max, delta, extra };
-}
-
-const movementCounterViews = new WeakMap();
-
-export function renderMovementCounter(node, entite, state = getMovementCounterState(entite), restartAnimation = false) {
-  const { current, max, delta, extra } = state;
-  let text = node;
-  if (node.classList.contains('movement-counter')) {
-    text = node.querySelector('.counter-shift');
-    if (!text) {
-      text = document.createElement('span');
-      text.className = 'counter-shift hu';
-      node.appendChild(text);
-    }
-  }
-  let view = movementCounterViews.get(text);
-  if (!view || view.current.parentNode !== text || view.max.parentNode !== text || restartAnimation) {
-    // A generated move starts a fresh bounce, including overlapping refills.
-    // Other refreshes keep the text nodes instead of reconstructing the counter.
-    text.innerHTML = `${text !== node ? ': ' : ''}<span class="current-shift current">${current}</span> / <span class="current-shift max">${max}</span>`;
-    view = { current: text.querySelector('.current'), max: text.querySelector('.max') };
-    movementCounterViews.set(text, view);
-  } else {
-    setDOMText(view.current, current);
-    setDOMText(view.max, max);
-    // The previous renderer replaced this node on every refresh, ending its bounce.
-    if (view.current.classList.contains('bounce-shift')) view.current.classList.remove('bounce-shift');
-  }
-  const currentSpan = view.current;
-  const maxSpan = view.max;
-  currentSpan.classList.toggle('negative-shift', current < 0);
-  currentSpan.classList.toggle('movement-reduced', delta < 0 || current < 0);
-  currentSpan.classList.toggle('movement-overflow', delta >= 0 && current > max);
-  currentSpan.classList.toggle('movement-buffed', delta >= 0 && current >= 0 && current <= max && (delta > 0 || extra > 0));
-  maxSpan.classList.toggle('movement-reduced', delta < 0);
-  maxSpan.classList.toggle('movement-buffed', delta > 0);
-  node.classList.toggle('empty', current <= 0);
-  node.classList.toggle('full', current >= max && max > 0);
-  return currentSpan;
-}
-
-// Animation memory belongs to the view, never to the saved movement reserve.
-const displayedMovement = new WeakMap();
-
-export function updateMovementDisplay(entite, { animate = true } = {}) {
-  if (!entite?.id) return;
-
-  const rawMovement = entite?.stats?.shift;
-  if (!rawMovement || typeof rawMovement !== "object") return;
-
-  const previousCurrent = Number(displayedMovement.get(rawMovement) ?? rawMovement.current);
-
-  const current = Math.round(Number(rawMovement.current) || 0);
-  const max = Math.max(0, Math.round(Number(rawMovement.max) || 0));
-
-  const hasGeneratedMove =
-    animate &&
-    current > previousCurrent &&
-    previousCurrent < max &&
-    current <= max;
-
-  const state = getMovementCounterState(entite);
-  document
-    .querySelectorAll(`[data-movement-entity-id="${entite.id}"]`)
-    .forEach(el => {
-      const currentSpan = renderMovementCounter(el, entite, state, hasGeneratedMove);
-
-      if (hasGeneratedMove && currentSpan) {
-        // renderMovementCounter just created this span: there is no animation
-        // to cancel and no previous layout to force before its first bounce.
-        currentSpan.classList.add("bounce-shift");
-
-        setTimeout(() => {
-          currentSpan.classList.remove("bounce-shift");
-        }, 500);
-      }
-
-    });
-
-  displayedMovement.set(rawMovement, current);
-}
-
-export function createMovementDisplay(entite) {
-  const wrapper = document.createElement("div");
-  wrapper.className = "movement-charge-display";
-  wrapper.setAttribute("data-movement-entity-id", entite.id);
-  renderMovementCounter(wrapper, entite);
-
-  return wrapper;
-}
-
 export function animateMoveCounter(counterElement) {
     if (!counterElement) return;
 
@@ -590,47 +485,6 @@ export function presentMovementRefill(entite, before) {
 
 // Roles et cibles affiches : badges, choix confirme et listes de priorite.
 const selectedTargetDisplays = new WeakMap();
-
-export function updateRoleInDOM(entite) {
-    if (!isNonLordCombatant(entite)) {
-        return;
-    }
-
-    const roleImg = document.getElementById(`role-img_${entite.id}`);
-    const roleTitle = document.querySelector(`#entiteDetailsContainer_${entite.id} .entity-role-title`);
-    const roleName = document.querySelector(`#entiteDetailsContainer_${entite.id} .entite-role-name`);
-    const rolePicto = document.querySelector(`#entiteDetailsContainer_${entite.id} .entity-role-picto`);
-    const entiteBox = document.getElementById(`Box_Entite_${entite.id}`);
-    const rolePortrait = document.querySelector(`#rolePortrait_${entite.id}.hud-portrait-role`);
-
-    if (roleImg) {
-        roleImg.alt = `${entite.name} est un ${entite.role}`;
-        roleImg.className = `role-img role-${entite.role}`;
-    }
-
-    if (roleTitle) {
-        roleTitle.textContent = entite.role;
-    }
-
-    if (roleName) {
-        roleName.textContent = entite.role;
-    }
-
-    if (rolePicto) {
-        rolePicto.className = `entity-role-picto role-${entite.role}`;
-    }
-
-    if (rolePortrait) {
-        rolePortrait.className = `hud-portrait-role role-${entite.role}`;
-    }
-
-    if (entiteBox) {
-        for (const name of [...entiteBox.classList]) {
-            if (name.startsWith('side-') || name.startsWith('role-')) entiteBox.classList.remove(name);
-        }
-        entiteBox.classList.add('entite-box', `side-${entite.side}`, `role-${entite.role}`);
-    }
-}
 
 export function clearBattleTargetDisplays(entities = entites) {
     for (const entity of entities || []) selectedTargetDisplays.delete(entity);
@@ -749,65 +603,7 @@ export function updateEntityAttackTargetDisplay(entity, selectedAttack = null, s
     setDOMText(zone, isHex ? 'Ciblage des cases du terrain.' : `Cibles : ${isNecro ? 'cadavres' : 'entités'} ${attack.attackTarget.includes('enemy') ? 'ennemis' : 'alliés'} (${role}).`);
 }
 
-export function applyCombatProfileView(element, entity, { text = false, helper = false } = {}) {
-    const profile = readEntityCombatProfile(entity, attackDetails);
-    const previous = (element.dataset.combatProfileClasses || '').split(' ').filter(Boolean);
-    replaceDOMClassGroup(element, previous, profile.classes);
-    setDOMAttribute(element, 'data-combat-profile-classes', profile.classes.join(' '));
-    setDOMAttribute(element, 'data-combat-profile-entity', entity.id);
-    setDOMAttribute(element, 'data-combat-profile-text', text);
-    setDOMAttribute(element, 'data-combat-profile-helper', helper);
-    if (text) setDOMText(element, profile.label);
-    if (element.classList.contains('entity-role-BadgeContainer')) {
-        let icons = element.querySelector('.entity-domain-icons');
-        if (!icons) {
-            icons = document.createElement('div');
-            icons.className = 'entity-domain-icons';
-            element.appendChild(icons);
-        }
-        const labels = { necro: 'Nécro', invocateur: 'Invocateur', combattant: 'Combattant' };
-        const unchanged = icons.childNodes.length === profile.domains.length && profile.domains.every((domain, index) => {
-            const icon = icons.childNodes[index];
-            return icon.nodeName === 'SPAN' && icon.attributes.length === 3 && icon.className === `entity-domain-picto domain-${domain}`
-                && icon.title === labels[domain] && icon.getAttribute('aria-label') === labels[domain] && !icon.childNodes.length;
-        });
-        if (!unchanged) icons.replaceChildren(...profile.domains.map(domain => {
-            const icon = document.createElement('span');
-            icon.className = `entity-domain-picto domain-${domain}`;
-            icon.title = labels[domain];
-            icon.setAttribute('aria-label', icon.title);
-            return icon;
-        }));
-    }
-    if (helper) {
-        setDOMAttribute(element, 'data-stat', 'battlefieldRole');
-        setDOMAttribute(element, 'data-hover', 'true');
-        setDOMAttribute(element, 'data-entity-id', entity.id);
-        setDOMAttribute(element, 'data-helper-text', profile.helper);
-    }
-    return profile;
-}
-
 // Listes des priorites de ciblage : sbires, invocateurs et lords.
-export function IngameListingFocus(role, priorities) {
-    const priorityList = priorities[role] || [];
-    let content = '';
-
-    priorityList.forEach((role, index) => {
-        content += `<div class="entite-role-detail-listing">
-                        <div class="entity-role-listing role-${role}"></div>
-                        <span class="role-name">${role}</span>
-                        <div class="hexastone"></div>
-                    </div>`;
-
-        // Ajout de la transition sauf après le dernier élément
-        if (index < priorityList.length - 1) {
-            content += `<div class="hexastone-transition"></div>`;
-        }
-    });
-
-    return content;
-}
 
 export function updateIngameListingFocus(entityId, newRole, priorities) {
     const entityContainer = document.getElementById(`ScanEntity_${entityId}`);
@@ -914,64 +710,6 @@ export function listingFocusInvocateur(attackerId, attackerSide, availableHexes)
     }
 }
 
-export function listingFocusLord(attackerId, allEntitiesAggro) {
-    // Sélectionne le conteneur parent avec l'id 'lord listing_ID'
-    const parentDiv = document.querySelector(`#listing_${attackerId}.flisting-lord`);
-
-    if (!parentDiv) {
-        console.warn(`Le conteneur avec l'id 'lord listing_${attackerId}' n'a pas été trouvé dans le DOM.`);
-        return;
-    }
-
-    // Vide le contenu du parentDiv pour éviter les doublons
-    parentDiv.innerHTML = '';
-
-    // Itère sur les 4 premiers éléments du classement d'aggro
-    for (let i = 0; i < 4; i++) {
-        const entity = allEntitiesAggro[i];
-
-        // Si l'entité n'existe pas, passe à l'itération suivante
-        if (!entity) {
-            continue;
-        }
-
-        // Crée la div extérieure avec id 'lord_ID_target-N'
-        const outerDiv = document.createElement('div');
-        outerDiv.id = `lord_${attackerId}_target-${i + 1}`;
-        outerDiv.className = `lord-targets-listing`;
-        outerDiv.dataset.dropable = 'true';
-        outerDiv.dataset.entityId = entity.id;
-
-        // Crée la div intérieure avec les classes et attributs spécifiés
-        const innerDiv = document.createElement('div');
-        innerDiv.className = `lord-target-pic focus-${i + 1}`;
-        innerDiv.setAttribute('data-focus-target-id', entity.id);
-
-        // Définit les styles de la div intérieure
-        if (entity.portrait) {
-            innerDiv.style.backgroundImage = `url('${entity.portrait}')`;
-            innerDiv.style.backgroundSize = 'cover';
-            innerDiv.style.backgroundPosition = 'center center';
-        }
-
-        // Ajoute la div intérieure à la div extérieure
-        outerDiv.appendChild(innerDiv);
-
-        // Pour la cible 1, ajoute la div supplémentaire
-        if (i === 0) {
-            const additionalDiv = document.createElement('div');
-            additionalDiv.id = `lord_${attackerId}-focuslisting-activetarget`;
-            additionalDiv.className = 'lord-focuslisting-target';
-
-            // Ajoute la div supplémentaire à la div extérieure
-            outerDiv.appendChild(additionalDiv);
-        }
-
-        // Ajoute la div extérieure au conteneur parent
-        parentDiv.appendChild(outerDiv);
-    }
-}
-
 // Rafraichir les badges ouverts lorsque le profil de combat change.
 subscribeAttackSelection(entity => {
     if (!entity || typeof document === 'undefined') return;
@@ -983,3 +721,7 @@ subscribeAttackSelection(entity => {
         });
     }
 });
+
+export { renderMovementCounter, updateMovementDisplay, createMovementDisplay } from './movementCounter.js';
+
+export { updateRoleInDOM, applyCombatProfileView, IngameListingFocus, listingFocusLord } from './combatProfile.js';

@@ -12,7 +12,13 @@ const server = createServer(async (req, res) => {
   if (!file.startsWith(root + sep)) return res.writeHead(403).end();
   try {
     res.setHeader('Content-Type', ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' })[extname(file)] || 'application/octet-stream');
-    res.end(await readFile(file));
+    let data = await readFile(file);
+    if (/stat(?:Formula|System)\.js$/.test(file)) {
+      const source = data.toString(), anchor = 'function makeRules() {';
+      if (source.includes(anchor)) data = source.replace(anchor,
+        anchor + '\n globalThis.__statRuleBuilds = (globalThis.__statRuleBuilds || 0) + 1;');
+    }
+    res.end(data);
   } catch { res.writeHead(404).end(); }
 });
 await mkdir(output, { recursive: true });
@@ -166,23 +172,21 @@ try {
         reads = 0; fn(); cost[name] = reads;
       }
       Object.defineProperty(entity, 'baseStats', { configurable: true, writable: true, value: baseStats });
-      // Count a configuration constant read once by each construction of rules.
-      const config = B.movement.charges;
-      const descriptor = Object.getOwnPropertyDescriptor(config, 'marathonBasePercent');
-      let builds = 0;
+      // Count the actual rule builder. Configuration fields can move between
+      // formulas without changing the lifetime of the shared read context.
+      if (!Number.isInteger(globalThis.__statRuleBuilds)) throw Error('Rule builder probe missing');
       try {
-        Object.defineProperty(config, 'marathonBasePercent', { configurable: true, enumerable: descriptor.enumerable,
-          get() { builds++; return descriptor.value; } });
+        globalThis.__statRuleBuilds = 0;
         scope(() => {
           S.calculateStatSources(inputsA, 'attackCooldownReduc', { effective: true });
           scope(() => S.calculateStatSources(inputsB, 'attackPreparationReduc', { effective: true }));
           S.calculateStatSources(inputsA, 'physicalDamage', { effective: true });
         });
-        cost.ruleBuilds = builds;
-        builds = 0;
+        cost.ruleBuilds = globalThis.__statRuleBuilds;
+        globalThis.__statRuleBuilds = 0;
         all(inputsA); all(inputsB);
-        equal(builds, 2, 'unscoped calculations must not retain rules');
-      } finally { Object.defineProperty(config, 'marathonBasePercent', descriptor); }
+        equal(globalThis.__statRuleBuilds, 2, 'unscoped calculations must not retain rules');
+      } finally { delete globalThis.__statRuleBuilds; }
       return { states, cost };
     });
     assert.deepEqual(errors, []);

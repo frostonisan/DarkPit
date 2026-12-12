@@ -1,7 +1,7 @@
 // Damage feedback consumes resolved results. It owns messages, diagnostic text and VFX.
 import { removeCombatVisualAfter, setTimeout, requestAnimationFrame } from "../combat/clock.js";
 import { playCachedGif } from '../data/loaderList.js';
-import { EffectMessage } from "../combat/effects.js";
+import { EffectMessage } from './effectFeedback.js';
 import { animateDodge, animateIndestructibility, animateEsoterism, animateAmbidextry, damageImpact } from "./animations.js";
 const round1 = value => Math.round((Number(value) || 0) * 10) / 10;
 
@@ -160,7 +160,6 @@ export function presentDodgeResult(attacker, target, { partial, boostedDodgeFlat
     EffectMessage(target, partial ? 'Esquive partielle !' : 'Esquive !');
   }
 
-
 }
 
 export function presentIndestructibilityResult(target, { indestructPercent, minIndestructFloor, roll, success }) {
@@ -182,7 +181,6 @@ export function presentIndestructibilityResult(target, { indestructPercent, minI
     }
   }
 
-
 }
 
 export function presentEsoterismResult(target, { esoterismPercent, roll, success }) {
@@ -203,7 +201,6 @@ export function presentEsoterismResult(target, { esoterismPercent, roll, success
       removeCombatVisualAfter(esoterismVFX, 2100);
     }
   }
-
 
 }
 
@@ -260,11 +257,9 @@ export function presentExecutionImpact(target) {
     console.warn("⚠️ Effet d’exécution non chargé :", e);
   }
 
-
 }
 
 export function presentBrokenSpell(entite, pct, support = false) {
-
 
     const effectsContainer = document.getElementById(`effectsContainer_${entite.id}`);
     if (effectsContainer) {

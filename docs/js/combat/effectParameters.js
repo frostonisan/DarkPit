@@ -1,6 +1,6 @@
 import { getAttackEffectDefinition, EFFECT_PARAMETER_SCHEMAS, resolveAttackEffects } from "../data/attackEffects.js";
-import { getSafe } from "../entities/rules.js";
-import { getProgressiveRatio, getUmbraThreshold } from "../entities/statSystem.js";
+import { getSafe } from '../entities/statAccess.js';
+import { getProgressiveRatio, getUmbraThreshold } from '../entities/statFormula.js';
 import { burnRules } from './effectRules.js';
 
 // Values are evaluated once per application. Descriptions/admin use the same evaluator.

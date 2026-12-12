@@ -1,40 +1,39 @@
+import { bindEffectMechanics } from '../data/effectMechanics.js';
+import { inheritSummonEssences } from '../entities/summonTemplate.js';
 import { updateHealthBar } from "../rendering/vitalFeedback.js";
-import { syncEntityFootprints, refreshHexOccupancy } from "../board/controller.js";
+import { syncEntityFootprints } from '../rendering/footprints.js';
+import { refreshHexOccupancy } from '../board/occupancy.js';
 import {
   removeCombatVisualAfter, registerCombatState, isCombatInteractionBlocked, trackCombatOperation,
   notifyCombatAction, combatData, combatReference, combatTarget, setTimeout, clearTimeout, clockNow,
 } from "./clock.js";
 
-
 import { cachedResourceUrl } from "../data/loaderList.js";
-import { entites, removedEntities, RemoveEntite } from "../entities/runtime.js";
+import { RemoveEntite } from '../entities/lifecycle.js';
+import { entites, removedEntities } from '../entities/battleRoster.js';
 import { summons } from "../data/summons.js";
 import { getProfanationTemplate } from "../procedural/proc-bareme.js";
 
-import { applyDamage } from "./vitals.js";
+import { applyDamage } from './impactDispatch.js';
 import { createEntityIngame } from "../entities/spawn.js";
-import { entiteTurn } from "./loop.js";
-import { gameStarted } from "../app/state.js";
+import { entiteTurn } from './turnRequests.js';
+import { gameStarted } from './battleState.js';
 import { getEntityHex, getHexEntity } from "../board/targets.js";
 import { cloneCombatSnapshot } from "./snapshot.js";
 import { isHexOccupied } from "../rendering/boardElements.js";
+import { saveEntityHPToStorage } from '../storage/entityStorage.js';
 import {
-  saveEntityHPToStorage,
-  recordEntityConsumable,
-  recordEntityCombatAmount,
-  recordEntityCombatProc,
-  recordEntityHealingReceived,
-  getEntityCombatDetails,
-  recordSummonCreated,
-  recordSummonOutcome,
-} from "../storage/entityStorage.js";
-import { showHealingFeedback, applyAttackNatureEffect, scheduleAlterationTicks } from "./effects.js";
-import { getAttackNatureRules, readAttackDefinitionsForEntity, splitAttackNatureAmount } from './attackResolution.js';
-import { attackDetails } from "../data/attackList.js";
+  recordEntityConsumable, recordEntityCombatAmount, recordEntityCombatProc, recordEntityHealingReceived,
+  getEntityCombatDetails, recordSummonCreated, recordSummonOutcome,
+} from '../storage/combatLedger.js';
+import { showHealingFeedback } from '../rendering/effectFeedback.js';
+import { applyAttackNatureEffect, scheduleAlterationTicks } from './effects.js';
+import { splitAttackNatureAmount } from './attackResolution.js';
+import { getAttackNatureRules } from './attackNature.js';
+
 import { glitterLoot, disperseLootGlitter } from "../biome/meteo.js";
-import {
-  calculateProfanationSummonLevel, calculateResilienceEffectDuration, attemptResilienceCancel,
-} from "./statistics.js";
+import { attemptResilienceCancel } from './statistics.js';
+import { calculateProfanationSummonLevel, calculateResilienceEffectDuration } from './statCalculations.js';
 import { PERMANENT_CRYSTAL_LEVELS } from "../data/permanentCrystalData.js";
 import { getPermanentStatGrant } from "../items/permanentItems.js";
 
@@ -539,35 +538,9 @@ export async function summonProfanation(target, effect, attacker, removeEffectCa
     }
 }
 
-export function inheritSummonEssences(template, originAttack) {
-    const mode = template['essence-heritage'] ?? true;
-    if (mode === false || !originAttack) return template;
-    if (mode !== true && mode !== 'combine') throw new Error(`Mode essence-heritage invalide : ${mode}`);
-    const inherited = getAttackNatureRules(originAttack).profile;
-    const colors = ['red', 'blue', 'yellow'].flatMap(color => Array(inherited[color]).fill(color));
-    const definitions = readAttackDefinitionsForEntity(template, attackDetails).map(definition => {
-        const native = getAttackNatureRules(definition).profile;
-        const nativeColors = mode === 'combine' ? ['red', 'blue', 'yellow'].flatMap(color => Array(native[color]).fill(color)) : [];
-        const slots = [...nativeColors, ...colors].slice(0, 10).map((color, index) => ({
-            slotId: `slot-${index + 1}`, color, linkedColor: color, kind: 'open', locked: false,
-            source: 'initial-attack-family', essenceSource: 'linked',
-        }));
-        const copy = cloneCombatSnapshot(definition, 'summon-attack');
-        for (const key of ['entityAttackId', 'entityId', 'essenceBaseProfile', 'mastery', 'nativeEssenceSlots']) delete copy[key];
-        return { ...copy, essenceSlots: slots, essences: slots.map(slot => slot.color) };
-    });
-    return { ...template, attackDetails: definitions, attacks: definitions.map(attack => attack.functionName) };
-}
+bindEffectMechanics(summonProfanation, 'summonProfanation');
 
-summonProfanation.tacticalConsequence = [];
-summonProfanation.tacticalEffects = [
-    { id: 'corpse-removal', target: 'enemy-corpse', tacticalScope: 'summon', quantity: 1,
-      tacticalConsequence: ['suppression', 'prolongee', 'fixe'] },
-    { id: 'allied-reinforcement', target: 'summoned-ally', tacticalScope: 'summon', quantity: 1,
-      tacticalConsequence: ['generation_entite', 'prolongee', 'fixe', 'proportionnel'] },
-];
-summonJarret.tacticalConsequence = ['generation_objet', 'differe', 'temporaire', 'fixe'];
-summonJarret.tacticalScope = 'healing';
+bindEffectMechanics(summonJarret, 'summonJarret');
 
 export async function summonEntite(target, template, attacker, removeEffectCallback, duration) {
     const hex = getEntityHex(target);
@@ -822,8 +795,7 @@ registerCombatState('ground', () => ({
         bindGroundSummon(record, { restoreVisuals: true });
     }
     // Rebind inventory operations to the existing nodes without respawning/rewarding them.
-    const items = await import("../items/itemManager.js");
-    items.restoreBattleGroundItems();
+    restoreGroundItemInteractions();
     for (const state of saved.poisons) {
         const entity = entities.find(e => e.id === state.entity);
         if (entity) applyJarretPoison(entity, state.record, state);
@@ -833,3 +805,11 @@ registerCombatState('ground', () => ({
 window.addEventListener('combatResumed', () => {
     for (const record of groundSummons.values()) void consumeGroundSummon(record);
 });
+
+export { inheritSummonEssences } from '../entities/summonTemplate.js';
+
+let restoreGroundItemInteractions = () => { throw new Error('Ground inventory interactions are not initialized.'); };
+export function configureGroundItemRestoration(restore) {
+  if (typeof restore !== 'function') throw new TypeError('Missing ground inventory restorer.');
+  restoreGroundItemInteractions = restore;
+}

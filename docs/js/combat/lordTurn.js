@@ -1,7 +1,11 @@
-import { calculateImposingPresence, calculateEquilibreAggroReduction, calculateEquilibreInvisibleDetection, calculateOccultismTargetableChanceDisplay, clearForcedInvisibleTargetAccuracy, isOccultismInvisibleTarget, markForcedInvisibleTargetAccuracy } from "./statistics.js";
-import { withStatReadSnapshot } from "../entities/statSystem.js";
-import { EffectMessage } from "./effects.js";
-import { listingFocusLord } from "../rendering/hud.js";
+import { clearForcedInvisibleTargetAccuracy, markForcedInvisibleTargetAccuracy } from './statistics.js';
+import {
+  calculateImposingPresence, calculateEquilibreAggroReduction, calculateEquilibreInvisibleDetection,
+  calculateOccultismTargetableChanceDisplay, isOccultismInvisibleTarget,
+} from './statCalculations.js';
+import { withStatReadSnapshot } from '../entities/statReadContext.js';
+import { EffectMessage } from '../rendering/effectFeedback.js';
+import { listingFocusLord } from '../rendering/combatProfile.js';
 
 export let globalTargetName = null;
 
@@ -291,5 +295,3 @@ export function updateLordRoleImg(attackerId, targetEntity) {
         console.warn(`L'élément avec l'id 'role-img_${attackerId}' n'a pas été trouvé dans le DOM.`);
     }
 }
-
-

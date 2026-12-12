@@ -1,18 +1,21 @@
 import { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, clockNow } from "../combat/clock.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { cachedResourceUrl, playCachedGif } from "../data/loaderList.js";
-import { hexCoordonne, refreshHexOccupancy } from "../board/controller.js";
+import { hexCoordonne } from '../board/hexRegistry.js';
+import { refreshHexOccupancy } from '../board/occupancy.js';
 // modularized-loot/loot/chest-source.js
 import { disperseLootGlitter, glitterLoot } from "../biome/meteo.js";
 import { createBattleElementInDOM, isHexOccupied, removeBattleElementFromDOM } from "../rendering/boardElements.js";
 import { createAllItems } from "./itemManager.js";
-import { getEntityLoot as getEntityLoot2 } from "../storage/gameStorage.js";
+import { getEntityLoot as getEntityLoot2 } from '../storage/lootStorage.js';
 import { damageImpact } from "../rendering/animations.js";
-import { getChestStorage, saveToLocalStorage, loadFromLocalStorage, CHESTS_STORAGE_KEY, getVisibleHexes } from "../storage/gameStorage.js";
+import { getChestStorage, CHESTS_STORAGE_KEY } from '../storage/lootStorage.js';
+import { getVisibleHexes } from '../storage/gameSession.js';
+import { saveToLocalStorage, loadFromLocalStorage } from '../storage/valueStorage.js';
 import { balanceData } from "../data/balanceData.js";
 import { isEntityAvailableInMode } from '../data/entityTemplates.js';
-import { isAdminMode } from '../storage/gameStorage.js';
-import { getFinalWeaponCollectorBonus } from "../combat/statistics.js";
+import { isAdminMode } from '../storage/playerState.js';
+import { getFinalWeaponCollectorBonus } from '../combat/statCalculations.js';
 import { revealLootRewards } from "../ui/lootReveal.js";
 
 window.addEventListener('adminModeChanged', () => closeOpenLootInterfaces());
@@ -411,9 +414,10 @@ function restoreLootSource(sourceId, collectionResult) {
 }
 
 // modularized-loot/loot/reward-assignment.js
-import { entitesNestUp } from "../entities/runtime.js";
+import { entitesNestUp } from '../entities/catalog.js';
 import { addEntityToArmyA } from "../entities/armies.js";
-import { getEntityLoot, loadPlayerInfo } from "../storage/gameStorage.js";
+import { loadPlayerInfo } from '../storage/playerState.js';
+import { getEntityLoot } from '../storage/lootStorage.js';
 import { acquireItem } from "./itemManager.js";
 function readPlayerInventorySnapshot() {
   try {
@@ -1091,7 +1095,8 @@ function displayLootRewards(source, mosaic, description, controls) {
 }
 
 // modularized-loot/loot/reward-generator.js
-import { entitesNestUp as entitesNestUp2, entites } from "../entities/runtime.js";
+import { entitesNestUp as entitesNestUp2 } from '../entities/catalog.js';
+import { entites } from '../entities/battleRoster.js';
 import { ItemDetails } from "../data/itemList.js";
 function randomId(prefix) {
   return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${clockNow()}-${Math.random().toString(36).slice(2)}`}`;
@@ -1877,7 +1882,6 @@ async function unlockingChestAnimation(container) {
 await new Promise((resolve) => setTimeout(resolve, 1200));
 
 unlocking.remove();
-
 
     return true;
   })();

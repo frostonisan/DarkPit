@@ -206,7 +206,7 @@ try {
   await page.evaluate(async () => {
     const E = await import("/js/entities/runtime.js");
     const { entitesNest } = await import("/js/data/entityTemplates.js");
-    const { createHeadUpInDom, createEntiteScanInDOM } = await import("/js/rendering/entities.js");
+    const { createHeadUpInDom, createEntiteScanInDOM } = await import("/js/ui/entityInspection.js");
     const check = window.__check;
     const entity = E.enrichEntityStats({ ...structuredClone(entitesNest.find(value => value.serial === 900013)),
       id: 977771, side: 'B', level: 1, stats: {}, baseStats: { HP: 50 }, stuff: {} });

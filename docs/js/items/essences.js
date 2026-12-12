@@ -1,6 +1,6 @@
 import { ensureGameShell, overlayBounds, overlayRect } from '../ui/viewport.js';
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
-import { isAdminMode } from "../storage/gameStorage.js";
+import { isAdminMode } from '../storage/playerState.js';
 import {
   createUniversalEssenceAmbianceHTML,
   renderUniversalEssenceHelperHTML,
@@ -8,13 +8,10 @@ import {
   createItemCategoryIconHTML,
   ESSENCE_EFFECT_HELPERS,
 } from "../data/helpers.js";
-import { requireSafeMenuAccess } from "../app/state.js";
+import { requireSafeMenuAccess } from '../app/stageAccess.js';
 import { ATTACK_ESSENCE_COLORS, ATTACK_ESSENCE_MAX_SLOTS, ATTACK_ESSENCE_SLOT_SOURCES } from "../data/attackList.js";
-import {
-  ensureEntityAttackInstances,
-  normalizeAttackEssenceColor,
-  readAttackDefinitionKey,
-} from "../combat/attackResolution.js";
+import { ensureEntityAttackInstances, readAttackDefinitionKey } from '../combat/attackResolution.js';
+import { normalizeAttackEssenceColor } from '../combat/attackNature.js';
 import {
   appendEntityEssenceHistory,
   countUniversalEssenceItems,
@@ -29,7 +26,7 @@ import {
   sanitizeEssenceOwnerId,
   validateUniversalEssenceItems,
 } from "./essenceInventory.js";
-import { showGamePopupMessage } from "../ui/display.js";
+import { showGamePopupMessage } from '../ui/popups.js';
 
 const MAX_ESSENCEUR_SLOTS = ATTACK_ESSENCE_MAX_SLOTS;
 
@@ -1398,10 +1395,6 @@ export function getLinkedEssenceHelperClass(color = "") {
 }
 
 export { createUniversalEssenceAmbianceHTML } from "../data/helpers.js";
-
-
-
-
 
 export function createUniversalEssenceHelperHTML(color = "") {
   const normalizedColor = normalizeColor(color);
@@ -2788,7 +2781,6 @@ export function writeEssenceurState(root, config = {}) {
   const rangeInput = root.querySelector("[data-essenceur-range]");
   if (rangeInput) rangeInput.value = normalizeRange(config.range ?? config.initialRange);
 
-
   updateInterface(root);
 }
 
@@ -3324,7 +3316,6 @@ export function createEssenceurInterface(options = {}) {
   const rangeInput = root.querySelector("[data-essenceur-range]");
   if (rangeInput) rangeInput.value = normalizeRange(options.initialRange);
 
-
   root.addEventListener("change", event => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
@@ -3348,7 +3339,6 @@ export function createEssenceurInterface(options = {}) {
       delete slotCard.dataset.pendingEssenceSource;
       delete slotCard.dataset.pendingEssenceColor;
       delete slotCard.dataset.pendingEssenceId;
-
 
       if (activeInput) activeInput.checked = Boolean(nextColor);
     }

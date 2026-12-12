@@ -125,3 +125,47 @@ export function finishOrderBar(entity) {
     console.log(`🛠️ DOM mis à jour pour ATB de ${entity.name} → 100%`);
   }
 }
+
+export function CreateATBEntity(entite, { mirror = false } = {}) {
+    const suffix = mirror ? `combat_${entite.id}` : entite.id;
+    const SpeedInterface = document.createElement('div');
+    SpeedInterface.id = `SpeedInterface_${suffix}`;
+    SpeedInterface.className = 'speed-interface';
+
+    const atbJauge = document.createElement('div');
+    atbJauge.id = `atbJauge_${suffix}`;
+    atbJauge.className = 'atb-container';
+
+    const atbFill = document.createElement('div');
+    atbFill.id = `atbFill_${suffix}`;
+    atbFill.className = 'atb-fill';
+
+    atbJauge.appendChild(atbFill);
+    SpeedInterface.appendChild(atbJauge);
+
+    if (mirror) {
+        const source = document.getElementById(`SpeedInterface_${entite.id}`);
+        const sourceFill = document.getElementById(`atbFill_${entite.id}`);
+        const sourceBox = document.getElementById(`Box_Entite_${entite.id}`);
+        // Reuse the board ATB's resolved state, including orders and search pulses.
+        const observer = new MutationObserver(() => {
+            SpeedInterface.className = source?.className || 'speed-interface';
+            for (const state of ['entity-target-searching', 'entity-target-search-failed', 'entity-cooldown-waiting']) {
+                SpeedInterface.classList.toggle(state, Boolean(sourceBox?.classList.contains(state)));
+            }
+            atbFill.className = sourceFill?.className || 'atb-fill';
+            atbFill.style.cssText = sourceFill?.style.cssText || '';
+        });
+        SpeedInterface.className = source?.className || 'speed-interface';
+        for (const state of ['entity-target-searching', 'entity-target-search-failed', 'entity-cooldown-waiting']) {
+            SpeedInterface.classList.toggle(state, Boolean(sourceBox?.classList.contains(state)));
+        }
+        atbFill.className = sourceFill?.className || 'atb-fill';
+        atbFill.style.cssText = sourceFill?.style.cssText || '';
+        if (source) observer.observe(source, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+        if (sourceBox) observer.observe(sourceBox, { attributes: true, attributeFilter: ['class'] });
+        SpeedInterface.dispose = () => observer.disconnect();
+    }
+
+    return SpeedInterface; // On retourne l'élément DOM complet
+}

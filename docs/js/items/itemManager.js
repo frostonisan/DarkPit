@@ -1,3 +1,5 @@
+import { configureGroundItemRestoration } from "../combat/summons.js";
+import { configureEquipmentInventory } from "./equipement.js";
 import { isPowerCalculationAllowed } from '../procedural/proc-bareme.js';
 import { overlayBounds, overlayRect } from '../ui/viewport.js';
 import { clockNow, isCombatInteractionBlocked, trackCombatAction, notifyCombatAction } from "../combat/clock.js";
@@ -14,29 +16,27 @@ import { getCatalogSearchIdentifiers, isCatalogIdentifierQuery } from '../data/c
 import { summons } from '../data/summons.js';
 import { createIngameItem, registerIngameItem, calculateItemPower } from './items.js';
 import { createUmbraCrystal } from './permanentItems.js';
-import { hexCoordonne } from "../board/controller.js";
+import { hexCoordonne } from '../board/hexRegistry.js';
+import { loadPlayerInfo, savePlayerInfo } from '../storage/playerState.js';
+import { saveItemsData, saveCurrentGameData } from '../storage/gameSession.js';
+import { getCurrentLevel } from '../storage/gameSession.js';
+import { isAdminMode, spendPlayerExperience, creditPlayerExperience } from '../storage/playerState.js';
 import {
-  loadFromLocalStorage, saveToLocalStorage, saveItemsData, normalizeEquippedItems, getEquippedItemsById,
-  loadEquippedItems, getCurrentLevel, loadPlayerInfo, savePlayerInfo, isAdminMode,
-  spendPlayerExperience, creditPlayerExperience, saveCurrentGameData,
-} from "../storage/gameStorage.js";
-import {
-  entites,
-  entitesNestUp,
-  generateUniqueID,
-  buildStuffModifierDelta,
-  getStuffWeaponOrfevreBoostDetails,
-  getWeaponOrfevrePreviewActivePercent,
-  getWeaponOrfevreStuffActivePercent,
-  getEquipmentSlotKeys,
-} from "../entities/runtime.js";
+  loadFromLocalStorage, saveToLocalStorage, normalizeEquippedItems, getEquippedItemsById, loadEquippedItems,
+} from '../storage/valueStorage.js';
+import { getStuffWeaponOrfevreBoostDetails } from '../entities/model.js';
+import { entitesNestUp } from '../entities/catalog.js';
+import { buildStuffModifierDelta, getEquipmentSlotKeys } from '../entities/model.js';
+import { entites } from '../entities/battleRoster.js';
+import { getWeaponOrfevrePreviewActivePercent, getWeaponOrfevreStuffActivePercent } from '../entities/statInputs.js';
+import { generateUniqueID } from '../storage/identifiers.js';
 import { addEntityToArmyA, canRecruitEntity } from "../entities/armies.js";
-import { createEntityCodex } from "../ui/codex/index.js";
+
 import { createEntityPowerValue, cachedDisplayPower, schedulePowerRefresh } from "../ui/statistics/components.js";
 import { refreshStatHelper } from "../ui/statistics/helpers.js";
 import { itemApplyEffect, validateConsumableUse, hasImplementedConsumableEffects } from './itemEffectMecanics.js';
 import { itemEffects } from './itemEffects.js';
-import { EquipedEntityItems, recordEntityConsumable } from "../storage/entityStorage.js";
+import { recordEntityConsumable } from '../storage/combatLedger.js';
 import { stuffInteraction } from './equipement.js';
 import { glitterStuff } from '../biome/meteo.js';
 import { stats } from '../data/statsData.js';
@@ -47,14 +47,18 @@ import {
   endDragHelperCleanup,
   isDragDropActive,
 } from "../ui/drag.js";
-import { getDisplayStatKey, normalizeStatKey, isNonLordCombatant, isLord } from "../entities/rules.js";
-import { showGamePopupMessage } from "../ui/display.js";
-import { getStageAccess, requireSafeMenuAccess, gameStarted } from "../app/state.js";
-import { placeGroundItem, clearGroundItems, releaseGroundItem, spawnConsumableSummon, setAdminGroundSummonsInfinite } from "../combat/summons.js";
+import { getDisplayStatKey, normalizeStatKey } from '../entities/statModifiers.js';
+import { isNonLordCombatant, isLord } from '../entities/identity.js';
+import { showGamePopupMessage } from '../ui/popups.js';
+import { getStageAccess, requireSafeMenuAccess } from '../app/stageAccess.js';
+import { gameStarted } from '../combat/battleState.js';
+import {
+  placeGroundItem, clearGroundItems, releaseGroundItem, spawnConsumableSummon, setAdminGroundSummonsInfinite,
+} from "../combat/summons.js";
 import { ensureStuffArmorReserve } from './armor.js';
 import { getStuffResourceStocks, stripStuffResourceModifiers, getEffectiveMovementStock } from './resourceStocks.js';
 import { getScoredItemQuality, isUmbraRestricted, getPowerBreakdownLines } from '../procedural/proc-bareme.js';
-import { applyCombatProfileView } from "../rendering/hud.js";
+import { applyCombatProfileView } from '../rendering/combatProfile.js';
 
 let activeShop = null;
 
@@ -1424,36 +1428,7 @@ export function addEntityLootToArmyA(entity, acquisition = { source: 'loot' }) {
     if (!addedEntity) return null;
     console.log(`🎖️ Entité lootée ajoutée à l’armée A : ${entity.name} (serial: ${entity.serial})`);
 
-    // DOM : affichage dans le Codex
-    const armyCodexList = document.querySelector('.army-codex-list');
-    if (!armyCodexList) {
-        console.log("📭 Codex non affiché, affichage annulé.");
-        return addedEntity;
-    }
-
-    console.log("📦 Codex détecté, tentative d'ajout visuel…");
-
-    const enrichedArmyA = loadFromLocalStorage('selectedArmyA', []);
-    console.log("🧠 Armée A enrichie chargée :", enrichedArmyA);
-
-    const entitesMatch = enrichedArmyA.filter(e => e.serial === entity.serial && e.level.current === 1);
-    const entite = entitesMatch.at(-1); // Dernière entité ajoutée
-
-    if (!entite) {
-        console.warn(`❌ Entité avec ID ${entity.id} non trouvée dans selectedArmyA.`);
-        return addedEntity;
-    }
-
-    if (armyCodexList.querySelector(`#CodexEntityList_${entite.id}`)) {
-        console.log(`⛔ Entrée Codex déjà présente pour l'ID ${entite.id}, aucun doublon créé.`);
-        return addedEntity;
-    }
-
-    console.log(`✅ Création visuelle du codex pour ${entite.name} (ID: ${entite.id})`);
-
-    // The inventory's delegated click listener also handles freshly recruited entities.
-    createEntityCodex(entite, armyCodexList);
-    console.log(`🆕 Entrée ajoutée dans le DOM pour ${entite.name} (ID: ${entite.id})`);
+    window.dispatchEvent(new CustomEvent('entityRecruited', { detail: { entity, addedEntity } }));
     return addedEntity;
 }
 export function clicSelectItem(itemWrapper) {
@@ -3117,3 +3092,7 @@ export function sanitizeItemId() {
 
     console.groupEnd();
 }
+
+configureEquipmentInventory({ removeItem, addItemToInventory, DclicSlottoInventory, DropEquipementtoInventory, equippedHoverDescription, getBattleInventoryState });
+
+configureGroundItemRestoration(restoreBattleGroundItems);

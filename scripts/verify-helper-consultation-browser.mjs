@@ -490,7 +490,8 @@ try {
     await aid.locator('[data-helper-close]').click(); await aid.waitFor({ state: 'detached' });
     await visual.evaluate(async () => {
       const { entites } = await import('/js/entities/runtime.js');
-      const R = await import('/js/rendering/entities.js');
+      const inspectionViews1 = await import('/js/ui/entityInspection.js');
+    const R = await import('/js/rendering/entities.js');
       const codex = document.querySelector('.codex-entity-scan'), host = codex.parentElement;
       codex.remove();
       if (!document.querySelector('.AllEntitiesHud')) {
@@ -498,8 +499,8 @@ try {
       }
       const created = R.createEntiteInDOM(entites[0]);
       host.append(created.element); await created.spriteReady;
-      R.createHeadUpInDom(entites[0].id);
-      R.createEntiteScanInDOM(entites[0].id);
+      inspectionViews1.createHeadUpInDom(entites[0].id);
+      inspectionViews1.createEntiteScanInDOM(entites[0].id);
       (await import('/js/ui/display.js')).toggleScanEntity(`ScanEntity_${entites[0].id}`, false);
       const scan = document.getElementById(`ScanEntity_${entites[0].id}`);
       host.append(scan); scan.style.cssText = 'display:block;position:absolute;inset:10px;overflow:auto';

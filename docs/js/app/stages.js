@@ -1,77 +1,53 @@
+import { configureTurnControls } from "../combat/loop.js";
+import { isEntiteAlive } from '../entities/identity.js';
 import {
-  initializeAllMovementStatesAtBattleStart, updateEntiteClasses, logPositionsAndAnalyze,
-  observeRoleChanges, updateCombatantRoleIndex, updateCombatantTargetZones,
-} from "../board/deployment.js";
+  updateEntiteClasses, logPositionsAndAnalyze, observeRoleChanges, updateCombatantRoleIndex,
+  updateCombatantTargetZones,
+} from '../board/deployment.js';
 import { updateBonusLifeCounters } from "../rendering/vitalFeedback.js";
 import { setTimeout, clearTimeout, requestAnimationFrame, clockNow } from "../combat/clock.js";
 import { gameStorage as localStorage, beginAdminSession, isAdminSessionActive,
     restorePersistentSession, endAdminSession } from "../storage/sessionStorage.js";
-import {
-  entites,
-  injectSavedEntities,
-} from "../entities/runtime.js";
+import { injectSavedEntities } from '../entities/runtime.js';
+import { entites } from '../entities/battleRoster.js';
 import { entiteCamp, initFightEntites } from "../combat/loop.js";
 import {
   getStyleProperties, calculerPointsHexagone, genererSvgHexagone, setupBoard, StageLoading,
 } from "../board/controller.js";
 import { createEntiteInDOM, getEntitySpriteSource } from "../rendering/entities.js";
 import {
-  HideGenerateLevelButton,
-  toggleScanEntityListener,
-  HexButtonVisibility,
-  parallaxEffect,
-  loadStageAnimation,
+  HideGenerateLevelButton, toggleScanEntityListener, HexButtonVisibility, parallaxEffect, loadStageAnimation,
   helperDisplay,
-  toNonNegInt,
-} from "../ui/display.js";
+} from '../ui/display.js';
+import { toNonNegInt } from '../entities/lifeReserve.js';
 import {
   screenLoadOptions,
   collectLevelResources,
   prepareLevelResources,
   cachedResourceImage,
 } from "../data/loaderList.js";
+import { saveCurrentGameData, getVisibleHexes } from '../storage/gameSession.js';
+import { setCurrentLevel, getCurrentLevel } from '../storage/gameSession.js';
+import { isAdminMode } from '../storage/playerState.js';
+import { loadFromLocalStorage, saveToLocalStorage, purgeStatPreview } from '../storage/valueStorage.js';
 import {
-  saveCurrentGameData,
-  isAdminMode,
-  loadFromLocalStorage,
-  saveToLocalStorage,
-  getOrCreateGameID,
-  setCurrentLevel,
-  getCurrentLevel,
-  purgeStatPreview,
-  getVisibleHexes,
-} from "../storage/gameStorage.js";
-import {
-  BATTLE_ACTION_MODE,
-  setStageInterfaceLoading,
-  resetBattleResolution,
-  configureBattleActionManager,
-  hasSideBThreat,
-  isBattleDialogueVisible,
-  manageBattleActions,
-  gameStarted,
-  startGame,
-  StopGame,
-  stopAllIntervals,
-  triggerAdminStageGameOver,
-  triggerAdminStageVictory,
-  setOrderSide,
-} from "./state.js";
+  BATTLE_ACTION_MODE, resetBattleResolution, configureBattleActionManager, isBattleDialogueVisible,
+  manageBattleActions, startGame, StopGame, triggerAdminStageGameOver, triggerAdminStageVictory,
+} from './state.js';
+import { setStageInterfaceLoading, hasSideBThreat } from './stageAccess.js';
+import { gameStarted, setOrderSide } from '../combat/battleState.js';
 import { launchOrderCycleForSide, getPlayerOrderType } from "../combat/orders.js";
 import { advanceLifeRegen } from "../items/resourceStocks.js";
 import {
-  resetStoredArmorCurrentToMax,
-  resetStoredShiftCurrentToStartingCharges,
-  recordEntityCombatAmount,
-  recordEntityDays,
-  persistEquippedResourceStocks,
-} from "../storage/entityStorage.js";
+  resetStoredArmorCurrentToMax, resetStoredShiftCurrentToStartingCharges, persistEquippedResourceStocks,
+} from '../storage/entityStorage.js';
+import { recordEntityCombatAmount, recordEntityDays } from '../storage/combatLedger.js';
 import {
   clearBattleTargetDisplays, resetLevelBattleStats,
 } from "../rendering/hud.js";
 import { battleLogs } from "../combat/journal.js";
 import { attackSurprise, configureEventRuntime, initializeEvents, resetActiveEventsImmediately } from "../events/runtime.js";
-import { getSafe } from "../entities/rules.js";
+import { getSafe } from '../entities/statAccess.js';
 import { restoreBattleGroundItems, clearBattleGroundItems } from "../items/itemManager.js";
 
 let activeLevelLoad = null;
@@ -177,6 +153,7 @@ export function configureBattleSystemsOnce() {
         }
     });
 
+    configureTurnControls({ createOrderButton, createQuitButton });
     configureBattleActionManager({
         createStartButton: createStartCombatButton,
         createFleeButton: createFleeCombatButton,
@@ -666,7 +643,6 @@ logPositionsAndAnalyze();
 observeRoleChanges();
 updateCombatantRoleIndex();
 updateCombatantTargetZones();
-        
 
         const entityCount = entites.length;
         getStyleProperties();
@@ -1051,29 +1027,6 @@ export function bumpExtraLifeRegenInStorage(deltaDays = 1, dayNow = 1) {
   return { changedA, changedB };
 }
 
-export function isEntiteAlive(entite) {
-  const hp = entite?.stats?.HP?.current;
-
-  // ✅ Si on a une valeur HP fiable, elle tranche.
-  if (typeof hp === "number") {
-    if (hp <= 0) return false;
-  }
-
-  const st = entite?.statut;
-
-  // dead prioritaire
-  if (Array.isArray(st)) {
-    if (st.includes("dead")) return false;
-    if (st.includes("alive")) return true;
-  } else if (typeof st === "string") {
-    if (st === "dead") return false;
-    if (st === "alive") return true;
-  }
-
-  // fallback final (si ni HP ni statut exploitable)
-  return true;
-}
-
 function bumpEternalLifeRegenOnEntity(entite, deltaDays, dayNow) {
   const changed = advanceLifeRegen(entite, 'eternalLife', deltaDays, dayNow, isEntiteAlive(entite));
   if (changed) persistEquippedResourceStocks(entite);
@@ -1318,7 +1271,7 @@ Promise.all([
   import("../debug/admin.js"),
   import("../ui/application.js"),
   import("../ui/codex/index.js"),
-  import("./worldMap.js")
+  Promise.resolve({ rebuildWorldMapLevelButtons })
 ])
 .then(([admin, menus, codex, newgame]) => {
   console.log("🔄 Carte relancée !");
@@ -1367,3 +1320,15 @@ function purgeBodyExceptGameWindows() {
 }
 
 import "../board/interaction.js";
+
+export { isEntiteAlive } from '../entities/identity.js';
+
+// Wire controls when this composition module loads, also for the simulator.
+configureTurnControls({ createOrderButton, createQuitButton });
+configureBattleActionManager({ exitStage: QuitCurrentLevel });
+
+let rebuildWorldMapLevelButtons;
+export function configureStageNavigation(rebuild) {
+  if (typeof rebuild !== 'function') throw new TypeError('Missing world map navigation.');
+  rebuildWorldMapLevelButtons = rebuild;
+}

@@ -1,52 +1,43 @@
-import { astralReturnDue, astralReturnNextAt } from './astralReturn.js';
+import {
+  armAstrality, clearAstralityEffects, clearIndestructibilityCooldown, clearEsoterismCooldown,
+  clearTranscendentalCooldown,
+} from './passives.js';
+import { bindEffectMechanics } from '../data/effectMechanics.js';
+
 import { resetInterruptedPreparationBar, updateSpectralTimingFeedback, clearSpectralTimingFeedback } from "../rendering/timers.js";
 import { updateScore } from "./score.js";
 import { advanceCombatTimerState } from "./timerState.js";
 import { updateHealthBar, presentEntityVitals } from "../rendering/vitalFeedback.js";
 import { corruptHealthCapacity, blessHealthCapacity } from '../entities/healthCapacity.js';
 import { spendMovementCharges, addMovementCharges } from '../items/resourceStocks.js';
-import {
-  syncEntityFootprints, pullEntityToward, moveEntityRandomly, entitySizeInCells, setEntitySizeInCells, getAdjacentEntities,
-} from "../board/controller.js";
-import {
-  registerCombatState, combatData, setTimeout, clearTimeout, setInterval, clearInterval,
-} from "./clock.js";
+import { pullEntityToward, moveEntityRandomly, setEntitySizeInCells } from '../board/placement.js';
+import { syncEntityFootprints } from '../rendering/footprints.js';
+import { getAdjacentEntities } from '../board/occupancy.js';
+import { entitySizeInCells } from '../board/model.js';
+import { registerCombatState, combatData, setTimeout, clearTimeout, clearInterval } from './clock.js';
 
-import {
-  combatNow as clockNow, scheduleCombatTask, scheduleCombatImpactTask, cancelCombatTask,
-  deferCombatEffect,
-} from "./timeline.js";
+import { combatNow as clockNow, scheduleCombatImpactTask, cancelCombatTask, deferCombatEffect } from './timeline.js';
 import { buildSignatureStackHelper } from "../data/helpers.js";
 import { cachedResourceUrl, playCachedGif } from "../data/loaderList.js";
 import { setDisplayClass } from '../rendering/displayBatch.js';
 import { showMovementLossPopup } from '../rendering/popups.js';
 import { EFFECT_VISUALS } from '../data/effectVisuals.js';
-import { entites, removedEntities, getMovementWeightMalus, recomputeEntityStats } from "../entities/runtime.js";
-import { summons } from "../data/summons.js";
-import {
-  dotNameElement,
-  updateTimerDisplay,
-  updateKillsCounter,
-  updateTotalDamageCounter,
-  updateTotalHealCounter,
-  updateScoreDisplay,
-  updateMovementDisplay,
-} from "../rendering/hud.js";
-import {
-  attackEffects, describeAttackEffect,
-} from "../data/attackEffects.js";
-import { applyDamage } from "./vitals.js";
-import {
-  getAlterationTiming, calculateResilienceEffectIntensity, attemptAlterationResistance,
-  prepareResilienceEffect, calculateControlledSpeed,
-} from "./statistics.js";
+import { getMovementWeightMalus } from '../entities/statSummary.js';
+import { recomputeEntityStats } from '../entities/model.js';
+import { entites, removedEntities } from '../entities/battleRoster.js';
+
+import { updateTimerDisplay, updateTotalHealCounter, updateScoreDisplay } from '../rendering/hud.js';
+import { updateMovementDisplay } from '../rendering/movementCounter.js';
+import { describeAttackEffect } from '../data/attackEffects.js';
+import { applyDamage } from './impactDispatch.js';
+import { attemptAlterationResistance } from './statistics.js';
+import { getAlterationTiming, calculateResilienceEffectIntensity, calculateControlledSpeed } from './statCalculations.js';
 import { escape } from "../ui/statistics/helpers.js";
-import { setEntityEffectView, removeEntityEffectView, refreshEntityEffectViews } from "../ui/statistics/components.js";
+import { setEntityEffectView, removeEntityEffectView, refreshEntityEffectViews } from '../ui/effectViews.js';
 import {
-  addEntityControl, endEntityControl, getControlState, getControlStates, getCombatSide,
-  updateCharmedSide, advanceInsolence, applyControlRecoil, getMovementElapsed, getSleepElapsed,
-  isEntityAsleep, notifyPreparationInterrupted, canEntityProc,
-} from "./control.js";
+  addEntityControl, endEntityControl, getControlState, getCombatSide, updateCharmedSide, advanceInsolence,
+  applyControlRecoil, getMovementElapsed, getSleepElapsed, notifyPreparationInterrupted, canEntityProc,
+} from './control.js';
 import {
   effectProvenance, effectRuntimeKey, burnRules, feedBurn, decayBurn, burnPower, burnExpiresAt,
 } from "./effectRules.js";
@@ -54,25 +45,20 @@ import { attackDetails } from "../data/attackList.js";
 import { attemptEffectRunaway } from "./orders.js";
 import { defaultEffect } from './effectParameters.js';
 
-
-import {
-  saveEntityHPToStorage,
-  saveEntityMovementState,
-  recordEntityCombatStat, recordEntityCombatProc,
-  recordEntityLifeSteal,
-  recordEntityHealingReceived,
-  updateEntityStatusInStorage,
-} from "../storage/entityStorage.js";
+import { saveEntityHPToStorage, saveEntityMovementState, updateEntityStatusInStorage } from '../storage/entityStorage.js';
+import { recordEntityCombatStat, recordEntityLifeSteal, recordEntityHealingReceived } from '../storage/combatLedger.js';
 import { createEntiteInDOM } from "../rendering/entities.js";
-import { entiteTurn } from "./loop.js";
-import { gameStarted, isBattleFinished } from "../app/state.js";
-import { getSafe, entityBattleBooste } from "../entities/rules.js";
+import { entiteTurn } from './turnRequests.js';
+import { gameStarted } from './battleState.js';
+import { entityBattleBooste } from '../entities/rules.js';
+import { getSafe } from '../entities/statAccess.js';
 import {
-  getAttackNatureRules, notifyAttackSelection, readAttackDefinitionsForEntity, attackSelectionKey,
-  normalizeAttackSelection, startAttackCooldown,
-} from "./attackResolution.js";
-import { EffectMessage, showHealingFeedback } from "../ui/display.js";
-export { EffectMessage, showHealingFeedback } from "../ui/display.js";
+  notifyAttackSelection, readAttackDefinitionsForEntity, attackSelectionKey, normalizeAttackSelection,
+  startAttackCooldown,
+} from './attackResolution.js';
+import { getAttackNatureRules } from './attackNature.js';
+import { EffectMessage, showHealingFeedback } from '../rendering/effectFeedback.js';
+export { EffectMessage, showHealingFeedback } from "../rendering/effectFeedback.js";
 
 const natureEffects = new Map(), activeAlterations = new Map();
 const controlEffects = new Map();
@@ -342,30 +328,25 @@ function applyTimedControl(target, effect, attacker, onEnd, saved = null) {
 
 export const immobilisation = (target, effect, attacker, onEnd, saved) =>
   applyTimedControl(target, effect, attacker, onEnd, saved);
-immobilisation.tacticalConsequence = ['temporaire', 'deplacement_entite'];
-immobilisation.tacticalScope = 'attack';
+bindEffectMechanics(immobilisation, 'immobilisation');
 
 export const gigantisme = (target, effect, attacker, onEnd, saved) => applyTimedControl(target, effect, attacker, onEnd, saved);
-gigantisme.tacticalConsequence = ['temporaire', 'deplacement_entite'];
-gigantisme.tacticalScope = 'attack';
+bindEffectMechanics(gigantisme, 'gigantisme');
+
 export const statModifier = (target, effect, attacker, onEnd, saved) => applyTimedControl(target, effect, attacker, onEnd, saved);
-statModifier.tacticalConsequence = ['temporaire'];
-statModifier.tacticalScope = 'attack';
+bindEffectMechanics(statModifier, 'statModifier');
 
 export const stun = (target, effect, attacker, onEnd, saved) =>
   applyTimedControl(target, effect, attacker, onEnd, saved);
-stun.tacticalConsequence = ['temporaire', 'blocage_total'];
-stun.tacticalScope = 'attack';
+bindEffectMechanics(stun, 'stun');
 
 export const silence = (target, effect, attacker, onEnd, saved) =>
   applyTimedControl(target, effect, attacker, onEnd, saved);
-silence.tacticalConsequence = ['temporaire', 'blocage_total'];
-silence.tacticalScope = 'attack';
+bindEffectMechanics(silence, 'silence');
 
 export const bafouillage = (target, effect, attacker, onEnd, saved) => applyTimedControl(target, effect, attacker, onEnd, saved);
 export const lenteur = bafouillage, folie = bafouillage, insolence = bafouillage, confusion = bafouillage, charme = bafouillage, effroi = bafouillage, sommeil = bafouillage;
-bafouillage.tacticalConsequence = ['temporaire'];
-bafouillage.tacticalScope = 'attack';
+bindEffectMechanics(bafouillage, 'bafouillage');
 
 export function interruption(target, effect, attacker, onEnd) {
   onEnd?.();
@@ -375,7 +356,7 @@ export function interruption(target, effect, attacker, onEnd) {
   notifyPreparationInterrupted(target);
   return true;
 }
-interruption.tacticalConsequence = ['direct']; interruption.tacticalScope = 'attack';
+bindEffectMechanics(interruption, 'interruption');
 export function applyMovementDestabilisation(entity, movementEffect = null, origin = 'automatic') {
   if (!['preparation', 'transport'].includes(entity._combatAction?.stage)) return;
   if (entity._combatAction.stage === 'transport' && (entity._combatAction.attack.attackRange || []).some(range => ['range','ranged','distance'].includes(range))) return;
@@ -463,8 +444,7 @@ export function lourdeur(target, effect, attacker, onEnd, saved) {
   }
   return applied;
 }
-lourdeur.tacticalConsequence = ['temporaire', 'affaiblissement', 'proportionnel'];
-lourdeur.tacticalScope = 'attack';
+bindEffectMechanics(lourdeur, 'lourdeur');
 
 export function grab(target, effect, attacker, onEnd) {
   const moved = target?.stats?.HP && !target.isDEAD && pullEntityToward(target, attacker, effect.effectDistance, effect);
@@ -484,8 +464,7 @@ export function grab(target, effect, attacker, onEnd) {
   onEnd?.();
   return Boolean(moved);
 }
-grab.tacticalConsequence = ['direct', 'deplacement_entite'];
-grab.tacticalScope = 'attack';
+bindEffectMechanics(grab, 'grab');
 
 export function clearAttackNatureEffects(target = null) {
     for (const [entity, effects] of natureEffects) {
@@ -623,7 +602,6 @@ export function applyAttackNatureEffect(target, attacker, attack) {
     }, sources);
 }
 
-
 function removeNatureCapacity(target, effect) {
   if (effect.signature.blessing) {
     target.stats.HP = blessHealthCapacity(target.stats.HP, 0);
@@ -707,7 +685,7 @@ export function exaust(target, effect, attacker, onEnd) {
   }
   return available >= 1;
 }
-exaust.tacticalConsequence = ['direct']; exaust.tacticalScope = 'attack';
+bindEffectMechanics(exaust, 'exaust');
 
 export function dephasage(target, effect, attacker, onEnd) {
   onEnd?.();
@@ -715,8 +693,8 @@ export function dephasage(target, effect, attacker, onEnd) {
   if (applied) updateSpectralTimingFeedback(target);
   return applied;
 }
-dephasage.tacticalConsequence = ['direct']; dephasage.tacticalScope = 'attack';
-corruptionPrismatique.tacticalConsequence = ['temporaire']; corruptionPrismatique.tacticalScope = 'attack';
+bindEffectMechanics(dephasage, 'dephasage');
+bindEffectMechanics(corruptionPrismatique, 'corruptionPrismatique');
 
 export function applySpectralRecoil(target, attacker, hpDamage, hpMax) {
   if (!(hpDamage > 0 && hpMax > 0) || target.isDEAD) return false;
@@ -1037,22 +1015,19 @@ export function clearCombatEffects(target = null) {
   clearControlEffects(target); clearAttackNatureEffects(target); clearAstralityEffects(target); clearTranscendentalCooldown(target); clearIndestructibilityCooldown(target); clearEsoterismCooldown(target);
 }
 
-
 export function heal(target, restoredHP = 0) {
     return showHealingFeedback(target, restoredHP);
 }
 
 // Read-only scoring metadata. Resolving these properties never runs combat.
-poison.tacticalConsequence = ['periodique', 'temporaire', 'degats', 'fixe', 'proportionnel'];
-poison.tacticalScope = 'damage';
-brulure.tacticalConsequence = ['periodique', 'temporaire', 'degats', 'fixe'];
-brulure.tacticalScope = 'damage';
-heal.tacticalConsequence = ['soin', 'proportionnel'];
-heal.tacticalScope = 'healing';
-rez.tacticalConsequence = ['resurrection', 'fixe'];
-lifesteal.tacticalConsequence = ['soin', 'proportionnel'];
-lifesteal.tacticalScope = 'healing';
+bindEffectMechanics(poison, 'poison');
 
+bindEffectMechanics(brulure, 'brulure');
+
+bindEffectMechanics(heal, 'heal');
+
+bindEffectMechanics(rez, 'rez');
+bindEffectMechanics(lifesteal, 'lifesteal');
 
 export function rez(target, options = {}) {
     if (!target?.isDEAD || target.corpseConsumed || target.corpseDestroyed) return false;
@@ -1096,7 +1071,6 @@ export function rez(target, options = {}) {
     else renderResurrection();
     return true;
 }
-
 
 export function lifesteal(attacker, totalReducedDamage, attackEffects, range = 'other') {
   if (!attacker?.stats?.HP || attacker.isDEAD || attacker.stats.HP.current <= 0) return;
@@ -1213,350 +1187,15 @@ registerCombatState('nature-effects', () => [...natureEffects].map(([entity, eff
 });
 for (const event of ['battleEnding', 'battleStopped', 'battleResolved', 'stageInterfaceClosing']) window.addEventListener(event, () => clearCombatEffects());
 
-// Astralité uses the same combat deadlines, effect views and pause snapshots as
-// other timed mechanics. Timers stay outside the serializable entity data.
-const astralStates = new Map(), astralTasks = new Map();
-const astralAlive = entity => entity && !entity.isDEAD && !entity.hasFled && !entity.battleStopped
-  && !entity.statut?.includes('dead') && Number(entity.stats?.HP?.current) > 0;
-function syncAstralityClock(entity, now = clockNow()) {
-  const state = astralStates.get(entity);
-  if (!state) return null;
-  const sleeping = getSleepElapsed(entity, state.clockAt ?? now, now);
-  state.clockAt = now;
-  if (sleeping > 0) {
-    for (const key of ['nextCheckAt', 'survivalReadyAt']) if (state[key] != null) state[key] += sleeping;
-    // Sleep pauses healing and future procs, not an already active immunity.
-    if (state.return) {
-      state.return.startedAt += sleeping;
-      state.return.expiresAt += sleeping;
-    }
-  }
-  return state;
-}
-export function getAstralityRuntime(entity) { return syncAstralityClock(entity); }
-export function isAstralReturnActive(entity) {
-  return (syncAstralityClock(entity)?.return?.expiresAt || 0) > clockNow();
-}
-export function astralCooldownRemaining(entity) {
-  return Math.max(0, (syncAstralityClock(entity)?.survivalReadyAt || 0) - clockNow()) / 1000;
-}
-export function startAstralCooldown(entity) {
-  const { seconds } = globalThis.umbraProgression.astralCooldownDetails(getSafe(entity, 'astrality', 0), getSafe(entity, 'agility', 0), undefined, globalThis.umbraProgression.getUmbraThreshold(entity));
-  if (!(seconds > 0) || !Number.isFinite(seconds)) return;
-  const state = syncAstralityClock(entity) || {};
-  state.survivalReadyAt = clockNow() + seconds * 1000;
-  astralStates.set(entity, state); armAstrality(entity);
-}
-export function isAstralBodyActive(entity) {
-  return astralAlive(entity) && Number(getSafe(entity, 'astrality', 0)) > 0
-    && (syncAstralityClock(entity)?.body?.expiresAt || 0) > clockNow();
-}
-export function blocksAstralSpell(entity, attack) {
-  return isAstralBodyActive(entity) && attack?.combatFunction === 'Attaquant'
-    && !attack.natureEffectSecondary && !attack.type?.includes('alteration')
-    && getAttackNatureRules(attack).key === 'blue';
-}
-function astralReturnView(entity, active) {
-  document.querySelectorAll(`.health-bar[data-entity-id="${entity.id}"]`).forEach(bar => {
-    bar.classList.toggle('astral-return-active', active);
-  });
-}
-function astralView(entity, state) {
-  syncAstralityClock(entity);
-  astralReturnView(entity, (state.return?.expiresAt || 0) > clockNow());
-  const active = (state.body?.expiresAt || 0) > clockNow();
-  const sprite = document.getElementById(`spriteContainer_${entity.id}`);
-  sprite?.classList.toggle('astral-body-active', active);
-  if (sprite && active) sprite.style.setProperty('--astral-opacity', String(globalThis.umbraProgression.astrality.astralBody.opacity));
-  for (const [kind, label] of [['body', 'Corps astral'], ['return', 'Retour astral']]) {
-    const effect = state[kind], key = `${entity.id}-astral-${kind}`;
-    if (!effect || effect.expiresAt <= clockNow()) { removeEntityEffectView(key); continue; }
-    setEntityEffectView(entity, key, { kind: kind === 'body' ? 'astralBody' : 'astralReturn', label,
-      stat: 'astrality', type: 'passive', endAt: () => {
-        syncAstralityClock(entity);
-        return effect.expiresAt;
-      },
-      read: () => ({ html: kind === 'body'
-        ? 'Les attaques magiques pures hostiles ratent : dégâts et malus annulés.'
-        : `Restauration : ${effect.delivered} / ${effect.amount} HP distribués. Survie fatale indisponible jusqu’à la fin de l’effet.` }) });
-  }
-}
-function armAstrality(entity) {
-  cancelCombatTask(astralTasks.get(entity)); astralTasks.delete(entity);
-  const state = syncAstralityClock(entity); if (!state) return;
-  if (isEntityAsleep(entity)) {
-    const now = clockNow();
-    const wakeAt = Math.max(now, ...(entity.controlIntervals?.sommeil || [])
-      .filter(interval => interval.start <= now && interval.end > now).map(interval => interval.end));
-    const next = Math.min(wakeAt, state.body?.expiresAt ?? Infinity);
-    astralTasks.set(entity, scheduleCombatTask(() => tickAstrality(entity), Math.max(0, next - now)));
-    return;
-  }
-  const returning = state.return;
-  const healAt = returning ? astralReturnNextAt(returning, clockNow()) : undefined;
-  const next = Math.min(state.body?.expiresAt ?? state.nextCheckAt ?? Infinity, healAt ?? Infinity, state.survivalReadyAt ?? Infinity);
-  if (Number.isFinite(next)) astralTasks.set(entity, scheduleCombatTask(() => tickAstrality(entity), Math.max(0, next - clockNow())));
-}
-function tickAstrality(entity) {
-  astralTasks.delete(entity);
-  const state = syncAstralityClock(entity);
-  if (!state) return;
-  if (!astralAlive(entity) || isBattleFinished()) { clearAstralityEffects(entity); return; }
-  const now = clockNow(), P = globalThis.umbraProgression;
-  if (state.body && now >= state.body.expiresAt) {
-    delete state.body;
-    state.nextCheckAt = now + P.astrality.astralBody.checkSeconds * 1000;
-  }
-  if (isEntityAsleep(entity)) { astralView(entity, state); armAstrality(entity); return; }
-  if (now >= state.survivalReadyAt) delete state.survivalReadyAt;
-  const returning = state.return;
-  if (returning) {
-    const due = astralReturnDue(returning, now);
-    const portion = Math.max(0, due - returning.delivered);
-    returning.delivered += portion;
-    const actual = Math.max(0, Math.min(portion, entity.stats.HP.max - entity.stats.HP.current));
-    if (actual > 0) {
-      entity.stats.HP.current += actual;
-      entity.totalHeal = (Number(entity.totalHeal) || 0) + actual;
-      recordEntityHealingReceived(entity, actual);
-      saveEntityHPToStorage(entity); updateTotalHealCounter(entity.id, entity.totalHeal);
-      updateHealthBar(entity.stats.HP.current, entity.stats.HP.max, entity.stats.armor?.current || 0, entity.stats.armor?.max || 0, entity.id, entity.stats.HP.uncorruptedMax || 0);
-      showHealingFeedback(entity, actual);
-    }
-    if (now >= returning.expiresAt) delete state.return;
-  }
-  if (!state.body && now >= state.nextCheckAt) {
-    const points = Number(getSafe(entity, 'astrality', 0)) || 0;
-    const body = P.astralBodyDetails(points, getSafe(entity, 'intelligence', 0), undefined, P.getUmbraThreshold(entity));
-    if (canEntityProc(entity) && points > 0 && Math.random() * 100 < body.value) {
-      state.body = { startedAt: now, expiresAt: now + body.seconds * 1000 };
-      delete state.nextCheckAt;
-      recordEntityCombatProc(entity, 'astralBody');
-      EffectMessage(entity, 'Corps astral !');
-    } else state.nextCheckAt = now + P.astrality.astralBody.checkSeconds * 1000;
-  }
-  if (!state.return && !state.body && state.nextCheckAt == null && state.survivalReadyAt == null) {
-    clearAstralityEffects(entity); return;
-  }
-  astralView(entity, state); armAstrality(entity);
-}
-export function ensureAstralityEffects(entity) {
-  if (!gameStarted || !astralAlive(entity) || isBattleFinished()
-    || !(Number(getSafe(entity, 'astrality', 0)) > 0)) return;
-  const state = syncAstralityClock(entity) || {};
-  if (state.body || state.nextCheckAt != null) return;
-  state.nextCheckAt = clockNow() + globalThis.umbraProgression.astrality.astralBody.checkSeconds * 1000;
-  astralStates.set(entity, state);
-  armAstrality(entity);
-}
-export function startAstralReturn(entity) {
-  if (!canEntityProc(entity)) return false;
-  const P = globalThis.umbraProgression;
-  const result = P.astralReturnDetails(getSafe(entity, 'astrality', 0), getSafe(entity, 'strength', 0), entity.stats?.HP?.max, getSafe(entity, 'agility', 0), undefined, P.getUmbraThreshold(entity));
-  if (!(result.points > 0) || !(result.seconds > 0) || isAstralReturnActive(entity)) return false;
-  const state = syncAstralityClock(entity) || {};
-  if (!state.body && state.nextCheckAt == null) state.nextCheckAt = clockNow() + P.astrality.astralBody.checkSeconds * 1000;
-  recordEntityCombatProc(entity, 'astralReturn');
-  const now = clockNow();
-  state.survivalReadyAt = now + result.seconds * 1000;
-  state.return = { startedAt: now, expiresAt: state.survivalReadyAt,
-    durationMs: result.seconds * 1000, amount: result.amount, delivered: 0, tickAmount: result.tickAmount };
-  astralStates.set(entity, state); astralView(entity, state); armAstrality(entity);
-  return true;
-}
-export function clearAstralityEffects(entity = null) {
-  for (const [target] of astralStates) if (!entity || target === entity) {
-    cancelCombatTask(astralTasks.get(target)); astralTasks.delete(target); astralStates.delete(target);
-    document.getElementById(`spriteContainer_${target.id}`)?.classList.remove('astral-body-active');
-    astralReturnView(target, false);
-    removeEntityEffectView(`${target.id}-astral-body`); removeEntityEffectView(`${target.id}-astral-return`);
-  }
-}
-registerCombatState('astrality', () => [...astralStates].map(([entity, state]) => ({ entity: entity.id, state: combatData(state) })),
-  (saved, { entities }) => {
-    clearAstralityEffects();
-    for (const entry of saved) {
-      const entity = entities.find(candidate => String(candidate.id) === String(entry.entity));
-      if (!astralAlive(entity)) continue;
-      astralStates.set(entity, entry.state); astralView(entity, entry.state); armAstrality(entity);
-    }
-  });
-window.addEventListener('battleStarted', () => { clearAstralityEffects(); clearTranscendentalCooldown(); clearIndestructibilityCooldown(); clearEsoterismCooldown(); entites.forEach(ensureAstralityEffects); });
+// Public passives API. State and execution have separate owners.
 
-// One entry and one scheduled expiry per protected entity. No periodic polling;
-// the existing effect view owns countdown rendering. Death/combat end releases all.
-// One state and one existing combat task per active entity. Cleared at expiry,
-// entity effect removal, battle start and snapshot restoration; nothing ticks idle.
-const indestructibilityCooldowns = new Map(), indestructibilityTasks = new Map();
-function syncIndestructibilityCooldown(entity) {
-  const state = indestructibilityCooldowns.get(entity);
-  if (!state) return null;
-  const now = Math.max(state.clockAt, clockNow());
-  state.expiresAt += getSleepElapsed(entity, state.clockAt, now);
-  state.clockAt = now;
-  return state;
-}
-export function indestructibilityCooldownRemaining(entity) {
-  return Math.max(0, (syncIndestructibilityCooldown(entity)?.expiresAt || 0) - clockNow()) / 1000;
-}
-function armIndestructibilityCooldown(entity) {
-  cancelCombatTask(indestructibilityTasks.get(entity)); indestructibilityTasks.delete(entity);
-  const state = syncIndestructibilityCooldown(entity);
-  if (!state) return;
-  const now = clockNow(), sleeping = isEntityAsleep(entity);
-  if (!astralAlive(entity) || (!sleeping && state.expiresAt <= now)) { clearIndestructibilityCooldown(entity); return; }
-  const next = sleeping ? Math.max(now, ...(entity.controlIntervals?.sommeil || [])
-    .filter(interval => interval.start <= now && interval.end > now).map(interval => interval.end)) : state.expiresAt;
-  indestructibilityTasks.set(entity, scheduleCombatTask(() => armIndestructibilityCooldown(entity), Math.max(1, next - now)));
-}
-function showIndestructibilityCooldown(entity) {
-  setEntityEffectView(entity, `${entity.id}-indestructibility-cooldown`, {
-    kind: 'indestructibilityCooldown', stat: 'indestructibilityCooldown', type: 'passive', label: 'Cooldown d’Indestructibilité',
-    endAt: () => syncIndestructibilityCooldown(entity)?.expiresAt || clockNow(),
-    read: () => ({ html: 'Indestructibilité totale indisponible. Peau indestructible et la régénération restent actives.' }),
-  });
-}
-export function startIndestructibilityCooldown(entity) {
-  const P = globalThis.umbraProgression;
-  const points = getSafe(entity, 'indestructibility', 0);
-  if (!(points > 0)) return;
-  const { seconds } = P.indestructibilityCooldownDetails(points, getSafe(entity, 'strength', 0), undefined, P.getUmbraThreshold(entity));
-  if (!(seconds > 0) || !Number.isFinite(seconds)) return;
-  const now = clockNow();
-  indestructibilityCooldowns.set(entity, { expiresAt: now + seconds * 1000, clockAt: now });
-  showIndestructibilityCooldown(entity); armIndestructibilityCooldown(entity);
-}
-export function clearIndestructibilityCooldown(entity = null) {
-  for (const [target] of indestructibilityCooldowns) if (!entity || target === entity) {
-    cancelCombatTask(indestructibilityTasks.get(target)); indestructibilityTasks.delete(target);
-    indestructibilityCooldowns.delete(target); removeEntityEffectView(`${target.id}-indestructibility-cooldown`);
-  }
-}
-registerCombatState('indestructibility', () => [...indestructibilityCooldowns].map(([entity]) => ({
-  entity: entity.id, state: combatData(syncIndestructibilityCooldown(entity)),
-})), (saved, { entities }) => {
-  clearIndestructibilityCooldown();
-  for (const entry of saved) {
-    const entity = entities.find(candidate => String(candidate.id) === String(entry.entity));
-    if (!astralAlive(entity) || !(entry.state?.expiresAt > clockNow())) continue;
-    indestructibilityCooldowns.set(entity, entry.state);
-    showIndestructibilityCooldown(entity); armIndestructibilityCooldown(entity);
-  }
-});
+export {
+  isAstralReturnActive, astralCooldownRemaining, isAstralBodyActive, blocksAstralSpell,
+  indestructibilityCooldownRemaining, esoterismCooldownRemaining, transcendentalCooldownRemaining,
+} from './passiveState.js';
 
-// At most one state/task per entity; expiry, death and combat cleanup release it.
-const esoterismCooldowns = new Map(), esoterismTasks = new Map();
-function syncEsoterismCooldown(entity) {
-  const state = esoterismCooldowns.get(entity);
-  if (!state) return null;
-  const now = Math.max(state.clockAt, clockNow());
-  state.expiresAt += getSleepElapsed(entity, state.clockAt, now);
-  state.clockAt = now;
-  return state;
-}
-export function esoterismCooldownRemaining(entity) {
-  return Math.max(0, (syncEsoterismCooldown(entity)?.expiresAt || 0) - clockNow()) / 1000;
-}
-function armEsoterismCooldown(entity) {
-  cancelCombatTask(esoterismTasks.get(entity)); esoterismTasks.delete(entity);
-  const state = syncEsoterismCooldown(entity);
-  if (!state) return;
-  const now = clockNow(), sleeping = isEntityAsleep(entity);
-  if (!astralAlive(entity) || (!sleeping && state.expiresAt <= now)) { clearEsoterismCooldown(entity); return; }
-  const next = sleeping ? Math.max(now, ...(entity.controlIntervals?.sommeil || [])
-    .filter(interval => interval.start <= now && interval.end > now).map(interval => interval.end)) : state.expiresAt;
-  esoterismTasks.set(entity, scheduleCombatTask(() => armEsoterismCooldown(entity), Math.max(1, next - now)));
-}
-function showEsoterismCooldown(entity) {
-  setEntityEffectView(entity, `${entity.id}-esoterism-cooldown`, {
-    kind: 'esoterismCooldown', stat: 'esoterismCooldown', type: 'passive', label: 'Cooldown d’Ésotérisme',
-    endAt: () => syncEsoterismCooldown(entity)?.expiresAt || clockNow(),
-    read: () => ({ html: 'Protection ésotérique indisponible contre les dégâts magiques et perçants.' }),
-  });
-}
-export function startEsoterismCooldown(entity) {
-  const P = globalThis.umbraProgression;
-  const points = getSafe(entity, 'esoterism', 0);
-  if (!(points > 0)) return;
-  const { seconds } = P.esoterismCooldownDetails(points, getSafe(entity, 'intelligence', 0), undefined, P.getUmbraThreshold(entity));
-  if (!(seconds > 0) || !Number.isFinite(seconds)) return;
-  const now = clockNow();
-  esoterismCooldowns.set(entity, { expiresAt: now + seconds * 1000, clockAt: now });
-  showEsoterismCooldown(entity); armEsoterismCooldown(entity);
-}
-export function clearEsoterismCooldown(entity = null) {
-  for (const [target] of esoterismCooldowns) if (!entity || target === entity) {
-    cancelCombatTask(esoterismTasks.get(target)); esoterismTasks.delete(target);
-    esoterismCooldowns.delete(target); removeEntityEffectView(`${target.id}-esoterism-cooldown`);
-  }
-}
-registerCombatState('esoterism', () => [...esoterismCooldowns].map(([entity]) => ({
-  entity: entity.id, state: combatData(syncEsoterismCooldown(entity)),
-})), (saved, { entities }) => {
-  clearEsoterismCooldown();
-  for (const entry of saved) {
-    const entity = entities.find(candidate => String(candidate.id) === String(entry.entity));
-    if (!astralAlive(entity) || !(entry.state?.expiresAt > clockNow())) continue;
-    esoterismCooldowns.set(entity, entry.state);
-    showEsoterismCooldown(entity); armEsoterismCooldown(entity);
-  }
-});
-
-const transcendentalCooldowns = new Map(), transcendentalTasks = new Map();
-function syncTranscendentalCooldown(entity) {
-  const state = transcendentalCooldowns.get(entity);
-  if (!state) return null;
-  // A late combat batch can use an earlier logical deadline than a UI read.
-  // Never count a negative interval or count an already observed sleep twice.
-  const now = Math.max(state.clockAt, clockNow());
-  state.expiresAt += getSleepElapsed(entity, state.clockAt, now);
-  state.clockAt = now;
-  return state;
-}
-export function transcendentalCooldownRemaining(entity) {
-  return Math.max(0, (syncTranscendentalCooldown(entity)?.expiresAt || 0) - clockNow()) / 1000;
-}
-function armTranscendentalCooldown(entity) {
-  cancelCombatTask(transcendentalTasks.get(entity)); transcendentalTasks.delete(entity);
-  const state = syncTranscendentalCooldown(entity);
-  if (!state) return;
-  const now = clockNow();
-  const sleeping = isEntityAsleep(entity);
-  if (!sleeping && state.expiresAt <= now) { clearTranscendentalCooldown(entity); return; }
-  const next = sleeping ? Math.max(now, ...(entity.controlIntervals?.sommeil || [])
-    .filter(interval => interval.start <= now && interval.end > now).map(interval => interval.end)) : state.expiresAt;
-  transcendentalTasks.set(entity, scheduleCombatTask(() => armTranscendentalCooldown(entity), Math.max(1, next - now)));
-}
-function showTranscendentalCooldown(entity) {
-  setEntityEffectView(entity, `${entity.id}-transcendental-cooldown`, {
-    kind: 'transcendentalCooldown', stat: 'transcendence', type: 'passive', label: 'Cooldown transcendantal',
-    endAt: () => syncTranscendentalCooldown(entity)?.expiresAt || clockNow(),
-    read: () => ({ html: 'Transcendance totale indisponible. Les résurrections consomment normalement leurs vies.' }),
-  });
-}
-export function startTranscendentalCooldown(entity) {
-  const P = globalThis.umbraProgression;
-  const { seconds } = P.transcendenceCooldownDetails(getSafe(entity, 'transcendence', 0),
-    getSafe(entity, 'intelligence', 0), undefined, P.getUmbraThreshold(entity));
-  if (!(seconds > 0) || !Number.isFinite(seconds)) return;
-  const now = clockNow();
-  transcendentalCooldowns.set(entity, { expiresAt: now + seconds * 1000, clockAt: now });
-  showTranscendentalCooldown(entity); armTranscendentalCooldown(entity);
-}
-export function clearTranscendentalCooldown(entity = null) {
-  for (const [target] of transcendentalCooldowns) if (!entity || target === entity) {
-    cancelCombatTask(transcendentalTasks.get(target)); transcendentalTasks.delete(target);
-    transcendentalCooldowns.delete(target); removeEntityEffectView(`${target.id}-transcendental-cooldown`);
-  }
-}
-registerCombatState('transcendence', () => [...transcendentalCooldowns].map(([entity]) => ({
-  entity: entity.id, state: combatData(syncTranscendentalCooldown(entity)),
-})), (saved, { entities }) => {
-  clearTranscendentalCooldown();
-  for (const entry of saved) {
-    const entity = entities.find(candidate => String(candidate.id) === String(entry.entity));
-    if (!astralAlive(entity) || !(entry.state?.expiresAt > clockNow())) continue;
-    transcendentalCooldowns.set(entity, entry.state);
-    showTranscendentalCooldown(entity); armTranscendentalCooldown(entity);
-  }
-});
+export {
+  getAstralityRuntime, startAstralCooldown, ensureAstralityEffects, startAstralReturn, clearAstralityEffects,
+  startIndestructibilityCooldown, clearIndestructibilityCooldown, startEsoterismCooldown,
+  clearEsoterismCooldown, startTranscendentalCooldown, clearTranscendentalCooldown,
+} from './passives.js';

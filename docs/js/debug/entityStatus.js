@@ -1,6 +1,6 @@
 // Admin-only controls: delegate impacts and timed effects to their existing owners.
-import { entites, removedEntities } from '../entities/runtime.js';
-import { isAdminMode } from '../storage/gameStorage.js';
+import { entites, removedEntities } from '../entities/battleRoster.js';
+import { isAdminMode } from '../storage/playerState.js';
 import { applyDamage, applyEffect } from '../combat/vitals.js';
 import { itemDamage } from '../items/itemEffectMecanics.js';
 import { attackEffects, EFFECT_PARAMETER_SCHEMAS, getAttackEffectDefinition } from '../data/attackEffects.js';

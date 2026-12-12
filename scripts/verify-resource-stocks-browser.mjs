@@ -737,6 +737,7 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   const liveEquipmentChecks = await page.evaluate(async () => {
+    const inspectionViews1 = await import('/js/ui/entityInspection.js');
     const E = await import("/js/entities/runtime.js"), C = await import("/js/rendering/entities.js");
     const S = await import("/js/storage/gameStorage.js"), U = await import("/js/storage/entityStorage.js");
     const D = await import("/js/board/deployment.js"), R = await import('/js/items/resourceStocks.js');
@@ -773,8 +774,8 @@ try {
     for (const bucket of ['PlayerSave', 'IngameItemsData']) S.saveToLocalStorage(bucket, { Playerinventory: [], equippedItems: [item, second] });
     U.persistEquippedResourceStocks(entity);
     document.body.append(C.createEntiteInDOM(entity).element);
-    C.createHeadUpInDom(entity.id);
-    C.createEntiteScanInDOM(entity.id);
+    inspectionViews1.createHeadUpInDom(entity.id);
+    inspectionViews1.createEntiteScanInDOM(entity.id);
     M.equippedHoverDescription();
     const scan = document.getElementById(`ScanEntity_${entity.id}`);
     scan.style.cssText = 'display:block;position:fixed;inset:10px;overflow:auto;z-index:10';

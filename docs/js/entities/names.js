@@ -1,4 +1,4 @@
-import { saveUpgradedEntity } from "../storage/gameStorage.js";
+import { saveUpgradedEntity } from '../storage/valueStorage.js';
 
 /// Blacklist des mots interdits
 const blacklist = [
@@ -51,7 +51,6 @@ const blacklist = [
     "anal", "porn", "porno", "bukkake", "doggystyle", "camgirl", "escort", "whorehouse", "stripper",
     "escort girl", "prostitute", "hooker", "brothel", "massage parlor"
 ];
-
 
 // Précompilation de la regex
 const blacklistRegex = new RegExp(

@@ -1,7 +1,12 @@
 // Recrutement et constitution des armees du joueur et des adversaires.
-import { loadFromLocalStorage, saveToLocalStorage, armyAConfig, isAdminMode } from "../storage/gameStorage.js";
-import { entitesNestUp, generateUniqueID, enrichEntityStats, registerEntityAcquisition } from "./runtime.js";
-import { assertEntityType, isLord, isNonLordCombatant, ENTITY_TYPE } from "./rules.js";
+
+import { isAdminMode } from '../storage/playerState.js';
+import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
+import { registerEntityAcquisition } from './acquisitions.js';
+
+import { enrichEntityStats } from './model.js';
+import { generateUniqueID } from '../storage/identifiers.js';
+import { assertEntityType, isLord, isNonLordCombatant, ENTITY_TYPE } from './identity.js';
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { isEntityAvailableInMode } from '../data/entityTemplates.js';
 

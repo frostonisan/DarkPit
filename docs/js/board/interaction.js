@@ -1,23 +1,24 @@
-import { consumeEntityMovement, ensureMovementState } from "./deployment.js";
+import { consumeEntityMovement, ensureMovementState } from '../combat/movementCharges.js';
 import { bindTouchDrag, cancelTouchDrag } from '../ui/touchDrag.js';
-import {
-  updateRoleInDOM, updateMovementDisplay,
-} from "../rendering/hud.js";
-import { getFootprintOccupant, planEntityPlacements, commitEntityPlacements, calculateHexes } from "./controller.js";
+import { updateMovementDisplay } from '../rendering/movementCounter.js';
+import { commitEntityPlacements } from './placement.js';
+import { calculateHexes } from './hexRegistry.js';
+import { getFootprintOccupant, planEntityPlacements } from './occupancy.js';
 import { isEntityMovementBlocked } from "../combat/control.js";
 import { setTimeout, isCombatPaused, isCombatInteractionBlocked, notifyCombatAction } from "../combat/clock.js";
-import { generateUniqueID, entites, enrichEntityStats } from "../entities/runtime.js";
+import { enrichEntityStats } from '../entities/model.js';
+import { entites } from '../entities/battleRoster.js';
+import { generateUniqueID } from '../storage/identifiers.js';
 import { soclesVisible } from "../ui/display.js";
 import { spawnEntiteIngame } from "../entities/spawn.js";
-import { EffectMessage } from "../combat/effects.js";
-import { applyEntityTint, releaseEntityTint, notifyProjectileTargetMoved } from "../rendering/animations.js";
-import {
-  saveEntityMovementState, saveEntityPositionState, recordEntityCombatMovement,
-  recordEntityCombatAmount, recordEntityCombatProc,
-} from "../storage/entityStorage.js";
+import { EffectMessage } from '../rendering/effectFeedback.js';
+import { applyEntityTint, releaseEntityTint } from '../rendering/animations.js';
+import { notifyCombatantMoved } from '../combat/movement.js';
+import { saveEntityMovementState } from '../storage/entityStorage.js';
+import { recordEntityCombatMovement, recordEntityCombatAmount, recordEntityCombatProc } from '../storage/combatLedger.js';
 import { battleLogs } from "../combat/journal.js";
-import { gameStarted } from "../app/state.js";
-import { isAdminMode as isGameAdminMode } from "../storage/gameStorage.js";
+import { gameStarted } from '../combat/battleState.js';
+import { isAdminMode as isGameAdminMode } from '../storage/playerState.js';
 
 let selectedEntitiesB = [];
 let lastHoveredHexPosition = null;
@@ -311,10 +312,10 @@ if (isEffectiveHexMove) {
         saveEntityMovementState(entite);
     }
     updateMovementDisplay(entite);
-    notifyProjectileTargetMoved(entite, null, 'player');
+    notifyCombatantMoved(entite, null, 'player');
     if (swappedEntite) {
         if (!isAdminMode && gameStarted) recordEntityCombatMovement(swappedEntite, { forced: true });
-        updateMovementDisplay(swappedEntite);notifyProjectileTargetMoved(swappedEntite, null, 'player');
+        updateMovementDisplay(swappedEntite);notifyCombatantMoved(swappedEntite, null, 'player');
     }
 }
 

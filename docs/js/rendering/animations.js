@@ -3,16 +3,18 @@ import { applyEnergyProjectile, colorMeleeTrail, attackTone, createMagicProjecti
 import { createProjectileTrail, removeProjectileTrail, updateMagicTrail, updatePhysicalTrail,
     scheduleProjectileFrame, cancelProjectileFrames, clearProjectileTrails } from './projectileTrails.js';
 import { flushCombatDisplay } from "./displayBatch.js";
-import { setProjectileTransform, setDecorativeStyle, readProjectileTargetRect, trackProjectileGeometry, invalidateProjectileGeometry, notifyTargetGeometryChanged, clearProjectileGeometry } from './projectileGeometry.js';
-import { applyMovementDestabilisation, wakeFromMovement } from "../combat/effects.js";
+import {
+  setProjectileTransform, setDecorativeStyle, readProjectileTargetRect, trackProjectileGeometry,
+  invalidateProjectileGeometry, notifyTargetGeometryChanged, clearProjectileGeometry,
+} from './projectileGeometry.js';
 import {
   setIntervalFrom, remainingCombatTimer, registerCombatState, removeCombatVisualAfter, setTimeout,
   clearTimeout, setInterval, clearInterval, requestAnimationFrame, cancelAnimationFrame, clockNow,
 } from "../combat/clock.js";
 import { playCachedGif, cachedResourceUrl } from "../data/loaderList.js";
-import { QuitCurrentLevel } from "../app/stages.js";
-import { getSafe, getBattleEntityDomPrefix, getBattleEntityElement } from "../entities/rules.js";
-import { getAttackResolutionFlags } from "../combat/attackResolution.js";
+import { getSafe } from '../entities/statAccess.js';
+import { getBattleEntityDomPrefix, getBattleEntityElement } from '../entities/identity.js';
+import { getAttackResolutionFlags } from '../combat/attackNature.js';
 import { buildStatGraphHelper } from "../data/helpers.js";
 
 const originalImages = new WeakMap();
@@ -942,7 +944,6 @@ export function removeIddle(sprite) {
     }
 }
 
-
 // TEINTER CANVAS
 export function entiteTinter(canvas, color, opacity = 0.6) {
   let ctx = canvas.getContext('2d');
@@ -1110,7 +1111,6 @@ export function damageImpact(targetId, options = {}, saved = null) {
     animationFrame = requestAnimationFrame(animate);
   }
 
-
   damageImpacts.set(canvas, restoreAndStop);
   visualRun.stop = restoreAndStop;
   visualRun.capture = () => ({ start });
@@ -1214,7 +1214,6 @@ if (spriteContainer) {
     animationFrame = requestAnimationFrame(animate);
   }
 
-
   brokenMagicImpacts.set(canvas, restoreAndStop);
   visualRun.stop = restoreAndStop;
   visualRun.capture = () => ({ startTime, previousTransform, previousTop: pose?.previousTop,
@@ -1232,7 +1231,6 @@ function spawnEffectGif(container, { className, src, lifetime = 800, offsetY = n
       container.appendChild(img);
   }
   playCachedGif(img, `${src}`); // force le redémarrage du GIF
-  
 
   img._armorImpactTO?.cancel?.();
   img._armorImpactTO = removeCombatVisualAfter(img, lifetime + 50);
@@ -1325,7 +1323,6 @@ export function mysticismBoostedAttackAnimation(attackerId, saved = null) {
     requestAnimationFrame(animate);
   }
 
-
   visualRun.capture = () => ({ previousCanvasTransform, previousCanvasFilter, previousCanvasTransition, previousCanvasWillChange, direction, startTime });
   requestAnimationFrame(animate);
 }
@@ -1412,7 +1409,6 @@ export function damageArmorImpact(targetId, saved = null) {
         requestAnimationFrame(animate);
     }
 
-
   visualRun.capture = () => ({ opacity, startTime, fadeIn, pulseUp });
   visualRun.pulseRemaining = () => remainingCombatTimer(pulseInterval);
     if (saved) requestAnimationFrame(animate);
@@ -1477,7 +1473,6 @@ export function animateAmbidextry(targetId, saved = null) {
 
         requestAnimationFrame(animate);
     }
-
 
   visualRun.capture = () => ({ opacity, completedBlinks, fadeIn });
     if (saved) requestAnimationFrame(animate);
@@ -1555,7 +1550,6 @@ export function shakeImpact(targetId, saved = null) {
         visualRun.nextAt = clockNow() + timeStep;
         timer = setTimeout(animate, timeStep);
     }
-
 
   visualRun.capture = () => ({ startTime, previousTransform, previousTop, previousTransition, previousWillChange, direction, jumpDirection });
     impactShakes.set(spriteContainer, stopShakeImpact);
@@ -1667,7 +1661,6 @@ export function animateIndestructibility(targetId, saved = null) {
         requestAnimationFrame(animate);
     }
 
-
   visualRun.capture = () => ({ opacity, startTime, fadeIn, previousTransform, previousTransition, pulseUp });
   visualRun.pulseRemaining = () => remainingCombatTimer(pulseInterval);
     if (saved) requestAnimationFrame(animate);
@@ -1745,7 +1738,6 @@ export function animateEsoterism(targetId, saved = null) {
         requestAnimationFrame(animate);
     }
 
-
   visualRun.capture = () => ({ opacity, startTime, fadeIn, previousTransform, previousTransition, pulseUp });
   visualRun.pulseRemaining = () => remainingCombatTimer(pulseInterval);
     if (saved) requestAnimationFrame(animate);
@@ -1812,7 +1804,6 @@ export function animateAstrality(targetId, saved = null) {
 
     stopAstrality();
   }
-
 
   visualRun.capture = () => ({ start, previousOpacity, previousWillChange });
   requestAnimationFrame(frame);
@@ -2258,9 +2249,7 @@ function unregisterProjectileFollower(key, follower) {
     projectileTargetFollowers.delete(key);
 }
 
-export function notifyProjectileTargetMoved(targetOrId, movementEffect = null, movementOrigin = 'automatic') {
-    if (targetOrId && typeof targetOrId === 'object') applyMovementDestabilisation(targetOrId, movementEffect, movementOrigin);
-    if (targetOrId && typeof targetOrId === 'object') wakeFromMovement(targetOrId);
+export function notifyProjectileTargetMoved(targetOrId) {
     let targetId = targetOrId;
     if (targetOrId?.nodeType === 1) {
         const domId = String(targetOrId.id || "");
@@ -4235,8 +4224,8 @@ export function runawayInfosBulle(entite, type) {
     }
 }
 
-
-export function playRunawaySuccessAnimation() {
+export function playRunawaySuccessAnimation(onExit) {
+    if (typeof onExit !== 'function') throw new TypeError('A successful escape requires a stage exit action.');
     // 1. Afficher le message
     const message = document.createElement('div');
     message.textContent = 'Fuite réussie !';
@@ -4255,7 +4244,7 @@ export function playRunawaySuccessAnimation() {
 
         // 5. Attendre que le fondu soit terminé (1s) avant de quitter le niveau
         setTimeout(() => {
-            QuitCurrentLevel();
+            onExit();
 
             // 6. Faire disparaître le fond noir avec fondu
             overlay.classList.add('fade-out');
@@ -4711,7 +4700,6 @@ for (const type of ['battleStopped', 'stageInterfaceClosing']) window.addEventLi
     canvasRuns.clear();
 });
 
-
 // Presentation de la progression : ame, graphe et effets d'eveil.
 // Ces effets d'interface utilisent globalThis pour rester independants de la pause du combat.
 export function soulScaling(level) {
@@ -4768,7 +4756,6 @@ export function soulScaling(level) {
   }
 }
 
-
 function roundTripleTo100(fPct, aPct, iPct) {
   let f = Math.round(fPct), a = Math.round(aPct), i = Math.round(iPct);
   let corr = 100 - (f + a + i);
@@ -4779,12 +4766,10 @@ function roundTripleTo100(fPct, aPct, iPct) {
   return { f, a, i };
 }
 
-
 function normalizeAngle(a) {
   // Ramène un angle dans [0, 2π)
   return (a + 2 * Math.PI) % (2 * Math.PI);
 }
-
 
 function drawRealtimegraph(ctx, strength, agility, intelligence, hoverSlice = null) {
   if (!ctx) return;
@@ -4884,7 +4869,6 @@ function drawRealtimegraph(ctx, strength, agility, intelligence, hoverSlice = nu
   };
 }
 
-
 function animateMilestone(jalonIndex, nodes) {
   const milestone = nodes.gauge.milestones.querySelector(
     `.milestone[data-index="${jalonIndex}"]`
@@ -4905,22 +4889,18 @@ function animateMilestone(jalonIndex, nodes) {
   }, 650); // légèrement > durée de l’animation
 }
 
-
 export function updategraph(state, nodes) {
   const { strength, agility, intelligence } = state.stats;
   drawRealtimegraph(nodes.graphCtx, strength, agility, intelligence);
 
 }
 
-
 const extasisTimeoutsByEntity = new Map();
-
 
 function noCacheSrc(path) {
   const salt = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   return `${path}?v=${salt}`;
 }
-
 
 function clearExtasisForEntity(entite) {
   if (!entite || !entite.id) return;
@@ -4939,7 +4919,6 @@ function clearExtasisForEntity(entite) {
   timeouts.forEach(id => globalThis.clearTimeout(id));
   extasisTimeoutsByEntity.delete(entite.id);
 }
-
 
 export function playAwakeningExtasis(entite, { onReveal } = {}) {
   if (!entite || !entite.id) return;

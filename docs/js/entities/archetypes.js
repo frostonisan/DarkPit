@@ -1,17 +1,8 @@
+import { ARCHETYPE_ATTRIBUTS, ATTRIBUT_TO_STAT_KEY, CLASS_INDEX } from '../data/cycleData.js';
 import {
-  ARCHETYPE_ATTRIBUTS,
-  ATTRIBUT_TO_STAT_KEY,
-  CLASS_INDEX,
-  calculateAwakeningStepCount,
-  getArchetypeTargetRatios,
-  getArchetypeUID,
-  getClassFromAttributs,
-  getCycleForKey,
-  getStatKeyForArchetypeStep,
-  isKnownArchetypeKey,
-  normalizeArchetypeKey,
-  resolveMutation,
-} from "./rules.js";
+  calculateAwakeningStepCount, getArchetypeTargetRatios, getArchetypeUID, getClassFromAttributs,
+  getCycleForKey, getStatKeyForArchetypeStep, isKnownArchetypeKey, normalizeArchetypeKey, resolveMutation,
+} from './archetypeRules.js';
 import { balanceData } from '../data/balanceData.js';
 
 import { REVERSE_ARCHETYPE_SOURCE, REVERSE_ARCHETYPE_MODES,

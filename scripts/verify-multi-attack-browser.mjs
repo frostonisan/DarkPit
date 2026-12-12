@@ -429,7 +429,7 @@ try {
     const { entites, entitesNestUp } = await import("/js/entities/runtime.js");
     const { createCodexEntityScan } = await import("/js/ui/codex/index.js"), { EntityNewGameStarter } = await import("/js/ui/application.js"), { createEntityAttackDisplay, createAttackLightDescription, AttackDetailInfos } = await import("/js/ui/attacks.js");
     const { readAttackDefinitionsForEntity } = await import("/js/combat/attackResolution.js");
-    const { createEntiteScanInDOM } = await import("/js/rendering/entities.js");
+    const { createEntiteScanInDOM } = await import("/js/ui/entityInspection.js");
     const reports = [];
     const check = (condition, message) => { if (!condition) throw Error(message); reports.push(message); };
     const forbidden = '.attack-active-spark, .attack-active-orbit, .attack-umbra-panel, .attack-submenu-infos, .attack-mastery, .attack-essence-sockets, .attack-priority-control, .attack-activation-control, .timers-detail';

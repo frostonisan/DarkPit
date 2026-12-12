@@ -1,48 +1,56 @@
-import {
-  updateMovementDisplay, renderMovementCounter,
-} from "../../rendering/hud.js";
-import { clockNow, setInterval, clearInterval, isCombatPaused } from "../../combat/clock.js";
-import { EFFECT_TYPES, getAttackEffectDefinition } from '../../data/attackEffects.js';
-import { getStatSystemResult } from "../../entities/statSystem.js";
+import { updateMovementDisplay, renderMovementCounter } from '../../rendering/movementCounter.js';
+import { clockNow } from '../../combat/clock.js';
+
+import { getStatSystemResult } from '../../entities/statRead.js';
 import { getStatEffectMaximum } from '../../data/balanceData.js';
-import { formatStatNumber, formatStatText, statMaximumLabel, STAT_EFFECT_HELPERS, buildStatCurseHelper, buildEntityRateHelper } from "../../data/helpers.js";
+import {
+  formatStatNumber, formatStatText, statMaximumLabel, STAT_EFFECT_HELPERS, buildStatCurseHelper,
+  buildEntityRateHelper,
+} from "../../data/helpers.js";
 import { cachedResourceUrl } from "../../data/loaderList.js";
-import { getSafe, getDisplayStatKey, normalizeStatKey, calculateResistanceBreak } from "../../entities/rules.js";
+import { calculateResistanceBreak } from '../../combat/resistance.js';
+import { getSafe } from '../../entities/statAccess.js';
+import { getDisplayStatKey, normalizeStatKey } from '../../entities/statModifiers.js';
 import {
-  calculateVelocityReduction, calculatePhysicalPenPercent, calculateMagicalPenPercent,
-  getBloodThirstyPercent, calculateEsoterismPercent, calculateTranscendenceExtraLife,
-  getMovementWeightMalus, getStatMalusSources, entites,
-} from "../../entities/runtime.js";
+  getBloodThirstyPercent, calculateEsoterismPercent, getMovementWeightMalus, getStatMalusSources,
+} from '../../entities/statSummary.js';
+import { calculateVelocityReduction } from '../../entities/model.js';
+import { entites } from '../../entities/battleRoster.js';
+import { calculatePhysicalPenPercent, calculateMagicalPenPercent } from '../../combat/resistance.js';
+import { calculateTranscendenceExtraLife } from '../../entities/statMath.js';
+import { calculateCognitiveEssenceCount as calculateHypercognitionEssences } from '../../items/essenceInventory.js';
 import {
-  calculateLvlMaxEntiteWithWill, getStatContributions, calculateResistanceReductionPercent,
   calculateMagicalTotal, getFinalAttackPreparationReduc, getFinalAttackExecutionReduc,
   getFinalAttackCooldownReduc, getFinalAttackRecoveryReduc, getFinalAttackProjectileSpeed,
-  calculateCritTotalChance, calculateCritDamageBonus, getFinalCriticalChanceFlat,
-  getFinalCriticalDamageFlat, calculateAmbidextryTotalChance, calculateAmbidextryDamageBonus,
-  calculateBloodFuryExecutionPercent, calculateBloodFuryTargetThreshold,
-  calculateBloodThirstyPercent, calculateExecutionDamage,
-  calculateHypercognitionEssences, calculateCognitiveExplosionTotal, calculateRangeRatio,
-  calculateBullsEyePercent, calculateTotalDodgeBonus, calculateResilienceCritTotalBonus,
-  calculateResilienceTotalCancelBonus, calculateResilienceAlterationTotalBonus,
-  caluclateIndestructibilityReductionTotal, calculateIndestructibilityPercentFromEntity,
-  calculateEsoterismtotalReduction, calculateHpBattleRegenPercent, calculateAstralityTotal,
-  calculateTranscendenceConsoProtectionTotal, calculateTotalRegenAmount,
-  calculateInvisibleTargetAvoidChance, calculateBrokenSpellDamage, calculateBrokenSpellChance,
-  totalMeleeExecReduction, totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi,
-  transpiercingAgiRatio, transpiercingTotal, brutalityPercantBonus, psionicPercantBonus,
-  calculateMeleeExecBonus, calculateMysticismProcChance, calculateMysticismTranceDuration,
-  calculateMysticismPreparationAcceleration, calculateMysticismTotalDamageBonus,
-  calculateEquilibreAggroReduction, calculateEquilibreInvisibleDetection,
+  calculateCritTotalChance, calculateCritDamageBonus, getFinalCriticalChanceFlat, getFinalCriticalDamageFlat,
+  calculateAmbidextryTotalChance, calculateAmbidextryDamageBonus, calculateBloodFuryExecutionPercent,
+  calculateBloodFuryTargetThreshold, calculateBloodThirstyPercent, calculateExecutionDamage,
+  calculateCognitiveExplosionTotal, calculateRangeRatio, calculateBullsEyePercent, calculateTotalDodgeBonus,
+  calculateResilienceCritTotalBonus, calculateResilienceTotalCancelBonus,
+  calculateResilienceAlterationTotalBonus, caluclateIndestructibilityReductionTotal,
+  calculateIndestructibilityPercentFromEntity, calculateEsoterismtotalReduction, calculateHpBattleRegenPercent,
+  calculateAstralityTotal, calculateTranscendenceConsoProtectionTotal, calculateInvisibleTargetAvoidChance,
+  calculateBrokenSpellDamage, calculateBrokenSpellChance, totalMeleeExecReduction,
+  totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi, transpiercingAgiRatio,
+  transpiercingTotal, brutalityPercantBonus, psionicPercantBonus, calculateMeleeExecBonus,
+  calculateMysticismProcChance, calculateMysticismTranceDuration, calculateMysticismPreparationAcceleration,
+  calculateMysticismTotalDamageBonus, calculateEquilibreAggroReduction, calculateEquilibreInvisibleDetection,
   calculateEquilibreAttackChance, calculateAgileRetreatChance, calculateOccultismInvisibilityChance,
-  calculateOccultismTargetableChanceDisplay, calculateOccultismDodgeBonus,
-  calculateOccultismCritChanceBonus, calculateOccultismShadowFragilityPercent,
+  calculateOccultismTargetableChanceDisplay, calculateOccultismDodgeBonus, calculateOccultismCritChanceBonus,
+  calculateOccultismShadowFragilityPercent, getFinalWeaponOrfevreBonus, getFinalWeaponCollectorBonus,
+  calculateChargeEquipmentSlots, calculateWeaponMasteryTotalChargeBonus, calculateEntityPower,
+  calculateEntityRates, calculateAttackPower, calculateArmyPower, getPowerConfigurationSignature,
+} from '../../combat/statCalculations.js';
+import {
+  calculateLvlMaxEntiteWithWill, calculateTotalRegenAmount, calculateWeaponOrfevreWeaponMastery,
+  calculateWeaponOrfevreStrength, calculateWeaponMasteryTrophyChance,
+} from '../../entities/derivedStats.js';
+import { getStatContributions } from '../../entities/statProvenance.js';
+import { calculateResistanceReductionPercent } from '../../combat/resistance.js';
+import {
   calculateMovementMaxCharges, calculateMovementStartingChargePercent, calculateMovementStartingCharges,
-  calculateMovementMarathonChance, calculateWeaponOrfevreWeaponMastery, calculateWeaponOrfevreStrength,
-  getFinalWeaponOrfevreBonus, getFinalWeaponCollectorBonus, calculateChargeEquipmentSlots,
-  calculateWeaponMasteryTotalChargeBonus, calculateWeaponMasteryTrophyChance, getMarathonChance,
-  getTrailerChance, calculateEntityPower, calculateEntityRates, calculateAttackPower,
-  calculateArmyPower, getPowerConfigurationSignature,
-} from "../../combat/statistics.js";
+  calculateMovementMarathonChance, getMarathonChance, getTrailerChance,
+} from '../../entities/movementRules.js';
 import { isDisplayableStatContribution, calculateStatsDisplay, getStatImprovement } from "./details.js";
 import {
   stats as STATS_DATA, stats,
@@ -50,19 +58,20 @@ import {
 import {
   clamp, LEVEL_UP_HELPER_SCOPE, STOCK_HELPER_STATS, bindHelperEntity, getBoundHelperEntity,
   findStatKeyFromLabel, umbraDetection, getStatValue, readStatLabel, contextualStatDefinition,
-  refreshStatHelper, escape,
-} from "./helpers.js";
+} from './helpers.js';
 import { attackDetails } from "../../data/attackList.js";
-import { getPowerBreakdownLines, roundPower, readOwnedPowerAttacks, isPowerCalculationAllowed, deferredPower } from "../../procedural/proc-bareme.js";
-import { isAdminMode, loadFromLocalStorage, loadEquippedItems } from "../../storage/gameStorage.js";
+import {
+  getPowerBreakdownLines, roundPower, readOwnedPowerAttacks, isPowerCalculationAllowed, deferredPower,
+} from "../../procedural/proc-bareme.js";
+import { isAdminMode } from '../../storage/playerState.js';
+import { loadFromLocalStorage, loadEquippedItems } from '../../storage/valueStorage.js';
 import { attackSelectionKey } from "../../combat/attackResolution.js";
-import { EFFECT_VISUALS } from "../../data/effectVisuals.js";
+
 import {
   updateBonusLifeCounters, ensureHPDom, updateHealthBar, updateHPCounters, updateArmorCounter,
 } from "../../rendering/vitalFeedback.js";
-import {
-  getEntityLevelCurrent, isObjStat, getPermStats, getPreviewStats, ComputeStatPreview,
-} from "../../entities/progression.js";
+import { getEntityLevelCurrent, getPermStats, getPreviewStats } from '../../entities/progressionState.js';
+import { isObjStat, ComputeStatPreview } from '../../entities/statPreview.js';
 import { gameStorage as localStorage } from "../../storage/sessionStorage.js";
 import { readCodexStatGroupPreferences, saveCodexStatGroupPreferences } from "../../storage/statisticPreferences.js";
 
@@ -1196,7 +1205,6 @@ export {
 
 // Shared power and rate displays with one refresh cache per pass.
 
-
 let powerRefreshFrame = null;
 
 let powerPassCache = null;
@@ -1435,185 +1443,10 @@ export function initializePowerViews() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) queuePowerRefresh(); });
 }
 
-const entries = new Map(), columns = new Map();
-let pulse = null;
-const fmt = formatStatNumber;
-const seconds = deadline => Math.max(0, deadline - clockNow()) / 1000;
-const duration = value => `${value.toFixed(1).replace('.', ',')} s`;
-const actualTick = tick => tick ? `${fmt(tick.hp)} HP · ${fmt(tick.armor)} armure` : '—';
-const helperFor = node => document.querySelector(`.stat-hover[data-helper-key="${CSS.escape(node.dataset.helperKey)}"]`);
-
-function sourceMarkup(source) {
-  const portrait = source.portrait ? `<img class="effect-source-portrait" src="${escape(cachedResourceUrl(source.portrait))}" alt="">` : '';
-  return `${portrait}<span>${escape(source.sourceLabel || 'Source inconnue')}</span>`;
-}
-
-function helperHtml(group, now) {
-  const sorted = group.entries.slice().sort((a,b) => a.endAt() - b.endAt() || a.key.localeCompare(b.key));
-  const read = sorted.map(entry => ({ ...entry.read(), remaining: Math.max(0, entry.endAt() - now) / 1000 }));
-  const remaining = Math.max(...read.map(source => source.remaining));
-  if (group.kind === 'poison' && sorted[0].type === 'dot') {
-    return `<div class="effect-source-heading">${read.length} source${read.length > 1 ? 's' : ''} active${read.length > 1 ? 's' : ''} · Dernière fin : <strong>${duration(remaining)}</strong></div>`
-      + `<table class="effect-source-table"><thead><tr><th>Source</th><th>Reste</th><th>Dernier tick subi</th></tr></thead><tbody>`
-      + read.map(source => `<tr><td><div class="effect-source-name">${sourceMarkup(source)}</div><small>${fmt(source.dps)} dégâts/s après Résistance aux altérations · tick de ${fmt(source.interval)} s</small></td><td>${duration(source.remaining)}</td><td>${actualTick(source.lastTick)}</td></tr>`).join('')
-      + `</tbody></table><div class="effect-helper-note">Chaque source conserve sa durée et sa cadence. Les dégâts subis distinguent HP et armure.</div>`;
-  }
-  if (group.kind === 'regenerationMagique' && sorted[0].type === 'dot') {
-    const healing = read[0];
-    return `<div>Durée restante : <strong>${duration(remaining)}</strong></div>`
-      + `<div>Soins restants : <strong>${fmt(healing.remainingDamage)} PV</strong> · ${fmt(healing.dps)} PV/s</div>`
-      + `<div>Dernier tick : ${fmt(healing.lastTick?.healed || 0)} PV restaurés</div>`
-      + `<table class="effect-source-table"><thead><tr><th>Source</th><th>Soins restants</th></tr></thead><tbody>`
-      + healing.sources.map(source => `<tr><td>${sourceMarkup(source)}</td><td>${fmt(source.remainingDamage)}</td></tr>`).join('')
-      + '</tbody></table><div>Les apports se cumulent et renouvellent la durée.</div>';
-  }
-  if (group.kind === 'magicalBurn' && sorted[0].type === 'dot') {
-    const fire = read[0];
-    return `<div>Durée restante : <strong>${duration(remaining)}</strong></div>`
-      + `<div>Dégâts restants avant protections : <strong>${fmt(fire.remainingDamage)}</strong></div>`
-      + `<div>${fmt(fire.dps)} dégâts/s après Résistance aux altérations · tick de ${fmt(fire.interval)} s</div>`
-      + `<div class="effect-last-tick">Dernier tick subi : <strong>${actualTick(fire.lastTick)}</strong></div>`
-      + `<table class="effect-source-table"><thead><tr><th>Source</th><th>Dégâts restants</th></tr></thead><tbody>`
-      + fire.sources.map(source => `<tr><td><div class="effect-source-name">${sourceMarkup(source)}</div></td><td>${fmt(source.remainingDamage)}</td></tr>`).join('')
-      + `</tbody></table><div class="effect-helper-note">Un nouvel apport s’ajoute aux dégâts restants et renouvelle la durée.</div>`;
-  }
-  if (group.kind === 'brulure' && sorted[0].type === 'dot') {
-    const fire = read[0], sources = fire.sources || [];
-    return `<div class="effect-source-heading">Feu commun · ${fire.count} apports · ${new Set(sources.map(source => source.attacker)).size} lanceur(s)</div>`
-      + `<div class="effect-last-tick">Dernier tick subi : <strong>${actualTick(fire.lastTick)}</strong></div>`
-      + `<div>${fmt(fire.dps)} dégâts/s après Résistance aux altérations · tick de ${fmt(fire.interval)} s</div>`
-      + `<div class="effect-maintenance">Prochaine baisse : <strong>${duration(seconds(fire.maintenanceAt))}</strong><progress max="1" value="${Math.max(0, Math.min(1, seconds(fire.maintenanceAt) / fire.maintenanceSeconds))}"></progress></div>`
-      + `<div>Sans nouvel apport : −${fmt(fire.lossPercent)} % par cycle.<br>Extinction estimée : <strong>${duration(remaining)}</strong></div>`
-      + `<table class="effect-source-table"><thead><tr><th>Contributeur</th><th>Apports</th></tr></thead><tbody>`
-      + sources.map(source => `<tr><td><div class="effect-source-name">${sourceMarkup(source)}</div></td><td>${source.count}</td></tr>`).join('')
-      + `</tbody></table><div class="effect-helper-note">Un apport réussi entretient le feu, sans décaler le prochain tick.</div>`;
-  }
-  return `<div>Durée restante : <strong>${duration(remaining)}</strong></div>`
-    + read.map(source => `<div class="effect-control-source">${read.length > 1 ? `<div class="effect-source-name">${sourceMarkup(source)}<span>${duration(source.remaining)}</span></div>` : ''}${source.html || ''}</div>`).join('');
-}
-
-function removeRow(row) { helperFor(row)?.remove(); row.remove(); }
-
-function makeRow(column, group) {
-  const row = document.createElement('div');
-  row.className = 'attack-nature-effect entity-effect-row';
-  row.dataset.stat = 'active-effect'; row.dataset.hover = 'true'; row.dataset.entityEffect = group.kind;
-  row.dataset.helperKey = `${column.target.id}-effect-${group.kind}`;
-  row.dataset.entityId = String(column.target.id);
-  row.dataset.activeEffect = group.label;
-  const effectTypes = group.entries[0].effectTypes || getAttackEffectDefinition(group.kind)?.type || [];
-  row.dataset.effectCategory = effectTypes.map(type => EFFECT_TYPES[type]).filter(Boolean).join(' · ') || 'Effet';
-  row.dataset.helperClass = 'active-effect-hover entity-effect-hover';
-  row.tabIndex = 0; row.setAttribute('role', 'button');
-  const visual = EFFECT_VISUALS[group.kind];
-  if (visual?.nature) row.classList.add(visual.nature);
-  const icon = visual
-    ? `<img class="entity-effect-icon ${escape(visual.iconClass || '')}" src="${escape(cachedResourceUrl(visual.src))}" alt="" draggable="false">`
-    : '<span class="entity-effect-icon" aria-hidden="true"></span>';
-  row.innerHTML = `${icon}<span class="entity-effect-count" aria-hidden="true"></span><small class="entity-effect-time"></small>`;
-  if (!EFFECT_VISUALS[group.kind]) row.querySelector('.entity-effect-icon').classList.add('picto-stat', group.entries[0].stat || 'neutral');
-  row._refreshActiveEffect = () => {
-    const current = column.groups.get(group.kind);
-    if (!current) return;
-    row.dataset.helperText = helperHtml(current, clockNow());
-    const helper = helperFor(row);
-    if (helper) refreshStatHelper(helper, row, column.target);
-  };
-  for (const event of ['mouseover', 'focusin']) row.addEventListener(event, row._refreshActiveEffect);
-  for (const event of ['click', 'dblclick', 'pointerdown', 'dragstart']) row.addEventListener(event, eventObject => {
-    eventObject.stopPropagation();
-    if (event === 'dragstart') eventObject.preventDefault();
-  });
-  bindHelperEntity(row, column.target);
-  return row;
-}
-
-function renderColumn(column) {
-  const { target } = column;
-  const host = document.getElementById(`effectsContainer_${target.id}`);
-  if (!host) return;
-  if (!column.node?.isConnected) {
-    column.node = host.querySelector(':scope > .entity-effect-column') || document.createElement('div');
-    // Restored scene markup is rebound from effect snapshots, never from saved listeners.
-    column.node.replaceChildren(); column.rows = new Map(); column.signature = '';
-    column.node.className = 'entity-effect-column';
-    column.node.dataset.entityId = String(target.id);
-    column.node.setAttribute('aria-label', 'Effets actifs');
-    host.append(column.node);
-  }
-  column.node.dataset.side = target.side === 'B' ? 'B' : 'A';
-  const groups = new Map();
-  for (const [key, entry] of entries) {
-    if (String(entry.target.id) !== String(target.id) || entry.endAt() <= clockNow() || target.isDEAD || target.stats?.HP?.current <= 0) continue;
-    const group = groups.get(entry.kind) || { kind: entry.kind, label: entry.label, entries: [], expiresAt: 0, count: 0 };
-    group.entries.push({ ...entry, key }); group.expiresAt = Math.max(group.expiresAt, entry.endAt());
-    group.count += entry.count?.() ?? 1; groups.set(entry.kind, group);
-  }
-  column.groups = groups;
-  for (const [kind, row] of column.rows) if (!groups.has(kind)) { removeRow(row); column.rows.delete(kind); }
-  const ordered = [...groups.values()].sort((a,b) => a.expiresAt - b.expiresAt || a.kind.localeCompare(b.kind));
-  const signature = ordered.map(group => group.kind).join('|');
-  const positions = signature !== column.signature ? new Map([...column.rows].map(([key,row]) => [key,row.getBoundingClientRect().top])) : null;
-  for (const group of ordered) {
-    let row = column.rows.get(group.kind);
-    if (!row) { row = makeRow(column, group); column.rows.set(group.kind, row); }
-    const type = group.entries[0].type;
-    if (type === 'dot') row.dataset.dotEffect = group.kind;
-    if (type === 'control') row.dataset.controlEffect = group.kind;
-    if (type === 'nature') row.dataset.natureEffect = group.kind;
-    row.style.setProperty('--effect-color', EFFECT_VISUALS[group.kind]?.color || '#e4d2a6');
-    row.dataset.expiresAt = String(group.expiresAt);
-    row.dataset.effectCount = String(group.count);
-    const count = row.querySelector('.entity-effect-count'); count.hidden = group.count <= 1; count.textContent = group.count;
-    const countLabel = group.kind === 'brulure' ? 'apports' : type === 'nature' ? 'cumuls' : 'sources';
-    const label = `${group.label}${group.count > 1 ? ` · ${group.count} ${countLabel}` : ''} · ${duration(seconds(group.expiresAt))}${group.kind === 'brulure' ? ' sans nouvel apport' : ''}`;
-    row.setAttribute('aria-label', label);
-    row.querySelector('small').textContent = duration(seconds(group.expiresAt));
-    row.classList.toggle('is-decaying', group.entries.some(entry => entry.decaying?.()));
-    if (signature !== column.signature || row.parentElement !== column.node) column.node.append(row);
-    if (helperFor(row)) row._refreshActiveEffect();
-  }
-  if (positions && column.signature && !isCombatPaused() && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    for (const [key,row] of column.rows) {
-      const offset = positions.get(key) - row.getBoundingClientRect().top;
-      if (Number.isFinite(offset) && Math.abs(offset) > 1) row.animate([{ transform: `translateY(${offset}px)` }, { transform: 'translateY(0)' }], { duration: 140 });
-    }
-  }
-  column.signature = signature;
-  if (!ordered.length) { column.node.remove(); columns.delete(String(target.id)); }
-}
-
-export function refreshEntityEffectViews(target = null) {
-  for (const column of columns.values()) if (!target || String(column.target.id) === String(target.id)) renderColumn(column);
-}
-
-export function setEntityEffectView(target, key, entry) {
-  entries.set(key, { ...entry, target });
-  let column = columns.get(String(target.id));
-  if (!column) { column = { target, rows: new Map(), groups: new Map() }; columns.set(String(target.id), column); }
-  column.target = target; renderColumn(column);
-  if (pulse === null) pulse = setInterval(() => refreshEntityEffectViews(), 250);
-}
-
-export function removeEntityEffectView(key) {
-  const entry = entries.get(key); entries.delete(key);
-  if (entry) refreshEntityEffectViews(entry.target);
-  if (!entries.size && pulse !== null) { clearInterval(pulse); pulse = null; }
-}
-
-export function clearEntityEffectViews() {
-  for (const column of columns.values()) { for (const row of column.rows.values()) removeRow(row); column.node?.remove(); }
-  entries.clear(); columns.clear(); clearInterval(pulse); pulse = null;
-}
-window.addEventListener('entityCombatSideChanged', ({ detail }) => refreshEntityEffectViews(detail.entity));
-for (const event of ['battleEnding', 'battleStopped', 'battleResolved', 'stageInterfaceClosing']) window.addEventListener(event, clearEntityEffectViews);
-
-
 // Projection des statistiques permanentes et prevues dans les vues existantes.
 const DISPLAYABLE_STAT_KEYS = new Set(
   STATS_DATA.flatMap(({ key }) => [key, normalizeStatKey(key)])
 );
-
 
 const DOM_NON_STAT_KEYS = new Set([
   "hp-bar",
@@ -1622,7 +1455,6 @@ const DOM_NON_STAT_KEYS = new Set([
   "extraLife-value",
   "stuffSlot",
 ]);
-
 
 export const ZERO_VALUE_VISIBLE_STAT_KEYS = new Set([
   "HP",
@@ -1635,7 +1467,6 @@ export const ZERO_VALUE_VISIBLE_STAT_KEYS = new Set([
   "intelligence",
   "will",
 ]);
-
 
 const STAT_SYNC_CALCULATORS = {
   calculateMagicalTotal,
@@ -1714,7 +1545,6 @@ const STAT_SYNC_CALCULATORS = {
   calculateWeaponMasteryTotalChargeBonus,
   calculateWeaponMasteryTrophyChance,
 };
-
 
 const STATS_PANEL_DYNAMIC_ROWS = {
   fatalSurvival: { sectionClass: 'defence', sourceStat: 'fatalSurvival', label: 'Survie fatale :', valueTemplate: '${value} %', autonomousHelper: true },
@@ -1817,32 +1647,6 @@ const STATS_PANEL_DYNAMIC_ROWS = {
   },
 };
 
-
-export function refreshResetDom(entity, oldStats, entityApi, codexApi) {
-  if (typeof document === 'undefined') return;
-  // Existing consumables only change HP/status immediately and leave cosmetic effects.
-  document.getElementById(`spriteContainer_${entity.id}`)?.classList.remove('itemheal', 'itemdamage', 'itemrez');
-  document.getElementById(`codex-entity-sprite-container_${entity.id}`)
-    ?.querySelectorAll('.itemeffectVfx').forEach(node => node.remove());
-  document.querySelectorAll('.entity-level, [data-stat="lvl"][data-entity-id]').forEach(node => {
-    if (String(node.dataset?.entityId) === String(entity.id)) node.textContent = '1';
-  });
-  syncDOMWithStats(oldStats, entity.stats, entity.id, entity);
-  updateBonusLifeCounters(entity);
-  entityApi.updateCurrentAttackDisplay(entity);
-  const codex = document.getElementById(`codex-entity_${entity.id}`);
-  if (codex?.parentElement) {
-    const parent = codex.parentElement;
-    const position = codex.classList.contains('right') ? 'right' : codex.classList.contains('left') ? 'left' : '';
-    const dual = codex.classList.contains('dual-view');
-    const id = codex.id;
-    codex.remove();
-    codexApi.createCodexEntityScan(entity, parent, id, position);
-    if (dual) document.getElementById(id)?.classList.add('dual-view');
-  }
-}
-
-
 export function refreshConfirmedLevelDom(entite) {
   if (typeof document === "undefined" || !entite?.id) return;
 
@@ -1858,12 +1662,10 @@ export function refreshConfirmedLevelDom(entite) {
     .forEach(node => { node.textContent = ` - Level ${levelValue}`; });
 }
 
-
 function containerOf(el) {
   if (!el || typeof el.closest !== "function") return null;
   return el.closest(".stat-container, .codex-profile-battle-stat, .codex-profile-umbra-stat");
 }
-
 
 function getStatComparableValue(value, fallback = 0) {
   if (value && typeof value === "object") {
@@ -1873,18 +1675,15 @@ function getStatComparableValue(value, fallback = 0) {
   return Number(value ?? fallback) || 0;
 }
 
-
 function getSnapshotComparableValue(stats, key, fallback = 0) {
   if (!stats || stats[key] === undefined) return fallback;
   return getStatComparableValue(stats[key], fallback);
 }
 
-
 function formatDynamicStatValue(value) {
   const n = getStatComparableValue(value, 0);
   return formatStatNumber(n);
 }
-
 
 function formatSyncedStatValue(value) {
   if (value && typeof value === "object") {
@@ -1895,7 +1694,6 @@ function formatSyncedStatValue(value) {
 
   return formatDynamicStatValue(value);
 }
-
 
 function statDisplayMaximum(stat, calculatorName = '', template = '', entity = null) {
   // A score in points has no effect ceiling; only its percent conversion does.
@@ -1927,12 +1725,10 @@ function formatStatTemplate(template, value, maximum) {
   return appendStatMaximum(formatSyncedStatValue(value), value, maximum);
 }
 
-
 function getStatSyncCalculator(calculatorName) {
   const name = String(calculatorName || "").trim();
   return name ? STAT_SYNC_CALCULATORS[name] : null;
 }
-
 
 function resolveStatSyncValue(entite, statKey, {
   calculatorName = null,
@@ -1954,7 +1750,6 @@ function resolveStatSyncValue(entite, statKey, {
   return computed?.displayValue ?? rawValue;
 }
 
-
 function resolveStatContainerValue(container, entite, statKey, fallback = 0) {
   const sourceStat = normalizeStatKey(container?.dataset?.sourceStat || statKey);
   const calculatorName = container?.dataset?.calculatorName || "";
@@ -1972,12 +1767,10 @@ function resolveStatContainerValue(container, entite, statKey, fallback = 0) {
   return { value, html };
 }
 
-
 function getStatsPanelDynamicConfig(stat) {
   const statKey = normalizeStatKey(stat);
   return STATS_PANEL_DYNAMIC_ROWS[statKey] || null;
 }
-
 
 function getStatsPanelDynamicSourceStat(stat, config = null) {
   const statKey = normalizeStatKey(stat);
@@ -1985,12 +1778,10 @@ function getStatsPanelDynamicSourceStat(stat, config = null) {
   return normalizeStatKey(config?.sourceStat || statKey);
 }
 
-
 function getStatsPanelDynamicDisplayStat(stat, config = null) {
   const cfg = config || getStatsPanelDynamicConfig(stat);
   return cfg?.displayStat || stat;
 }
-
 
 function getStatsPanelDynamicValue(stat, config, entite, fallback = 0) {
   if (!config) return fallback;
@@ -2000,7 +1791,6 @@ function getStatsPanelDynamicValue(stat, config, entite, fallback = 0) {
   });
 }
 
-
 function formatStatsPanelDynamicValue(config, value, entity) {
   if (typeof config?.value === "function" && !config.valueTemplate) {
     return appendStatMaximum(config.value(value), value, statDisplayMaximum(config.sourceStat, config.calculatorName, config.valueTemplate, entity));
@@ -2009,13 +1799,11 @@ function formatStatsPanelDynamicValue(config, value, entity) {
   return formatStatTemplate(config?.valueTemplate, value, statDisplayMaximum(config?.sourceStat, config?.calculatorName, config?.valueTemplate, entity));
 }
 
-
 function cssEscapeValue(value) {
   return globalThis.CSS?.escape
     ? CSS.escape(String(value))
     : String(value).replace(/["\\]/g, "\\$&");
 }
-
 
 function getStatSnapshotValue(stats, statKey, fallback = undefined) {
   if (!stats) return fallback;
@@ -2025,12 +1813,10 @@ function getStatSnapshotValue(stats, statKey, fallback = undefined) {
   return fallback;
 }
 
-
 function isStatsSnapshotDifferent(a, b) {
   if (a === b) return false;
   return JSON.stringify(a) !== JSON.stringify(b);
 }
-
 
 function getLiveEntityForStatSync(entityId) {
   const id = String(entityId);
@@ -2052,7 +1838,6 @@ function getLiveEntityForStatSync(entityId) {
   return null;
 }
 
-
 function buildStatsSnapshotEntity(liveEntity, statsSnapshot, entityId, modifierStatsSnapshot = undefined) {
   const modifierSource =
     modifierStatsSnapshot !== undefined
@@ -2070,7 +1855,6 @@ function buildStatsSnapshotEntity(liveEntity, statsSnapshot, entityId, modifierS
     modifierStats,
   };
 }
-
 
 function getRenderedStatKeysForEntity(entityId) {
   if (typeof document === "undefined" || !entityId) return [];
@@ -2094,7 +1878,6 @@ function getRenderedStatKeysForEntity(entityId) {
 
   return [...renderedKeys];
 }
-
 
 function getRenderedStatContainersForEntity(entityId) {
   const state = {
@@ -2125,11 +1908,9 @@ function getRenderedStatContainersForEntity(entityId) {
   return state;
 }
 
-
 function shouldMarkExistingContainerAsNew(renderedBefore, container) {
   return Boolean(container && renderedBefore && !renderedBefore.containers.has(container));
 }
-
 
 function shouldRemoveFinalZeroStatContainer(container, stat, nextValue, beforeValue) {
   if (!container) return false;
@@ -2145,7 +1926,6 @@ function shouldRemoveFinalZeroStatContainer(container, stat, nextValue, beforeVa
 
   return beforeComparable > 0 && nextComparable <= 0;
 }
-
 
 function getStatDisplayImpactScore(statKey, entite, statsSnapshot) {
   if (!statKey || !entite) return null;
@@ -2169,7 +1949,6 @@ function getStatDisplayImpactScore(statKey, entite, statsSnapshot) {
     return null;
   }
 }
-
 
 function addRenderedStatImpactDiffs(changedStats, oldStats, newStats, entityId, entityContext = null, options = {}) {
   const renderedStatKeys = getRenderedStatKeysForEntity(entityId);
@@ -2203,7 +1982,6 @@ function addRenderedStatImpactDiffs(changedStats, oldStats, newStats, entityId, 
   return changedStats;
 }
 
-
 function addStatsPanelDynamicDiffs(changedStats, oldStats, newStats, entityId, entityContext = null, options = {}) {
   const liveEntity = entityContext || getLiveEntityForStatSync(entityId);
   const beforeEntity = buildStatsSnapshotEntity(liveEntity, oldStats, entityId, options.oldModifierStats);
@@ -2235,7 +2013,6 @@ function addStatsPanelDynamicDiffs(changedStats, oldStats, newStats, entityId, e
   return changedStats;
 }
 
-
 function getPayloadStatDeltaComparison(payload, nextValue, beforeValue) {
   const visualBefore = Number(payload?.visualBefore);
   const visualAfter = Number(payload?.visualAfter);
@@ -2246,7 +2023,6 @@ function getPayloadStatDeltaComparison(payload, nextValue, beforeValue) {
 
   return { next: nextValue, before: beforeValue };
 }
-
 
 function findStatsPanelSectionForEntity(entityId, sectionClass) {
   if (typeof document === "undefined" || !entityId || !sectionClass) return null;
@@ -2264,7 +2040,6 @@ function findStatsPanelSectionForEntity(entityId, sectionClass) {
   return visibleStatsSections.length === 1 ? visibleStatsSections[0] : null;
 }
 
-
 function findStatsPanelInsertionAnchor(section, beforeStats = []) {
   if (!section || !Array.isArray(beforeStats)) return null;
   const beforeSet = new Set(beforeStats.map(stat => normalizeStatKey(stat)));
@@ -2274,7 +2049,6 @@ function findStatsPanelInsertionAnchor(section, beforeStats = []) {
     return stat && beforeSet.has(stat);
   }) || null;
 }
-
 
 function getStatsDataSectionClass(def) {
   const grouped = Object.entries(CODEX_STAT_GROUPS).find(([, groups]) =>
@@ -2287,17 +2061,14 @@ function getStatsDataSectionClass(def) {
   return "utilitaire";
 }
 
-
 function findStatsPanelSectionForStat(entityId, def) {
   return findStatsPanelSectionForEntity(entityId, getStatsDataSectionClass(def));
 }
-
 
 function findStatsDefinition(stat) {
   const statKey = normalizeStatKey(stat);
   return STATS_DATA.find(def => normalizeStatKey(def.key) === statKey) || null;
 }
-
 
 function createMissingStatsPanelStatRow({
   entityId,
@@ -2352,7 +2123,6 @@ function createMissingStatsPanelStatRow({
   ) || null;
 }
 
-
 function findStatsPanelDynamicRow(entityId, stat) {
   const statKey = normalizeStatKey(stat);
   const config = STATS_PANEL_DYNAMIC_ROWS[statKey];
@@ -2373,7 +2143,6 @@ function findStatsPanelDynamicRow(entityId, stat) {
     String(child?.dataset?.entityId || "") === String(entityId)
   ) || null;
 }
-
 
 function createStatsPanelDynamicRow({
   entityId,
@@ -2452,7 +2221,6 @@ function createStatsPanelDynamicRow({
   return root;
 }
 
-
 function updateStatsPanelDynamicRow(row, {
   entityId,
   stat,
@@ -2506,7 +2274,6 @@ function updateStatsPanelDynamicRow(row, {
   });
 }
 
-
 function syncStatsPanelDynamicRows(entityId, oldStats = {}, newStats = {}, entityContext = null, changedStats = {}, renderedBefore = null, options = {}) {
   if (!entityId || typeof document === "undefined") return;
 
@@ -2552,7 +2319,6 @@ function syncStatsPanelDynamicRows(entityId, oldStats = {}, newStats = {}, entit
   }
 }
 
-
 function applyStatDeltaClass(container, nextValue, beforeValue, { isNew = false, zeroAsHidden = true } = {}) {
   if (!container) return null;
 
@@ -2592,7 +2358,6 @@ function applyStatDeltaClass(container, nextValue, beforeValue, { isNew = false,
   return null;
 }
 
-
 export function clearEntityStatDeltaClasses(entityId, root = document) {
   if (!entityId) return;
   const scope = root?.querySelectorAll ? root : document;
@@ -2627,7 +2392,6 @@ export function clearEntityStatDeltaClasses(entityId, root = document) {
         .forEach(el => el.classList.remove("new-stat", "stat-new"));
     });
 }
-
 
 export function updateStatsInDOM(statsObject, baseStats = {}, entityContext = null, options = {}) {
   const entityId = baseStats.id || statsObject.id || statsObject.entityId;
@@ -2988,7 +2752,6 @@ if (
   }
 }
 
-
 function syncEntityResourceCounters(entityId, stats, entityContext = null) {
   if (!entityId || !stats) return;
 
@@ -3009,7 +2772,6 @@ function syncEntityResourceCounters(entityId, stats, entityContext = null) {
   updateBonusLifeCounters(entity);
   updateMovementDisplay({ ...(entityContext || getLiveEntityForStatSync(entityId)), ...entity }, { animate: false });
 }
-
 
 export function syncDOMWithStats(oldStats = {}, newStats = {}, entityId, entityContext = null, options = {}) {
   if (!entityId) return;
@@ -3061,7 +2823,6 @@ export function syncDOMWithStats(oldStats = {}, newStats = {}, entityId, entityC
   return changedStats; // optionnel, mais pratique en debug
 }
 
-
 function ensureStatNodes(entiteId, key, rootEl) {
   // rootEl doit être un ELEMENT, pas document
   let container = rootEl;
@@ -3099,19 +2860,16 @@ function ensureStatNodes(entiteId, key, rootEl) {
   return { perm, prev };
 }
 
-
 function formatProgressionStatValue(v) {
   if (isObjStat(v)) return `${formatStatNumber(v.current ?? 0)} / ${formatStatNumber(v.max ?? 0)}`;
   return formatStatText(v);
 }
-
 
 export function isLevelUpNewStatsArea(container) {
   return !!container?.closest?.(
     ".level-up-section, .umbra-submenu.new.entity-stats-section"
   );
 }
-
 
 export function renderStatPair(entite, key, rootEl) {
   const { perm, prev } = ensureStatNodes(entite.id, key, rootEl);
@@ -3244,7 +3002,6 @@ if (key === "HP" || key === "armor" || key === "extraLife" || key === "charge") 
   }
 }
 
-
   // SPEED : la classe reflète la variation numérique brute.
   if (key === "speed") {
     const container = containerOf(perm);
@@ -3318,14 +3075,12 @@ if (key === "HP" || key === "armor" || key === "extraLife" || key === "charge") 
   }
 }
 
-
 export function renderAllStats(entite, rootEl) {
   const perm = getPermStats(entite);
   for (const key of Object.keys(perm)) {
     renderStatPair(entite, key, rootEl);
   }
 }
-
 
 function findEntityStatContainer(entityId, stat, root = document) {
   if (!entityId || !root?.querySelectorAll) return null;
@@ -3337,7 +3092,6 @@ function findEntityStatContainer(entityId, stat, root = document) {
     root.querySelectorAll(`.stat-container[data-entity-id="${escapedEntityId}"][data-stat]`)
   ).find(block => normalizeStatKey(block?.dataset?.stat) === statKey) || null;
 }
-
 
 function getPreviewNewStatsParent(entite, root = document) {
   if (!entite?.id) return null;
@@ -3352,7 +3106,6 @@ function getPreviewNewStatsParent(entite, root = document) {
     document.querySelector(".umbra-submenu.new.entity-stats-section")
   );
 }
-
 
 function configureSyncedStatContainer(block, stat, config) {
   if (!block || !config) return;
@@ -3373,7 +3126,6 @@ function configureSyncedStatContainer(block, stat, config) {
       el.dataset.hover = "true";
     });
 }
-
 
 function createPreviewStatBlock(parent, entite, stat, value, {
   forceNew = false,
@@ -3413,7 +3165,6 @@ function createPreviewStatBlock(parent, entite, stat, value, {
   renderStatPair(entite, displayStatKey, parent);
   return block;
 }
-
 
 function syncPreviewIntroducedRows(entite, total, root = document) {
   if (!entite?.id || !total) return;
@@ -3492,7 +3243,6 @@ function syncPreviewIntroducedRows(entite, total, root = document) {
   }
 }
 
-
 export function refreshActiveStatPreview(entite, rootEl = document, { recalculate = true } = {}) {
   if (!entite?.id || !entite?.stats) {
     return null;
@@ -3518,3 +3268,7 @@ export function refreshActiveStatPreview(entite, rootEl = document, { recalculat
 
   return total;
 }
+
+export { refreshEntityEffectViews, setEntityEffectView, removeEntityEffectView } from '../effectViews.js';
+
+export { clearEntityEffectViews } from '../effectViews.js';

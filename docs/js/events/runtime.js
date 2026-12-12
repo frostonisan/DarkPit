@@ -1,13 +1,19 @@
+import { setSurprisedSide } from "../combat/surprise.js";
+import { surprisedSide } from '../combat/surprise.js';
 import { updateHealthBar } from "../rendering/vitalFeedback.js";
 import { getOpenViewRoots } from '../ui/viewRoots.js';
-import { planEntityPlacements, commitEntityPlacements, hexCoordonne } from "../board/controller.js";
+import { commitEntityPlacements } from '../board/placement.js';
+import { hexCoordonne } from '../board/hexRegistry.js';
+import { planEntityPlacements } from '../board/occupancy.js';
 import {
   registerCombatState, setTimeout, clearTimeout, requestAnimationFrame, clockNow,
 } from "../combat/clock.js";
 
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
-import { playCachedGif, cachedResourceUrl } from "../data/loaderList.js";
-import { entites, entitesNestUp, RemoveEntite } from "../entities/runtime.js";
+import { playCachedGif } from '../data/loaderList.js';
+import { RemoveEntite } from '../entities/lifecycle.js';
+import { entitesNestUp } from '../entities/catalog.js';
+import { entites } from '../entities/battleRoster.js';
 import { isEntityAvailableInMode } from '../data/entityTemplates.js';
 import { createEntityIngame } from "../entities/spawn.js";
 import { createBattleElementInDOM, removeBattleElementFromDOM } from "../rendering/boardElements.js";
@@ -20,22 +26,15 @@ import {
 } from "../items/loot.js";
 import { battleLogs } from "../combat/journal.js";
 import { startGame } from "../app/state.js";
-import {
-  getCurrentLevel,
-  isAdminMode,
-  getOrCreateStageChest,
-  getStageChests,
-  getVisibleHexes,
-  loadFromLocalStorage,
-  loadPlayerInfo,
-  loadQuestState,
-  saveCurrentGameData,
-  saveToLocalStorage,
-  updateQuestState,
-} from "../storage/gameStorage.js";
+import { loadPlayerInfo, loadQuestState, updateQuestState } from '../storage/playerState.js';
+import { getOrCreateStageChest, getStageChests } from '../storage/lootStorage.js';
+import { getVisibleHexes, saveCurrentGameData } from '../storage/gameSession.js';
+import { getCurrentLevel } from '../storage/gameSession.js';
+import { isAdminMode } from '../storage/playerState.js';
+import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
 import { eventList, getEventDefinition as getListedEventDefinition } from "../data/eventList.js";
 import { closeDialogue as closeDialogueWindowRaw, renderDialogueScreen } from "../ui/dialogue.js";
-import { LifeandDeath } from "../combat/vitals.js";
+import { LifeandDeath } from '../combat/impactDispatch.js';
 import { PopUpDamages } from "../rendering/hud.js";
 
 import { saveEntityArmorState, saveEntityHPToStorage } from "../storage/entityStorage.js";
@@ -54,7 +53,7 @@ import { attackDetails } from "../data/attackList.js";
 import { attackEffects } from "../data/attackEffects.js";
 import { stats } from "../data/statsData.js";
 import { cinematicView, restoreParallaxViewAndControls } from "../ui/display.js";
-import { getBattleEntityElement } from "../entities/rules.js";
+import { getBattleEntityElement } from '../entities/identity.js';
 import { consumeEntityArmor, destroyEntityArmor } from "../items/armor.js";
 
 const runtimeAdapters = Object.create(null);
@@ -93,7 +92,7 @@ eventList.forEach(registerEventDefinition);
 let eventsInitialized = false;
 let activeLevelId = null;
 let transitionLocked = false;
-let surprisedSide = null;
+
 const pendingActionNodeResolutions = new Map();
 const CHOICE_RESOLUTION_FLOOR = 3;
 const CHOICE_RESOLUTION_POOL = 100 - (CHOICE_RESOLUTION_FLOOR * 3);
@@ -2198,7 +2197,6 @@ export function stopWanderingTheatre(entityOrOptions = {}) {
   };
 }
 
-
 /**
  * Masque visuellement le socle de l'hex réellement occupé par une entité.
  * Théâtre pur : aucune position ni donnée de combat n'est modifiée.
@@ -2263,22 +2261,11 @@ function ensureSurprisedStyle() {
 }
 
 /** Retourne le camp actuellement surpris, ou null. */
-export function getSurprisedSide() {
-  return surprisedSide;
-}
 
 /**
  * Libère le camp surpris uniquement si `side` correspond au camp attendu.
  * combat/loop.js utilise cette consommation atomique pour empêcher un double réveil.
  */
-export function releaseSurprisedSide(side) {
-  const normalizedSide = String(side || '').trim().toUpperCase();
-  if (normalizedSide !== surprisedSide) return null;
-
-  const releasedSide = surprisedSide;
-  surprisedSide = null;
-  return releasedSide;
-}
 
 /**
  * Déclenche une attaque surprise.
@@ -2297,11 +2284,11 @@ export function attackSurprise(sideOrOptions) {
   });
 
   if (!attackingSide) {
-    surprisedSide = null;
+    setSurprisedSide(null);
     return null;
   }
 
-  surprisedSide = attackingSide === 'A' ? 'B' : 'A';
+  setSurprisedSide(attackingSide === 'A' ? 'B' : 'A');
   ensureSurprisedStyle();
 
   entites
@@ -5445,7 +5432,6 @@ export async function eventEntitydamages(options = {}) {
   return { eventResults: aggregateDamagedEntityResults(results) };
 }
 
-
 const EVENT_ENTITY_ATTACK_DEFAULT_ANIMATION_DURATION = 650;
 const EVENT_ENTITY_ATTACK_PROJECTILE_TIMEOUT_GRACE = 800;
 
@@ -6188,7 +6174,6 @@ function removeEventEntityEverywhere(entity, side) {
   }
 }
 
-
 function normalizeDestroyedCorpseStageId(levelId = activeLevelId || getCurrentLevel()) {
   const explicit = levelId == null ? '' : String(levelId);
   if (explicit) return explicit;
@@ -6682,7 +6667,6 @@ function selectDestroyCorpseTargets(options, stageId) {
   return pool.slice(0, Math.min(requestedCount, pool.length));
 }
 
-
 function resolveDestroyCorpseAnimationElements(entity) {
   const entityId = String(entity?.id ?? '');
 
@@ -6902,7 +6886,6 @@ export async function destroyChest(options = {}) {
   };
 }
 
-
 /**
  * Détruit physiquement des cadavres présents sur le stage.
  *
@@ -7116,7 +7099,6 @@ export async function destroyCorpse(options = {}) {
     eventResults
   };
 }
-
 
 function captureEventEntity(entity, side, context = {}) {
   const registry = loadFromLocalStorage(EVENT_CAPTURE_REGISTRY_KEY, { captures: {} });
@@ -8735,4 +8717,6 @@ export async function initializeEvents({
   return restoreOrStartEvents({ levelId: activeLevelId });
 }
 
-registerCombatState('surprise', () => surprisedSide, saved => { surprisedSide = saved; if (saved) ensureSurprisedStyle(); });
+registerCombatState('surprise', () => surprisedSide, saved => { setSurprisedSide(saved); if (saved) ensureSurprisedStyle(); });
+
+export { getSurprisedSide, releaseSurprisedSide } from '../combat/surprise.js';

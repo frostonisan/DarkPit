@@ -16,10 +16,10 @@ const probes = {
   "/js/ui/statistics/details.js": [
     ['export function calculateStatsDisplay(statKey, entite, statValue, options = {}) {', 'displayStat', 'statKey'],
   ],
-  "/js/combat/statistics.js": [
+  "/js/entities/statProvenance.js": [
     ['export function getStatContributions(entity, stat, { resolveLabels = true, includePreview = false, includePlus = false } = {}) {', 'statContributions'],
   ],
-  "/js/entities/runtime.js": [
+  "/js/entities/statInputs.js": [
     ['export function getStatSystemInputs(entity, { preview = true, combat = true } = {}) {', 'statInputs'],
   ],
 };

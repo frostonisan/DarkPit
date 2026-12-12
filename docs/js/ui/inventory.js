@@ -3,10 +3,11 @@ import { buildEssenceInventoryHelperHTML, createItemCategoryIcon } from '../data
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
 import { getScoredItemQuality } from '../procedural/proc-bareme.js';
-import { loadFromLocalStorage, saveToLocalStorage, isAdminMode } from "../storage/gameStorage.js";
+import { isAdminMode } from '../storage/playerState.js';
+import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
 import { getCatalogSearchIdentifiers, isCatalogIdentifierQuery } from '../data/catalogIdentifiers.js';
-import { normalizeStatKey } from "../entities/rules.js";
-import { entites } from "../entities/runtime.js";
+import { normalizeStatKey } from '../entities/statModifiers.js';
+import { entites } from '../entities/battleRoster.js';
 import { readAttackDefinitionKey, ensureEntityAttackInstances } from "../combat/attackResolution.js";
 import {
   displayShopItems,
@@ -35,18 +36,12 @@ import { calculateItemPower } from '../items/items.js';
 import { glitterStuff } from '../biome/meteo.js';
 import { beginDragHelperCleanup, endDragHelperCleanup } from "./drag.js";
 import {
-  calculateEntityLinkedEssenceAvailability,
-  createEssenceSpriteHTML,
-  createLinkedEssenceHelperHTML,
-  createUniversalEssenceAmbianceHTML,
-  createUniversalEssenceHelperHTML,
-  getLinkedEssenceHelperClass,
-  getUniversalEssenceHelperClass,
-  getAttackEssenceSocketViewModel,
-  getEssenceItemDefinition,
-  loadUniversalEssenceItems,
-} from "../items/essences.js";
-import { getStageAccess, requireSafeMenuAccess } from "../app/state.js";
+  calculateEntityLinkedEssenceAvailability, createEssenceSpriteHTML, createLinkedEssenceHelperHTML,
+  createUniversalEssenceHelperHTML, getLinkedEssenceHelperClass, getUniversalEssenceHelperClass,
+  getAttackEssenceSocketViewModel, getEssenceItemDefinition, loadUniversalEssenceItems,
+} from '../items/essences.js';
+import { createUniversalEssenceAmbianceHTML } from '../data/helpers.js';
+import { getStageAccess, requireSafeMenuAccess } from '../app/stageAccess.js';
 import { statsByKey } from "./statistics/helpers.js";
 import {
   toggleWindowInMenuMap,
@@ -59,11 +54,7 @@ import {
 } from "./navigation.js";
 import { getInventoryAttackKeyCandidates } from "./attacks.js";
 
-// Resolve navigation only on an explicit jump: the Codex also embeds this view.
-async function openInventoryEntityCodexTarget(target) {
-    const codex = await import('./codex/index.js');
-    return codex.openInventoryEntityCodexTarget(target);
-}
+import { openInventoryEntityCodexTarget } from "./navigation.js";
 
 function createBattleSatchelView(combat = false) {
     const bag = document.createElement('section');

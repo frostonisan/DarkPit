@@ -1,27 +1,23 @@
-import { ensureMovementState } from "../board/deployment.js";
-import { updateMovementDisplay } from "../rendering/hud.js";
+import { ensureMovementState } from '../combat/movementCharges.js';
+import { updateMovementDisplay } from '../rendering/movementCounter.js';
 import { updateHealthBar, updateBonusLifeCounters } from "../rendering/vitalFeedback.js";
+import { removeCombatVisualAfter } from '../combat/clock.js';
 import {
-  removeCombatVisualAfter, setTimeout,
-} from "../combat/clock.js";
-import {
-  itemSaveEntityHPToStorage,
-  recordEntityCombatAmount,
-  recordEntityHealingReceived,
-  recordEntityDamageReceived,
-  saveEntireEntityToStorage,
-  saveEntityMovementState,
-  saveEntityfadedLifeToStorage,
-} from "../storage/entityStorage.js";
+  itemSaveEntityHPToStorage, saveEntireEntityToStorage, saveEntityMovementState, saveEntityfadedLifeToStorage,
+} from '../storage/entityStorage.js';
+import { recordEntityCombatAmount, recordEntityHealingReceived, recordEntityDamageReceived } from '../storage/combatLedger.js';
 import { itemEffects } from './itemEffects.js';
-import { showHealingFeedback, toggleEffectClass, rez } from "../combat/effects.js";
-import { LifeandDeath } from "../combat/vitals.js";
+import { showHealingFeedback } from '../rendering/effectFeedback.js';
+import { toggleEffectClass, rez } from '../combat/effects.js';
+import { LifeandDeath } from '../combat/impactDispatch.js';
 import { addMovementCharges, addFadedLife } from './resourceStocks.js';
-import { getStageAccess, refreshStageAccess } from "../app/state.js";
-import { calculateResistances, recomputeEntityStats } from "../entities/runtime.js";
+import { getStageAccess, refreshStageAccess } from '../app/stageAccess.js';
+import { calculateResistances } from '../combat/resistance.js';
+import { recomputeEntityStats } from '../entities/model.js';
 import { getPermanentStatGrant } from './permanentItems.js';
-import { loadFromLocalStorage } from "../storage/gameStorage.js";
-import { showGamePopupMessage, showStatGainFeedback } from "../ui/display.js";
+import { loadFromLocalStorage } from '../storage/valueStorage.js';
+import { showStatGainFeedback } from '../rendering/statFeedback.js';
+import { showGamePopupMessage } from '../ui/popups.js';
 import { syncDOMWithStats } from "../ui/statistics/components.js";
 import { showCodexItemFeedback } from '../rendering/codexFeedback.js';
 import { PopUpDamages } from '../rendering/hud.js';
@@ -324,7 +320,6 @@ export function playItemEffectVFX(target, effet) {
 
     removeCombatVisualAfter(vfx, duration);
 }
-
 
 export function itemHeal(target, effect, item, onComplete, { step, feedback } = {}) {
     if (!target?.stats?.HP) {

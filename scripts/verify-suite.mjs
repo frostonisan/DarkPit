@@ -11,7 +11,7 @@ if (options.size > 1) throw new Error('Choose one of --node, --browser or --perf
 const selection = process.argv.slice(2).filter(arg => !arg.startsWith('--'));
 const directory = resolve(process.env.VERIFY_OUTPUT || `outputs/validation-${new Date().toISOString().replace(/[:.]/g, '-')}`);
 await mkdir(directory, { recursive: true });
-const tools = new Set(['verify-suite.mjs', 'verify-project.mjs', 'verify-assets.mjs', 'verify-test-imports.mjs']);
+const tools = new Set(['verify-suite.mjs', 'verify-project.mjs', 'verify-assets.mjs', 'verify-test-imports.mjs', 'verify-module-graph.mjs']);
 const candidates = (await readdir('scripts')).filter(name =>
   (/^verify-.*\.mjs$/.test(name) && !tools.has(name)) || name === 'index-11.test.cjs').sort();
 const browserTests = new Set();

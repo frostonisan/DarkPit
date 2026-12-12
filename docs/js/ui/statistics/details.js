@@ -1,70 +1,77 @@
 // Read-only stat details and HTML helpers. Formula results come from the calculation owners.
 import { buildStatHelperContent } from "../../data/helpers.js";
-import {
-  calculateStatSources, getStatSystemResult, buildStatSystemModel, getStatSystemSourceTotals,
-  getDirectingStatResult, describeStatPointLimit, withStatDisplayReads
-} from "../../entities/statSystem.js";
+import { buildStatSystemModel, getStatSystemSourceTotals } from '../../entities/statSystem.js';
+import { withStatReadSnapshot as withStatDisplayReads } from '../../entities/statReadContext.js';
+import { getStatSystemResult, getDirectingStatResult } from '../../entities/statRead.js';
+import { calculateStatSources, describeStatPointLimit } from '../../entities/statFormula.js';
 import { stats } from "../../data/statsData.js";
 import { getStatEffectMaximum, balanceData, roundBalance } from "../../data/balanceData.js";
 import { isUmbraRestricted } from "../../procedural/proc-bareme.js";
+import { calculatePenetrationPercent, calculateResistanceReductionPercent, calculateResistanceBreak } from '../../combat/resistance.js';
+import { getSafe } from '../../entities/statAccess.js';
+import { normalizeStatKey, getDisplayStatKey } from '../../entities/statModifiers.js';
+import { getAttackNatureRules, getAttackResolutionFlags } from '../../combat/attackNature.js';
+import { calculateVitalityBonus, BaseDayHpRegen, getMovementWeightMalus, getStatBeforeGeneration } from '../../entities/statSummary.js';
+import { calculateVelocityReduction, calculateWeaponMasteryCharge } from '../../entities/model.js';
+import { calculateLvlMaxBonus } from '../../entities/levelRules.js';
+import { calculateRobustnessArmorDetails } from '../../items/armor.js';
+import { getStatSystemInputs, getWeaponOrfevrePreviewActivePercent } from '../../entities/statInputs.js';
+import { calculateDodgePercent, calculatePrecisionPercent, calculateAstralityPercent } from '../../entities/statMath.js';
+import { calculateHypercognitionEssenceCount } from '../../entities/statMath.js';
 import {
-  getSafe, normalizeStatKey, getDisplayStatKey, calculatePenetrationPercent,
-  calculateResistanceReductionPercent, calculateResistanceBreak
-} from "../../entities/rules.js";
-import { getAttackNatureRules, getAttackResolutionFlags } from "../../combat/attackResolution.js";
-import {
-  calculateVitalityBonus, calculateVelocityReduction, calculateDodgePercent, calculatePrecisionPercent,
-  calculateAstralityPercent, calculateRobustnessArmorDetails, getBloodThirstyPercent,
-  calculateHastePercent, calculateLvlMaxBonus, calculateTranscendenceExtraLife, BaseDayHpRegen,
-  calculateWeaponMasteryCharge, getMovementWeightMalus, getStatBeforeGeneration, getStatSystemInputs,
-  getWeaponOrfevrePreviewActivePercent
-} from "../../entities/runtime.js";
-import { calculateHypercognitionEssenceCount } from "../../items/essenceInventory.js";
-import { astralCooldownRemaining, transcendentalCooldownRemaining, indestructibilityCooldownRemaining, esoterismCooldownRemaining } from "../../combat/effects.js";
+  astralCooldownRemaining, transcendentalCooldownRemaining, indestructibilityCooldownRemaining,
+  esoterismCooldownRemaining,
+} from '../../combat/passiveState.js';
 import { getEquipmentResourceCurrent, getEquipmentResourceMax } from "../../items/resourceStocks.js";
+import { calculateCognitiveEssenceCount as calculateHypercognitionEssences } from '../../items/essenceInventory.js';
 import {
-  hasteResult, getStatContributions, getStatInputProvenance, getAttackPurity, ATTACK_TIME_REDUC_CAP, calculateTotalDodgeBonus,
-  calculateIndestructibilityPercentFromEntity, caluclateIndestructibilityStrengthReduction, caluclateIndestructibilityReduction, caluclateIndestructibilityReductionTotal,
-  calculateHpBattleRegenStrengthRatio, calculateHpBattleRegenIndestructibilityRatio, calculateHpBattleRegenBase, calculateHpBattleRegenPercent,
-  calculateHpBattleRegenAmount, esoterismResult,
-  transcendenceConsoProtection, calculateTranscendenceConsoProtectionTotal, calculateTranscendenceUmbraProtection,
-  transcendenceConsoIntel, calculateTranscendentalCooldown, bloodFuryExecutionResult, calculateBloodThirstyPercent,
-  calculateBloodFuryExecutionPercent,
-  calculateBloodFuryTargetThreshold, calculateExecutionDamage,
-  ambidextryResult, transpiercingAgiRatio, transpiercingTotal,
-  criticalResult, calculateCritAgiChanceBonus, calculateCritRatioBonus, calculateCritAgiRatioBonus,
-  resilienceResult, calculateResilienceStrengthCritBonus, calculateResilienceCritTotalBonus, calculateResilienceAlterationBonus,
-  calculateResilienceIntelligenceAlterBonus, calculateResilienceAlterationTotalBonus, calculateResilienceCancelBonus, calculateResilienceStrengthCancelBonus,
-  calculateResilienceTotalCancelBonus, calculateHindranceResistance, round1, calculateRangeRatio,
-  calculateStrength, calculateAgility, calculateHasteIntelRatio, calculateHasteCDReduc,
-  calculateHasteRecupReduc, calculateHastePrepReduc, calculateHasteExecReduc, calculateHasteProjectilSpeed,
-  getFinalAttackCooldownReduc, getFinalAttackPreparationReduc, getFinalAttackExecutionReduc, getFinalAttackRecoveryReduc,
-  getFinalAttackProjectileSpeed, calculateProjectilSpeedPercent, calculateIntelligence, toNumber,
-  clampPercent, getHastePoints, applyReducToMs, getEffectiveAttackTimings,
-  calculateExtraLifeResurrect, astralityResult, calculateIntelAstralityRatio, calculateAstralityTotal,
-  calculateAstralCooldown, calculateAstralReturn, calculateAstralBody, calculateHypercognitionRatio,
-  calculateHypercognitionBonus, calculateHypercognitionEssences, calculateCognitiveExplosionTotal, calculateMagicalTotal,
-  calculateLvlMaxBaseEntite, calculateLvlMaxEntiteWithWill, calculatewillAwakeBonus,
-  baseBrokenSpellChance, intelBrokenSpellChance,
-  calculateBrokenSpellChance, baseBrokenSpellDamage, intelBrokenSpellBaseDamage, magicalBrokenSpellDamage,
-  calculateBrokenSpellDamage, calculateExecStrengthRatio, calculateMeleeExecBonus, totalMeleeExecReduction,
-  calculatePiercingRecupBonus, calculateTranspiercingRecupBonus, calculatePiercingRecupAgiRatio, calculateTranspiercingRecupAgiRatio,
-  totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi, getGeneratedUmbraStatDetail, getGeneratedUmbraTargetDetail,
-  brutalityPercantBonus, brutalityBonus, brutalityPhysicalPowerBonus, brutalityTotalBonus,
-  psionicPercantBonus, psionicBonus, psionicPMBonus, psionicTotalBonus,
-  mysticismResult,
-  vivaciteResult, equilibreResult, imposingPresenceResult, calculateEquilibreBaseAggroReduction, calculateEquilibreIntelAggroReduction,
-  calculateEquilibreAggroReduction, calculateEquilibreBaseInvisibleDetection, calculateEquilibreAgiInvisibleDetection, calculateEquilibreInvisibleDetection,
-  calculateEquilibreBaseBalancedAttackChance, calculateEquilibreIntelBalancedAttackChance, calculateEquilibreAttackChance, calculateOccultismBaseInvisibilityChance, occultismResult,
-  calculateOccultismAgiInvisibilityChance, calculateOccultismInvisibilityChance, calculateOccultismBaseTargetableChance, calculateOccultismAgiTargetableChance,
-  calculateOccultismTargetableChance, calculateOccultismBaseDodgeBonus, calculateOccultismAgiDodgeBonus, calculateOccultismDodgeBonus,
-  calculateOccultismBaseCritChanceBonus, calculateOccultismAgiCritChanceBonus, calculateOccultismCritChanceBonus, calculateOccultismShadowFragilityPercent,
-  calculateOccultismPreparationSpeedDebuff, calculateOccultismTargetableChanceDisplay, getMovementValue, getMovementAgilityValue,
-  calculateMovementMaxCharges, calculateMovementStartingChargeDetails, calculateMovementStartingChargePercent, calculateMovementStartingCharges, calculateShiftDailyStartingChargeDetails,
-  calculateMovementMarathonChance, calculateMovementTrailerChance, calculateWeaponOrfevreWeaponMastery, calculateWeaponOrfevreStrength,
-  calculateWeaponOrfevreBonus, calculateWeaponMasteryTotalTrophyChance, calculateWeaponMasteryTrophyChance, calculateWeaponMasteryTrophyStrengthBonus,
-  calculateChargeEquipmentSlots, weaponMasteryChargeStrenghtRatioBonus, calculateWeaponMasteryTotalChargeBonus
-} from "../../combat/statistics.js";
+  getAttackPurity, ATTACK_TIME_REDUC_CAP, calculateTotalDodgeBonus, calculateHpBattleRegenBase,
+  calculateHpBattleRegenPercent, esoterismResult, transcendenceConsoProtection,
+  calculateTranscendenceConsoProtectionTotal, calculateTranscendenceUmbraProtection, transcendenceConsoIntel,
+  calculateTranscendentalCooldown, bloodFuryExecutionResult, calculateBloodThirstyPercent,
+  calculateBloodFuryExecutionPercent, calculateBloodFuryTargetThreshold, calculateExecutionDamage,
+  ambidextryResult, transpiercingAgiRatio, transpiercingTotal, criticalResult, calculateCritAgiChanceBonus,
+  calculateCritRatioBonus, calculateCritAgiRatioBonus, resilienceResult, calculateResilienceStrengthCritBonus,
+  calculateResilienceCritTotalBonus, calculateResilienceAlterationBonus,
+  calculateResilienceIntelligenceAlterBonus, calculateResilienceAlterationTotalBonus,
+  calculateResilienceCancelBonus, calculateResilienceStrengthCancelBonus, calculateResilienceTotalCancelBonus,
+  calculateHindranceResistance, round1, calculateRangeRatio, calculateHasteIntelRatio,
+  getFinalAttackCooldownReduc, getFinalAttackPreparationReduc, getFinalAttackExecutionReduc,
+  getFinalAttackRecoveryReduc, getFinalAttackProjectileSpeed, calculateProjectilSpeedPercent, clampPercent,
+  applyReducToMs, getEffectiveAttackTimings, calculateExtraLifeResurrect, astralityResult,
+  calculateIntelAstralityRatio, calculateAstralityTotal, calculateAstralCooldown, calculateAstralReturn,
+  calculateAstralBody, calculateHypercognitionRatio, calculateHypercognitionBonus,
+  calculateCognitiveExplosionTotal, calculateMagicalTotal, calculatewillAwakeBonus, baseBrokenSpellChance,
+  intelBrokenSpellChance, calculateBrokenSpellChance, baseBrokenSpellDamage, intelBrokenSpellBaseDamage,
+  magicalBrokenSpellDamage, calculateBrokenSpellDamage, calculateExecStrengthRatio, calculateMeleeExecBonus,
+  totalMeleeExecReduction, calculatePiercingRecupBonus, calculateTranspiercingRecupBonus,
+  calculatePiercingRecupAgiRatio, calculateTranspiercingRecupAgiRatio, totalPiercingRecupReductionWithAgi,
+  totalTranspiercingRecupReductionWithAgi, getGeneratedUmbraStatDetail, getGeneratedUmbraTargetDetail,
+  brutalityPercantBonus, brutalityBonus, brutalityPhysicalPowerBonus, brutalityTotalBonus, psionicPercantBonus,
+  psionicBonus, psionicPMBonus, psionicTotalBonus, mysticismResult, vivaciteResult, equilibreResult,
+  imposingPresenceResult, calculateEquilibreBaseAggroReduction, calculateEquilibreIntelAggroReduction,
+  calculateEquilibreAggroReduction, calculateEquilibreBaseInvisibleDetection,
+  calculateEquilibreAgiInvisibleDetection, calculateEquilibreInvisibleDetection,
+  calculateEquilibreBaseBalancedAttackChance, calculateEquilibreIntelBalancedAttackChance,
+  calculateEquilibreAttackChance, occultismResult, calculateOccultismShadowFragilityPercent,
+  calculateOccultismPreparationSpeedDebuff, calculateWeaponOrfevreBonus,
+  calculateWeaponMasteryTotalTrophyChance, calculateChargeEquipmentSlots,
+  calculateWeaponMasteryTotalChargeBonus,
+} from '../../combat/statCalculations.js';
+import {
+  hasteResult, calculateHpBattleRegenStrengthRatio, calculateHpBattleRegenIndestructibilityRatio,
+  calculateHasteCDReduc, calculateHasteRecupReduc, calculateHastePrepReduc, calculateHasteExecReduc,
+  calculateHasteProjectilSpeed, toNumber, getHastePoints, calculateLvlMaxBaseEntite,
+  calculateLvlMaxEntiteWithWill, calculateWeaponOrfevreWeaponMastery, calculateWeaponOrfevreStrength,
+  calculateWeaponMasteryTrophyChance, calculateWeaponMasteryTrophyStrengthBonus,
+  weaponMasteryChargeStrenghtRatioBonus,
+} from '../../entities/derivedStats.js';
+import { getStatContributions, getStatInputProvenance } from '../../entities/statProvenance.js';
+import {
+  getMovementValue, calculateMovementMaxCharges, calculateMovementStartingChargeDetails,
+  calculateMovementStartingCharges, calculateShiftDailyStartingChargeDetails, calculateMovementMarathonChance,
+  calculateMovementTrailerChance,
+} from '../../entities/movementRules.js';
 
 function buildDisplayedStatModel(system, entity) {
   const model = buildStatSystemModel(system, entity);
@@ -1147,7 +1154,6 @@ if (statKey === "rangeAttackTranspiercing" || statKey === "transpiercingPower") 
   result.calculateRangeRatioBase = balanceData.range.ratio.basePercent;
   result.calculateRangeRatioTotal = calculateRangeRatio(entite);
 
-
   result.transpiercingDamageBonus = transpiercingAgiRatio(entite);
   result.transpiercingPowerPiercing = Math.max(0, Number(getSafe(entite, "piercingDamage", 0)) || 0);
   result.transpiercingPowerAgility = Math.max(0, Number(getSafe(entite, "agility", 0)) || 0);
@@ -1199,8 +1205,6 @@ if (statKey === "rangeAttackMagical") {
   result.intelBrokenSpellBaseDamageReduc = intelBrokenSpellBaseDamage(entite);
   result.magicalBrokenSpellDamageBonus = magicalBrokenSpellDamage(entite);
   result.brokenSpellDamageTotal = calculateBrokenSpellDamage(entite);
-
-
 
 }
 if (statKey === "rangeAttackHybridal") {
@@ -1960,7 +1964,6 @@ function buildUmbraHelperCalculations(statKey, entite, statValue, result) {
   const logistic = (x, steepness, midpoint) => [
     constant(1), '/', '(', constant(1), '+', 'exp(', '-', constant(steepness), '*', '(', x, '-', constant(midpoint), ')', ')', ')',
   ];
-
 
   if (result.generatedUmbraSource && statKey !== 'vivacite') {
     const detail = result.generatedUmbraSource;

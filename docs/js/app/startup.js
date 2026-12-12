@@ -1,28 +1,16 @@
 // Game startup. UI construction lives in the themed modules below.
 import "../debug/logger.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
-import {
-  loadFromLocalStorage,
-  saveToLocalStorage,
-  getOrCreateGameID,
-  loadCurrentGameData,
-  saveCurrentGameData,
-  setCurrentLevel,
-} from "../storage/gameStorage.js";
-import { migrateEntityAcquisitions } from "../entities/runtime.js";
+import { loadCurrentGameData, saveCurrentGameData } from '../storage/gameSession.js';
+import { getOrCreateGameID, setCurrentLevel } from '../storage/gameSession.js';
+import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
+import { migrateEntityAcquisitions } from '../entities/acquisitions.js';
 import { AdminButtons } from "../debug/admin.js";
 import { launchCurrentLevelFromStorage, initializeWorldMapInterface } from "./worldMap.js";
 import { sanitizeItemId } from "../items/itemManager.js";
-import {
-  detectPageReload,
-  markPageLoaded,
-  createGameContainer,
-  getOrCreateWorldMapID,
-  GameUi,
-  initializeArmyConfig,
-  triggerAnimation,
-  initializePlayerMenus,
-} from "../ui/application.js";
+import { createGameContainer, GameUi, triggerAnimation, initializePlayerMenus } from '../ui/application.js';
+import { initializeArmyConfig } from '../ui/armySetup.js';
+import { detectPageReload, markPageLoaded, getOrCreateWorldMapID } from '../storage/gameSession.js';
 
 import { initializeAttackInterface } from "../ui/attacks.js";
 import { initializeCodex } from "../ui/codex/index.js";

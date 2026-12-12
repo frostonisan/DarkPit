@@ -1,6 +1,6 @@
 import { beginPreparationBar, updatePreparationBar, finishPreparationBar } from "../rendering/timers.js";
 import { advanceCombatTimerState } from "./timerState.js";
-import { withStatReadSnapshot } from "../entities/statSystem.js";
+import { withStatReadSnapshot } from '../entities/statReadContext.js';
 import { updateBonusLifeCounters, updateHealthBar } from "../rendering/vitalFeedback.js";
 import { DAMAGE_SOURCE_KEYS, buildScaledDamageSources } from './damageRules.js';
 import { cloneCombatSnapshot } from './snapshot.js';
@@ -24,39 +24,38 @@ import {
 } from "./clock.js";
 import { combatNow, combatDelay, scheduleCombatImpactTask, cancelCombatTask } from "./timeline.js";
 
+import { splitDodgeDamageSources, awardAttackMastery, startAttackCooldown } from './attackResolution.js';
+import { getAttackResolutionFlags, normArr } from './attackNature.js';
 import {
-  getAttackResolutionFlags, splitDodgeDamageSources, normArr, awardAttackMastery,
-  startAttackCooldown
-} from "./attackResolution.js";
+  attemptAttackerDamages, attemptDodge, attemptInvisibleTargetAccuracy, rollAttackCritical,
+  attemptRangeBrokenSpell, attemptMeleeBrokenSpell, attemptMeleeExecBonus, attemptMysticismTrance,
+  attemptEquilibreAttack, attemptOccultismInvisibility, clearOccultismInvisibleState,
+  applyOccultismExitCritBoost, shouldApplyForcedInvisibleTargetAccuracy,
+} from './statistics.js';
 import {
-  createAttackStatView, attemptAttackerDamages, attemptDodge, attemptInvisibleTargetAccuracy, rollAttackCritical,
-  calculateAmbidextryTotalChance, calculateAmbidextryDamageBonus, getFinalAttackCooldownReduc, getFinalAttackPreparationReduc,
-  getFinalAttackExecutionReduc, getFinalAttackRecoveryReduc, getFinalAttackProjectileSpeed, clampPercent,
-  getHastePoints, applyReducToMs, combineAttackExecutionReduction, attemptRangeBrokenSpell, attemptMeleeBrokenSpell,
-  attemptMeleeExecBonus, attemptMysticismTrance, attemptEquilibreAttack, attemptOccultismInvisibility,
-  clearOccultismInvisibleState, calculateOccultismPreparationSpeedDebuff, applyOccultismExitCritBoost, shouldApplyForcedInvisibleTargetAccuracy,
-  totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi
-} from "./statistics.js";
+  createAttackStatView, calculateAmbidextryTotalChance, calculateAmbidextryDamageBonus,
+  getFinalAttackCooldownReduc, getFinalAttackPreparationReduc, getFinalAttackExecutionReduc,
+  getFinalAttackRecoveryReduc, getFinalAttackProjectileSpeed, clampPercent, applyReducToMs,
+  combineAttackExecutionReduction, calculateOccultismPreparationSpeedDebuff,
+  totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi,
+} from './statCalculations.js';
+import { getHastePoints } from '../entities/derivedStats.js';
 import { AmbidextryVFX } from '../rendering/damageFeedback.js';
-import { recordEntityCombatProc, recordEntityDefenseHp } from "../storage/entityStorage.js";
-import { OrderEntity, checkGameOver, isBattleFinished } from "../app/state.js";
-import { entites } from "../entities/runtime.js";
+import { recordEntityCombatProc, recordEntityDefenseHp } from '../storage/combatLedger.js';
+import { checkGameOver } from './battleState.js';
+import { OrderEntity } from './orderState.js';
+import { isBattleFinished } from './battleState.js';
+import { entites } from '../entities/battleRoster.js';
 import { updateTimerDisplay } from "../rendering/hud.js";
-import {
-  runEntityRecovery, LifeandDeath, applyDamage, applyDamageToDead, applyDamageToHex,
-  estimateCancelledAttackHp,
-} from "./vitals.js";
-import { updateTargetStatut } from "./loop.js";
+import { LifeandDeath, applyDamage, applyDamageToDead, applyDamageToHex, estimateCancelledAttackHp } from './vitals.js';
+import { runEntityRecovery } from './phases.js';
+import { updateTargetStatut } from './targeting.js';
 import { animatePreparation, mysticismBoostedAttackAnimation, mysticismAttackGif } from "../rendering/animations.js";
 
-import { EffectMessage } from "./effects.js";
+import { EffectMessage } from '../rendering/effectFeedback.js';
 import { battleLogs } from "./journal.js";
 
-import { isLord } from "../entities/rules.js";
-
-// Attack preparation, execution and recovery.
-
-
+import { isLord } from '../entities/identity.js';
 
 // =========================
 // HASTE TIMINGS BUILDER

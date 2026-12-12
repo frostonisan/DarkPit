@@ -1,10 +1,10 @@
 import { combatData, combatReference, combatTarget } from "./clock.js";
 import { hasPendingCombatDeath } from "./timeline.js";
-import { getAttackResolutionFlags } from "./attackResolution.js";
-import { createAttackStatView, getRangePenaltyDetails } from "./statistics.js";
+import { getAttackResolutionFlags } from './attackNature.js';
+import { createAttackStatView, getRangePenaltyDetails } from './statCalculations.js';
 import { getControlState, getCombatSide } from "./control.js";
-import { getEntityManualMovementVersion, recordEntityCombatAmount } from "../storage/entityStorage.js";
-import { entites } from "../entities/runtime.js";
+import { getEntityManualMovementVersion, recordEntityCombatAmount } from '../storage/combatLedger.js';
+import { entites } from '../entities/battleRoster.js';
 import { isHexTarget, getEntityHex, getHexEntity } from '../board/targets.js';
 import { isAttackEntityAlive } from './targeting.js';
 import { cloneCombatSnapshot } from './snapshot.js';

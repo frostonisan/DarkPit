@@ -76,7 +76,7 @@ try {
       eq(e._combatAction.preparationRecoils[2].percent,30,'Forced effect retains its explicit recoil');
       eq(rolls,0,'Movement is a mechanic: no alteration cancellation or random proc');
       C.freezeCombatClock();const at=C.clockNow();
-      Anim.notifyProjectileTargetMoved(e,null,'player');
+      (await import('/js/combat/movement.js')).notifyCombatantMoved(e,null,'player');
       const saved=C.combatData(e._combatAction);
       eq(saved.preparationRecoils.at(-1).percent,expected,'Paused recoil persists with full precision');
       eq(saved.preparationRecoils.at(-1).at,at,'Paused recoil uses frozen combat time');

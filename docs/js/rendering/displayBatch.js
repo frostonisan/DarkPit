@@ -1,4 +1,4 @@
-import { gameStarted } from '../app/state.js';
+import { gameStarted } from '../combat/battleState.js';
 import { isCombatPaused } from '../combat/clock.js';
 
 // Only replaceable presentation values enter this queue. Impacts, sounds,

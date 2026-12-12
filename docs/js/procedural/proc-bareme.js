@@ -1,6 +1,6 @@
 import { POWER_HELPER_LABELS, buildPowerUncertaintyHelper, buildPowerBreakdownHelper } from '../data/helpers.js';
 import { stats as definitions } from '../data/statsData.js';
-import { balanceData } from '../data/balanceData.js';
+
 import { POWER_BAREME } from '../data/powerBareme.js';
 export { POWER_BAREME };
 
@@ -643,8 +643,6 @@ export function groupPowerByCategory(details = []) {
   for (const key of Object.keys(totals)) totals[key] = roundPower(totals[key]);
   return totals;
 }
-
-
 
 export function describePowerUncertainty(rates) {
   return buildPowerUncertaintyHelper(rates, { roundPower });

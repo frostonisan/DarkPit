@@ -478,6 +478,7 @@ try {
     const Admin = await import("/js/debug/admin.js");
     const E = await import("/js/entities/runtime.js");
     const S = await import("/js/storage/gameStorage.js");
+    const inspectionViews1 = await import('/js/ui/entityInspection.js');
     const C = await import("/js/rendering/entities.js");
     const Attack = await import("/js/combat/attacks.js");
     const reports = [];
@@ -499,8 +500,8 @@ try {
     const enemyBox = C.createEntiteInDOM(enemy).element;
     document.getElementById('hex_1').append(firstBox);
     document.getElementById('hex_2').append(enemyBox);
-    C.createHeadUpInDom(entity.id);
-    C.createEntiteScanInDOM(entity.id);
+    inspectionViews1.createHeadUpInDom(entity.id);
+    inspectionViews1.createEntiteScanInDOM(entity.id);
     Admin.initializeAdminLevel(E.entitesNestUp);
     firstBox.click();
     await wait();
@@ -563,7 +564,8 @@ try {
   for (const width of [1280, 390]) {
     await adminPage.setViewportSize({ width, height: 844 });
     const soulReports = await adminPage.evaluate(async () => {
-      const C = await import("/js/rendering/entities.js");
+      const inspectionViews2 = await import('/js/ui/entityInspection.js');
+    const C = await import("/js/rendering/entities.js");
       const reports = [];
       const check = (value, label) => { if (!value) throw Error(label); reports.push(label); };
       const settle = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -584,7 +586,7 @@ try {
           'Admin reset remains visible in its Soul container');
       };
       const openSoul = async () => {
-        C.createEntiteScanInDOM(id);
+        inspectionViews2.createEntiteScanInDOM(id);
         await settle();
         const scanButton = document.getElementById(`adminSoulScan_${id}`);
         check(!!scanButton, 'Admin scan exposes the Soul action');

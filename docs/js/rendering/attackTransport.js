@@ -1,5 +1,5 @@
 import { animationProjectile, animationMelee, getMeleeFlightVisual } from "./animations.js";
-import { normArr } from "../combat/attackResolution.js";
+import { normArr } from '../combat/attackNature.js';
 import { attackEffects } from '../data/attackEffects.js';
 
 function getProjectileEffectClasses(attack = {}) {

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.96.0-dev — 12 décembre 2026
+## Version actuelle : 0.96.1-dev — 12 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,22 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Dépendances des modules — 0.96.1-dev — 12 décembre 2026
+
+Les calculs de statistiques, les états du combat, la persistance et les composants
+d'affichage ont des propriétaires distincts. Les consommateurs importent leurs
+fonctions directement auprès de ces propriétaires. Les appels réciproques du
+combat passent par des fonctions raccordées à l'initialisation, en conservant
+un seul résolveur de dégâts et un seul ordonnanceur de tours.
+
+Le vérificateur rejette les cycles d'imports, y compris les réexports et les
+imports différés littéraux, ainsi que les écritures sur une variable importée.
+Le dossier `entities/` reste l'unique domaine des modèles d'entités ; le plateau,
+le rendu et les interfaces gardent leurs propres responsabilités.
+Voir [les frontières des modules](docs/MODULES.md). Cette réorganisation n'ajoute
+ni dépendance npm, ni boucle permanente, ni nouveau cache de combat ; elle ne
+constitue pas à elle seule une promesse de gain de FPS.
 
 ### Catalogue et Codex — 0.96.0-dev — 12 décembre 2026
 

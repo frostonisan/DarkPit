@@ -1,9 +1,15 @@
+import { configureStageNavigation } from "./stages.js";
 import { gameStorage as localStorage, beginAdminSession } from "../storage/sessionStorage.js";
 import { buildLevelHelper } from "../data/helpers.js";
-import { isAdminMode, saveStageConfig, loadFromLocalStorage, saveToLocalStorage, getOrCreateGameData,getOrCreateGameID, setCurrentLevel, getStageChests, getOrCreateStageChest, stageHasRewardChest } from "../storage/gameStorage.js";
+import { getStageChests, getOrCreateStageChest, stageHasRewardChest } from '../storage/lootStorage.js';
+import { saveStageConfig, getOrCreateGameData } from '../storage/gameSession.js';
+import { getOrCreateGameID, setCurrentLevel } from '../storage/gameSession.js';
+import { isAdminMode } from '../storage/playerState.js';
+import { loadFromLocalStorage } from '../storage/valueStorage.js';
 import { PlayerArmyCodex } from "../ui/codex/index.js";
 import { createArmyPowerSummary } from "../ui/statistics/components.js";
-import { generateUniqueID, entitesNestUp } from "../entities/runtime.js";
+import { entitesNestUp } from '../entities/catalog.js';
+import { generateUniqueID } from '../storage/identifiers.js';
 import { launchLevel, createQuitButton } from "./stages.js";
 import { cleanupAdminLevel, initializeAdminLevel } from "../debug/admin.js";
 
@@ -35,7 +41,6 @@ function syncStageSurpriseAttack(stageId, surpriseAttack) {
 
     localStorage.setItem('GameStages', JSON.stringify(gameStages));
 }
-
 
 function dispatchPersistentStageChests(stageId) {
     const persistentChests = getStageChests(stageId, {
@@ -257,8 +262,6 @@ function createStageButtonDOM(stage, container, storageId) {
     container.appendChild(stageDiv);
 }
 
-
-
 export function initializeTooltips() {
     document.querySelectorAll('.LevelButton').forEach(button => {
         const levelButton = button.querySelector('.level-button');
@@ -301,7 +304,6 @@ export function initializeTooltips() {
         });
     });
 }
-
 
 function generateStageButtons(StageData, type) {
     const container = document.getElementById('game-windows');
@@ -406,7 +408,6 @@ ScriptedStagesData.forEach((stage, index) => {
     syncStageSurpriseAttack(storageId, stage.surpriseAttack);
     createStageButtonDOM(stage, container, storageId);
 });
-
 
     // Randomized
     RandomizedStagesData.forEach((stage, index) => {
@@ -628,8 +629,6 @@ export function applyLevelStatusClasses() {
     });
 }
 
-
-
 // Called by the bootstrap after the game shell and pause restoration are ready.
 export function initializeWorldMapInterface() {
 	determineAndGenerateButtons();
@@ -643,3 +642,5 @@ export function initializeWorldMapInterface() {
         displayElement.textContent = `ID de la partie : ${gameId}`;
     }
 }
+
+configureStageNavigation(rebuildWorldMapLevelButtons);

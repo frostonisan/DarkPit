@@ -1,43 +1,41 @@
-import { getStatSystemResult } from "../../entities/statSystem.js";
+import { updateCurrentAttackDisplay } from "../../rendering/combatProfile.js";
+import { updateBonusLifeCounters } from '../../rendering/vitalFeedback.js';
+import { syncDOMWithStats } from '../statistics/components.js';
+import { configureInventoryEntityNavigation } from "../navigation.js";
+import { createEntityResourceSummary } from '../entityResources.js';
+import { getStatSystemResult } from '../../entities/statRead.js';
 import { HELPER_TEXT } from "../../data/helpers.js";
 import { cachedResourceUrl } from "../../data/loaderList.js";
 import { attackDetails } from "../../data/attackList.js";
 import { balanceData } from "../../data/balanceData.js";
 import { isAdminEntity, isEntityAvailableInMode } from '../../data/entityTemplates.js';
-import { isAdminMode, loadFromLocalStorage, purgeStatPreview } from "../../storage/gameStorage.js";
-import { getSafe } from "../../entities/rules.js";
-import { entites, calculateTranscendenceExtraLife, getMovementWeightMalus, getStatMalusSources } from "../../entities/runtime.js";
+import { isAdminMode } from '../../storage/playerState.js';
+import { loadFromLocalStorage, purgeStatPreview } from '../../storage/valueStorage.js';
+import { getSafe } from '../../entities/statAccess.js';
+import { getMovementWeightMalus, getStatMalusSources } from '../../entities/statSummary.js';
+import { entites } from '../../entities/battleRoster.js';
+import { calculateTranscendenceExtraLife } from '../../entities/statMath.js';
 import { attackSelectionKey } from "../../combat/attackResolution.js";
-import { calculateTotalRegenAmount, calculateMysticismTranceDuration } from "../../combat/statistics.js";
-import { setAdminSelectedEntity, closeAdminEntityFormOnly } from "../../debug/admin.js";
+import { calculateMysticismTranceDuration } from '../../combat/statCalculations.js';
+import { calculateTotalRegenAmount } from '../../entities/derivedStats.js';
+
 import {
   removeItemDescription,
   DropInventorytoCodex,
   equippedHoverDescription,
   clearItemDescriptions,
 } from "../../items/itemManager.js";
-import { createLifeBars, createLifeCounter, createArmorCounter, createMovementCounter } from "../../rendering/entities.js";
-import { goldTitle } from "../display.js";
+
+import { goldTitle } from '../../rendering/textLayout.js';
 import { syncEntityAuras } from "../../rendering/auras.js";
 import { closeAttackEssenceSocketPopups } from "../../items/essences.js";
-import { getStageAccess, requireSafeMenuAccess } from "../../app/state.js";
+import { getStageAccess, requireSafeMenuAccess } from '../../app/stageAccess.js';
 import {
-  bindCodexNavigationMemory,
-  getCodexMenuIndex,
-  setCodexMenuIndex,
-  getCodexSubstatMode,
-  setCodexSubstatMode,
-  createCodexSubstatTab,
-  activeIndex1Based,
-  toggleWindowInMenuMap,
-  reorderMenuMapChildren,
-  MenuContainerDisplayRules,
-  enforceMenuDisplayRules,
-  pendingInventoryCodexAttackTarget,
-  clearPendingInventoryCodexAttackTarget,
-  findInventoryEntityById,
-  setPendingInventoryCodexAttackTarget,
-} from "../navigation.js";
+  bindCodexNavigationMemory, getCodexMenuIndex, setCodexMenuIndex, getCodexSubstatMode, setCodexSubstatMode,
+  createCodexSubstatTab, activeIndex1Based, toggleWindowInMenuMap, reorderMenuMapChildren,
+  MenuContainerDisplayRules, enforceMenuDisplayRules, clearPendingInventoryCodexAttackTarget,
+  findInventoryEntityById, setPendingInventoryCodexAttackTarget,
+} from '../navigation.js';
 import { bindHelperEntity, getBoundHelperEntity } from "../statistics/helpers.js";
 import {
   createEntityPowerValue, createUmbraBlock, createStatSection, finalizeCodexStatSection, bindCodexStatGroupToggles,
@@ -59,7 +57,7 @@ import {
   createSoulGraphPanel, createArchetypesList,
   createExtraLifeView, hasCodexResurrections,
 } from "./stats.js";
-import { applyCombatProfileView } from "../../rendering/hud.js";
+import { applyCombatProfileView } from '../../rendering/combatProfile.js';
 import { createPlayerInventoryView } from "../inventory.js";
 
 // Army and entity Codex navigation, composition and focused attack routing.
@@ -279,31 +277,6 @@ function openInventoryEntityCodexTarget({
     return true;
 }
 
-export function createEntityResourceSummary(entite, { header = null } = {}) {
-    const root = document.createElement('div');
-    root.className = 'codex-entite-infos entity-resource-summary';
-    if (header) root.append(header);
-
-    const movement = createMovementCounter(entite);
-    const armor = createArmorCounter(entite);
-    if (movement) root.append(movement);
-    if (armor) root.append(armor);
-
-    const hp = document.createElement('div');
-    hp.classList.add('headsup-HP-container', entite.side || 'A', entite.type);
-    hp.id = `headsup-HP-container_${entite.id}`;
-    const bars = createLifeBars(entite);
-    if (bars) {
-        bars.id = `HeadsupLifeBars_${entite.id}`;
-        bars.classList.add('headsup');
-        hp.append(bars);
-    }
-    root.append(hp);
-    const lives = createLifeCounter(entite);
-    if (lives) root.append(lives);
-    return root;
-}
-
 function createEntityCodex(entite, parentDiv) {
     if (!isEntityAvailableInMode(entite, isAdminMode())) return null;
     const codexEntry = document.createElement('div');
@@ -409,9 +382,9 @@ function  createCodexEntityScan(entite, container, codexId, positionClass = '') 
     const codexDiv = document.createElement('div');
     if (isAdminEntity(entite)) codexDiv.dataset.adminEntity = 'true';
     const navigationMemory = bindCodexNavigationMemory(codexDiv, entite.id);
-    if (isAdminMode()) setAdminSelectedEntity(entite.id);
+    if (isAdminMode()) window.dispatchEvent(new CustomEvent('entityInspectionFocused', { detail: { entityId: entite.id } }));
     codexDiv.addEventListener('pointerdown', () => {
-        if (isAdminMode()) setAdminSelectedEntity(entite.id);
+        if (isAdminMode()) window.dispatchEvent(new CustomEvent('entityInspectionFocused', { detail: { entityId: entite.id } }));
     });
     codexDiv.classList.add('codex-entity-scan', entite.type);
     applyCombatProfileView(codexDiv, entite);
@@ -1565,7 +1538,7 @@ function PlayerArmyCodex(menuIcons) {
     // Gestion du clic
 pictogram.addEventListener('click', () => {
     toggleWindowInMenuMap('army-codex-list', (MenuMapContainer) => {
-        closeAdminEntityFormOnly();
+        window.dispatchEvent(new Event('armyCodexOpening'));
         createCodex(MenuMapContainer);
     });
 });
@@ -1730,3 +1703,72 @@ export function initializeCodex() {
       }
   });
 }
+
+// Recruitment commits its data first; only the Codex renders the new entry.
+function appendRecruitedEntity({ detail: { entity, addedEntity } }) {
+    // DOM : affichage dans le Codex
+    const armyCodexList = document.querySelector('.army-codex-list');
+    if (!armyCodexList) {
+        console.log("📭 Codex non affiché, affichage annulé.");
+        return addedEntity;
+    }
+
+    console.log("📦 Codex détecté, tentative d'ajout visuel…");
+
+    const enrichedArmyA = loadFromLocalStorage('selectedArmyA', []);
+    console.log("🧠 Armée A enrichie chargée :", enrichedArmyA);
+
+    const entitesMatch = enrichedArmyA.filter(e => e.serial === entity.serial && e.level.current === 1);
+    const entite = entitesMatch.at(-1); // Dernière entité ajoutée
+
+    if (!entite) {
+        console.warn(`❌ Entité avec ID ${entity.id} non trouvée dans selectedArmyA.`);
+        return addedEntity;
+    }
+
+    if (armyCodexList.querySelector(`#CodexEntityList_${entite.id}`)) {
+        console.log(`⛔ Entrée Codex déjà présente pour l'ID ${entite.id}, aucun doublon créé.`);
+        return addedEntity;
+    }
+
+    console.log(`✅ Création visuelle du codex pour ${entite.name} (ID: ${entite.id})`);
+
+    // The inventory's delegated click listener also handles freshly recruited entities.
+    createEntityCodex(entite, armyCodexList);
+    console.log(`🆕 Entrée ajoutée dans le DOM pour ${entite.name} (ID: ${entite.id})`);
+    return addedEntity;
+}
+window.addEventListener('entityRecruited', appendRecruitedEntity);
+
+export { createEntityResourceSummary } from '../entityResources.js';
+
+configureInventoryEntityNavigation(openInventoryEntityCodexTarget);
+
+export function refreshResetDom(entity, oldStats) {
+  if (typeof document === 'undefined') return;
+  // Existing consumables only change HP/status immediately and leave cosmetic effects.
+  document.getElementById(`spriteContainer_${entity.id}`)?.classList.remove('itemheal', 'itemdamage', 'itemrez');
+  document.getElementById(`codex-entity-sprite-container_${entity.id}`)
+    ?.querySelectorAll('.itemeffectVfx').forEach(node => node.remove());
+  document.querySelectorAll('.entity-level, [data-stat="lvl"][data-entity-id]').forEach(node => {
+    if (String(node.dataset?.entityId) === String(entity.id)) node.textContent = '1';
+  });
+  syncDOMWithStats(oldStats, entity.stats, entity.id, entity);
+  updateBonusLifeCounters(entity);
+  updateCurrentAttackDisplay(entity);
+  const codex = document.getElementById(`codex-entity_${entity.id}`);
+  if (codex?.parentElement) {
+    const parent = codex.parentElement;
+    const position = codex.classList.contains('right') ? 'right' : codex.classList.contains('left') ? 'left' : '';
+    const dual = codex.classList.contains('dual-view');
+    const id = codex.id;
+    codex.remove();
+    createCodexEntityScan(entity, parent, id, position);
+    if (dual) document.getElementById(id)?.classList.add('dual-view');
+  }
+}
+
+window.addEventListener('entityProgressionCommitted', ({ detail: { entity, oldStats } }) => {
+  try { refreshResetDom(entity, oldStats); }
+  catch (error) { console.warn('Entity reset: affichage a rafraichir.', error); }
+});

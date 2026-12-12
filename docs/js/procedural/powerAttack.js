@@ -1,5 +1,7 @@
-import { POWER_BAREME, evaluatePowerEffects, finishPower, pricedPowerLine,
-  powerNumber, isPowerCalculationAllowed, deferredPower } from './proc-bareme.js';
+import { POWER_BAREME } from '../data/powerBareme.js';
+import {
+  evaluatePowerEffects, finishPower, pricedPowerLine, powerNumber, isPowerCalculationAllowed, deferredPower,
+} from './proc-bareme.js';
 
 // Prices describe the attack itself. The caller supplies only measurements on
 // the fixed reference profile, never the owner's statistics or combat state.

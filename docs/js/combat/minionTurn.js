@@ -1,13 +1,10 @@
-import { checkGameOver } from "../app/state.js";
+import { checkGameOver } from './battleState.js';
 import { attackDetails } from "../data/attackList.js";
 import { resolveAttackDefinitionForEntity } from './attackResolution.js';
 import { sbireFocusEnemy, sbireFocusAlly, sbireFocusDeadAlly, sbireFocusDeadEnemy } from "./minionTargeting.js";
-import {
-  clearForcedInvisibleTargetAccuracy,
-  isOccultismInvisibleTarget,
-  markForcedInvisibleTargetAccuracy,
-} from "./statistics.js";
-import { isLord, isNonLordCombatant } from "../entities/rules.js";
+import { clearForcedInvisibleTargetAccuracy, markForcedInvisibleTargetAccuracy } from './statistics.js';
+import { isOccultismInvisibleTarget } from './statCalculations.js';
+import { isLord, isNonLordCombatant } from '../entities/identity.js';
 
 function resolveSbireAttack(attacker, attackName) {
     return resolveAttackDefinitionForEntity(attacker, attackName, attackDetails);
@@ -87,7 +84,6 @@ export function sbireEnemyTarget(attacker, defendingEntites, deadEnemies, attack
     console.log(`Aucune cible valide trouvée.`);
     resolve(null);
 }
-
 
 // SBIRE ALLY TARGET : trouve la cilble
 export function sbireAllyTarget(attacker, entities, attackerRole, allyTargetAttackDetails, resolve) {

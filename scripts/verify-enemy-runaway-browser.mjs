@@ -152,7 +152,7 @@ try {
   assert.deepEqual(partialPlayerFlight, { fled: true, dead: true, message: true }, 'A death during the player order must not block the surviving ally’s escape');
   await page.evaluate(async () => {
     await setup(['offense', 'heal', 'offense'], { velocity: 100 });
-    C.createHeadUpInDom(E.entites[1].id);
+    (await import('/js/ui/entityInspection.js')).createHeadUpInDom(E.entites[1].id);
     G.restoreRunningBattle();
     await O.attemptEffectRunaway(E.entites[1]);
   });

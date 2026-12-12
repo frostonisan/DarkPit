@@ -41,6 +41,7 @@ try {
     const UI = await import("/js/ui/codex/index.js"), _UI = await import("/js/ui/statistics/helpers.js"), _UI2 = await import("/js/ui/application.js"), _UI3 = await import("/js/ui/inventory.js"), State = await import("/js/app/state.js");
     const M = await import('/js/items/itemManager.js'), Gear = await import('/js/items/equipement.js');
     const R = await import('/js/items/resourceStocks.js'), U = await import("/js/storage/entityStorage.js");
+    const inspectionViews1 = await import('/js/ui/entityInspection.js');
     const C = await import("/js/rendering/entities.js"), AttackUI = await import("/js/ui/attacks.js");
     const Role = await import("/js/rendering/hud.js"), Lord = await import("/js/combat/lordTurn.js");
     const Popup = await import("/js/ui/display.js");
@@ -109,11 +110,11 @@ try {
         const created = C.createEntiteInDOM(actor); mount.append(created.element); await created.spriteReady;
         node = created.element.querySelector({ 'battle-sprite': '.sprite', 'battle-canvas': '.sprite canvas', 'battle-container': '.sprite-container' }[kind]);
       } else if (kind.startsWith('hud-')) {
-        C.createHeadUpInDom(actor.id);
+        inspectionViews1.createHeadUpInDom(actor.id);
         node = document.querySelector({ 'hud-image': `#portrait_${actor.id}`, 'hud-frame': `#portrait-container_${actor.id} .portrait-cadre`, 'hud-container': `#portrait-container_${actor.id}` }[kind]);
       } else if (kind === 'scan-image') {
         const created = C.createEntiteInDOM(actor); mount.append(created.element); await created.spriteReady;
-        C.createHeadUpInDom(actor.id); C.createEntiteScanInDOM(actor.id);
+        inspectionViews1.createHeadUpInDom(actor.id); inspectionViews1.createEntiteScanInDOM(actor.id);
         node = document.querySelector(`#ScanEntity_${actor.id} .entite-details-image`);
       } else if (kind.startsWith('attack-')) {
         const panel = AttackUI.showCombatAttackControlPanel(actor.id);
@@ -122,7 +123,7 @@ try {
         const lord = E.enrichEntityStats({ ...structuredClone(entitesNest.find(entity => entity.type === 'lord')), id: 996104, side: 'B', level: 1 });
         E.entites.push(lord);
         const created = C.createEntiteInDOM(lord); mount.append(created.element); await created.spriteReady;
-        C.createHeadUpInDom(lord.id); C.createEntiteScanInDOM(lord.id);
+        inspectionViews1.createHeadUpInDom(lord.id); inspectionViews1.createEntiteScanInDOM(lord.id);
         if (kind === 'lord-current') {
           Lord.updateLordRoleImg(lord.id, actor); node = document.getElementById(`Targetrole-img_${lord.id}`);
         } else {
@@ -394,7 +395,7 @@ try {
     const State = await import("/js/app/state.js"); State.stopAllIntervals();
   });
   for (const [index, target] of ['#DragSprite_996101', '#portrait-container_996101', '#ScanEntity_996101 .entite-details-image', '.combat-attack-control-portrait'].entries()) {
-    if (index === 1) await page.evaluate(async () => (await import("/js/rendering/entities.js")).createHeadUpInDom(996101));
+    if (index === 1) await page.evaluate(async () => (await import("/js/ui/entityInspection.js")).createHeadUpInDom(996101));
     if (index === 2) await page.evaluate(async () => (await import("/js/ui/display.js")).toggleScanEntity('ScanEntity_996101', false));
     if (index === 3) await page.evaluate(async () => {
       (await import("/js/ui/display.js")).toggleScanEntity('ScanEntity_996101', false);

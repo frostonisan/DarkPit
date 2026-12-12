@@ -1,6 +1,7 @@
 import { registerCombatState } from "./clock.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
-import { saveToLocalStorage, loadFromLocalStorage, getCurrentLevel } from "../storage/gameStorage.js";
+import { getCurrentLevel } from '../storage/gameSession.js';
+import { saveToLocalStorage, loadFromLocalStorage } from '../storage/valueStorage.js';
 
 let currentBattleLogKey = null;
 let currentBattleLogStageId = null;
@@ -625,11 +626,9 @@ function normalizeRoleLabel(role) {
   return labels[value] || value;
 }
 
-
 function logAttackSuccess({ attacker, target, attack, damage, damageSources } = {}) {
     return `${entityLabel(attacker)} inflige ${safeNumber(damage)} dégâts ${damagePicto(damageSources)} avec ${attackLabel(attack)} sur ${entityLabel(target)}.`;
 }
-
 
 function logAttackMissed({ attacker, target, attack, reason } = {}) {
     return `${entityLabel(attacker)} rate son attaque ${attackLabel(attack)} sur ${entityLabel(target)}.${reason ? ` ${reason}.` : ''}`;

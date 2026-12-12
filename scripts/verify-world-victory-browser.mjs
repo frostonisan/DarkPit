@@ -173,7 +173,7 @@ try {
   await check('resetting a paused game cannot restore the old combat',async()=>{
     const page=await fixture({speed:10000});await normalWorld(page);
     await page.evaluate(()=>P.pauseCombat());await paused(page);
-    await page.evaluate(async()=>{window.selectedArmyA=[];(await import("/js/storage/gameStorage.js")).resetFullGame();});
+    await page.evaluate(async()=>{window.selectedArmyA=[];(await import("/js/app/state.js")).resetFullGame();});
     const reset=await state(page);
     assert.equal(reset.available,null,'reset must invalidate pause');
     assert.equal(reset.started,false,'reset must stop combat');

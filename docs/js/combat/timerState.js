@@ -1,4 +1,4 @@
-import { getSafe } from '../entities/rules.js';
+import { getSafe } from '../entities/statAccess.js';
 
 // Plan the existing timer transitions without consulting the DOM. The view is
 // captured before resets (a completed ATB stays full for this update), while
