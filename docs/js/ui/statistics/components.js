@@ -1458,6 +1458,15 @@ function helperHtml(group, now) {
       + read.map(source => `<tr><td><div class="effect-source-name">${sourceMarkup(source)}</div><small>${fmt(source.dps)} dégâts/s après Résistance aux altérations · tick de ${fmt(source.interval)} s</small></td><td>${duration(source.remaining)}</td><td>${actualTick(source.lastTick)}</td></tr>`).join('')
       + `</tbody></table><div class="effect-helper-note">Chaque source conserve sa durée et sa cadence. Les dégâts subis distinguent HP et armure.</div>`;
   }
+  if (group.kind === 'regenerationMagique' && sorted[0].type === 'dot') {
+    const healing = read[0];
+    return `<div>Durée restante : <strong>${duration(remaining)}</strong></div>`
+      + `<div>Soins restants : <strong>${fmt(healing.remainingDamage)} PV</strong> · ${fmt(healing.dps)} PV/s</div>`
+      + `<div>Dernier tick : ${fmt(healing.lastTick?.healed || 0)} PV restaurés</div>`
+      + `<table class="effect-source-table"><thead><tr><th>Source</th><th>Soins restants</th></tr></thead><tbody>`
+      + healing.sources.map(source => `<tr><td>${sourceMarkup(source)}</td><td>${fmt(source.remainingDamage)}</td></tr>`).join('')
+      + '</tbody></table><div>Les apports se cumulent et renouvellent la durée.</div>';
+  }
   if (group.kind === 'magicalBurn' && sorted[0].type === 'dot') {
     const fire = read[0];
     return `<div>Durée restante : <strong>${duration(remaining)}</strong></div>`

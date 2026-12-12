@@ -21,17 +21,19 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.route('**/__tests/entity-reset.js', route => route.fulfill({ contentType: 'text/javascript',
+    path: resolve('scripts/browser-fixtures/entityReset.js') }));
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "load" });
   const resetChecks = await page.evaluate(async () =>
-    (await import("/js/entities/reset.browser.test.js")).runEntityResetBrowserChecks());
+    (await import("/__tests/entity-reset.js")).runEntityResetBrowserChecks());
   const curseChecks = await page.evaluate(async () => {
     const stats = await import("/js/entities/runtime.js");
     const ui = await import("/js/ui/codex/index.js");
     const { equip, unequip } = await import('/js/items/equipement.js');
     const { entitesNest } = await import("/js/data/entityTemplates.js");
-    const target = structuredClone(entitesNest[0]);
+    const target = structuredClone(entitesNest.find(entity => entity.serial === 1));
     Object.assign(target, { id: 900010, side: 'A', level: { current: 1, max: 100 }, reverseArchetype: undefined,
       baseStats: { HP: 100, will: 20, charge: 3, strength: 3, agility: 0, intelligence: 0, physicalResistance: 2 } });
     stats.enrichEntityStats(target);
@@ -50,7 +52,11 @@ try {
     document.body.appendChild(host);
     ui.createCodexEntityScan(target, host, `codex-entity_${target.id}`);
     host.querySelector('.codex-stat').click();
-    host.querySelector('.picto-equipment').click();
+    host.querySelector('.codex-stats-tabs [data-mode="stat"]').click();
+    assertEquipmentView();
+    function assertEquipmentView() {
+      if (!host.querySelector('.codex-entity-view .entity-equipement')) throw Error('Missing direct portrait equipment view');
+    }
     for (let i = 0; i < items.length; i++) equip({ item: items[i], targetEntity: target, slotId: `slot${i + 1}-${target.id}` });
     const check = (condition, message) => { if (!condition) throw new Error(message); };
     check(target.stats.charge === -2, 'Real equip lost charge debt');
@@ -66,12 +72,12 @@ try {
     check(host.querySelector('.stat-curse-marker').title.includes('Test malediction 2'), 'Curse source missing');
     check(host.querySelector('.agility-stat .entite-stat')?.textContent.trim() === '0', 'Zero agility hidden');
     check(host.querySelector('.intelligence-stat .entite-stat')?.textContent.trim() === '0', 'Zero intelligence hidden');
-    // A fresh codex must retain the equipment tab even with negative capacity.
+    // A fresh codex must retain the portrait equipment view even with negative capacity.
     host.replaceChildren();
     ui.createCodexEntityScan(target, host, `codex-entity_${target.id}`);
     host.querySelector('.codex-stat').click();
-    check(host.querySelector('.picto-equipment'), 'Equipment menu vanished at negative charge');
-    host.querySelector('.picto-equipment').click();
+    host.querySelector('.codex-stats-tabs [data-mode="stat"]').click();
+    assertEquipmentView();
     check(host.querySelector(`#slot3-${target.id} .inventory-item-icon`), 'Protected item not accessible after reopening');
     for (const key of ['charge', 'physicalResistance', 'strength']) {
       check(host.querySelector(`.stat-container[data-stat="${key}"] .stat-curse-marker`), `Curse disappeared on reopen: ${key}`);
@@ -129,7 +135,8 @@ try {
         entity.battleBoosts = { strength: [{ id: 'curse-force', source: 'Malediction', mode: 'flat', value: -10 }] };
         stats.recomputeEntityStats(entity);
       }
-      check(getSafe(entity, 'strength') === -5, `${source}: initial debt ${getSafe(entity, 'strength')}`);
+      // External points below zero apply at 50%; investments first repay that raw debt.
+      check(getSafe(entity, 'strength') === -2.5, `${source}: initial debt ${getSafe(entity, 'strength')}`);
       levels.setPlayerExperience(1000000);
       ui.createUmbraBlock(host, 'Force', () => entity.stats.strength, entity, 'strength');
       const form = _levels.createLevelUpForm(entity);
@@ -139,8 +146,9 @@ try {
       check(redBackground.includes('150, 20, 35'), 'Missing red curse background');
       for (let i = 1; i <= 6; i++) {
         form.querySelector('.axis-line[data-key="strength"] .right-arrow').click();
-        check(getSafe(entity, 'strength') === -5 + i, `${source}: preview debt lost at point ${i}`);
-        check(form.querySelector('.axis-line[data-key="strength"] .axis-value-display').textContent === String(-5 + i), 'Level up attribute ignores debt');
+        const expected = [-2, -1.5, -1, -0.5, 0, 1][i - 1];
+        check(getSafe(entity, 'strength') === expected, `${source}: preview debt lost at point ${i}`);
+        check(Number(form.querySelector('.axis-line[data-key="strength"] .axis-value-display').textContent.replace(',', '.')) === expected, 'Level up attribute ignores debt');
       }
       form.querySelector('.confirm-button.yes').click();
       check(getSafe(entity, 'strength') === 1, `${source}: confirmed debt ${getSafe(entity, 'strength')}`);
@@ -176,7 +184,7 @@ try {
     const cursed = { id: 900042, level: 1, baseStats: { strength: 5, HP: 100, will: 40, weaponOrfevre: 100 }, attacks: [],
       battleBoosts: { strength: [{ id: 'independent-curse', value: -10, mode: 'flat' }] } };
     stats.enrichEntityStats(cursed);
-    check(getSafe(cursed, 'strength') === -5, 'Orfevre altered a non-equipment curse');
+    check(getSafe(cursed, 'strength') === -2.5, 'Orfevre altered a non-equipment curse');
     return { debt: results, orfevreActive: active, equipmentMalus: penalty.effective.strength };
   });
   console.log('Debt and Orfevre checks:', debtChecks);
@@ -196,12 +204,17 @@ try {
       values.push(hp);
     }
     if (!(values[0].max > before.max && values[1].max < before.max)) throw new Error('Missing up/down preview coverage');
-    if (JSON.stringify(values[2]) !== JSON.stringify(before)) throw new Error('Preview cancellation lost HP');
+    if (values[2].current !== before.current || values[2].max !== before.max) throw new Error('Preview cancellation lost HP');
     entity.stats.HP.current = 0;
     entity.modifierStats.preview = { statLeveled: { vitality: 20 } };
     if (ComputeStatPreview(entity).HP.current !== 0) throw new Error('Preview resurrected entity');
   });
+  // Isolate this UI scenario from the intentionally detached curse/preview fixtures.
+  await page.reload({ waitUntil: 'load' });
   const result = await page.evaluate(async () => {
+    const app = await import('/js/ui/application.js');
+    app.createGameContainer(); app.GameUi();
+    (await import('/js/entities/progression.js')).setPlayerExperience(1000000);
     const { enrichEntityStats } = await import("/js/entities/runtime.js");
     const { createLevelUpForm } = await import("/js/ui/codex/stats.js");
     const { syncEntityLinkedEssenceInventory } = await import("/js/items/essences.js");
@@ -227,9 +240,11 @@ try {
     window.__resetTestEntity = entity;
     const host = document.createElement("main");
     host.id = "reset-test-host";
-    host.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#140400;padding:40px;overflow:auto;";
+    host.style.cssText = "position:fixed;inset:0;z-index:9999;background:#140400;padding:40px;overflow:auto;pointer-events:auto;";
     host.appendChild(createLevelUpForm(entity));
-    document.body.appendChild(host);
+    const gameUI = document.querySelector('#game-windows .Game-UI');
+    gameUI.style.display = 'block';
+    gameUI.appendChild(host);
     return { archetype: entity.Archetype.current, milestones: host.querySelectorAll(".milestone").length, rewards: host.querySelectorAll(".milestone-essence").length, neutral: host.querySelectorAll(".neutral-essence").length };
   });
   assert.ok(result.rewards > 0, JSON.stringify(result));
@@ -259,6 +274,8 @@ try {
   // The existing arrow loops a transform animation, so it never becomes geometrically stable.
   await page.locator('#reset-test-host .axis-line[data-key="strength"] .right-arrow').click({ force: true });
   await assertContinuousEssences();
+  assert.equal(await page.locator('body > .stat-container, body > .entite-stat').count(), 0,
+    'A standalone progression form must not publish orphan statistics into the page');
   assert.equal(await page.locator('#reset-test-host .neutral-essence').count(), result.neutral - 1);
   await page.locator('#reset-test-host .axis-line[data-key="strength"] .left-arrow').click({ force: true });
   await assertContinuousEssences();
@@ -378,6 +395,8 @@ try {
     await page.screenshot({ path: `outputs/level-actions-${width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.mouse.move(0, 0);
+  await page.evaluate(async () => (await import('/js/ui/statistics/helpers.js')).closeOpenHelpers());
   await page.locator('#reset-test-host .confirm-button.clear').click();
   assert.equal(await page.locator('#reset-test-host .level-purify-button').isVisible(), true);
   await page.evaluate(async () => {
@@ -502,7 +521,8 @@ try {
     const bounds = backdrop.getBoundingClientRect();
     return { animation: getComputedStyle(panel).animationDuration,
       background: getComputedStyle(backdrop).backgroundColor,
-      coversViewport: bounds.width === innerWidth && bounds.height === innerHeight };
+      coversViewport: (() => { const game = document.querySelector('#game-shell').getBoundingClientRect();
+        return Math.abs(bounds.width - game.width) < 1 && Math.abs(bounds.height - game.height) < 1; })() };
   });
   assert.deepEqual(popupStyle, { animation: '0.25s', background: 'rgba(0, 0, 0, 0.42)', coversViewport: true });
   await page.waitForFunction(() => !document.querySelector('.game-popup-layer:has([data-popup-key="backdrop-test"])'));

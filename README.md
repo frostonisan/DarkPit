@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.94.3.1-dev — 5 décembre 2026
+## Version actuelle : 0.96.0-dev — 12 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,48 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Catalogue et Codex — 0.96.0-dev — 12 décembre 2026
+
+Les bases des entités jouables remplacent les valeurs extrêmes des anciens profils
+de test, avec des budgets Power par famille et des Umbras offensives compatibles
+avec leurs attaques. Les quatre profils administrateur restent identiques. Les
+formules, attaques et poids historiques `power` du générateur restent inchangés :
+ce poids de génération n'est pas le score Power additif affiché dans le Codex.
+Le catalogue possède désormais un identifiant unique par modèle : la copie exacte
+du Porc hybride est retirée, le second Porc magique reçoit le serial 14 et les
+identifiants de sélection correspondent aux serials. Les instances continuent de
+recevoir leur propre identifiant à la création.
+
+Le Profil du Codex aligne son portrait sur le cadrage du combat. Le DPS garde son
+cadre à droite des métadonnées et la vitesse reste sur sa ligne de réglages.
+Le panneau des résurrections indique son propriétaire et rappelle son nom et son
+niveau au survol. La progression retrouve sa vue de statistiques après un remontage
+et ne crée plus de lignes orphelines directement dans la page. Les métadonnées des
+sources de statistiques vivent dans un module de données indépendant ; les imports
+du moteur et de l'interface ne dépendent plus de l'initialisation préalable de ce cache.
+Le cache d'images conserve les durées et nombres de boucles natifs des GIF,
+sans convertir les effets ponctuels en boucles infinies.
+Les sauvegardes d'armure et de déplacement réutilisent les fragments d'armée
+inchangés, comme les sauvegardes de PV. Les écritures restent immédiates ; les
+réserves, couches d'armure et modifications externes restent prises en compte.
+
+### Critiques des soutiens — 0.95.0-dev — 5 décembre 2026
+
+Les soutiens ciblant une entité vivante utilisent les critiques de leur nature :
+soins immédiats et périodiques, propagation magique, Anti-rupture et déplacement,
+Anti-dissolution et Enphasage, ou Bénédiction prismatique temporaire. Les soins
+perçants conservent le rapport des résistances ; les pénétrations et l’esquive
+sont ignorées. La distance et l’invisibilité alliée conservent leurs atténuations.
+La surcharge magique soigne le lanceur ; au contact, elle soigne aussi la cible
+avec le montant réduit. Les effets temporaires suivent la pause et la reprise.
+
+Soif de sang récupère une portion des PV effectivement retirés ou restaurés par
+les attaques ; les dégâts d’une invocation soignent son maître. Ambidextrie et
+Équilibre restent compatibles selon les règles des essences. Les attaques
+équilibrées excluent leurs soins de l’aggro. Aucun équivalent d’Umbra n’est créé.
+Les pictogrammes de soutien réutilisent les images existantes avec des filtres,
+et les propriétés du Codex expliquent les conversions positives.
 
 ### Attaques : sélection au-dessus du titre — 0.94.3.1-dev — 5 décembre 2026
 
@@ -777,6 +819,13 @@ Les aides restent propres aux statistiques, sans carte ni lien de helper Umbra.
 Les contributions aux durées gardent leur précision jusqu’à l’affichage ; leur
 somme correspond au calcul du moteur. Dans les cartes Umbra, les nombres des
 statistiques X reprennent le gradient de leur intitulé, y compris les totaux.
+
+### GIF de VFX : respect des lectures d’origine — 0.93.25-dev — 2 décembre 2026
+
+Le chargeur conserve les données des GIF, leurs délais de trames et leur nombre
+de lectures. Il ne transforme plus les effets ponctuels en boucles infinies :
+les effets continus gardent les boucles prévues dans leur fichier. Chaque nouveau
+déclenchement conserve sa lecture indépendante, à partir des ressources en cache.
 
 ### Critiques : résumé en une phrase — 0.93.24.1-dev — 2 décembre 2026
 
@@ -2078,6 +2127,22 @@ une fonctionnalité. Le suffixe `-dev` identifie la version de développement.
 - `docs/css/`, `docs/media/` : styles et médias.
 - `scripts/` : vérification, tests et serveur local.
 - `outputs/` : rapports et captures générés, ignorés par Git.
+
+### Nommage et propriété des modules
+
+`docs/js/entities/` est le seul domaine des modèles d'entités, des statistiques et
+de la progression. Ne pas créer de dossiers JavaScript concurrents `entity`,
+`entite` ou `entites` : le vérificateur rejette ces variantes. Le catalogue est
+`data/entityTemplates.js`, la projection DOM est `rendering/entities.js` et les
+fiches utilisateur vivent dans `ui/codex/` ; leur sujet commun ne justifie pas de
+les fusionner. `docs/media/lore/entites/` contient des illustrations de lore,
+pas une seconde implémentation du domaine. Ce chemin média existant est conservé.
+
+Les projections visuelles au sol appartiennent au rendu ; `biome/meteo.js`
+possède leur activation et leur cycle de vie dans un biome.
+Le fichier de test de réinitialisation autrefois publié sous `entities/` se trouve
+dans `scripts/browser-fixtures/entityReset.js`, servi uniquement par les tests.
+Le code publié ne doit pas importer de fichiers de test ou de `outputs/`.
 
 Les consignes techniques de développement et leur checklist sont dans
 [AGENTS.md](AGENTS.md) : organisation des modules, rendu différentiel, statistiques,

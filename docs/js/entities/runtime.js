@@ -1,6 +1,6 @@
 import { ensureNativeLifeReserve } from './lifeReserve.js';
 import { releaseEntityFootprint } from "../board/controller.js";
-import { corruptHealthCapacity } from './healthCapacity.js';
+import { corruptHealthCapacity, blessHealthCapacity } from './healthCapacity.js';
 import { removeCombatVisualAfter } from "../combat/clock.js";
 import { setTimeout } from "../combat/clock.js";
 import { playRunawayDeparture } from '../rendering/entityDeparture.js';
@@ -2030,6 +2030,8 @@ else delete basePlusMods.hpBattleRegen;
     }
   }
   computed.HP.current = rescaleHPCurrent(hpBeforeRecompute, computed.HP.max);
+  if (hpBeforeRecompute?.blessingGain > 0) computed.HP = blessHealthCapacity(
+    { ...computed.HP, current: hpBeforeRecompute.current }, hpBeforeRecompute.blessingGain);
   if (hpBeforeRecompute?.corruptionLoss > 0) computed.HP = corruptHealthCapacity(
     { ...computed.HP, current: hpBeforeRecompute.current }, hpBeforeRecompute.corruptionLoss, computed.HP.max);
   entite.stats = computed;

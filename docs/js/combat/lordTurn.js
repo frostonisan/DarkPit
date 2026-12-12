@@ -20,7 +20,7 @@ function calculateLordAggroEntry(entity) {
   );
 
   const aggroDamage = totalDamage * (1 - aggroReduction / 100);
-  const aggroHeal = totalHeal * 1.1;
+  const aggroHeal = Math.max(0, totalHeal - (entity.totalBalancedHeal || 0)) * 1.1 * (1 - aggroReduction / 100);
   const aggroKills = totalKills * 2;
 
   const roles = Array.isArray(entity.role)

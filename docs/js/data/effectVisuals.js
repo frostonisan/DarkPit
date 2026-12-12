@@ -25,3 +25,13 @@ EFFECT_VISUALS.magicalBurn = { ...EFFECT_VISUALS.brulure,
   key: 'magicalBurn', label: 'Brûlure magique', nature: 'magicalDamage',
   color: 'var(--stat-color)', iconClass: 'magical-burn-icon',
 };
+
+// Support variants share the original artwork and preload paths.
+for (const [key, source, label, iconClass] of [
+  ['consolidation', 'rupture', 'Anti-rupture', 'support-anti-rupture'],
+  ['cohesion', 'dissolution', 'Anti-dissolution', 'support-anti-dissolution'],
+  ['movementGain', 'exaust', 'Déplacement +1', 'support-movement-gain'],
+  ['enphasage', 'dephasage', 'Enphasage', 'support-enphasage'],
+  ['benedictionPrismatique', 'corruptionPrismatique', 'Bénédiction prismatique', 'support-blessing'],
+  ['regenerationMagique', 'brulure', 'Régénération magique', 'support-regeneration'],
+]) EFFECT_VISUALS[key] = { ...EFFECT_VISUALS[source], key, label, iconClass, color: '#87e6cc' };

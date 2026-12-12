@@ -339,7 +339,8 @@ export function getAttackResolutionFlags(attack = {}) {
   const isPureMagical = hasMagical && natureCount === 1 && hasEssence;
   const isPureHybridal = hasHybridal && natureCount === 1;
   const isPurePiercing = hasPiercing && natureCount === 1 && hasEssence;
-  const canBrokenSpell = isPureMagical && attack.combatFunction === 'Attaquant'
+  const canBrokenSpell = isPureMagical
+    && (attack.combatFunction === 'Attaquant' || attack.combatFunction === 'Support')
     && !normArr(attack.deadTarget).includes('yes');
 
   const hasPhysicalBehavior =
@@ -403,6 +404,7 @@ export function getAttackResolutionFlags(attack = {}) {
     // APPLY DAMAGE
     // =========================
     canCrit: (!attack.natureEffectSecondary || attack.criticalExplosion === true)
+      && !(attack.combatFunction === 'Support' && (normArr(attack.deadTarget).includes('yes') || normArr(attack.attackTarget).includes('hexa')))
       && !normArr(attack.type).includes('alteration'),
 
     canBloodFuryExec:
@@ -643,8 +645,8 @@ export function getAttackNatureRules(attack = {}) {
     else {
       const base = profile.red ? 'rupture' : 'dissolution';
       const id = support ? profile.red ? 'consolidation' : 'cohesion' : base;
-      signature = { ...cfg[base], key: id, label: { rupture: 'Rupture', dissolution: 'Dissolution', consolidation: 'Consolidation', cohesion: 'Cohésion' }[id],
-        stat, level: combinationLevel, cap: support ? cfg[base].supportCap : cfg[base].cap,
+      signature = { ...cfg[base], key: id, label: { rupture: 'Rupture', dissolution: 'Dissolution', consolidation: 'Anti-rupture', cohesion: 'Anti-dissolution' }[id],
+        stat, level: combinationLevel, cap: cfg[base].cap,
         amount: cfg[base].amount + (combinationLevel - 1) * cfg[base].perLevel,
         resistance: profile.red ? 'physicalResistance' : 'magicalResistance', sign: support ? 1 : -1 };
     }

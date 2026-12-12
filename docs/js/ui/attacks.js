@@ -812,7 +812,7 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
       const summary = document.createElement('div');
       summary.className = 'attack-performance-summary';
       const rate = createAttackRatePreview(attack, owner);
-      if (rate) summary.append(rate);
+      if (rate) attackMoreDetails.querySelector('.attack-text-container').append(rate);
       summary.append(speed);
       timingSettingsRow.append(summary, attackMoreDetailsReveal);
       attackMoreDetails.appendChild(timingSettingsRow);
@@ -1800,7 +1800,7 @@ function appendRangeDamageAdvantage(frag, entite) {
   frag.appendChild(
     createFullStatDom({
       stat: "rangeAttack",
-      label: "Malus de dégâts à distance :",
+      label: entite?.currentAttack?.combatFunction === 'Support' ? 'Malus de soin à distance :' : 'Malus de dégâts à distance :',
       value: "${value} %",
       entite,
       calculatorName: "calculateRangeRatio",
@@ -1810,8 +1810,7 @@ function appendRangeDamageAdvantage(frag, entite) {
 }
 
 function appendAttackCriticals(frag, entite, attack) {
-  if (getAttackCombatFunctionClass(attack) === 'Support'
-    || !getAttackResolutionFlags(attack).canCrit || calculateCritTotalChance(entite) <= 0) return;
+  if (!getAttackResolutionFlags(attack).canCrit || calculateCritTotalChance(entite) <= 0) return;
   for (const [stat, label, calculatorName] of [
     ['criticalChance', 'Chance de critique :', 'calculateCritTotalChance'],
     ['criticalDamage', 'Supplément critique :', 'calculateCritDamageBonus'],
@@ -1916,6 +1915,9 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   const signature = createAttackNatureSignature(entite, actualAttack);
   if (signature) frag.append(signature);
   appendAttackCriticals(frag, entite, actualAttack);
+  if (getAttackCombatFunctionClass(actualAttack) === 'Support') {
+    frag.querySelectorAll('[data-stat="perforation"], [data-stat="physicalPen"], [data-stat="magicalPen"]').forEach(row => row.remove());
+  }
   return frag;
 }
 
@@ -1943,7 +1945,7 @@ function createAttackPropertyHeader(owner, attack, nature) {
 
 // Reuse the calculated rows and their helper metadata. This runs only when the
 // selected attack / its stats are published, never from the combat frame loop.
-function groupAttackPropertyRows(fragment, nature) {
+function groupAttackPropertyRows(fragment, nature, support = false) {
   const groups = new Map([
     ['nature', ['Effet de nature', document.createDocumentFragment()]],
     ['modifiers', ['Modificateurs', document.createDocumentFragment()]],
@@ -1984,7 +1986,7 @@ function groupAttackPropertyRows(fragment, nature) {
           row.dataset.valueTemplate = '+${value}';
           const caption = document.createElement('small');
           caption.className = 'attack-property-caption';
-          caption.textContent = 'Bonus aux dégâts';
+          caption.textContent = support ? 'Bonus aux PV restaurés' : 'Bonus aux dégâts';
           name.append(caption);
         }
       }
@@ -2061,16 +2063,20 @@ function createAttackSubmenuInfos(entite, attackDetails, { compact = true, attac
     if (String(owner.id) !== String(entite.id)) return;
     // Use the displayed attack, which can differ from the entity's active attack.
     const selected = resolveAttackDefinitionForEntity(owner, attackSelectionKey(attack), attackDetails) || attack;
+    const support = getAttackCombatFunctionClass(selected) === 'Support';
     const frag = attackSubmenuInfos(resolveAttackRangeType(selected), resolveAttackNatureType(selected, owner), owner, selected);
     const detailsOpen = root.querySelector('.attack-critical-details')?.open;
     if (grouped) {
       const nature = getAttackNatureRules(selected);
-      root.className = `attack-submenu-infos attack-property-sheet ${nature.stat}`;
+      root.className = `attack-submenu-infos attack-property-sheet ${nature.stat}${getAttackCombatFunctionClass(selected) === 'Support' ? ' support-properties' : ''}`;
       root.dataset.attackNature = nature.key;
       root.replaceChildren(createAttackPropertyHeader(owner, selected, nature));
-    } else root.replaceChildren(header);
+    } else {
+      root.classList.toggle('support-properties', support);
+      root.replaceChildren(header);
+    }
     if (frag.childNodes.length) {
-      root.appendChild(grouped ? groupAttackPropertyRows(frag, getAttackNatureRules(selected)) : frag);
+      root.appendChild(grouped ? groupAttackPropertyRows(frag, getAttackNatureRules(selected), support) : frag);
       if (detailsOpen) {
         const details = root.querySelector('.attack-critical-details');
         if (details) details.open = true;
@@ -2157,7 +2163,7 @@ function createAttackCriticalPanel(entity, attack) {
     canCrit: getAttackResolutionFlags(attack).canCrit,
   });
   const panel = document.createElement('section');
-  panel.className = 'attack-critical-panel';
+  panel.className = `attack-critical-panel${getAttackCombatFunctionClass(attack) === 'Support' ? ' support-properties' : ''}`;
   panel.dataset.criticalNature = nature.key;
   if (presentation.summary) panel.dataset.criticalSummary = presentation.summary;
   const title = document.createElement('strong');
@@ -2196,8 +2202,11 @@ function createAttackNatureSignature(entity, attack) {
     const rows = document.createDocumentFragment();
     const row = document.createElement('div');
     row.className = 'attack-nature-signature inerte';
-    row.innerHTML = '<span class="picto-stat inerte inerte-resistance" aria-hidden="true"></span>Attaque sans nature : toutes les résistances la réduisent.';
-    attachHelper(row, 'inerte', HELPER_TEXT.inertResistance, entity, attack);
+    row.innerHTML = '<span class="picto-stat inerte inerte-resistance" aria-hidden="true"></span>' + (getAttackCombatFunctionClass(attack) === 'Support'
+      ? 'Soutien sans nature : les résistances ne réduisent pas le soin.' : 'Attaque sans nature : toutes les résistances la réduisent.');
+    attachHelper(row, 'inerte', getAttackCombatFunctionClass(attack) === 'Support'
+      ? 'Les résistances ne réduisent pas le soin inerte. La réduction des ratios et le malus de distance restent appliqués.'
+      : HELPER_TEXT.inertResistance, entity, attack);
     const energyLoss = document.createElement('div');
     energyLoss.className = 'attack-nature-signature attack-inert-energy-loss inerte';
     energyLoss.innerHTML = `<span class="picto-stat inerte inerte-ratio" aria-hidden="true"></span>Énergie perdue : les ratios de l’attaque sont réduits de ${loss} %.`;

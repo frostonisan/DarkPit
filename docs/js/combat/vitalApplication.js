@@ -18,6 +18,7 @@ export function applyArmorDamage(entity, amount) {
 // so simultaneous damage and earlier healing are included in the current HP cap.
 export function applySupportHealing(attacker, target, outcome, range, attack) {
   attacker.totalHeal = (Number(attacker.totalHeal) || 0) + outcome.healedHP;
+  if (attack.isBalancedNoAggro) attacker.totalBalancedHeal = (Number(attacker.totalBalancedHeal) || 0) + outcome.healedHP;
   recordEntityHealingDone(attacker, outcome.healedHP, range, {
     summonOrigin: attack.summonStatsOrigin, ambidextry: attack.ambidextryHitIndex === 2,
   });

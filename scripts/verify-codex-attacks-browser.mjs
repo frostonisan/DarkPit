@@ -105,8 +105,8 @@ try {
     check(!codex.querySelector('.codex-colomn-3').classList.contains('stat'), 'Stats display modes do not leak into Attacks');
     const surface = codex.querySelector('.section-content.attaques');
     const supportCritical = codex.querySelector('.codex-attack-context .attack-critical-panel');
-    check(!supportCritical && !surface.querySelector('[data-attack-property-group="criticals"]'),
-      'Support attacks do not display a critical group');
+    check(Boolean(supportCritical) === Boolean(surface.querySelector('[data-attack-property-group="criticals"]')),
+      'Support critical panel and heading share eligibility');
     check(surface.querySelectorAll('.attack-browser-thumb').length === 2, 'All owned attacks are listed');
     surface.querySelector('.attack-browser-thumb[data-attack-key="resurrection"] img.attack-image').click();
     check(surface.querySelector('.attack-details').dataset.attackKey === 'resurrection', 'Thumbnail opens the chosen attack');
@@ -129,7 +129,7 @@ try {
       && attributeHelperTexts[2].includes('Projectile guidé')
       && !attributeHelperTexts[2].includes('Cinétique')
       && !attributeHelperTexts[2].includes('Prismatique')
-      && attributeHelperTexts[3].includes('résistance magique'),
+      && attributeHelperTexts[3].includes('PV restaurés'),
     'Role, target, range and nature expose helpers conditioned to the selected attack');
     // Click opens immediately; hovering pictograms now uses the shared delay.
     closeOpenHelpers();
@@ -568,7 +568,8 @@ try {
       ['alteration cannot crit', { criticalChance: 12 }, { type: ['alteration'] }, false],
       ['secondary nature effect cannot crit', { criticalChance: 12 }, { natureEffectSecondary: true }, false],
       ['critical explosion can crit', { criticalChance: 12 }, { natureEffectSecondary: true, criticalExplosion: true }, true],
-      ['support cannot crit', { criticalChance: 12 }, { combatFunction: 'Support' }, false],
+      ['support can crit', { criticalChance: 12 }, { combatFunction: 'Support' }, true],
+      ['support corpse has no entity critical', { criticalChance: 12 }, { combatFunction: 'Support', deadTarget: ['yes'] }, false],
     ]) {
       const owner = structuredClone(ratioEntity);
       owner.id += 100;
@@ -716,16 +717,28 @@ try {
         `${label}: changing nature and essence count retains image and metadata anchors ${JSON.stringify({ before: stableAttackLayout, after: currentLayout })}`);
       stableAttackLayout = currentLayout;
       const description = rect(card.querySelector('.attack-description-wrapper'));
-      const precedingBottom = Math.max(...[...card.querySelectorAll('.attack-attribute-row, .attack-nature-distribution')].map(row => rect(row).bottom));
+      const precedingBottom = Math.max(...[...card.querySelectorAll('.attack-attribute-row, .attack-nature-distribution, .attack-rate-preview:not([hidden])')].map(row => rect(row).bottom));
       const scale = origin.width / card.offsetWidth;
       check(description.top >= precedingBottom - 1 && description.top - precedingBottom <= 8 * scale,
         `${label}: description follows the present metadata without a reserved empty row`);
-      check(card.querySelector('.attack-rate-preview').parentElement === card.querySelector('.attack-speed-summary').parentElement
-        && getComputedStyle(card.querySelector('.attack-rate-preview')).borderTopWidth === '0px'
+      check(card.querySelector('.attack-rate-preview').parentElement === card.querySelector('.attack-text-container')
+        && (getComputedStyle(card.querySelector('.attack-rate-preview')).gridColumnStart === '3'
+          || (getComputedStyle(card.querySelector('.attack-rate-preview')).gridRowStart === '3'
+            && getComputedStyle(card.querySelector('.attack-rate-preview')).justifySelf === 'end'))
+        && getComputedStyle(card.querySelector('.attack-rate-preview')).borderTopWidth === '1px'
+        && card.querySelector('.attack-speed-summary').closest('.attack-performance-summary')
         && getComputedStyle(card.querySelector('.attack-description-wrapper')).borderTopWidth === '1px'
         && [...sheet.querySelectorAll('.attack-property-heading, .stat-name, .entite-stat, .attack-critical-panel > strong')]
           .every(node => getComputedStyle(node).fontFamily === getComputedStyle(card.querySelector('.attack-description-wrapper')).fontFamily),
-        `${label}: DPS shares the speed row without a frame, description keeps its separator, and effects use the page typeface`);
+        `${label}: DPS frame/right placement, speed row, separator and typeface: ${JSON.stringify({
+          parent: card.querySelector('.attack-rate-preview').parentElement.className,
+          column: getComputedStyle(card.querySelector('.attack-rate-preview')).gridColumnStart,
+          border: getComputedStyle(card.querySelector('.attack-rate-preview')).borderTopWidth,
+          separator: getComputedStyle(card.querySelector('.attack-description-wrapper')).borderTopWidth,
+          speed: card.querySelector('.attack-speed-summary').parentElement.className,
+          fonts: [...sheet.querySelectorAll('.attack-property-heading, .stat-name, .entite-stat, .attack-critical-panel > strong')].map(node => getComputedStyle(node).fontFamily),
+          referenceFont: getComputedStyle(card.querySelector('.attack-description-wrapper')).fontFamily,
+        })}`);
       check(themedSheet.dataset.attackNature === getAttackNatureRules(attack).stat
         && getComputedStyle(themedSheet).getPropertyValue('--attack-sheet-accent').trim()
           === getComputedStyle(sheet).getPropertyValue('--property-accent').trim()
@@ -855,9 +868,13 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   const visual = await page.evaluate(async () => {
     const ui = await import("/js/ui/codex/index.js");
-    const { entitesNestUp, entites } = await import("/js/entities/runtime.js");
+    const { entitesNestUp, entites, recomputeEntityStats } = await import("/js/entities/runtime.js");
     const sample = structuredClone(entitesNestUp.find(entity => entity.name === 'Mouche asticoteuse'));
     sample.id = 777001;
+    // Test both availability colors independently of the catalogue's current balance.
+    sample.baseStats.bloodFury = 20;
+    sample.baseStats.criticalPower = 20;
+    recomputeEntityStats(sample);
     sample.side = 'A';
     sample.role = 'tank';
     entites.length = 0;
@@ -1100,13 +1117,13 @@ try {
         columns: Math.abs(role.top - range.top) < 1 && Math.abs(target.top - nature.top) < 1 && range.left > role.left,
         separator: getComputedStyle(rows[0]).borderRightWidth,
         activation: control.left >= title.right && Math.abs((control.top + control.bottom - title.top - title.bottom) / 2) < 1,
-        sharedSummary: rate.top >= rect(card.querySelector('.attack-text-container')).bottom - 1
-          && speed.left >= rate.right && Math.abs((speed.top + speed.bottom - rate.top - rate.bottom) / 2) < 1
+        separateSummary: Math.abs(rate.right - rect(card.querySelector('.attack-text-container')).right) < 1
+          && speed.top >= rect(card.querySelector('.attack-text-container')).bottom - 1
           && card.querySelector('.attack-performance-summary').nextElementSibling.matches('.attack-more-details-reveal'),
         overflow: card.scrollWidth - card.clientWidth,
       };
     });
-    assert.ok(compactLayout.centeredImage && compactLayout.columns && compactLayout.separator === '0px' && compactLayout.activation && compactLayout.sharedSummary && compactLayout.overflow <= 1,
+    assert.ok(compactLayout.centeredImage && compactLayout.columns && compactLayout.separator === '0px' && compactLayout.activation && compactLayout.separateSummary && compactLayout.overflow <= 1,
       JSON.stringify({ viewport, compactLayout }));
     await page.screenshot({ path: `outputs/codex-attacks-tests/properties-piercing-${viewport.width}.png` });
     if (viewport.width === 1812) {
@@ -1191,7 +1208,8 @@ try {
     const layout = await picker.evaluate(node => {
       const rect = node.getBoundingClientRect();
       const cards = [...node.children].map(card => card.getBoundingClientRect());
-      const image = node.parentElement.querySelector(':scope > .attack-img-complete');
+      const image = node.parentElement.querySelector('.attack-focus-visual .attack-img-complete')
+        || [...node.parentElement.querySelectorAll('.attack-img-complete')].find(element => !node.contains(element));
       const mastery = node.parentElement.querySelector('.attack-mastery-label');
       const topInColumn = element => {
         let top = 0;
@@ -1316,14 +1334,15 @@ try {
     assert.ok(await poison.evaluate(row => row.scrollWidth <= row.clientWidth + 1), label + ': effect description fits');
     const total = await view.locator('.attack-details--codex').evaluate(card => {
       const summary = card.querySelector('.attack-performance-summary');
-      return { dps: summary.querySelector('.attack-dps-value')?.textContent,
-        color: getComputedStyle(summary.querySelector('.attack-dps-value')).color,
+      const rate = card.querySelector('.attack-text-container .attack-dps-preview');
+      return { dps: rate.querySelector('.attack-dps-value')?.textContent,
+        color: getComputedStyle(rate.querySelector('.attack-dps-value')).color,
         order: [...summary.children].map(node => node.className),
         aboveTimers: summary.nextElementSibling.matches('.attack-more-details-reveal') };
     });
-    assert.ok(Number(total.dps?.replace(',', '.')) > 0 && total.order[0].includes('attack-dps-preview')
-      && total.order[1] === 'attack-speed-summary' && total.aboveTimers && total.color === 'rgb(228, 223, 213)',
-      label + ': Venin displays readable total DPS before speed above the timers');
+    assert.ok(Number(total.dps?.replace(',', '.')) > 0 && total.order[0] === 'attack-speed-summary'
+      && total.aboveTimers && total.color === 'rgb(228, 223, 213)',
+      label + ': Venin displays readable total DPS in its frame and speed above the timers');
     const inertRows = view.locator('.attack-property-sheet .attack-nature-signature.inerte');
     assert.equal(await inertRows.count(), 2);
     assert.ok(await inertRows.evaluateAll(rows => rows.every(row => getComputedStyle(row).color === 'rgb(228, 223, 213)'

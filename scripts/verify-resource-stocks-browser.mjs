@@ -483,7 +483,7 @@ try {
     ]) {
       UI.closeOpenHelpers();
       host.replaceChildren();
-      const entity = structuredClone(E.entitesNestUp[0]);
+      const entity = structuredClone(E.entitesNestUp.find(model => model.serial === 1));
       Object.assign(entity, { id: 978315, name: label, side: 'A', awakening: 1, level: { current: 1, max: 250 },
         baseStats: { HP: 100, shift: 10, agility: 17, charge: 5 }, stats: {}, modifierStats: {}, stuff: {} });
       const equipment = currentBonus || maxBonus ? [{ itemId: 'i-color', equippedId: 'ei-color',
@@ -522,7 +522,7 @@ try {
       check(!counter.querySelector('.current-shift.current').classList.contains('movement-overflow'), 'Overflow color clears at max');
     }
     host.replaceChildren();
-    const entity = structuredClone(E.entitesNestUp[0]);
+    const entity = structuredClone(E.entitesNestUp.find(model => model.serial === 1));
     Object.assign(entity, { id: 978316, side: 'A', awakening: 1, level: { current: 1, max: 250 },
       baseStats: { HP: 100, shift: 10, agility: 17, charge: 5 }, stats: {}, modifierStats: {}, stuff: {} });
     E.recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
@@ -663,7 +663,7 @@ try {
     const S = await import("/js/storage/gameStorage.js"), P = await import("/js/entities/progression.js");
     const M = await import('/js/items/itemManager.js');
     const { ItemDetails } = await import('/js/data/itemList.js');
-    const entity = structuredClone(E.entitesNestUp[0]);
+    const entity = structuredClone(E.entitesNestUp.find(model => model.serial === 1));
     Object.assign(entity, { id: 971888, side: 'A', awakening: 1, level: { current: 1, max: 250 },
       baseStats: { HP: 100, shift: 10, movement: 5, agility: 17, charge: 5, weaponOrfevre: 20 }, stats: {}, modifierStats: {}, stuff: {}, resourceStocks: {} });
     E.recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
@@ -705,18 +705,18 @@ try {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(preview => window.__showAmplifiedMovement(preview), preview);
     await page.locator('#movement-boost-audit .stat-container[data-stat="shift"]').click();
-    const helper = page.locator('[data-umbra-pinned="true"]');
+    const helper = page.locator('[data-umbra-pinned="true"]:not([data-umbra-detail])');
     await helper.waitFor({ state: 'visible' });
     assert.match(await helper.innerText(), /Déplacements max/);
     assert.match(await helper.innerText(), /Déplacements sup\./);
-    await helper.locator('[data-helper-source="umbra"]').hover();
+    await helper.locator('[data-helper-source="umbra"]').click();
     let detail = page.locator('[data-umbra-detail]:not([data-helper-closing])');
     await detail.waitFor({ state: 'visible' });
     assert.match(await detail.innerText(), /Déplacements max.*\+\s*4/s);
-    await helper.locator('[data-helper-source="fixed"]').hover();
+    await helper.locator('[data-helper-source="fixed"]').click();
     await detail.waitFor({ state: 'visible' });
     assert.match(await detail.innerText(), new RegExp(`Déplacements max[^\\n]*\\+\\s*${preview ? 6 : 4}`));
-    await helper.locator('[data-helper-source="equipment"]').hover();
+    await helper.locator('[data-helper-source="equipment"]').click();
     await detail.waitFor({ state: 'visible' });
     assert.match(await detail.innerText(), new RegExp(`Déplacements sup\\.[^\\n]*\\+\\s*${preview ? 10 : 6}`));
     await page.waitForFunction(() => [...document.querySelectorAll('[data-umbra-pinned], [data-umbra-detail]:not([data-helper-closing])')]
@@ -748,7 +748,7 @@ try {
     const check = (ok, label) => { if (!ok) throw Error(label); checks.push(label); };
     M.clearItemDescriptions(); UI.closeOpenHelpers();
     document.getElementById('movement-boost-audit')?.remove();
-    const entity = structuredClone(E.entitesNestUp[0]);
+    const entity = structuredClone(E.entitesNestUp.find(model => model.serial === 1));
     Object.assign(entity, { id: 971889, side: 'A', position: 'hex_1', awakening: 1,
       level: { current: 1, max: 250 }, baseStats: { HP: 100, shift: 10, agility: 17, charge: 5, weaponOrfevre: 20 },
       stats: {}, modifierStats: {}, stuff: {}, resourceStocks: {} });
@@ -923,7 +923,7 @@ try {
         mode = nextMode; stat = key;
         UI.closeOpenHelpers(); M.clearItemDescriptions();
         document.body.innerHTML = '<div class="Game-helper"></div><main id="stock-source-audit"></main>';
-        entity = structuredClone(E.entitesNestUp[0]);
+        entity = structuredClone(E.entitesNestUp.find(model => model.serial === 1));
         Object.assign(entity, { id: 971892, side: 'A', awakening: 1, level: { current: 1, max: 250 },
           baseStats: { HP: 100, shift: 10, movement: 5, agility: 17, charge: 5, weaponOrfevre: 20,
             armor: 5, fadedLife: 1, extraLife: 1, eternalLife: 1 },
@@ -1057,7 +1057,7 @@ try {
             effect('armor', 10), effect('fadedLife', 2), { ...effect('extraLife', 2), rechargeDays: 3 + index },
             effect('eternalLife', 2)] }));
         actors = items.map((item, index) => {
-          const entity = structuredClone(E.entitesNestUp[0]);
+          const entity = structuredClone(E.entitesNestUp.find(model => model.serial === 1));
           Object.assign(entity, { id: item.equippedTo, side: 'A', awakening: 1, level: { current: 1, max: 250 },
             baseStats: { HP: 100, shift: 10, agility: 17, charge: 5, weaponOrfevre: index ? 100 : 20,
               armor: 5, robustness: 5, fadedLife: 1, extraLife: 1, eternalLife: 1 },
@@ -1145,7 +1145,8 @@ try {
       for (const index of [0, 1]) {
         await page.evaluate(async () => (await import("/js/ui/statistics/helpers.js")).closeOpenHelpers());
         await page.locator(`#swap-source-${971900 + index} .stat-container`).click();
-        await page.locator('[data-umbra-pinned="true"] [data-helper-source="equipment"]').hover();
+        await page.locator('[data-umbra-pinned="true"]:not([data-umbra-detail]) [data-helper-source="equipment"]').click();
+        await page.locator('[data-umbra-detail]:not([data-helper-closing])').waitFor({ state: 'visible' });
         await page.evaluate(() => window.__swapSources.swap());
         for (const owner of [0, 1]) await page.evaluate(owner => window.__swapSources.inspect(owner), owner);
         const expected = await page.evaluate(index => window.__swapSources.inspect(index), index);

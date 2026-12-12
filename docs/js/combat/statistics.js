@@ -221,17 +221,17 @@ export function getAttackAppliedStats(entity, attack) {
       magicalDamage: ratios.magical, piercingDamage: ratios.piercing }).filter(([, ratio]) => ratio > 0).map(([key]) => key));
     for (const key of ['attackCooldownReduc', 'attackPreparationReduc', 'attackExecutionReduc', 'attackRecoveryReduc']) keys.add(key);
     if (flags.isRange) keys.add('attackProjectileSpeed');
+    if (flags.hasPhysicalBehavior || nature.isInert) keys.add('precision');
+    if (flags.applyRangeRatio) keys.add('bullsEye');
+    if (flags.canCrit) {
+      keys.add('criticalChance');
+      if (getSafe(view, 'criticalChance', 0) > 0) keys.add('criticalDamage');
+    }
+    if (flags.canBloodThirsty) keys.add('bloodThirsty');
+    if (!nature.isInert) keys.add('cognitiveExplosion');
     if (offensive) {
       if (nature.isInert || nature.profile.red || nature.profile.yellow) keys.add('physicalPen');
       if (nature.isInert || nature.profile.blue || nature.profile.yellow) keys.add('magicalPen');
-      if (flags.canBeDodged) keys.add('precision');
-      if (flags.applyRangeRatio) keys.add('bullsEye');
-      if (!nature.isInert) keys.add('cognitiveExplosion');
-      if (flags.canCrit) {
-        keys.add('criticalChance');
-        if (getSafe(view, 'criticalChance', 0) > 0) keys.add('criticalDamage');
-      }
-      if (flags.canBloodThirsty) keys.add('bloodThirsty');
       if (flags.canBloodFuryExec && getSafe(view, 'bloodFuryExecutionChance', 0) > 0) {
         for (const key of ['bloodFuryExecutionChance', 'bloodFuryExecutionDamage', 'bloodFuryTargetThreshold']) keys.add(key);
       }
@@ -794,7 +794,8 @@ reportCriticalRoll(attacker, { critTotalChance, randomRoll, isCritical, occultis
 export function rollAttackCritical(attacker, target, attack) {
   if (!getAttackResolutionFlags(attack).canCrit) return { isCritical: false, bonus: 0, precision: 0 };
   const roll = attemptCriticalHit(attacker, target, 0);
-  const reduction = Math.max(0, Math.min(100, calculateResilienceCritTotalBonus(target)));
+  const reduction = attack.combatFunction === 'Support' ? 0
+    : Math.max(0, Math.min(100, calculateResilienceCritTotalBonus(target)));
   const bonus = roll.isCritical ? Math.max(0, roll.critDamageBonus) * (1 - reduction / 100) : 0;
   return { ...roll, bonus, reduction, precision: getAttackNatureRules(attack).key === 'red' ? bonus / 10 : 0 };
 }
@@ -941,7 +942,7 @@ export function getRangePenaltyDetails(entite, attack = entite?.currentAttack) {
   const durationRatio = Math.min(1, executionMs / Math.max(1, cfg.executionAtMaximumMs));
   const basePenalty = cfg.basePercent + (cfg.maxPercent - cfg.basePercent) * durationRatio;
   const bullsEyePercent = calculateBullsEyePercent(entite);
-  const applicable = !!flags?.applyRangeRatio && attack.combatFunction !== 'Support';
+  const applicable = !!flags?.applyRangeRatio;
   return { executionMs, basePenalty, bullsEyePercent, applicable,
     penalty: applicable ? basePenalty * (1 - bullsEyePercent / 100) : 0 };
 }
@@ -2007,7 +2008,7 @@ export function attemptRangeBrokenSpell(attacker, target, attack) {
   if (success) {
     damagePct = calculateBrokenSpellDamage(attacker); // 0..100 (1 décimale)
 
-    presentBrokenSpell(attacker, damagePct);
+    presentBrokenSpell(attacker, damagePct, attack.combatFunction === 'Support');
   }
 
   return { success, damagePct, roll, chance };
@@ -2048,9 +2049,9 @@ export function attemptMeleeBrokenSpell(attacker, target, attack) {
     damagePct = calculateBrokenSpellDamage(attacker); // 0..100
 
     // VFX + message sur le lanceur ET la cible (si cible valide)
-    if (attacker?.id) presentBrokenSpell(attacker, damagePct);
+    if (attacker?.id) presentBrokenSpell(attacker, damagePct, attack.combatFunction === 'Support');
     if (target && target.id !== attacker.id) {
-      if (target?.id) presentBrokenSpell(target, damagePct);
+      if (target?.id) presentBrokenSpell(target, damagePct, attack.combatFunction === 'Support');
     }
   }
 

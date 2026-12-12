@@ -463,15 +463,15 @@ export const STAT_HELPER_DESCRIPTIONS = {
   astralBody: "Un jet est effectué à intervalle régulier lorsque Corps astral est inactif. Une réussite fait rater les attaques magiques pures hostiles : dégâts et malus annulés. La durée de base est multipliée par le ratio d’Astralité. Après la fin, une nouvelle attente précède le prochain jet. Les attaques composées sont inchangées.",
   "transcendence": "Accorde une affinité avec les résurrections.",
   "haste": `La ${helperEffectTitle('haste', 'Hâte')} permet à l'entité d'enchaîner ses attaques plus rapidement.`,
-  "equilibreAggroReduction": "Réduit l’aggro générée par les dégâts de l’entité.",
+  "equilibreAggroReduction": "Réduit l’aggro générée par les dégâts et les soins de l’entité.",
   imposingPresence: "Augmente l’aggro générée par les dégâts, les soins et les éliminations. Reste active même sans armure restante. Influence le ciblage des lords, sans forcer leur choix ni modifier les priorités de rôle des sbires.",
   imposingPresencePlus: `Augmente l’aggro générée, avec l’aide de la ${helperEffectTitle('strength', 'Force')}.`,
   imposingPresenceX: `L’entité utilise sa ${helperEffectTitle('strength', 'Force')} et sa ${helperEffectTitle('robustness', 'Robustesse')} pour augmenter l’aggro générée par ses dégâts, ses soins et ses éliminations, même sans armure restante.`,
-  "equilibreAggroReductionPlus": `Réduit l’aggro générée par les dégâts de l’entité, avec l’aide de son ${helperEffectTitle('intelligence', 'Intelligence')}.`,
-  "equilibreAggroReductionX": `L’entité utilise son ${helperEffectTitle('intelligence', 'Intelligence')} et son ${helperEffectTitle('equilibre', 'Équilibre')} pour réduire l’aggro générée par ses dégâts.`,
-  "equilibreInvisibleDetection": "Réduit l’évitement du ciblage des ennemis invisibles, en points de pourcentage. L’évitement restant ne peut pas être négatif.",
-  "equilibreInvisibleDetectionPlus": `Réduit l’évitement du ciblage des ennemis invisibles, avec l’aide de l’${helperEffectTitle('agility', 'Agilité')}.`,
-  "equilibreInvisibleDetectionX": `L’entité utilise son ${helperEffectTitle('agility', 'Agilité')} et son ${helperEffectTitle('equilibre', 'Équilibre')} pour réduire l’évitement du ciblage des ennemis invisibles.`,
+  "equilibreAggroReductionPlus": `Réduit l’aggro générée par les dégâts et les soins de l’entité, avec l’aide de son ${helperEffectTitle('intelligence', 'Intelligence')}.`,
+  "equilibreAggroReductionX": `L’entité utilise son ${helperEffectTitle('intelligence', 'Intelligence')} et son ${helperEffectTitle('equilibre', 'Équilibre')} pour réduire l’aggro générée par ses dégâts et ses soins.`,
+  "equilibreInvisibleDetection": "Réduit l’évitement du ciblage des entités invisibles, alliées comme ennemies, en points de pourcentage. L’évitement restant ne peut pas être négatif.",
+  "equilibreInvisibleDetectionPlus": `Réduit l’évitement du ciblage des entités invisibles, avec l’aide de l’${helperEffectTitle('agility', 'Agilité')}.`,
+  "equilibreInvisibleDetectionX": `L’entité utilise son ${helperEffectTitle('agility', 'Agilité')} et son ${helperEffectTitle('equilibre', 'Équilibre')} pour réduire l’évitement du ciblage des entités invisibles, alliées comme ennemies.`,
   "equilibreBalancedAttackChance": `Chance que l’attaque ne génère aucune aggro. Passive exclusive à ${helperEffectTitle('equilibre', 'Équilibre')}, renforcée par l’${helperEffectTitle('intelligence', 'Intelligence')}.`,
   "equilibre": `L'${helperEffectTitle('equilibre', 'Équilibre')} réduit l’attention des ennemis et améliore sa perception des cibles invisibles.`,
   "mysticism": `Le ${helperEffectTitle('mysticism', 'Mysticisme')} peut déclencher une ${helperEffectTitle('mysticism', 'transe mystique')} pendant la ${helperEffectTitle('preparationTime', 'préparation')} de l'attaque.`,
@@ -519,7 +519,7 @@ export const STAT_HELPER_DESCRIPTIONS = {
   "charge": "Augmente la capacité d'équipement.",
   "weaponOrfevre": "Augmente l'efficacité des équipements portés.",
   "weaponCollector": "Augmente les chances de trouver de l’équipement dans les butins.",
-  "bloodThirsty": "Les attaques qui le permettent rendent des HP à l’entité selon les dégâts réellement infligés.",
+  "bloodThirsty": "L’entité récupère une proportion des dégâts et des soins réalisés par ses attaques. Les dégâts infligés par ses invocations lui rendent également des PV. Seuls les PV effectivement retirés ou restaurés comptent ; cette récupération ne se déclenche pas elle-même.",
   "trailer": "Chance de générer une charge de déplacement supplémentaire lors de la récupération de mouvement.",
   "marathon": "Chance de ne pas consommer de charge de déplacement lors d'un mouvement.",
   "hpBattleRegen": "Restaure un pourcentage des HP maximum au début du tour de l’entité, à partir du deuxième tour, dans la limite des HP manquants.",
@@ -547,7 +547,7 @@ export const UMBRA_PRESENTATIONS = {
   astrality: 'Repousse la mort et protège des attaques purement magiques.',
   robustness: 'Accorde une armure qui se régénère chaque jour et augmente l’aggro générée.',
   resilience: 'Atténue les coups critiques et aide à résister aux altérations et aux entraves.',
-  equilibre: 'Réduit l’aggro générée par les dégâts et améliore la détection des cibles invisibles.',
+  equilibre: 'Réduit l’aggro générée par les dégâts et les soins, et améliore la détection des cibles invisibles.',
   vivacite: 'Accélère les tours et facilite les déplacements en combat.',
   vision: 'Améliore la précision et l’efficacité des attaques à distance.',
   criticalPower: 'Permet à l’entité de réaliser des coups critiques ! Les coups critiques améliorent grandement les effets des attaques. Voir dans chaque attaque.',
@@ -1032,7 +1032,7 @@ const statEffects = {
   mysticismTranceDuration: `• La transe dure ${umbra('mysticismTranceDuration', calculation('mysticism', seconds(result.mysticismTranceDuration), ' s', [constant(seconds(result.mysticismBaseTranceDuration), ' s'), contribution('mysticism', seconds(result.mysticismSourceTranceDuration), ' s'), contribution('intelligence', seconds(result.mysticismIntelTranceDuration), ' s')]))}.`,
   mysticismPreparationAcceleration: `• ${effectTitle('preparationTime', 'Préparation', { bonus: true })} : pendant la transe, la préparation est accélérée de ${umbra('mysticismPreparationAcceleration', percent('mysticism', result.mysticismPreparationAcceleration, [constant(result.mysticismBasePreparationAcceleration, ' %'), percentPart('mysticism', result.mysticismSourcePreparationAcceleration), percentPart('intelligence', result.mysticismIntelPreparationAcceleration)], { signed: true }), { signed: true })}.`,
   mysticismDamageBonus: `• Si l'attaque est lancée pendant la transe, elle gagne ${umbra('mysticismDamageBonus', percent('mysticism', result.mysticismDamageBonus, [constant(result.mysticismBaseDamageBonus, ' %'), percentPart('mysticism', result.mysticismSourceDamageBonus), percentPart('intelligence', result.mysticismIntelDamageBonus)], { signed: true }), { signed: true })} de dégâts.`,
-  equilibreAggroReduction: `• L'${effectTitle('aggro', 'aggro')} générée par ses dégâts est réduite de ${umbra('equilibreAggroReduction', percent('equilibre', result.equilibreAggroReduction, [constant(result.equilibreBaseAggroReduction, ' %'), percentPart('intelligence', result.equilibreIntelAggroReduction)]))}.`,
+  equilibreAggroReduction: `• L'${effectTitle('aggro', 'aggro')} générée par ses dégâts et ses soins est réduite de ${umbra('equilibreAggroReduction', percent('equilibre', result.equilibreAggroReduction, [constant(result.equilibreBaseAggroReduction, ' %'), percentPart('intelligence', result.equilibreIntelAggroReduction)]))}.`,
   equilibreInvisibleDetection: `• ${effectTitle('balance-view', 'Perception équilibrée')} : l'entité a ${umbra('equilibreInvisibleDetection', percent('balance-view', result.equilibreInvisibleDetection, [constant(result.equilibreBaseInvisibleDetection, ' %'), percentPart('agility', result.equilibreAgiInvisibleDetection)]))} de réduction de l’évitement du ciblage des ennemis invisibles, en points de pourcentage.`,
   equilibreBalancedAttackChance: `• ${effectTitle('balance-strike', 'Attaque équilibrée')} : l'entité a ${umbra('equilibreBalancedAttackChance', percent('balance-strike', result.equilibreBalancedAttackChance, [constant(result.equilibreBaseBalancedAttackChance, ' %'), percentPart('intelligence', result.equilibreIntelBalancedAttackChance)]))} de chance que sa prochaine attaque ne génère aucune aggro.`,
   occultismInvisibilityChance: `• L'entité a ${umbra('occultismInvisibilityChance', percent('occultism', result.occultismInvisibilityChance, [constant(result.occultismBaseInvisibilityChance, ' %'), percentPart('agility', result.occultismAgiInvisibilityChance)]))} de chance de devenir invisible pendant la préparation de son attaque.`,
@@ -1209,7 +1209,7 @@ recoveryTimeDetail: recoveryTimeDetailHelper,
   bullsEye: `${helperStatIntroduction('bullsEye')}<br><br>Réduction du malus à distance : ${helperFigure('bullsEye', result.statSystem?.value ?? result.bullsEyePercent, ' %')}.<br>L’Agilité améliore la progression de Bull’s Eye.<br><br>Le malus dépend de la durée d’exécution effective, après Hâte et vitesse de projectile.<br>Malus final = malus lié à la durée × (1 − Bull’s Eye / 100).<br>Les parties magiques et les attaques prismatiques sont exemptées. Les attaques inertes sont concernées.`,
   hpBattleRegen: `Au début de son tour, à partir du deuxième, l’entité restaure ${autonomous(battleRegen)} de ses HP maximum, soit ${figure('HP', result.hpBattleRegenAmount, ' HP')}, dans la limite des HP manquants.`,
 	armor:`L'${effectTitle('armor', 'armure')} protège les points de vie de l'entité de presque toutes les sources de dégâts.<br>L'armure fournie par la ${effectTitle('robustness', 'robustesse')} se régénère à chaque ${dayStart}, seulement si l'entité est vivante à cet instant.`,
-  bloodThirsty: `Les attaques qui le peuvent soignent l'attaquant de ${autonomous(nonlinear('bloodThirsty', result.bloodThirstyLifestealBonus, 'bloodThirsty', result.bloodThirstyValue, ' %'))} des dégâts infligés.`,
+  bloodThirsty: `L’entité récupère ${autonomous(nonlinear('bloodThirsty', result.bloodThirstyLifestealBonus, 'bloodThirsty', result.bloodThirstyValue, ' %'))} des dégâts et soins effectués par ses attaques, ainsi que des dégâts de ses invocations. Seuls les PV réellement retirés ou restaurés comptent. Cette récupération ne se déclenche pas elle-même.`,
   bloodFuryExecutionChance: `Une attaque qui le peut a ${autonomous(executionChance(result.bloodFuryExecutionChanceTotal))} de chance d'exécuter sa cible.`,
   bloodFuryTargetThreshold: `Les cibles avec ${autonomous(executionThreshold(result.bloodFuryTargetThresholdTotal))} de leurs HP max ou moins sont exécutables par les attaques qui le peuvent.`,
   bloodFuryExecutionDamage: `Les exécutions infligent ${autonomous(executionDamage(result.bloodFuryExecutionDamageTotal))} dégâts supplémentaires.`,
@@ -1299,8 +1299,8 @@ const umbraAbilities = {
     ['transcendenceConsoProtectionPercent', 'Transcendance totale', STAT_HELPER_DESCRIPTIONS.transcendenceTotal, 'transcendenceTotal', 'transcendenceTotal'],
   ],
   equilibre: [
-    ['equilibreAggroReduction', 'Réduction d’aggro', "Réduit l’aggro générée par les dégâts de l’entité."],
-    ['equilibreInvisibleDetection', 'Perception équilibrée', "Réduit l’évitement du ciblage des ennemis invisibles, en points de pourcentage.", null, 'balance-view'],
+    ['equilibreAggroReduction', 'Réduction d’aggro', "Réduit l’aggro générée par les dégâts et les soins de l’entité."],
+    ['equilibreInvisibleDetection', 'Perception équilibrée', "Réduit l’évitement du ciblage des entités invisibles, alliées comme ennemies, en points de pourcentage.", null, 'balance-view'],
     ['equilibreBalancedAttackChance', 'Attaque équilibrée', "Chance que la prochaine attaque ne génère aucune aggro.", null, 'balance-strike'],
   ],
   mysticism: [
@@ -2190,7 +2190,9 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
     role,
     target,
     range,
-    nature: `<span class="${nature.stat}">${nature.label}</span><br>${natureRules[nature.key]}${signature}`
+    nature: `<span class="${nature.stat}">${nature.label}</span><br>${roleLabel === 'Support'
+      ? 'La puissance influence les PV restaurés. Les résistances ordinaires, pénétrations et esquives sont ignorées ; le perçant conserve le rapport des résistances physique et magique. Les composantes physiques et perçantes à distance conservent leur malus et son atténuation. L’invisibilité conserve ses règles de ciblage et de précision. La surcharge magique soigne le lanceur : à distance le sort échoue, au contact le montant réduit soigne aussi la cible.'
+      : natureRules[nature.key]}${signature}`
       + (roleLabel === 'Support' ? '' : `<br><br>Critique : ${criticalRules[nature.key]} La résistance critique réduit d’abord le bonus utilisé. Les ticks de brûlure ne critiquent jamais.<br><br>${attack.isUndodgeable === true || nature.key === 'blue' ? 'Cette attaque est inesquivable.'
         : ['hybrid', 'magical-piercing', 'prism'].includes(nature.key) ? 'L’esquive évite les parties physiques et perçantes. La partie magique reste inesquivable.' : 'Cette attaque est esquivable.'}`),
   };
@@ -2203,14 +2205,30 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
     'physical-piercing': 'cinétique', 'magical-piercing': 'spectral', prism: 'prismatique', none: 'inerte',
   }[nature.key] || 'inerte';
   const title = `Coup critique ${adjective}`;
-  if (support || !canCrit) return { title, lines: [support
-    ? 'Les critiques des attaques de soutien ne sont pas encore définis.'
-    : 'Cette attaque ne peut pas réaliser de coup critique.'], note: '' };
+  if (!canCrit) return { title, lines: ['Cette attaque ne peut pas réaliser de coup critique.'], note: '' };
   const number = value => Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
   const life = `Vol de vie : ${number(plan.lifesteal)} % des dégâts réellement infligés aux PV`;
   const burn = `Brûlure : le supplément magique est infligé sur ${number(plan.burnSeconds)} s`;
   const stackCap = nature.signature?.cap ?? plan.stacks;
   const stacks = number(Math.min(plan.stacks, stackCap));
+  if (support) {
+    const recovery = `Le lanceur récupère ${number(plan.lifesteal)} % des PV effectivement restaurés, en plus de Soif de sang.`;
+    const regeneration = `Le supplément magique soigne sur ${number(plan.burnSeconds)} s. Les ticks ne critiquent pas.`;
+    return { title: `${title} de soutien`, bonus: `Supplément : ${number(plan.bonus)} %`, lines: {
+      red: ['Supplément de soin physique immédiat.', `Précision contre une cible invisible : +${number(plan.precision)} points.`, recovery],
+      blue: [regeneration, 'Le même supplément est réparti entre les alliés adjacents de la cible. Chaque soin de zone peut critiquer ; une cible qui ne récupère aucun PV arrête sa chaîne.'],
+      yellow: ['Supplément de soin perçant immédiat. Le rapport entre résistance physique et magique de la cible augmente ou réduit ce montant. Les pénétrations sont ignorées.'],
+      hybrid: ['Supplément partagé à 50/50 : soin physique immédiat et régénération magique.', regeneration, recovery],
+      'physical-piercing': ['Supplément physique et perçant immédiat selon les parts d’essences.', recovery,
+        `Anti-rupture : ${stacks} charges, plafond ${number(stackCap)}, augmentent la résistance physique pendant 8 s renouvelables.`, '+1 déplacement disponible.'],
+      'magical-piercing': ['Supplément perçant immédiat et régénération magique selon les parts d’essences.', regeneration,
+        `Anti-dissolution : ${stacks} charges, plafond ${number(stackCap)}, augmentent la résistance magique pendant 8 s renouvelables.`,
+        'Enphasage : le pourcentage de PV max effectivement restaurés avance les jauges actives, à l’impact et sur les ticks. Concerne le tour, la préparation, l’exécution au contact et la récupération ; exclut les projectiles, mouvements et cooldowns.'],
+      prism: ['Soin normal conservé. Le supplément devient une Bénédiction prismatique : autant de PV maximum et actuels supplémentaires.',
+        'Cumul additif, 20 s renouvelables. À l’expiration, les PV actuels sont plafonnés au maximum normal.'],
+      none: ['Supplément de soin immédiat. La réduction des ratios inertes reste appliquée.'],
+    }[nature.key], note: 'Les résistances aux critiques et aux altérations ne réduisent pas les effets bénéfiques. Aucun jet d’esquive ; la distance et l’invisibilité suivent les règles de la nature.' };
+  }
   const lines = {
     red: [
       'Supplément de dégâts physiques à l’impact.',
@@ -2281,7 +2299,7 @@ let descriptionText;
     helper = `Bonus : ${bonus}.<br><br>Référence : ${reference}.<br><br>Proximité des deux puissances : ${helperFigure('hybridalDamage', (resonance.proximity * 100).toFixed(2), ' %')} ; rapport entre la plus petite et la plus grande.<br>Seuil : ${helperFigure('hybridalDamage', cfg.threshold * 100, ' %')}. Progression de ${helperFigure('hybridalDamage', cfg.startPercent, ' %')} à ${helperFigure('hybridalDamage', cap, ' %')}. Une égalité parfaite ajoute ${helperFigure('hybridalDamage', cfg.perfectJump)} points de pourcentage.<br>Le bonus est réparti entre les deux puissances selon les essences, puis utilise les ratios habituels de l'attaque.`;
   } else if (signature.resistance) {
     descriptionText = `${signature.sign > 0 ? '+' : '−'}${signature.amount} résistance ${signature.resistance === 'physicalResistance' ? 'physique' : 'magique'} par cumul, ${signature.cap} maximum, ${signature.durationMs / 1000} s.`;
-    helper = `Un impact ordinaire ajoute un cumul. Un critique offensif ajoute le bonus critique effectif divisé par 10, arrondi au plus proche. La résilience réduit le malus de résistance, sans retirer de charges. La durée est rafraîchie à chaque application ; tous les cumuls expirent ensemble.<br>L'effet appartient à la cible et bénéficie à toutes les sources. À différents niveaux, chaque cumul conserve sa valeur ; au plafond, un cumul plus fort remplace le plus faible.`;
+    helper = `Un impact ordinaire ajoute un cumul. Un critique ajoute le bonus critique effectif divisé par 10, arrondi au plus proche. ${signature.sign > 0 ? 'Les résistances aux critiques et aux altérations ne réduisent pas ce bonus.' : 'La résilience réduit le malus de résistance, sans retirer de charges.'} La durée est rafraîchie à chaque application ; tous les cumuls expirent ensemble.<br>L'effet appartient à la cible et bénéficie à toutes les sources. À différents niveaux, chaque cumul conserve sa valeur ; au plafond, un cumul plus fort remplace le plus faible.`;
   } else {
     descriptionText = `${signature.key === 'effusion' ? 'Soigne' : 'Inflige'} ${signature.percent} % des PV maximum de la cible.`;
     helper = signature.key === 'effusion' ? 'Soin supplémentaire à chaque soutien réussi, y compris si la cible est déjà à pleine vie.'

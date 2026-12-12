@@ -89,10 +89,12 @@ try {
  assert.ok(Math.abs(result.cooldown.actual-result.cooldown.expected)<1e-6);
  assert.ok(Math.abs(result.return.actualSeconds-result.return.expectedSeconds)<1e-6);
  const resetPage=await browser.newPage();
+ await resetPage.route('**/__tests/entity-reset.js', route => route.fulfill({ contentType: 'text/javascript',
+   path: resolve('scripts/browser-fixtures/entityReset.js') }));
  resetPage.on('pageerror',error=>errors.push(error.message));
  await resetPage.goto(`http://127.0.0.1:${server.address().port}/index.html`);
  const reset=await resetPage.evaluate(async()=>
-   (await import('/js/entities/reset.browser.test.js')).runEntityResetBrowserChecks());
+   (await import('/__tests/entity-reset.js')).runEntityResetBrowserChecks());
  assert.equal(reset.ok,true);
  await resetPage.close();
  assert.deepEqual(errors,[]);

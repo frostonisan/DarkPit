@@ -75,14 +75,17 @@ try {
       ok(selected===ordinary,'Actual lord targeting discounts balanced damage aggro');
       const choose=(a,b)=>{let chosen;L.lordEnemyTarget([a,b],[],v=>chosen=v,attacker);return chosen;};
       const source={id:981110,name:'Retired presence field',role:[],stats:{HP:1000,equilibreAggroBonus:50,equilibreAggroReduction:20},totalAggroDamage:100,totalDamage:900,totalHeal:10,kills:2};
-      const expected=(100*.8)+(10*1.1)+(2*2);
+      const expected=(100*.8)+(10*1.1*.8)+(2*2);
       const rival=score=>({id:981111,name:'Rival',role:[],stats:{HP:1000},totalDamage:score});
       ok(choose(source,rival(expected-.001))===source,'Damage reduction, healing and kills keep their original threat weights');
       ok(choose(source,rival(expected+.001)).name==='Rival','Retired presence field is ignored; only eligible damage contributes');
       source.totalAggroDamage=0;source.totalHeal=0;source.kills=0;
       ok(choose(source,rival(.001)).name==='Rival','Balanced damage stays excluded from threat');
       source.totalHeal=10;
-      ok(choose(source,rival(10.99))===source,'Healing keeps its original threat without amplification');
+      ok(choose(source,rival(8.79))===source,'Healing threat uses Equilibre reduction');
+      source.totalBalancedHeal=10;
+      ok(choose(source,rival(.001)).name==='Rival','Balanced healing is excluded from threat');
+      source.totalBalancedHeal=0;
       source.totalHeal=0;source.kills=1;
       ok(choose(source,rival(1.99))===source,'Kills keep their original threat without amplification');
       source.role=['tank'];
@@ -162,6 +165,9 @@ try {
   const detail=page.locator('[data-umbra-detail]').last();await detail.locator('.helper-score-total').waitFor({state:'visible'});
   assert.equal(number(await detail.locator('.helper-score-total .helper-figure').innerText()),Math.round(expected.total*100)/100);
   await page.keyboard.press('Escape');
+  // Escape closes the consultation stack under the current helper policy.
+  await page.evaluate(()=>audit.open('equilibre'));
+  await root.waitFor({state:'visible'});
   const reductionToggle=reduction.locator('[data-umbra-detail-toggle]');
   if(await reductionToggle.getAttribute('aria-expanded')==='true')await reductionToggle.click();
   await reductionToggle.click();

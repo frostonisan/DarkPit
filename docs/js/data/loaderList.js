@@ -165,26 +165,6 @@ export function cachedResourceImage(source) {
   return source ? touchResource(source)?.value?.image || null : null;
 }
 
-// Visual lifetimes belong to the combat clock; GIF frames keep looping natively.
-// Set the GIF application loop extension without changing any image/frame data.
-async function loopingGif(blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (bytes.length < 13 || String.fromCharCode(...bytes.subarray(0, 3)) !== 'GIF') return blob;
-  const signature = new TextEncoder().encode('NETSCAPE2.0');
-  for (let i = 13; i + 18 < bytes.length; i++) {
-    if (bytes[i] === 0x21 && bytes[i + 1] === 0xff && bytes[i + 2] === 11
-      && signature.every((v, j) => bytes[i + 3 + j] === v) && bytes[i + 14] === 3 && bytes[i + 15] === 1) {
-      bytes[i + 16] = 0; bytes[i + 17] = 0;
-      return new Blob([bytes], { type: 'image/gif' });
-    }
-  }
-  const paletteEnd = 13 + (bytes[10] & 0x80 ? 3 * (2 ** ((bytes[10] & 7) + 1)) : 0);
-  if (paletteEnd > bytes.length) return blob;
-  bytes.set(new TextEncoder().encode('GIF89a'));
-  return new Blob([bytes.subarray(0, paletteEnd), new Uint8Array([0x21, 0xff, 11, ...signature, 3, 1, 0, 0, 0]),
-    bytes.subarray(paletteEnd)], { type: 'image/gif' });
-}
-
 export function loadResource(source, { timeout = 20000 } = {}) {
   const key = resourceKey(source);
   if (resources.has(key)) return touchResource(key).promise;
@@ -196,8 +176,9 @@ export function loadResource(source, { timeout = 20000 } = {}) {
     try {
       const response = await fetch(key, { signal: controller.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const raw = await response.blob();
-      const blob = /\.gif(?:[?#]|$)/i.test(key) ? await loopingGif(raw) : raw;
+      // Preserve native frame delays and loop counts: one-shot VFX must finish,
+      // while persistent effects keep the loop encoded in their source file.
+      const blob = await response.blob();
       url = URL.createObjectURL(blob);
       const value = { key, blob, url, image: null };
       if (IMAGE_RESOURCE.test(key)) {

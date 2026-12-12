@@ -1543,7 +1543,7 @@ export function toNonNegInt(v) {
 
 const HEALING_FEEDBACK_DURATION = 1000;
 
-export function showHealingFeedback(target, restoredHP) {
+export function showHealingFeedback(target, restoredHP, { critical = false, nature = '' } = {}) {
     const amount = Math.max(0, Math.round(Number(restoredHP) || 0));
     if (!target?.id || amount <= 0) return false;
 
@@ -1570,10 +1570,10 @@ export function showHealingFeedback(target, restoredHP) {
     }
 
     const line = document.createElement('div');
-    line.className = 'healing-feedback-line';
+    line.className = `healing-feedback-line${critical ? ' support-properties' : ''}`;
 
     const icon = document.createElement('span');
-    icon.className = 'healing-feedback-icon';
+    icon.className = critical ? `picto-stat criticalHit ${nature}` : 'healing-feedback-icon';
     icon.setAttribute('aria-hidden', 'true');
 
     const text = document.createElement('span');

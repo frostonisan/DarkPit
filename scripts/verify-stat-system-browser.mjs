@@ -508,7 +508,7 @@ try {
       bloodFuryExecutionChance: /Une attaque qui le peut a .* de chance d'exécuter sa cible\./,
       bloodFuryExecutionDamage: /Les exécutions infligent .* dégâts supplémentaires\./,
       bloodFuryTargetThreshold: /Les cibles avec .* de leurs HP max ou moins sont exécutables par les attaques qui le peuvent\./,
-      bloodThirsty: /Les attaques qui le peuvent soignent l'attaquant de .* des dégâts infligés\./,
+      bloodThirsty: /L’entité récupère .* des dégâts et soins effectués par ses attaques, ainsi que des dégâts de ses invocations\./,
       cognitiveExplosion: /Ajoute .* dégâts à l’attaque sans modifier sa nature\./,
       cognitiveGenerator: /Génère .* essences d'intelligence hypercognitive\./,
       dodge: /Chance d’esquive : .*Score d’esquive total :/,
@@ -545,7 +545,7 @@ try {
         check(pattern.test(text), `${key} ${mode}${preview ? ' preview' : ''}: requested sentence`);
         if (key === 'dodge') {
           const figures = [...body.querySelectorAll('.helper-figure[data-helper-stat="dodge"]')];
-          equal(Number(figures[0].textContent.replace(/\s|%/g, '')), display.calculateTotalDodgeBonus, 'Dodge displays the precise converted probability');
+          equal(Number(figures[0].textContent.replace(/\s|%/g, '')), Math.round(display.calculateTotalDodgeBonus * 100) / 100, 'Dodge displays the converted probability to two decimals');
           equal(Number(figures[1].textContent.trim()), display.statSystem.value, 'Dodge also displays its score');
         } else {
           check(body.querySelectorAll('.helper-calculation-result').length === 1, `${key}: one result in the body`);
@@ -717,8 +717,8 @@ try {
     const pools = fixture({ HP: 10, HPPlus: 7, extraLife: 2, extraLifePlus: 3, armor: 4, armorPlus: 6 });
     recompute(pools);
     equal(pools.stats.extraLife.current, 5, 'New life pool gets its full capacity');
-    pools.stats.extraLife.current = 0;
-    for (const [key, slot] of Object.entries(pools.extraLifeRegen)) if (/^\d{3}$/.test(key)) slot.currentRegen = 0;
+    const stocks = await import('/js/items/resourceStocks.js');
+    for (let i = 0; i < 5; i++) check(stocks.consumeRechargeableLife(pools, 'extraLife'), 'Spend a real life reserve');
     pools.stats.HP.current = 3;
     recompute(pools);
     equal(pools.stats.extraLife.current, 0, 'Recompute does not refill spent lives');
@@ -839,8 +839,11 @@ try {
     localStorage.setItem('selectedArmyA', JSON.stringify([entity]));
     const root = document.createElement('main');
     root.id = 'system-test';
-    root.style.cssText = 'position:fixed;inset:0;overflow:auto;background:#240000;z-index:1';
-    document.body.append(root);
+    root.className = 'menu-map-container';
+    const gameUI = document.querySelector('#game-windows .Game-UI');
+    gameUI.style.cssText = 'position:fixed;inset:0;display:block;background:#240000;z-index:1000';
+    gameUI.replaceChildren(root);
+    document.querySelector('[data-browser-test-fixture="starter-hidden"]')?.remove();
     UI.createCodexEntityScan(entity, root, `codex-entity_${entity.id}`);
     root.querySelector('.codex-inner-menu:has(.codex-stat)').click();
     root.querySelector('.section-content.stats [data-mode="stat"]').click();

@@ -1263,6 +1263,12 @@ const alive = isEntiteAlive(entite);
 root.classList.add(alive ? "active" : "inactive");
 
 root.appendChild(createEntityStatsTitleNode("Résurrections"));
+const ownerName = document.createElement('p');
+ownerName.className = 'resurrections-owner-name';
+ownerName.textContent = `de ${entite.nickname?.trim() || entite.name || 'l’entité'}`;
+// A short native reminder leaves the statistics helper stack untouched.
+ownerName.title = `${entite.name || 'Entité'} — Niveau ${getEntityLevelCurrent(entite)}`;
+root.appendChild(ownerName);
 const intro = document.createElement('p');
 intro.className = 'resurrections-intro';
 intro.textContent = 'Les résurrections de votre entité sont listées ici. Vous pouvez suivre leur état de consommation et de rechargement.';
@@ -2495,11 +2501,12 @@ function refreshPreviewSpeed(entite) {
     gauge: dom.gauge,
   };
 
-nodes.statsRoot =
-  document.querySelector(`#codex-entity_${entite.id} .entity-stats-section.left`)
-  || document.querySelector(`.entity-stats-section.left[data-entity-id="${entite.id}"]`)
-  || document.querySelector(".entity-stats-section.left")
-  || document.body;
+// Resolve at the interaction: the form is built before its Codex is mounted,
+// and the statistics tab may be rebuilt later. A standalone form owns its rows.
+Object.defineProperty(nodes, 'statsRoot', { get() {
+  return dom.levelUpSection.closest('.codex-entity-scan')?.querySelector('.entity-stats-section.left')
+    || dom.levelUpSection;
+} });
 
   dom.attributibutUp.innerHTML = '';
   for (const attribut of attributS) {
@@ -2865,8 +2872,7 @@ if (pickKey) {
 
   // parent commun
 let statParent =
-  document.querySelector(`#codex-entity_${entite.id} .umbra-submenu.new.entity-stats-section`)
-  || document.querySelector(`.umbra-submenu.new.entity-stats-section`)
+  dom.levelUpSection.closest('.codex-entity-scan')?.querySelector('.umbra-submenu.new.entity-stats-section')
    || nodes.statsRoot
   || document.body;
   if (!statParent) statParent = nodes.statsRoot || document.body;
@@ -3291,7 +3297,7 @@ function refreshPreviewHpBattleRegen(entite, fallbackRoot = null) {
   const previewHpBattleRegen = Math.max(0, Number(total?.hpBattleRegen) || 0);
   const permanentHpBattleRegen = Math.max(0, getConfirmedStatValue(entite, "hpBattleRegen", 0));
   let block = document.querySelector(`.stat-container[data-stat="hpBattleRegen"][data-entity-id="${entite.id}"]`);
-  const statParent = block?.closest(".entity-stats-section") || fallbackRoot || document.querySelector(`#codex-entity_${entite.id} .umbra-submenu.new.entity-stats-section`) || document.querySelector(`.umbra-submenu.new.entity-stats-section`) || nodes.statsRoot || document.body;
+  const statParent = block?.closest(".entity-stats-section") || fallbackRoot || nodes.statsRoot;
 
   /*
    * La stat peut apparaître pour la première fois parce que

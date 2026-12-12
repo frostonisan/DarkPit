@@ -40,6 +40,18 @@ export function sbireFocusEnemy(attacker, validTargets, attackerRole, defenserRo
 }
 
 export function sbireFocusAlly(attacker, allies, attackerRole) {
+    clearForcedInvisibleTargetAccuracy(attacker);
+    let available = allies.filter(ally => ally && !ally.isDEAD);
+    while (available.length) {
+      const target = selectSbireFocusAllyCandidate(attacker, available, attackerRole);
+      const escape = attemptOccultismTargetEscape(attacker, target, available);
+      if (!escape.escaped) return target;
+      available = escape.alternatives;
+    }
+    return null;
+}
+
+function selectSbireFocusAllyCandidate(attacker, allies, attackerRole) {
     let validAlliesFiltered = [];
     let attackerName = attacker.name || 'Attaquant inconnu'; // Supposant que le nom de l'attaquant soit disponible
 

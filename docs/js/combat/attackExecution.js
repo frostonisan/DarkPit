@@ -473,8 +473,8 @@ function prepareAttackImpact(flight, { secondHit = false, ambidextry = false, br
     refreshTarget(target);
     return status;
   }
-  // Support spells never roll accuracy, dodge or resistances.
-  if (offensive && !broken) {
+  // Invisible allies use the same accuracy rule; support never rolls dodge.
+  if ((offensive || attack.combatFunction === 'Support') && !broken) {
     attack.criticalRoll = rollAttackCritical(flight.source, target, attack);
     if (!(flags.hasMagical && !flags.hasPhysicalBehavior)
       && shouldApplyForcedInvisibleTargetAccuracy({ flags: { forcedInvisibleTargetAccuracy: flight.invisibleTargetAccuracy } }, target)
@@ -651,8 +651,8 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
       const damageContext = attemptAttackerDamages(attacker, attack);
       attacker.currentPhase = flags.isRange ? 'attack_2' : 'attack_3';
       attacker.currentAttack.executionTime = attack.executionTime;
-      const offensive = attack.combatFunction === 'Attaquant' && !normArr(attack.deadTarget).includes('yes');
-      const broken = offensive && flags.canBrokenSpell
+      const livingTarget = !normArr(attack.deadTarget).includes('yes');
+      const broken = livingTarget && flags.canBrokenSpell
         ? flags.isRange ? attemptRangeBrokenSpell(attacker, target, attack) : attemptMeleeBrokenSpell(attacker, target, attack)
         : null;
       state.stage = 'transport';
@@ -661,7 +661,7 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
         state.backfireSources = buildScaledDamageSources(damageContext.totalDamageSources,
           Math.round(damageContext.totalDamage * broken.damagePct / 100));
         state.backfireAttack = { ...attack, launchContextId: `backfire-${crypto.randomUUID()}`,
-          isBrokenSpell: true, attackTarget: ['enemy'], selfEffects: [] };
+          isBrokenSpell: true, attackTarget: attack.combatFunction === 'Support' ? ['ally'] : ['enemy'], selfEffects: [] };
         if (flags.isMelee) {
           const flight = createAttackFlight(attacker, target, state.backfireAttack, state.backfireSources);
           state.flights.push(flight.id);

@@ -44,7 +44,13 @@ function run(args, quiet = false) {
   if (result.status !== 0) process.exit(result.status || 1);
 }
 console.log('Checking game and tooling JavaScript syntax...');
-for (const file of [...await walk('docs/js'), ...await walk('scripts')].filter(file => /\.[cm]?js$/.test(file))) {
+const gameFiles = await walk('docs/js');
+const domains = (await readdir('docs/js', { withFileTypes: true })).filter(e => e.isDirectory()).map(e => e.name);
+assert.ok(!domains.some(name => ['entity', 'entite', 'entites'].includes(name)),
+  'Entity model modules belong to the canonical docs/js/entities domain');
+assert.ok(!gameFiles.some(file => /\.(?:test|spec)\.[cm]?js$/.test(file)),
+  'Test fixtures belong to scripts, outside the published game');
+for (const file of [...gameFiles, ...await walk('scripts')].filter(file => /\.[cm]?js$/.test(file))) {
   run(['--check', file], true);
 }
 run(['--test', 'scripts/verify-assets.test.mjs', 'scripts/verify-test-imports.test.mjs']);

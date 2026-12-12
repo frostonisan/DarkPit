@@ -81,7 +81,10 @@ for (const [ms, expected] of [[0,25],[500,26.25],[1000,27.5],[5000,37.5],[10000,
 for (const colors of [['red'], ['yellow'], [], ['red','yellow'], ['red','blue'], ['blue','yellow']]) eq(D.calculateRangeRatio(base, attack(colors)), 50, 'Affected ranged nature');
 for (const colors of [['blue'], ['red','blue','yellow']]) eq(D.calculateRangeRatio(base, attack(colors)), 0, 'Magic and prism have no ranged penalty');
 eq(D.calculateRangeRatio(base, attack(['red'],10000,'melee')),0,'Melee has no distance penalty');
-eq(D.calculateRangeRatio(base, { ...attack(['red']), combatFunction:'Support' }),0,'Support has no damage penalty');
+eq(D.calculateRangeRatio(base, { ...attack(['red']), combatFunction:'Support' }),50,'Ranged physical support keeps the distance penalty');
+eq(D.calculateRangeRatio(base, { ...attack(['blue']), combatFunction:'Support' }),0,'Pure magical support has no distance penalty');
+eq(D.calculateRangeRatio(base, { ...attack(['red'],10000,'melee'), combatFunction:'Support' }),0,'Melee support has no distance penalty');
+eq(D.calculateRangeRatio(entity({ bullsEye:50 }), { ...attack(['red']), combatFunction:'Support' }),25,'Bull’s Eye reduces the support distance penalty');
 eq(entity({ vision:99 }).stats.bullsEye,50,'99 Vision without Agility gives 50% directly');
 eq(D.calculateRangeRatio(entity({ bullsEye:50 }),attack(['red'])),25,'Manual Bull’s Eye is directly a percentage');
 eq(D.calculateRangeRatio(entity({ bullsEye:99 }),attack(['red'])),.5,'99% reduces a 50% penalty to 0.5%');

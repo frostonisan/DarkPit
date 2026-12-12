@@ -1,3 +1,5 @@
+import { STAT_SYSTEM_ORIGINS, STAT_POINT_INPUTS, isPercentageStat } from '../data/statSources.js';
+export { STAT_SYSTEM_ORIGINS, STAT_POINT_INPUTS } from '../data/statSources.js';
 import { balanceData as B, roundBalance } from '../data/balanceData.js';
 import { stats as STATS_DATA } from '../data/statsData.js';
 import * as D from "../combat/statistics.js";
@@ -11,8 +13,9 @@ var statSystemReady;
 
 // Reuse reads only within one synchronous, read-only calculation.
 // Nothing survives the call: edits, previews and live balance settings stay fresh.
-let displayReadCache = null;
-let displayReadRules = null;
+// Catalogue enrichment can call these readers before this module finishes
+// evaluating through the shared import graph. The inactive cache starts empty.
+var displayReadCache, displayReadRules;
 export function withStatReadSnapshot(read) {
   if (displayReadCache) return read();
   displayReadCache = new WeakMap();
@@ -30,43 +33,15 @@ function statDisplayRead(entity) {
   return entry;
 }
 
-export const STAT_SYSTEM_ORIGINS = Object.freeze({
-  physicalDamage: 'vigueur', magicalDamage: 'esprit', piercingDamage: 'finesse',
-  physicalPen: 'brutality', magicalPen: 'inflexion', physicalResistance: 'constitution',
-  magicalResistance: 'integrite', dodge: 'adresse', velocity: 'vivacite', precision: 'vision', bullsEye: 'vision',
-  controlledSpeed: 'vivacite', fatalSurvival: 'astrality', astralBody: 'astrality',
-  armor: 'robustness', imposingPresence: 'robustness', HP: 'vitality', dayHpRegen: 'vitality',
-  cognitiveExplosion: 'hypercognition', cognitiveGenerator: 'hypercognition',
-  extraLife: 'transcendence', transcendenceTotal: 'transcendence',
-  criticalChance: 'criticalPower', criticalDamage: 'criticalPower',
-  criticalResistance: 'resilience', alterationResistance: 'resilience', hindranceResistance: 'resilience', resilienceTotal: 'resilience',
-  equilibreAggroReduction: 'equilibre', equilibreInvisibleDetection: 'equilibre', equilibreBalancedAttackChance: 'equilibre',
-  bloodFuryExecutionChance: 'bloodFury', bloodFuryTargetThreshold: 'bloodFury',
-  bloodFuryExecutionDamage: 'bloodFury', bloodThirsty: 'bloodFury',
-  hpBattleRegen: 'indestructibility', attackCooldownReduc: 'haste',
-  attackPreparationReduc: 'haste', attackExecutionReduc: 'haste',
-  attackRecoveryReduc: 'haste', attackProjectileSpeed: 'haste',
-  shift: 'movement', marathon: 'movement', trailer: 'movement',
-  charge: 'weaponMastery', weaponOrfevre: 'weaponMastery', weaponCollector: 'weaponMastery',
-});
-
-const percentages = new Set(['physicalPen', 'magicalPen', 'physicalResistance', 'magicalResistance',
-  'dodge', 'velocity', 'controlledSpeed', 'fatalSurvival', 'astralBody', 'transcendenceTotal', 'criticalChance', 'criticalDamage',
-  'criticalResistance', 'alterationResistance', 'hindranceResistance', 'resilienceTotal',
-  'imposingPresence', 'equilibreAggroReduction', 'equilibreInvisibleDetection', 'equilibreBalancedAttackChance',
-  'bloodFuryExecutionChance', 'bloodFuryTargetThreshold', 'bloodThirsty', 'hpBattleRegen',
-  'attackCooldownReduc', 'attackPreparationReduc', 'attackExecutionReduc', 'attackRecoveryReduc',
-  'attackProjectileSpeed', 'marathon', 'trailer', 'weaponOrfevre', 'weaponCollector']);
 function capacity(value) { return Number(value?.max ?? value?.current ?? value) || 0; }
 function round(value) { return roundBalance(value, 6); }
-const clamp = (value, maximum = Infinity, minimum = 0) => Math.max(minimum, Math.min(maximum, value));
-const term = (stat, value, detail = {}) => ({ stat, value, ...detail });
-const product = (ctx, stat, coefficient, rounding = value => value) => term(stat,
+function clamp(value, maximum = Infinity, minimum = 0) { return Math.max(minimum, Math.min(maximum, value)); }
+function term(stat, value, detail = {}) { return { stat, value, ...detail }; }
+function product(ctx, stat, coefficient, rounding = value => value) { return term(stat,
   rounding(ctx.read(stat) * coefficient), { rounded: true,
-    compact: { source: { stat, value: ctx.read(stat) }, multiplier: { stat, value: coefficient } } });
+    compact: { source: { stat, value: ctx.read(stat) }, multiplier: { stat, value: coefficient } } }); }
 
 // Source metadata travels with a calculation, never into the entity save.
-export const STAT_POINT_INPUTS = Symbol('stat-point-inputs');
 export function isStatSystemReady() { return !!statSystemReady; }
 export function getProgressiveStatKeys() {
   return globalThis.umbraProgression.getProgressiveStatKeys();
@@ -351,7 +326,7 @@ export function calculateStatSources(inputs, requestedKey = null, { effective = 
       attributeConversion, uniquePassive,
       normalApplied: round(value - enhanced), state,
       present: normal !== 0 || plus !== 0 || umbra > 0, maximum: rule.max, maximumReached: value >= (rule.max ?? Infinity),
-      unit: percentages.has(key) && !rule.progressive?.resistance && !rule.progressive?.dodge ? ' %' : '',
+      unit: isPercentageStat(key) && !rule.progressive?.resistance && !rule.progressive?.dodge ? ' %' : '',
       ...(rule.progressive?.dodge ? { dodgePoints: true, chancePercent: globalThis.umbraProgression.dodgeChancePercent(value) } : {}),
       ...(rule.progressive?.precision ? { precisionPoints: true, chancePercent: E.calculatePrecisionPercent(value) } : {}),
       ...(rule.progressive?.resistance ? { resistancePoints: true,

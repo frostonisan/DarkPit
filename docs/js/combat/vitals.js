@@ -32,13 +32,13 @@ import { consumeFadedLife, consumeRechargeableLife } from "../items/resourceStoc
 import {
   createAttackStatView, toNumber, attemptAttackerDamages, attemptIndestructibility,
   resolveEsoterismProtection, attemptAstrality, attemptBloodFuryExec, calculateBloodFuryTargetThreshold,
-  calculateBloodFuryExecutionPercent, calculateBloodThirstyPercent, attemptCriticalHit, attemptResilience, attemptAlterationResistance,
+  calculateBloodFuryExecutionPercent, calculateBloodThirstyPercent, attemptResilience, attemptAlterationResistance,
   isAlterationEffect, isHindranceEffect, prepareResilienceEffect,
   calculateExtraLifeResurrect, attemptTranscendenceConsoProtection, calculateRangeRatio, caluclateIndestructibilityReductionTotal,
   calculateMysticismTotalDamageBonus, calculateOccultismShadowFragilityPercent, calculateResilienceCritTotalBonus,
   calculateResilienceAlterationTotalBonus, rollAttackCritical
 } from "./statistics.js";
-import { criticalNaturePlan, DAMAGE_SOURCE_KEYS } from "./damageRules.js";
+import { criticalNaturePlan, DAMAGE_SOURCE_KEYS, splitDamageByNature, piercingResistanceMultiplier } from "./damageRules.js";
 import { checkGameOver, OrderEntity} from "../app/state.js";
 import {
   entites,
@@ -65,7 +65,7 @@ import {
   rez,
   lifesteal,
   LifestealBloodFury,
-  applyAttackNatureEffect, applyCriticalNatureEffects, prepareCriticalImpact, applySpectralRecoil,
+  applyAttackNatureEffect, applyCriticalNatureEffects, prepareCriticalImpact, applySpectralRecoil, enphasage, benedictionPrismatique,
   clearCombatEffects, exaust, dephasage, corruptionPrismatique, grab, lourdeur, gigantisme, statModifier, immobilisation, stun, silence, interruption, bafouillage, lenteur, folie, confusion, charme, insolence, effroi, sommeil, wakeFromDamage,
   withSleepImpact, deferSleepImpactEffect as deferCombatEffect,
 } from "./effects.js";
@@ -797,6 +797,23 @@ export function applyDamage(...args) {
   }
 }
 
+function applyAttackLifeSteal(attacker, target, amount, attack, plan, flags) {
+  if (!(amount > 0)) return 0;
+  const before = attacker.stats?.HP?.current || 0;
+  if ((flags.canBloodThirsty || attack.combatFunction === 'Support') && !attacker.isDEAD) {
+    LifestealBloodFury(attacker, target, amount,
+      calculateBloodThirstyPercent(attacker) + (plan?.lifesteal || attack.criticalLifesteal || 0), combatRangeFromFlags(flags), attack.isBalancedNoAggro);
+  }
+  // Only the direct master receives the invocation's contribution. Healing here
+  // writes HP directly and cannot trigger another life-steal event.
+  if (attacker.casterId != null && attack.combatFunction !== 'Support') {
+    const master = entites.find(entity => String(entity.id) === String(attacker.casterId));
+    if (master && master !== attacker) LifestealBloodFury(master, target, amount,
+      calculateBloodThirstyPercent(master), combatRangeFromFlags(flags), attack.isBalancedNoAggro);
+  }
+  return Math.max(0, (attacker.stats?.HP?.current || 0) - before);
+}
+
 function resolveDamage(
   target,
   totalDamage,
@@ -838,18 +855,43 @@ function resolveDamage(
 
   if (isSupport) {
     if (!target.isDEAD) {
-      const critical = flags.canCrit && !attackTypes.includes('alteration')
-        ? attemptCriticalHit(attacker, target, totalDamage) : { isCritical: false, finalDamage: totalDamage };
+      const nature = getAttackNatureRules(attackDetail);
+      const supplied = currentAttack?.forceDamageSources || totalDamageSources;
+      let sources = DAMAGE_SOURCE_KEYS.some(key => Number(supplied?.[key]) > 0)
+        ? Object.fromEntries(DAMAGE_SOURCE_KEYS.map(key => [key, Math.max(0, Number(supplied[key]) || 0)]))
+        : splitDamageByNature(nature, totalDamage);
+      const periodic = attackDetail.criticalBurn === true;
+      if (!periodic) sources = applyMysticismBonusToSources(sources, attacker, currentAttack).sources;
+      const critical = attackDetail.isBrokenSpell ? { isCritical: false }
+        : currentAttack?.criticalRoll || rollAttackCritical(attacker, target, attackDetail);
+      const plan = critical.isCritical ? criticalNaturePlan(nature, sumSources(sources), critical.bonus, sources) : null;
+      if (plan) attackDetail = { ...attackDetail, criticalProperties: plan };
+      const criticalEffects = plan ? prepareCriticalImpact(target, attacker, attackDetail, plan) : null;
+      const incoming = Object.fromEntries(DAMAGE_SOURCE_KEYS.map(key => [key, sources[key] + (plan?.immediate[key] || 0)]));
+      const adjusted = calculateImpactDefenseInput(incoming, flags, 0, 0,
+        periodic ? 0 : calculateRangeRatio(attacker, attackDetail)).sources;
+      if (adjusted.piercingDamage > 0) adjusted.piercingDamage *= piercingResistanceMultiplier(
+        getSafe(target, 'physicalResistance', 0), getSafe(target, 'magicalResistance', 0));
+      // Fractional periodic contributions keep their carry across pause/reload.
+      const carry = periodic ? (attackDetail.alterationRounding ||= {}) : null;
+      const pending = sumSources(adjusted) + (carry?.healing || 0);
+      const amount = periodic ? Math.floor(pending + 1e-9) : Math.round(pending);
+      if (carry) carry.healing = pending - amount;
       const outcome = { hit: true, critical: critical.isCritical, healedHP: 0 };
       const applyHealing = () => {
-      const healing = calculateHpHealing(target.stats.HP.current, target.stats.HP.max, critical.finalDamage);
-      const { healedHP } = healing;
-      applySupportHealing(attacker, target, healing, combatRangeFromFlags(flags), attackDetail);
-      presentSupportHealing(attacker, target, healedHP);
-      if (healedHP > 0) updateScoreDisplay(updateScore(attacker, healedHP));
-      if (attackDetail.effets) attackDetail.effets.forEach((e) => applyEffect(target, e, attacker, attackDetail));
-      applyAttackNatureEffect(target, attacker, attackDetail);
-      outcome.healedHP = healedHP;
+        const blessing = plan?.corruption > 0 ? benedictionPrismatique(target, plan.corruption) : 0;
+        const hpMax = target.stats.HP.max;
+        const healing = calculateHpHealing(target.stats.HP.current, hpMax, amount + blessing);
+        const { healedHP } = healing;
+        applySupportHealing(attacker, target, healing, combatRangeFromFlags(flags), attackDetail);
+        presentSupportHealing(attacker, target, healedHP, critical.isCritical, nature.stat);
+        if (healedHP > 0) updateScoreDisplay(updateScore(attacker, healedHP));
+        if (attackDetail.effets) attackDetail.effets.forEach((e) => applyEffect(target, e, attacker, attackDetail));
+        applyAttackNatureEffect(target, attacker, attackDetail);
+        applyAttackLifeSteal(attacker, target, healedHP, attackDetail, plan, flags);
+        if (criticalEffects) applyCriticalNatureEffects(target, attacker, attackDetail, criticalEffects, healedHP, hpMax);
+        if (periodic && attackDetail.spectralBurn && healedHP > 0) enphasage(target, healedHP / hpMax * 100);
+        outcome.healedHP = healedHP;
       };
       if (!deferCombatEffect(applyHealing)) applyHealing();
       return outcome;
@@ -1547,38 +1589,8 @@ if (!deferCombatEffect(applyExecutionHealing)) applyExecutionHealing();
 finalLog.attackModifiers.astrality = astralityTriggered;
 
 const applyImpactLeech = () => {
-if (flags.canBloodThirsty && !attacker.isDEAD) {
-  const bloodThirstyPoints = calculateBloodThirstyPercent(attacker) + (criticalPlan?.lifesteal || attackDetail.criticalLifesteal || 0);
-
-  if (bloodThirstyPoints > 0 && damageApplied > 0) {
-    const bloodThirstyPercent = bloodThirstyPoints;
-
-    if (bloodThirstyPercent > 0) {
-      const hpBeforeBloodThirsty =
-        attacker?.stats?.HP?.current ?? attacker?.stats?.HP ?? 0;
-
-      LifestealBloodFury(
-        attacker,
-        target,
-        damageApplied,
-        bloodThirstyPercent,
-        combatRangeFromFlags(flags)
-      );
-
-      const hpAfterBloodThirsty =
-        attacker?.stats?.HP?.current ?? attacker?.stats?.HP ?? 0;
-
-      const bloodThirstyHeal = Math.max(
-        0,
-        hpAfterBloodThirsty - hpBeforeBloodThirsty
-      );
-
-      if (bloodThirstyHeal > 0) {
-        finalLog.attackModifiers.bloodThirstyHeal = bloodThirstyHeal;
-      }
-    }
-  }
-}
+  const healed = applyAttackLifeSteal(attacker, target, damageApplied, attackDetail, criticalPlan, flags);
+  if (healed > 0) finalLog.attackModifiers.bloodThirstyHeal = healed;
 };
 if (!deferCombatEffect(applyImpactLeech)) applyImpactLeech();
   if (String(attacker.id) !== String(target.id)) {
@@ -1726,6 +1738,8 @@ export async function applyDamageToDead(target, damage, attacker, currentAttack)
     }
     if (attack.combatFunction === 'Support') {
         attacker.totalResurrects = (attacker.totalResurrects || 0) + 1;
+        if (!target.isDEAD && attack.effets?.includes('rez')) applyAttackLifeSteal(attacker, target,
+          target.stats?.HP?.current || 0, attack, null, getAttackResolutionFlags(attack));
         applyAttackNatureEffect(target, attacker, attack);
     } else {
         attacker.totalProfanations = (attacker.totalProfanations || 0) + 1;

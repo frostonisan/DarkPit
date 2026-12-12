@@ -15,10 +15,10 @@ export function presentEntityVitals(entity) {
     entity.stats.armor?.current || 0, entity.stats.armor?.max || 0, entity.id, entity.stats.HP.uncorruptedMax || 0);
 }
 
-export function presentSupportHealing(attacker, target, healedHP) {
+export function presentSupportHealing(attacker, target, healedHP, critical = false, nature = '') {
   updateTotalHealCounter(attacker.id, attacker.totalHeal);
   presentEntityVitals(target);
-  if (healedHP > 0) showHealingFeedback(target, healedHP);
+  if (healedHP > 0) showHealingFeedback(target, healedHP, { critical, nature });
 }
 
 export function presentDamageOutcome(target, { hpDamage, armorDamage, effects, content,

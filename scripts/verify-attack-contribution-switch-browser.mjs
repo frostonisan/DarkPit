@@ -46,7 +46,8 @@ try {
     const blue = keys(attack('blue')), red = keys(attack('red'));
     if (!blue.includes('magicalDamage') || blue.includes('physicalDamage') || blue.includes('precision') || blue.includes('physicalPen')) throw Error('Pure magic must filter unrelated powers, penetration and precision');
     if (!red.includes('physicalDamage') || !red.includes('physicalPen') || !red.includes('precision') || red.includes('magicalDamage')) throw Error('Physical attack must show its own relevant stats');
-    if (keys(attack('blue', true)).some(key => /critical|Pen$|blood|precision/.test(key))) throw Error('Support must not display offensive critical or penetration stats');
+    const support = keys(attack('blue', true));
+    if (support.some(key => /Pen$|precision/.test(key)) || !['criticalChance', 'criticalDamage', 'bloodThirsty'].every(key => support.includes(key))) throw Error('Magic support shows critical and life steal, without penetration or physical precision');
     if (JSON.stringify(actor) !== before) throw Error('Reading attack contributions changed the owner');
     window.switchAudit = { actor, host, attack, A, before, render(color = 'blue') {
       host.replaceChildren(A.createAttackUmbraPanel(actor, attack(color)));

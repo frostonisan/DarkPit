@@ -1,9 +1,9 @@
-import { entites, enrichEntityStats, recomputeEntityStats, generateUniqueID } from "./runtime.js";
-import { entitesNest } from "../data/entityTemplates.js";
-import { loadFromLocalStorage, saveToLocalStorage } from "../storage/gameStorage.js";
-import { previewEntityReset, resetEntityProgression } from "./progression.js";
-import * as upgradeApi from "./progression.js";
-import { consumeFadedLife } from '../items/resourceStocks.js';
+import { entites, enrichEntityStats, recomputeEntityStats, generateUniqueID } from "/js/entities/runtime.js";
+import { entitesNest } from "/js/data/entityTemplates.js";
+import { loadFromLocalStorage, saveToLocalStorage } from "/js/storage/gameStorage.js";
+import { previewEntityReset, resetEntityProgression } from "/js/entities/progression.js";
+import * as upgradeApi from "/js/entities/progression.js";
+import { consumeFadedLife } from '/js/items/resourceStocks.js';
 
 // Run manually on a fresh test game. Fixtures remain in the army for inspection.
 export async function runEntityResetBrowserChecks() {

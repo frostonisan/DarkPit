@@ -7,7 +7,8 @@ import { ensureGameShell, overlayPoint, overlayRect } from './viewport.js';
 const DRAG_DISTANCE = 4;
 let gesture = null;
 let suppressClickUntil = 0;
-let bound = false;
+// Binding may be requested through the cyclic UI graph before evaluation reaches here.
+var bound;
 
 function sendDrag(type, target, current) {
   const event = new Event(type, { bubbles: true, cancelable: true });

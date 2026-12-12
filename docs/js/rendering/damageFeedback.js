@@ -263,14 +263,14 @@ export function presentExecutionImpact(target) {
 
 }
 
-export function presentBrokenSpell(entite, pct) {
+export function presentBrokenSpell(entite, pct, support = false) {
 
 
     const effectsContainer = document.getElementById(`effectsContainer_${entite.id}`);
     if (effectsContainer) {
       const brokenVFX = document.createElement("img");
       playCachedGif(brokenVFX, `./media/assets/effects/broken-spell.gif`);
-      brokenVFX.className = "effect-vfx broken-spell";
+      brokenVFX.className = `effect-vfx broken-spell${support ? ' support-overload' : ''}`;
       brokenVFX.style.position = "absolute";
       brokenVFX.style.pointerEvents = "none";
       brokenVFX.style.zIndex = "10";
@@ -278,6 +278,6 @@ export function presentBrokenSpell(entite, pct) {
       removeCombatVisualAfter(brokenVFX, 2100);
     }
 
-    EffectMessage(entite, `Sort brisé ! (-${pct.toFixed(1)}%)`);
+    EffectMessage(entite, `Sort brisé ! (${support ? '+' : '-'}${pct.toFixed(1)}%)`);
 
 }

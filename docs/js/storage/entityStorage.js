@@ -562,6 +562,7 @@ export function saveEntityCombatTotals(entity, now = clockNow()) {
         kills: Math.max(0, Number(entity.kills) || 0),
         totalDamage: Math.max(0, Number(entity.totalDamage) || 0),
         totalHeal: Math.max(0, Number(entity.totalHeal) || 0),
+        totalBalancedHeal: Math.max(0, Number(entity.totalBalancedHeal) || 0),
         deaths: Math.max(0, Number(entity.deaths) || 0),
         resurrections: Math.max(0, Number(entity.resurrections) || 0),
         overkills: Math.max(0, Number(entity.overkills) || 0),
@@ -1103,7 +1104,7 @@ export function saveEntityArmorState(entite) {
   // 1. Tentative Side B
   if (armyBId) {
     const { armyB, allArmyB } =
-      getCorrectedArmyB(armyBId);
+      loadCombatArmyB(armyBId);
 
     const entityInArmyB = armyB.find(
       entity =>
@@ -1122,9 +1123,9 @@ export function saveEntityArmorState(entite) {
 
       allArmyB.armies[armyBId].entities = armyB;
 
-      saveToLocalStorage(
+      saveCombatArmyUpdate(
         "ArmyB",
-        allArmyB
+        allArmyB, [entityInArmyB], ['stats', 'armorLayers']
       );
 
       console.log(
@@ -1137,7 +1138,7 @@ export function saveEntityArmorState(entite) {
   }
 
   // 2. Fallback Side A
-  const selectedArmyA = loadFromLocalStorage(
+  const selectedArmyA = loadCombatArmyForUpdate(
     "selectedArmyA",
     []
   );
@@ -1157,9 +1158,9 @@ export function saveEntityArmorState(entite) {
     if (armorLayersSave) entityInArmyA.armorLayers = armorLayersSave;
     else delete entityInArmyA.armorLayers;
 
-    saveToLocalStorage(
+    saveCombatArmyUpdate(
       "selectedArmyA",
-      selectedArmyA
+      selectedArmyA, [entityInArmyA], ['stats', 'armorLayers']
     );
 
     console.log(
@@ -1236,28 +1237,28 @@ export function saveEntityMovementState(entite) {
     ...(entite.stats.shift.baseDefault ? { baseDefault: true } : {}),
   };
 
-  const selectedArmyA = loadFromLocalStorage("selectedArmyA", []);
+  const selectedArmyA = loadCombatArmyForUpdate("selectedArmyA", []);
   const indexA = selectedArmyA.findIndex(e => Number(e.id) === Number(entite.id));
 
   if (indexA !== -1) {
     selectedArmyA[indexA].stats = selectedArmyA[indexA].stats || {};
     selectedArmyA[indexA].stats.shift = shiftSave;
     copyResourceStock(selectedArmyA[indexA], entite, 'shift');
-    saveToLocalStorage("selectedArmyA", selectedArmyA);
+    saveCombatArmyUpdate("selectedArmyA", selectedArmyA, [selectedArmyA[indexA]], ['stats', 'resourceStocks']);
     return;
   }
 
-  const armyBData = loadFromLocalStorage('ArmyB', { armies: {} });
-  let changed = false;
+  const armyBData = loadCombatArmyForUpdate('ArmyB', { armies: {} });
+  const changed = [];
   for (const army of Object.values(armyBData.armies || {})) {
     const stored = army.entities?.find(entity => String(entity.id) === String(entite.id));
     if (!stored) continue;
     stored.stats ??= {};
     stored.stats.shift = { ...shiftSave };
     copyResourceStock(stored, entite, 'shift');
-    changed = true;
+    changed.push(stored);
   }
-  if (changed) saveToLocalStorage('ArmyB', armyBData);
+  if (changed.length) saveCombatArmyUpdate('ArmyB', armyBData, changed, ['stats', 'resourceStocks']);
 }
 export function resetStoredShiftCurrentToStartingCharges() {
   const equipped = loadEquippedItems();

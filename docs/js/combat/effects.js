@@ -3,8 +3,8 @@ import { resetInterruptedPreparationBar, updateSpectralTimingFeedback, clearSpec
 import { updateScore } from "./score.js";
 import { advanceCombatTimerState } from "./timerState.js";
 import { updateHealthBar, presentEntityVitals } from "../rendering/vitalFeedback.js";
-import { corruptHealthCapacity } from '../entities/healthCapacity.js';
-import { spendMovementCharges } from '../items/resourceStocks.js';
+import { corruptHealthCapacity, blessHealthCapacity } from '../entities/healthCapacity.js';
+import { spendMovementCharges, addMovementCharges } from '../items/resourceStocks.js';
 import {
   syncEntityFootprints, pullEntityToward, moveEntityRandomly, entitySizeInCells, setEntitySizeInCells, getAdjacentEntities,
 } from "../board/controller.js";
@@ -87,7 +87,7 @@ function effectSource(effect, attackerId) {
 function createDotHelper(key, target, state) {
   if (state.criticalBurn) {
     setEntityEffectView(target, key, {
-      kind: 'magicalBurn', label: state.effect.effectDisplay, type: 'dot', endAt: () => state.expiresAt,
+      kind: state.support ? 'regenerationMagique' : 'magicalBurn', label: state.effect.effectDisplay, type: 'dot', endAt: () => state.expiresAt,
       effectTypes: state.effect.type,
       count: () => Object.keys(state.sources).length,
       read: () => {
@@ -95,8 +95,9 @@ function createDotHelper(key, target, state) {
           ...effectSource(source, source.attacker), remainingDamage: source.remaining,
         }));
         const remainingDamage = sources.reduce((sum, source) => sum + source.remainingDamage, 0);
+        const perSecond = remainingDamage / Math.max(.001, (state.expiresAt - state.accruedAt) / 1000);
         return { sources, remainingDamage,
-          dps: calculateResilienceEffectIntensity(target, remainingDamage / Math.max(.001, (state.expiresAt - state.accruedAt) / 1000)),
+          dps: state.support ? perSecond : calculateResilienceEffectIntensity(target, perSecond),
           interval: state.effect.effectTickInterval, lastTick: state.lastTick };
       },
     });
@@ -125,9 +126,10 @@ function createDotHelper(key, target, state) {
 function applyDotTick(target, state, damage, attacker, attack) {
   const hpBefore = Number(target.combatDetails?.hpDamageReceived) || 0;
   const armorBefore = Number(target.combatDetails?.armorDamageReceived) || 0;
-  if (damage > 0) applyDamage(target, damage, attacker, attack);
+  const outcome = damage > 0 ? applyDamage(target, damage, attacker, attack) : null;
   // Combat counters include the real damage even when a lost life restores HP immediately.
   state.lastTick = {
+    ...(state.support ? { healed: outcome?.healedHP || 0 } : {}),
     hp: Math.max(0, (Number(target.combatDetails?.hpDamageReceived) || 0) - hpBefore),
     armor: Math.max(0, (Number(target.combatDetails?.armorDamageReceived) || 0) - armorBefore),
   };
@@ -603,7 +605,7 @@ export function applyAttackNatureEffect(target, attacker, attack) {
         return applyNatureResistance(target, { ...signature,
           amount: calculateResilienceEffectIntensity(target, signature.amount) }, attack.criticalProperties?.stacks ?? 1);
       }
-      return applyNatureResistance(target, signature);
+      return applyNatureResistance(target, signature, attack.criticalProperties?.stacks ?? 1);
     }
     const amount = Math.floor(Math.max(0, Number(target.stats.HP.max) || 0) * signature.percent / 100);
     if (amount <= 0) return null;
@@ -615,7 +617,7 @@ export function applyAttackNatureEffect(target, attacker, attack) {
     return applyDamage(target, amount, attacker, {
         functionName: signature.key, displayName: signature.label,
         launchContextId: `${attack.launchContextId || 'nature'}:${signature.key}`,
-        natureEffectSecondary: true, combatFunction: heal ? 'Support' : 'Attaquant',
+        natureEffectSecondary: true, combatFunction: heal ? 'Support' : 'Attaquant', isBalancedNoAggro: attack.isBalancedNoAggro,
         attacknature: [nature], attackRange: attack.attackRange, attackTarget: [heal ? 'ally' : 'enemy'],
         effets: [], selfEffects: [], forceDamageSources: sources,
     }, sources);
@@ -623,6 +625,10 @@ export function applyAttackNatureEffect(target, attacker, attack) {
 
 
 function removeNatureCapacity(target, effect) {
+  if (effect.signature.blessing) {
+    target.stats.HP = blessHealthCapacity(target.stats.HP, 0);
+    saveEntityHPToStorage(target); presentEntityVitals(target); return;
+  }
   if (!effect.signature.corruption) { effect.boost.remove(); return; }
   target.stats.HP = corruptHealthCapacity(target.stats.HP, 0);
   toggleEffectClass(target, 'corruptionPrismatique', 'remove');
@@ -655,6 +661,37 @@ export function corruptionPrismatique(target, effect, attacker) {
   saveEntityHPToStorage(target); presentEntityVitals(target); bindCorruptionHelper(target, state);
   scheduleNatureExpiration();
   return true;
+}
+
+function bindBlessingHelper(target, effect) {
+  setEntityEffectView(target, `${target.id}-nature-benedictionPrismatique`, {
+    kind: 'benedictionPrismatique', label: 'Bénédiction prismatique', type: 'nature', stat: 'HP',
+    endAt: () => effect.expiresAt,
+    read: () => ({ html: `PV maximum ajoutés : ${effect.amount}. Durée : 20 secondes, renouvelée à chaque cumul. Les nouveaux PV sont accordés à l’application ; à l’expiration, les PV actuels sont plafonnés.` }),
+  });
+}
+
+export function benedictionPrismatique(target, amount) {
+  if (!(amount > 0) || target.isDEAD) return 0;
+  let effects = natureEffects.get(target);
+  if (!effects) natureEffects.set(target, effects = new Map());
+  let state = effects.get('benedictionPrismatique');
+  if (!state) {
+    state = { signature: { key: 'benedictionPrismatique', blessing: true }, amount: 0 };
+    effects.set('benedictionPrismatique', state);
+  }
+  state.amount += amount; state.expiresAt = clockNow() + 20000;
+  target.stats.HP = blessHealthCapacity(target.stats.HP, state.amount);
+  saveEntityHPToStorage(target); presentEntityVitals(target); bindBlessingHelper(target, state);
+  scheduleNatureExpiration();
+  return amount;
+}
+
+export function enphasage(target, percent) {
+  if (!(percent > 0) || target.isDEAD) return false;
+  const applied = applyControlRecoil(target, -percent, { allTimings: true });
+  if (applied) EffectMessage(target, 'Enphasage !', 'normal', { effectKey: 'enphasage' });
+  return applied;
 }
 
 export function exaust(target, effect, attacker, onEnd) {
@@ -699,24 +736,35 @@ const criticalExplosions = [];
 let drainingCriticalExplosions = false;
 export function applyCriticalNatureEffects(target, attacker, attack, plan, hpDamage, hpMax) {
   const nature = getAttackNatureRules(attack);
+  const support = attack.combatFunction === 'Support';
   if (!target.isDEAD && target.stats.HP.current > 0) {
     if (plan.burn > 0 && plan.burnSeconds > 0) {
       const effect = { effectName: 'brulure', effectDisplay: 'Brûlure', type: ['alteration'],
         effectDot: plan.burn, effectDuration: plan.burnSeconds, effectTickInterval: 1,
-        criticalBurn: true, criticalLifesteal: plan.lifesteal, spectralBurn: nature.key === 'magical-piercing',
+        criticalBurn: true, support, isBalancedNoAggro: attack.isBalancedNoAggro,
+        criticalLifesteal: plan.lifesteal, spectralBurn: nature.key === 'magical-piercing',
         provenance: effectProvenance(attacker, attack, { effectName: 'brulure' }) };
-      if (!attemptAlterationResistance(attacker, target, effect).canceled) brulure(target, effect, attacker);
+      if (support || !attemptAlterationResistance(attacker, target, effect).canceled) brulure(target, effect, attacker);
     }
     if (nature.key === 'physical-piercing') {
       const effect = { effectName: 'exaust', type: ['entrave'] };
-      if (!attemptAlterationResistance(attacker, target, effect).canceled) exaust(target);
+      if (support) {
+        addMovementCharges(target, 1, 'spell');
+        saveEntityMovementState(target); updateMovementDisplay(target);
+        EffectMessage(target, '+1 déplacement', 'normal', { effectKey: 'movementGain' });
+      } else if (!attemptAlterationResistance(attacker, target, effect).canceled) exaust(target);
     }
-    if (nature.key === 'magical-piercing') applySpectralRecoil(target, attacker, hpDamage, hpMax);
-    if (plan.corruption > 0) {
+    if (nature.key === 'magical-piercing') {
+      if (support) enphasage(target, hpDamage / hpMax * 100);
+      else applySpectralRecoil(target, attacker, hpDamage, hpMax);
+    }
+    if (!support && plan.corruption > 0) {
       const effect = { effectName: 'corruptionPrismatique', type: ['alteration'], effectAmount: plan.corruption };
       if (!attemptAlterationResistance(attacker, target, effect).canceled) corruptionPrismatique(target, effect, attacker);
     }
   }
+  // Full allies stop a healing explosion chain, including at a secondary impact.
+  if (support && !(hpDamage > 0)) return;
   const share = Math.floor(plan.explosion / (plan.neighbours.length || 1));
   if (share <= 0) return;
   for (const neighbour of plan.neighbours) criticalExplosions.push({ target: neighbour, attacker, attack, share });
@@ -727,11 +775,13 @@ export function applyCriticalNatureEffects(target, attacker, attack, plan, hpDam
       const hit = criticalExplosions[i];
       if (hit.target.isDEAD || hit.target.stats.HP.current <= 0) continue;
       const sources = { magical: hit.share };
+      const healing = hit.attack.combatFunction === 'Support';
       applyDamage(hit.target, hit.share, hit.attacker, {
         functionName: 'criticalExplosion', displayName: 'Explosion critique', launchContextId: 'critical-explosion',
-        criticalExplosion: true, natureEffectSecondary: true, combatFunction: 'Attaquant',
+        criticalExplosion: true, natureEffectSecondary: true, combatFunction: healing ? 'Support' : 'Attaquant',
+        isBalancedNoAggro: hit.attack.isBalancedNoAggro,
         essenceSlots: [{ color: 'blue', active: true }], attacknature: ['magicalDamage'],
-        attackRange: hit.attack.attackRange, attackTarget: ['enemy'], effets: [], selfEffects: [], forceDamageSources: sources,
+        attackRange: hit.attack.attackRange, attackTarget: [healing ? 'ally' : 'enemy'], effets: [], selfEffects: [], forceDamageSources: sources,
       }, sources);
       criticalExplosions[i] = null;
     }
@@ -790,10 +840,11 @@ function syncDotVisual(target, kind, active = true) {
   const container = document.getElementById(`effectsContainer_${target.id}`);
   if (!container) return;
   const magical = kind === 'brulure' && activeAlterations.has(`${target.id}:critical-brulure`);
-  const className = `effect-vfx ${kind === 'brulure' ? 'burn' : 'poison'}${magical ? ' magical-burn magicalDamage' : ''}`;
+  const healing = kind === 'regenerationMagique';
+  const className = `effect-vfx ${kind === 'brulure' || healing ? 'burn' : 'poison'}${magical ? ' magical-burn magicalDamage' : ''}${healing ? ' support-regeneration' : ''}`;
   if (!vfx) {
     vfx = document.createElement('img'); vfx.id = id; vfx.className = className;
-    vfx.alt = ''; vfx.src = cachedResourceUrl(`./media/assets/effects/${kind === 'brulure' ? 'burn' : 'poison'}.gif`);
+    vfx.alt = ''; vfx.src = cachedResourceUrl(`./media/assets/effects/${kind === 'brulure' || healing ? 'burn' : 'poison'}.gif`);
     container.append(vfx);
   } else setDisplayClass(vfx, className);
 }
@@ -835,7 +886,7 @@ function runDot(key, target, state, attacker, onEnd) {
   const damage = (raw, sourceId, rounding, properties = {}) => {
     const source = runtime.sources.get(String(sourceId)) || [...entites, ...removedEntities].find(entity => String(entity.id) === String(sourceId)) || attacker;
     applyDotTick(target, state, Math.max(0, raw), source, {
-      dotname: state.effect.effectDisplay, combatFunction: 'Attaquant', attackTarget: ['enemy'],
+      dotname: state.effect.effectDisplay, combatFunction: state.support ? 'Support' : 'Attaquant', attackTarget: [state.support ? 'ally' : 'enemy'],
       effets: [], popup: `${state.kind}-dot`, attacknature: ['magicalDamage'], type: ['alteration'],
       alterationRounding: rounding, forceDamageSources: { magical: raw },
       ...properties,
@@ -863,6 +914,7 @@ function runDot(key, target, state, attacker, onEnd) {
         source.remaining -= deal;
         damage(deal, source.attacker, source.rounding ||= {}, {
           criticalBurn: true, spectralBurn: source.spectralBurn, criticalLifesteal: source.lifesteal,
+          isBalancedNoAggro: source.isBalancedNoAggro,
           criticalRounding: source.criticalRounding ||= {},
           natureEffectSecondary: true,
           essenceSlots: [{ color: 'blue', active: true }],
@@ -934,14 +986,18 @@ export function brulure(target, effect, attacker, onEnd, saved = null) {
   effect = { ...defaultEffect('brulure', attacker), ...effect };
   effect = { ...effect, provenance: effect.provenance || effectProvenance(attacker, null, effect) };
   if (effect.criticalBurn || saved?.criticalBurn) {
-    effect.effectDisplay = EFFECT_VISUALS.magicalBurn.label;
-    const key = `${target.id}:critical-brulure`, now = clockNow();
-    const state = saved || activeAlterations.get(key) || { kind: 'brulure', criticalBurn: true,
+    const support = effect.support === true || saved?.support === true;
+    const kind = support ? 'regenerationMagique' : 'brulure';
+    effect.effectDisplay = EFFECT_VISUALS[support ? kind : 'magicalBurn'].label;
+    if (support) effect.type = ['soin'];
+    const key = `${target.id}:critical-${kind}`, now = clockNow();
+    const state = saved || activeAlterations.get(key) || { kind, support, criticalBurn: true,
       target: target.id, attacker: attacker.id, sources: {}, nextTickAt: now + 1000 };
     if (!saved) {
       if (!(effect.effectDuration > 0 && effect.effectDot > 0)) return false;
-      const sourceKey = `${effect.provenance}:${effect.spectralBurn === true}`;
-      const source = state.sources[sourceKey] ||= { attacker: attacker.id, remaining: 0, lifesteal: 0, spectralBurn: effect.spectralBurn };
+      const sourceKey = `${effect.provenance}:${effect.spectralBurn === true}:${effect.isBalancedNoAggro === true}`;
+      const source = state.sources[sourceKey] ||= { attacker: attacker.id, remaining: 0, lifesteal: 0,
+        spectralBurn: effect.spectralBurn === true, isBalancedNoAggro: effect.isBalancedNoAggro === true };
       const added = effect.effectDot;
       source.lifesteal = (source.remaining * source.lifesteal + added * (effect.criticalLifesteal || 0)) / (source.remaining + added);
       source.remaining += added;
@@ -950,7 +1006,7 @@ export function brulure(target, effect, attacker, onEnd, saved = null) {
     }
     runDot(key, target, state, attacker, onEnd);
     if (!saved) EffectMessage(target, `${effect.effectDisplay} !`, 'normal', {
-      effectKey: 'magicalBurn',
+      effectKey: support ? kind : 'magicalBurn',
       durationSeconds: (state.expiresAt - now) / 1000,
     });
     return true;
@@ -1080,11 +1136,9 @@ export function lifesteal(attacker, totalReducedDamage, attackEffects, range = '
   updateScoreDisplay(updateScore(attacker, restoredHP));
 }
 
-export function LifestealBloodFury(attacker, target, hpLoss, bloodFuryPercent, range = 'other') {
+export function LifestealBloodFury(attacker, target, hpLoss, bloodFuryPercent, range = 'other', balanced = false) {
   if (!attacker || !target || attacker.isDEAD || attacker.stats?.HP?.current <= 0) return;
   if (bloodFuryPercent <= 0) return;
-
-  console.log("🩸 Bloodfury déclenchée juste avant la perte de HP !");
 
   // 💉 Calcul du soin
   const healAmount = Math.round((hpLoss * bloodFuryPercent) / 100);
@@ -1112,16 +1166,11 @@ export function LifestealBloodFury(attacker, target, hpLoss, bloodFuryPercent, r
   showHealingFeedback(attacker, restoredHP);
   if (restoredHP > 0) {
     attacker.totalHeal = (Number(attacker.totalHeal) || 0) + restoredHP;
+    if (balanced) attacker.totalBalancedHeal = (Number(attacker.totalBalancedHeal) || 0) + restoredHP;
     updateTotalHealCounter(attacker.id, attacker.totalHeal);
     recordEntityLifeSteal(attacker, restoredHP, range);
   }
 
-  // 🧮 LOG DÉTAILLÉ DU CALCUL
-  console.log(`💉 ${attacker.name} bénéficie du vol de vie :`);
-  console.log(`   • Dégâts réels infligés à ${target.name} : ${hpLoss}`);
-  console.log(`   • Pourcentage Blood Fury : ${bloodFuryPercent}%`);
-  console.log(`   • Montant soigné : (${hpLoss} × ${bloodFuryPercent}%) ÷ 100 = ${healAmount}`);
-  console.log(`   • HP actuel après soin : ${attacker.stats.HP.current}/${attacker.stats.HP.max}`);
 }
 
 registerCombatState('alterations', () => combatData([...activeAlterations.values(), ...[...controlEffects.values()].map(entry => entry.state)]), (saved, { removed = [] }) => {
@@ -1131,7 +1180,7 @@ registerCombatState('alterations', () => combatData([...activeAlterations.values
     const target = entites.find(entity => entity.id === entry.target);
     const attacker = [...entites, ...removed].find(entity => entity.id === entry.attacker);
     const handler = entry.effect.statKey ? statModifier
-      : { poison, brulure, lourdeur, gigantisme, immobilisation, stun, silence, interruption, bafouillage, lenteur, folie, insolence, confusion, charme, effroi, sommeil }[entry.kind];
+      : { poison, brulure, regenerationMagique: brulure, lourdeur, gigantisme, immobilisation, stun, silence, interruption, bafouillage, lenteur, folie, insolence, confusion, charme, effroi, sommeil }[entry.kind];
     if (target && attacker && !target.isDEAD && handler) handler(target, entry.effect, attacker, null, entry);
   }
 });
@@ -1147,6 +1196,9 @@ registerCombatState('nature-effects', () => [...natureEffects].map(([entity, eff
     if (!entity) continue;
     const effects = new Map(); natureEffects.set(entity, effects);
     for (const data of entry.effects) {
+      if (data.signature.blessing) {
+        effects.set(data.key, data); bindBlessingHelper(entity, data); continue;
+      }
       if (data.signature.corruption) {
         effects.set(data.key, data); bindCorruptionHelper(entity, data); continue;
       }

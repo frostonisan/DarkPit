@@ -177,7 +177,7 @@ export async function runSimulationTrial(input) {
   if (!footprints.commitEntityPlacements(placement)) throw new Error(`Groupements invalides dans la simulation : ${placement.reason || 'placement impossible'}`);
   gameEntities = E.entites;
   for (const entity of gameEntities) {
-    entity.totalDamage = 0; entity.totalHeal = 0; entity.kills = 0; entity.deaths = 0;
+    entity.totalDamage = 0; entity.totalHeal = 0; entity.totalBalancedHeal = 0; entity.kills = 0; entity.deaths = 0;
     entity.combatDetails = {}; entity.turnCount = 0;
     entity.battleStopped = false; entity.projectiles = [];
     delete entity.currentAttack; delete entity.lastAttackTime;
