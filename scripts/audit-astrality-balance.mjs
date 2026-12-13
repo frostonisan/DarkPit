@@ -94,7 +94,7 @@ async function fixture(){
   if(expectedCooldown!=null&&globalThis.umbraProgression.astrality.astralCooldown.baseSeconds!==expectedCooldown)throw Error('Unexpected autonomous cooldown');
   UI.createGameContainer();UI.GameUi();G.setAdminMode(true);window.levelRunning='admin';document.querySelector('.worldmap')?.remove();
   State.configureBattleActionManager({createStartButton:c=>c,createFleeButton:c=>c,createQuitButton:c=>c});
-  const template=(await import("/js/data/entityTemplates.js")).entitesNest.find(e=>e.serial===900013);
+  const template=(await import("/js/data/entityNest.js")).entitesNest.find(e=>e.serial===900013);
   const grid=document.createElement('div');grid.id='hexGrid';grid.style.cssText='position:absolute;inset:100px 150px;';document.getElementById('game-container').append(grid);
   window.snapshots=new Map();
   window.auditTrial=async(c,index)=>{

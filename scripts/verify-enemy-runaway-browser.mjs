@@ -26,7 +26,7 @@ try {
     window.C = await import("/js/rendering/entities.js"); window.At = await Promise.all([import("/js/combat/vitals.js"), import("/js/rendering/vitalFeedback.js"), import("/js/rendering/hud.js")]).then(parts => Object.defineProperties({}, Object.fromEntries(parts.flatMap(part => Object.keys(part).map(key => [key, { enumerable: true, get: () => part[key] }])))));
     window.S = await import("/js/storage/gameStorage.js"); window.Sim = await import("/js/debug/simulation.js");
     window.T = await import("/js/storage/entityStorage.js");
-    window.template = (await import("/js/data/entityTemplates.js")).entitesNest.find(e => e.serial === 900013);
+    window.template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
     U.createGameContainer(); U.GameUi(); S.setAdminMode(true); window.levelRunning = 'admin';
     window.currentStageId = null;
     document.querySelector('.worldmap')?.remove();

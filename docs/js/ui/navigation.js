@@ -1,7 +1,7 @@
 // Shared menu placement and navigation memory. No screen construction.
 import { isAdminMode } from '../storage/playerState.js';
 import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
-import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { attackSelectionKey } from "../combat/attackResolution.js";
 import { closeAttackEssenceSocketPopups } from "../items/essences.js";
 import { requireSafeMenuAccess } from '../app/stageAccess.js';

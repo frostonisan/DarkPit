@@ -28,7 +28,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const result = await page.evaluate(async () => {
     const { collectLevelResources, prepareLevelResources } = await import('/js/data/loaderList.js');
-    const { entitesNest } = await import("/js/data/entityTemplates.js");
+    const { entitesNest } = await import("/js/data/entityNest.js");
     const { enrichEntityStats } = await import("/js/entities/runtime.js");
     const actor = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 900013)), id: 987123, side: 'A', level: 1 });
     const sources = collectLevelResources({ entities: [actor], biome: 'prison' });
@@ -48,7 +48,7 @@ try {
   assert.deepEqual(result.errors, []);
   assert.equal(counts.get('/media/assets/effects/heal-green.gif'), 1);
   const launch = await page.evaluate(async () => {
-    const { entitesNest } = await import("/js/data/entityTemplates.js");
+    const { entitesNest } = await import("/js/data/entityNest.js");
     const { enrichEntityStats } = await import("/js/entities/runtime.js");
     const actor = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 900013)), id: 987124, side: 'A', level: 1 });
     const enemy = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 900013)), id: 987125, side: 'B', level: 1 });
@@ -197,7 +197,7 @@ try {
   await firstVisit.goto(`http://127.0.0.1:${server.address().port}/`);
   const fixture = await firstVisit.evaluate(async () => {
     (await import("/js/storage/gameStorage.js")).setAdminMode(true);
-    const { entitesNest } = await import("/js/data/entityTemplates.js");
+    const { entitesNest } = await import("/js/data/entityNest.js");
     const { enrichEntityStats } = await import("/js/entities/runtime.js");
     const actor = enrichEntityStats({ ...structuredClone(entitesNest.find(entity => entity.serial === 900013)), id: 987126, side: 'A', level: 1 });
     localStorage.setItem('selectedArmyA', JSON.stringify([actor]));

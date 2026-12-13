@@ -35,7 +35,7 @@ try {
     window.levelRunning = 'worldmap';
     A.initializeAdminLevel(E.entitesNestUp);
     if (document.getElementById('admin-stop-combat')) throw Error('Admin mode outside the Admin level must not expose Stop');
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(row => row.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(row => row.serial === 900013);
     const actor = E.enrichEntityStats({ ...structuredClone(template), id: 991810, name: 'Saved army', side: 'A', level: 1,
       attacks: ['shot-p-r'], stats: {}, baseStats: { HP: 1000, shift: 10, speed: 10000, armor: 10 }, stuff: {}, resourceStocks: {} });
     S.saveToLocalStorage('selectedArmyA', [actor]); window.selectedArmyA = [actor];
@@ -57,7 +57,7 @@ try {
     document.querySelectorAll('#hexGrid .entite-box').forEach(node => node.remove());
     document.querySelectorAll('#hexGrid .hex').forEach(hex => hex.classList.remove('occupied'));
     E.entites.length = 0;
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(row => row.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(row => row.serial === 900013);
     for (const [index, side] of ['A', 'B'].entries()) {
       const hex = document.querySelector(`#hexGrid .hex.Side${side}`);
       const actor = E.enrichEntityStats({ ...structuredClone(template), id: 991810 + index,

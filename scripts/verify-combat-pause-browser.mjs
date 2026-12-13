@@ -38,7 +38,7 @@ async function fixture(config = {}) {
     const E = await import("/js/entities/runtime.js");
     const C = await import("/js/rendering/entities.js");
     const S = await import("/js/storage/gameStorage.js");
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(e => e.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
     U.createGameContainer(); U.GameUi(); S.setAdminMode(true); window.levelRunning = 'admin';
     document.querySelector('.worldmap')?.remove();
     const store = await import("/js/storage/sessionStorage.js");

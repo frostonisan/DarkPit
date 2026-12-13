@@ -84,7 +84,7 @@ try {
     const Init = await import("/js/ui/application.js");Init.createGameContainer();Init.GameUi();
     const E = await import("/js/entities/runtime.js"),C = await import("/js/rendering/entities.js");
     window.vfxBoard=await Promise.all([import("/js/board/controller.js"), import("/js/rendering/boardElements.js")]).then(parts => Object.defineProperties({}, Object.fromEntries(parts.flatMap(part => Object.keys(part).map(key => [key, { enumerable: true, get: () => part[key] }])))));
-    const template=(await import("/js/data/entityTemplates.js")).entitesNest.find(e=>e.class==='mouche-asticoteuse');
+    const template=(await import("/js/data/entityNest.js")).entitesNest.find(e=>e.class==='mouche-asticoteuse');
     window.vfxBuildEntities=async(side='A')=>{
     document.querySelectorAll('[data-vfx-parity]').forEach(node=>node.remove());
     E.entites.length=0;window.vfxEntities=[];

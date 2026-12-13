@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { entitesNest, isAdminEntity, isEntityAvailableInMode } from '../docs/js/data/entityTemplates.js';
+import { entitesNest, isAdminEntity, isEntityAvailableInMode } from '../docs/js/data/entityNest.js';
 
 // Fingerprints captured before isolation: native stats, attacks, sockets, level and archetype.
 const originals = {

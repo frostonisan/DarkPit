@@ -55,7 +55,7 @@ try {
         // No warm-up import: the selected subsystem must initialize first.
         const first = await import(`/js/${name}.js`);
         const runtime = await import('/js/entities/runtime.js');
-        const { entitesNest } = await import('/js/data/entityTemplates.js');
+        const { entitesNest } = await import('/js/data/entityNest.js');
         const entities = runtime.entitesNestUp;
         const references = entities.slice();
         const second = await import(`/js/${name}.js`);

@@ -159,7 +159,7 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
     const level = await page.evaluate(async ({ label, opponents, savedPositions }) => {
       const E = await import("/js/entities/runtime.js"), S = await import("/js/storage/gameStorage.js");
-      const { entitesNest } = await import("/js/data/entityTemplates.js");
+      const { entitesNest } = await import("/js/data/entityNest.js");
       const G = await import("/js/app/stages.js");
       const template = entitesNest.find(entity => entity.serial === 900013);
       const actor = (index, side, position) => E.enrichEntityStats({ ...structuredClone(template),

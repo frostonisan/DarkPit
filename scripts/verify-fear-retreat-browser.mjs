@@ -75,7 +75,7 @@ async function fixture(config) {
     const grid = document.createElement('div'); grid.id = 'hexGrid'; grid.className = 'hex-grid';
     grid.style.cssText = 'position:absolute;left:30px;top:80px;width:1200px;height:400px';
     document.getElementById('game-container').append(grid); E.entites.length = 0;
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(e => e.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
     for (let i = 0; i <= (config.count || 1); i++) {
       const side = i ? config.side : config.side === 'A' ? 'B' : 'A';
       const hex = document.createElement('div'); hex.className = `hex Side${side} occupied`;

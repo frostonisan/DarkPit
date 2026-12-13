@@ -8,7 +8,7 @@ import { enrichEntityStats } from './model.js';
 import { generateUniqueID } from '../storage/identifiers.js';
 import { assertEntityType, isLord, isNonLordCombatant, ENTITY_TYPE } from './identity.js';
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
-import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 
 export function canRecruitEntity(entity, acquisition = {}) {
     if (!isEntityAvailableInMode(entity, isAdminMode())) return false;

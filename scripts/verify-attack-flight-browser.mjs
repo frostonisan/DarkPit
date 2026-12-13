@@ -41,7 +41,7 @@ try {
     configureBattleActionManager({ createQuitButton: (await import("/js/app/stages.js")).createQuitButton });
     const { getAttackNatureRules, getAttackResolutionFlags, setEntityAttackDefinitions, splitAttackNatureAmount } = await import("/js/combat/attackResolution.js");
     const { getSafe } = await import("/js/entities/rules.js");
-    const { entitesNest } = await import("/js/data/entityTemplates.js");
+    const { entitesNest } = await import("/js/data/entityNest.js");
     const { attackDetails } = await import('/js/data/attackList.js');
     const { calculateProfanationSummonLevel, calculateLvlMaxEntiteWithWill } = await import("/js/combat/statistics.js");
     const { createAttackDescriptionContent, createAttackLightDescription } = await import("/js/ui/attacks.js"), { refreshCodexUmbraPanel } = await import("/js/ui/codex/stats.js");

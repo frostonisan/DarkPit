@@ -32,7 +32,7 @@ try {
     const E = await import("/js/entities/runtime.js");
     const UI = await import("/js/ui/application.js"), _UI = await import("/js/ui/codex/index.js");
     const N = await import("/js/app/worldMap.js");
-    const { entitesNest } = await import("/js/data/entityTemplates.js");
+    const { entitesNest } = await import("/js/data/entityNest.js");
     window.levelRunning = 'worldmap'; S.setAdminMode(true);
     const template = entitesNest.find(entity => entity.serial === 900013);
     const actor = E.enrichEntityStats({ ...structuredClone(template), id: 981970, name: 'Saved army', side: 'A', level: 1,
@@ -71,7 +71,7 @@ try {
       const E = await import("/js/entities/runtime.js");
       const S = await import("/js/storage/gameStorage.js");
       const C = await import("/js/rendering/entities.js");
-      const { entitesNest } = await import("/js/data/entityTemplates.js");
+      const { entitesNest } = await import("/js/data/entityNest.js");
       document.querySelectorAll('#hexGrid .entite-box').forEach(node => node.remove());
       document.querySelectorAll('#hexGrid .hex').forEach(hex => hex.classList.remove('occupied'));
       E.entites.length = 0;

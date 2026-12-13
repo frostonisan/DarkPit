@@ -222,7 +222,7 @@ async function fixture(count) {
       brulure: { effectDot: 2, effectStack: 3 }, grab: { effectDistance: 4, effectMovementRecoilPercent: 20 },
       confusion: { effectDuration: 1.8, effectMoveInterval: .6 }, charme: { effectDuration: .7 },
       insolence: { effectDuration: 1.2, effectMinInterval: .4, effectMaxInterval: .6 }, lourdeur: { effectDuration: 2 } };
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(entity => entity.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(entity => entity.serial === 900013);
     const renders = []; E.entites.length = 0;
     for (let i = 0; i < count; i++) {
       const side = i < count / 2 ? 'A' : 'B', n = i % (count / 2), support = n % 15 === 14;

@@ -45,7 +45,7 @@ try {
         const Store = await import('/js/storage/entityStorage.js');
         await import('/js/combat/loop.js'); // Installs the test-only entry point in the served module.
         const Stocks = await import('/js/items/resourceStocks.js'), Clock = await import('/js/combat/clock.js');
-        const template = (await import('/js/data/entityTemplates.js')).entitesNest.find(e => e.serial === 900013);
+        const template = (await import('/js/data/entityNest.js')).entitesNest.find(e => e.serial === 900013);
         const actor = E.enrichEntityStats({ ...structuredClone(template), id: 987700, name: 'Save test', side,
           type: 'sbire', role: 'gueux', level: 1, awakening: 1, stuff: {}, stats: {}, modifierStats: {},
           baseStats: { HP: 100, strength: 1, intelligence: 1, agility: 1, speed: 60000, trailer: 0 } });

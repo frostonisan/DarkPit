@@ -32,7 +32,7 @@ try {
       const C = await import('/js/ui/codex/index.js'), U = await import('/js/ui/application.js');
       const Items = await import('/js/items/itemManager.js'), Loot = await import('/js/items/loot.js');
       const Spawn = await import('/js/entities/spawn.js');
-      const { isAdminEntity } = await import('/js/data/entityTemplates.js');
+      const { isAdminEntity } = await import('/js/data/entityNest.js');
       const checks = [], check = (condition, label) => { if (!condition) throw Error(label); checks.push(label); };
       const rejects = async (action, label) => { let rejected = false; try { await action(); } catch { rejected = true; } check(rejected, label); };
       const profiles = E.entitesNestUp.filter(isAdminEntity);

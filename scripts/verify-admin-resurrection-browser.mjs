@@ -41,7 +41,7 @@ async function fixture(count = 3) {
     document.body.innerHTML = '<div id="game-container"><div class="Game-UI"><div id="score"></div></div><div class="AllEntitiesHud"></div><div id="hexGrid" class="hex-grid"></div></div>';
     const grid = document.getElementById('hexGrid');
     grid.style.cssText = 'position:fixed;left:140px;top:200px;display:flex;gap:40px;transform:none';
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(row => row.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(row => row.serial === 900013);
     for (let i = 0; i < count; i++) {
       const side = i === 1 ? 'B' : 'A';
       const hex = document.createElement('div'); hex.id = `hex_${i + 1}`; hex.className = `hex Side${side} occupied`;

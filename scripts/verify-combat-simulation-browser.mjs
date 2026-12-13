@@ -26,7 +26,7 @@ try {
   await page.evaluate(async () => {
     const U = await import("/js/ui/application.js"), E = await import("/js/entities/runtime.js");
     const C = await import("/js/rendering/entities.js"), S = await import("/js/storage/gameStorage.js");
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(e => e.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
     U.createGameContainer(); U.GameUi(); S.setAdminMode(true); window.levelRunning = 'admin';
     document.querySelector('.worldmap')?.remove();
     const grid = document.createElement('div'); grid.id = 'hexGrid'; grid.style.cssText = 'position:absolute;top:150px;left:400px;width:700px;height:500px';

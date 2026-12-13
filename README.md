@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.96.1.1-dev — 13 décembre 2026
+## Version actuelle : 0.96.2-dev — 13 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,11 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Catalogue des entités — 0.96.2-dev — 13 décembre 2026
+
+Le jeu et les scripts de vérification chargent désormais le catalogue depuis
+`docs/js/data/entityNest.js`. Le tableau exporté conserve le nom `entitesNest`.
 
 ### Taille des décors — 0.96.1.1-dev — 13 décembre 2026
 
@@ -2156,7 +2161,7 @@ une fonctionnalité. Le suffixe `-dev` identifie la version de développement.
 `docs/js/entities/` est le seul domaine des modèles d'entités, des statistiques et
 de la progression. Ne pas créer de dossiers JavaScript concurrents `entity`,
 `entite` ou `entites` : le vérificateur rejette ces variantes. Le catalogue est
-`data/entityTemplates.js`, la projection DOM est `rendering/entities.js` et les
+`data/entityNest.js`, la projection DOM est `rendering/entities.js` et les
 fiches utilisateur vivent dans `ui/codex/` ; leur sujet commun ne justifie pas de
 les fusionner. `docs/media/lore/entites/` contient des illustrations de lore,
 pas une seconde implémentation du domaine. Ce chemin média existant est conservé.

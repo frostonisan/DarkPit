@@ -3,7 +3,7 @@ export async function makeReferenceArmies({ seed = 231126 } = {}) {
   const E = await import('/js/entities/runtime.js');
   const S = await import('/js/storage/gameStorage.js');
   const MapUI = await import('/js/app/worldMap.js');
-  const { entitesNest } = await import('/js/data/entityTemplates.js');
+  const { entitesNest } = await import('/js/data/entityNest.js');
   const { cloneCombatSnapshot } = await import('/js/combat/snapshot.js');
   let random = seed >>> 0;
   Math.random = () => ((random = (Math.imul(1664525, random) + 1013904223) >>> 0) / 4294967296);

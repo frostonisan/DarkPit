@@ -99,7 +99,7 @@ try {
     document.querySelector('.worldmap')?.remove(); document.querySelectorAll('.entitylootContainer').forEach(node => node.remove());
     const grid = document.createElement('div'); grid.id = 'hexGrid';
     grid.style.cssText = 'position:absolute;top:500px;left:180px;width:1100px;height:300px'; document.getElementById('game-container').append(grid);
-    const nest = (await import("/js/data/entityTemplates.js")).entitesNest;
+    const nest = (await import("/js/data/entityNest.js")).entitesNest;
     E.entites.length = 0;
     for (const [index, key] of ['mouche-asticoteuse', 'foudre-fange', 'cockroach-king'].entries()) {
       const template = nest.find(entity => entity.class === key) || { ...nest[0], class: key, sprite: `./media/sprites/${key}.png` };

@@ -11,7 +11,7 @@ import {
 } from "../data/helpers.js";
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { ItemDetails } from '../data/itemList.js';
-import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { getCatalogSearchIdentifiers, isCatalogIdentifierQuery } from '../data/catalogIdentifiers.js';
 import { summons } from '../data/summons.js';
 import { createIngameItem, registerIngameItem, calculateItemPower } from './items.js';

@@ -83,7 +83,7 @@ try {
   await installProbe();
   await page.evaluate(async () => {
     const { E, S, G, State, M, Gear, UI, check } = window.__journey;
-    const { entitesNest } = await import("/js/data/entityTemplates.js");
+    const { entitesNest } = await import("/js/data/entityNest.js");
     const { ItemDetails } = await import('/js/data/itemList.js');
     const Map = await import("/js/app/worldMap.js");
     S.setAdminMode(false);

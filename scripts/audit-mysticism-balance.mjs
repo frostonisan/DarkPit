@@ -97,7 +97,7 @@ try{
   const Stats=await import('/js/combat/statistics.js');
   UI.createGameContainer();UI.GameUi();G.setAdminMode(true);window.levelRunning='admin';document.querySelector('.worldmap')?.remove();
   State.configureBattleActionManager({createStartButton:c=>c,createFleeButton:c=>c,createQuitButton:c=>c});
-  const template=(await import('/js/data/entityTemplates.js')).entitesNest.find(e=>e.serial===900013);
+  const template=(await import('/js/data/entityNest.js')).entitesNest.find(e=>e.serial===900013);
   const grid=document.createElement('div');grid.id='hexGrid';grid.style.cssText='position:absolute;inset:60px;';document.getElementById('game-container').append(grid);
   window.auditTrial=async(c,index)=>{
    const flip=index%2===1,subjectSide=flip?'B':'A',half=c.population/2;

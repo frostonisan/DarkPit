@@ -32,7 +32,7 @@ try {
     const stats = await import("/js/entities/runtime.js");
     const ui = await import("/js/ui/codex/index.js");
     const { equip, unequip } = await import('/js/items/equipement.js');
-    const { entitesNest } = await import("/js/data/entityTemplates.js");
+    const { entitesNest } = await import("/js/data/entityNest.js");
     const target = structuredClone(entitesNest.find(entity => entity.serial === 1));
     Object.assign(target, { id: 900010, side: 'A', level: { current: 1, max: 100 }, reverseArchetype: undefined,
       baseStats: { HP: 100, will: 20, charge: 3, strength: 3, agility: 0, intelligence: 0, physicalResistance: 2 } });

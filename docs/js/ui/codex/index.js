@@ -8,7 +8,7 @@ import { HELPER_TEXT } from "../../data/helpers.js";
 import { cachedResourceUrl } from "../../data/loaderList.js";
 import { attackDetails } from "../../data/attackList.js";
 import { balanceData } from "../../data/balanceData.js";
-import { isAdminEntity, isEntityAvailableInMode } from '../../data/entityTemplates.js';
+import { isAdminEntity, isEntityAvailableInMode } from '../../data/entityNest.js';
 import { isAdminMode } from '../../storage/playerState.js';
 import { loadFromLocalStorage, purgeStatPreview } from '../../storage/valueStorage.js';
 import { getSafe } from '../../entities/statAccess.js';

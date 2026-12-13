@@ -36,7 +36,7 @@ try {
     document.body.innerHTML = '<div id="game-container"><div class="Game-UI"><div class="scoring-ui"><div class="scoring-experience"><img src="/media/assets/ui/experience-01.png" class="experience-01"><img src="/media/assets/ui/experience-02.png" class="experience-02"></div><div class="scoring" id="score">Experience : 999998565964</div></div><div class="menu-player-icons">Menu joueur</div></div><div class="AllEntitiesHud"></div><div id="hexGrid" class="hex-grid"></div></div>';
     const grid = document.getElementById('hexGrid');
     grid.style.cssText = 'position:fixed;left:400px;top:180px;display:flex;gap:30px;transform:none;';
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(row => row.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(row => row.serial === 900013);
     for (let i = 1; i <= 3; i++) {
       const hex = document.createElement('div'); hex.id = `hex_${i}`;
       Object.assign(hex.dataset, { position: hex.id, row: 0, col: i - 1 });

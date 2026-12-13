@@ -13,7 +13,7 @@ import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { RemoveEntite } from '../entities/lifecycle.js';
 
 import { entites, removedEntities } from '../entities/battleRoster.js';
-import { isAdminEntity } from '../data/entityTemplates.js';
+import { isAdminEntity } from '../data/entityNest.js';
 import { entiteCamp, initFightEntites } from "../combat/loop.js";
 import { registerStageVictory } from '../storage/lootStorage.js';
 import { armyAConfig } from '../storage/armyConfig.js';

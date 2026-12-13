@@ -14,7 +14,7 @@ import { playCachedGif } from '../data/loaderList.js';
 import { RemoveEntite } from '../entities/lifecycle.js';
 import { entitesNestUp } from '../entities/catalog.js';
 import { entites } from '../entities/battleRoster.js';
-import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { createEntityIngame } from "../entities/spawn.js";
 import { createBattleElementInDOM, removeBattleElementFromDOM } from "../rendering/boardElements.js";
 import {

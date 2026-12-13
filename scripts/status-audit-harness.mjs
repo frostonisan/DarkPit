@@ -63,7 +63,7 @@ export async function createStatusAudit({ output, install, before = false }) {
         hex.style.cssText = `position:absolute;left:${col * 75 + row % 2 * 37}px;top:${row * 90}px;width:70px;height:80px`;
         hex.innerHTML = '<div class="socle"></div>'; grid.append(hex);
       }
-      const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(e => e.serial === 900013);
+      const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
       for (const [i, actor] of config.actors.entries()) {
         const side = actor.side, row = Math.floor(i / 2), col = side === 'A' ? 1 : 12;
         const hex = grid.querySelector(`[data-row="${row}"][data-col="${col}"]`);

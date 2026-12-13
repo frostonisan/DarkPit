@@ -15,7 +15,7 @@ import { armyAConfig } from '../storage/armyConfig.js';
 import { isAdminMode } from '../storage/playerState.js';
 
 import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
-import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { selectRandomEntitiesForSideB, selectScriptedEntitiesForSideB } from "./armies.js";
 import { selectAdminEntitiesForSideB } from "../debug/admin.js";
 import { generateArmyA } from "./armies.js";

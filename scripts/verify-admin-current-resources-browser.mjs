@@ -49,7 +49,7 @@ try {
       grid.appendChild(hex);
     }
     (await import('/js/board/controller.js')).invalidateFootprintGeometry(grid);
-    const template = (await import('/js/data/entityTemplates.js')).entitesNest.find(row => row.serial === 900013);
+    const template = (await import('/js/data/entityNest.js')).entitesNest.find(row => row.serial === 900013);
     const gear = { itemId: 'test-current-gear', equippedId: 'e-current-gear', equippedTo: 991860, slot: 'slot1', name: 'Réserves',
       Stuffeffets: [{ type: 'stat-buff', stat: 'armor', value: 60 },
         { type: 'stat-buff', stat: 'shift', value: { current: 5, max: 3 } }] };

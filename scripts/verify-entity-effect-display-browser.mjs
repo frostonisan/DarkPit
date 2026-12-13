@@ -35,7 +35,7 @@ try {
     const A = await import("/js/combat/vitals.js"), Fx = await import("/js/combat/effects.js");
     const Clock = await import("/js/combat/clock.js"), Timeline = await import("/js/combat/timeline.js");
     const Display = await import("/js/ui/statistics/components.js"), Loader = await import('/js/data/loaderList.js');
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(e => e.sprite?.includes('mouche-asticoteuse'));
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.sprite?.includes('mouche-asticoteuse'));
     const helpers = await import("/js/ui/statistics/helpers.js");
     U.createGameContainer(); U.GameUi(); helpers.initializeStatHelpers(); window.levelRunning = 'worldmap';
     const visuals = Object.values((await import('/js/data/effectVisuals.js')).EFFECT_VISUALS);

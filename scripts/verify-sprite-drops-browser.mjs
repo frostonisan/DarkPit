@@ -46,7 +46,7 @@ try {
     const Role = await import("/js/rendering/hud.js"), Lord = await import("/js/combat/lordTurn.js");
     const Popup = await import("/js/ui/display.js");
     const { ItemDetails } = await import('/js/data/itemList.js');
-    const { entitesNest } = await import("/js/data/entityTemplates.js");
+    const { entitesNest } = await import("/js/data/entityNest.js");
     const template = entitesNest.find(entity => entity.serial === 900013);
     const checks = [], expected = new Map();
     let actor, donor, enemy, sourceId, incoming, previous, targetNode, label;

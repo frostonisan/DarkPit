@@ -13,7 +13,7 @@ import { getChestStorage, CHESTS_STORAGE_KEY } from '../storage/lootStorage.js';
 import { getVisibleHexes } from '../storage/gameSession.js';
 import { saveToLocalStorage, loadFromLocalStorage } from '../storage/valueStorage.js';
 import { balanceData } from "../data/balanceData.js";
-import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { getFinalWeaponCollectorBonus } from '../combat/statCalculations.js';
 import { revealLootRewards } from "../ui/lootReveal.js";

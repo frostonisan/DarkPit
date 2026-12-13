@@ -1,7 +1,7 @@
 // Essence menu and attack-card editing connected to the existing transactions.
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
-import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
 import { enrichEntityStats } from '../entities/model.js';

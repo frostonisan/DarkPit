@@ -38,7 +38,7 @@ try {
     document.body.innerHTML = '<div id="game-container"><div class="Game-UI"></div><div class="AllEntitiesHud"></div><div id="hexGrid" class="hex-grid"></div></div>';
     const grid = document.getElementById('hexGrid');
     grid.style.cssText = 'position:fixed;left:520px;top:180px;display:flex;gap:30px;transform:none;';
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(row => row.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(row => row.serial === 900013);
     for (let i = 1; i <= 2; i++) {
       const hex = document.createElement('div'); hex.id = `hex_${i}`;
       Object.assign(hex.dataset, { position: hex.id, row: 0, col: i - 1 });
@@ -212,7 +212,7 @@ try {
     const E = await import("/js/entities/runtime.js");
     const S = await import("/js/storage/gameStorage.js");
     const A = await import("/js/debug/admin.js");
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(row => row.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(row => row.serial === 900013);
     document.querySelectorAll('.codex-entity-scan').forEach(node => node.remove());
     S.saveToLocalStorage('selectedArmyA', []);
     const results = [];

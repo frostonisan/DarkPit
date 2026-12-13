@@ -1,5 +1,5 @@
 import { entites, enrichEntityStats, recomputeEntityStats, generateUniqueID } from "/js/entities/runtime.js";
-import { entitesNest } from "/js/data/entityTemplates.js";
+import { entitesNest } from "/js/data/entityNest.js";
 import { loadFromLocalStorage, saveToLocalStorage } from "/js/storage/gameStorage.js";
 import { previewEntityReset, resetEntityProgression } from "/js/entities/progression.js";
 import * as upgradeApi from "/js/entities/progression.js";

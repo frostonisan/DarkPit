@@ -49,7 +49,7 @@ try {
       hex.appendChild(Object.assign(document.createElement('div'), { className: 'socle' }));
       grid.appendChild(hex);
     }
-    const template = structuredClone((await import("/js/data/entityTemplates.js")).entitesNest.find(row => row.serial === 900013));
+    const template = structuredClone((await import("/js/data/entityNest.js")).entitesNest.find(row => row.serial === 900013));
     const gear = { itemId: 'test-gear', equippedId: 'e-test-gear', equippedTo: 991780, slot: 'slot1', name: 'Test charges',
       Stuffeffets: [{ type: 'stat-buff', stat: 'shift', value: { current: 5, max: 3 } },
         { type: 'stat-buff', stat: 'extraLife', value: 1, rechargeDays: 6 },

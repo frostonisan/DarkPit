@@ -171,7 +171,7 @@ try {
       hex.innerHTML='<div class="socle gueux" style="opacity:.5"></div>';grid.append(hex);
     }
     E.entites.length=0;
-    const template=(await import("/js/data/entityTemplates.js")).entitesNest.find(e=>e.class==='mouche-asticoteuse');
+    const template=(await import("/js/data/entityNest.js")).entitesNest.find(e=>e.class==='mouche-asticoteuse');
     for(let i=0;i<4;i++) {
       const entity=E.enrichEntityStats({...structuredClone(template),reverseArchetype:null,id:998600+i,name:`Taille ${i+1}`,side:i<2?'A':'B',type:'sbire',role:'gueux',level:1,awakening:1,stats:{},modifierStats:{},stuff:{},sizeInCells:1,
         baseStats:{HP:10000,physicalDamage:1,speed:500,shift:10,weight:40},
@@ -274,7 +274,7 @@ try {
     const ap=a.position,bp=b.position;drop(a,cell(4,3));check(a.position===bp&&b.position===ap,'Native drop swaps 6 ↔ 1 allied entities');
     drop(b,P.entityFootprint(a)[2]);check(a.position===ap&&b.position===bp,'Native drop on a non-anchor cell resolves the full occupant');
     const before=a.position;drop(a,cell(6,12));check(a.position===before,'Native drop cannot clip a large entity at the edge');
-    const spawner = await import("/js/entities/spawn.js"),template=(await import("/js/data/entityTemplates.js")).entitesNest.find(e=>e.class==='mouche-asticoteuse');
+    const spawner = await import("/js/entities/spawn.js"),template=(await import("/js/data/entityNest.js")).entitesNest.find(e=>e.class==='mouche-asticoteuse');
     const count=E.entites.length,positions=E.entites.map(e=>e.position).join();let refused=false;
     try{await spawner.createEntityIngame({...structuredClone(template),sizeInCells:6},{side:'B',position:cell(6,12).dataset.position});}catch{refused=true;}
     check(refused&&E.entites.length===count&&positions===E.entites.map(e=>e.position).join(),'Invalid large spawn leaves all entities unchanged');

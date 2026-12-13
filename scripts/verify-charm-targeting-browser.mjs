@@ -39,7 +39,7 @@ async function fixture(side, withOthers = true, expiry = false, group = false) {
     const grid = document.createElement('div'); grid.id = 'hexGrid'; grid.className = 'hex-grid';
     grid.style.cssText = 'position:absolute;top:100px;left:50px;width:1100px;height:300px';
     document.getElementById('game-container').append(grid); E.entites.length = 0;
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(e => e.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
     const opposite = side === 'A' ? 'B' : 'A';
     const sides = group ? [side, opposite, opposite] : withOthers ? [side, opposite, opposite, side] : [side, opposite];
     for (const [i, camp] of sides.entries()) {

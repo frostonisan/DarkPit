@@ -172,7 +172,7 @@ try {
           const inspectionViews1 = await import('/js/ui/entityInspection.js');
     const R = await import('/js/rendering/entities.js');
           const H = await import('/js/rendering/hud.js');
-          const template = (await import('/js/data/entityTemplates.js')).entitesNest.find(entity => entity.serial === 900013);
+          const template = (await import('/js/data/entityNest.js')).entitesNest.find(entity => entity.serial === 900013);
           const { getSafe } = await import('/js/entities/rules.js');
           const host = document.createElement('div'); host.id = 'timer-load-fixture';
           host.style.cssText = 'position:fixed;inset:0;z-index:10000001;background:#111;display:grid;grid-template-columns:repeat(8,1fr);gap:4px;padding:12px';

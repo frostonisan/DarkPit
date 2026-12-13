@@ -2,7 +2,7 @@ import { applyCombatProfileView } from '../rendering/combatProfile.js';
 import { ensureMovementState } from '../combat/movementCharges.js';
 import { gameStorage as localStorage } from '../storage/sessionStorage.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
-import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { loadFromLocalStorage, saveToLocalStorage, getEquippedItemById } from '../storage/valueStorage.js';
 import { getSafe } from '../entities/statAccess.js';

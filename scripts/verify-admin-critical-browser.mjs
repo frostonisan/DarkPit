@@ -40,7 +40,7 @@ try {
     Object.assign(hex.dataset, { position: hex.id, row: 0, col: 0 });
     hex.appendChild(Object.assign(document.createElement('div'), { className: 'socle' }));
     document.getElementById('hexGrid').append(hex);
-    const template = (await import("/js/data/entityTemplates.js")).entitesNest.find(e => e.serial === 1);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 1);
     const actor = E.enrichEntityStats({ ...structuredClone(template), id: 991801, side: 'A', position: hex.id,
       level: 1, stats: {}, stuff: {}, modifierStats: {},
       baseStats: { HP: 100, speed: 10000, will: 20, strength: 0, agility: 30, intelligence: 0 } });

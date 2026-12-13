@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { installEntityTestEnvironment } from './entity-test-environment.mjs';
 await installEntityTestEnvironment();
-const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/entityTemplates.js');
+const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/entityNest.js');
 const { enrichEntityStats } = await import('../docs/js/entities/runtime.js');
 const { calculateEntityPower, getAttackUmbraAccess } = await import('../docs/js/combat/statistics.js');
 assert.equal(new Set(entitesNest.map(e => e.serial)).size, entitesNest.length, 'Unique catalogue serials');

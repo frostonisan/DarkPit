@@ -74,7 +74,7 @@ try {
       const B=await import('/js/board/controller.js');
       const D=await import('/js/board/interaction.js');
       const V=await import('/js/ui/viewport.js');
-      const template=(await import('/js/data/entityTemplates.js')).entitesNest.find(e=>e.serial===900013);
+      const template=(await import('/js/data/entityNest.js')).entitesNest.find(e=>e.serial===900013);
       document.querySelectorAll('.entitylootContainer, .loading-screen').forEach(n=>n.remove());
       const host=document.getElementById('projectile-fixture');host.replaceChildren();
       host.style.cssText='position:absolute;inset:0;pointer-events:auto';

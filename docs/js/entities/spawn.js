@@ -2,7 +2,7 @@ import { setTimeout, trackCombatOperation } from "../combat/clock.js";
 import { enrichEntityStats } from './model.js';
 import { entites } from './battleRoster.js';
 import { generateUniqueID } from '../storage/identifiers.js';
-import { isEntityAvailableInMode } from '../data/entityTemplates.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { refreshStageAccess } from '../app/stageAccess.js';
 import { gameStarted, isBattleFinished } from '../combat/battleState.js';
