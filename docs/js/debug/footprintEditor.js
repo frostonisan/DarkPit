@@ -3,6 +3,10 @@ import { boxFor } from '../board/occupancy.js';
 import { setEntitySizeInCells } from '../board/placement.js';
 import { getBoardGeometry } from '../rendering/boardAdapter.js';
 
+function footprintLine(points) {
+  return 'footprint:[' + points.map(pair => JSON.stringify(pair)).join(', ') + '],';
+}
+
 // Each button lives in its hex, so perspective, camera and mobile rotation follow the board.
 // Only the active editor owns buttons and listeners. The regular planner validates every edit.
 export function openFootprintEditor(form, target, draft, onClose) {
@@ -34,7 +38,7 @@ export function openFootprintEditor(form, target, draft, onClose) {
       <button type="button" data-action="rotate">Tourner 60°</button>
       <button type="button" data-action="mirror">Miroir</button>
     </div>
-    <label for="admin-footprint-offsets">Coordonnées de <code>footprint</code></label>
+    <label for="admin-footprint-offsets">Ligne pour <code>entityNest.js</code></label>
     <textarea id="admin-footprint-offsets" rows="3" spellcheck="false" autocomplete="off"></textarea>
     <div class="footprint-actions">
       <button type="button" data-action="decode">Décoder</button>
@@ -63,7 +67,7 @@ export function openFootprintEditor(form, target, draft, onClose) {
       }
     }
     count.textContent = points.length + (points.length === 1 ? ' case' : ' cases');
-    field.defaultValue = '[' + points.map(p => JSON.stringify(p)).join(', ') + ']';
+    field.defaultValue = footprintLine(points);
     field.value = field.defaultValue;
     status.textContent = '';
   }
@@ -80,13 +84,18 @@ export function openFootprintEditor(form, target, draft, onClose) {
     display();
     return true;
   }
-  function decode() {
+  function readField() {
     let value;
-    try { value = JSON.parse(field.value); }
-    catch { status.textContent = 'Format attendu pour deux cases : [[0,0], [1,0]].'; return false; }
+    const raw = field.value.trim().replace(/^footprint\s*:\s*/, '').replace(/,$/, '');
+    try { value = JSON.parse(raw); }
+    catch { status.textContent = 'Exemple pour deux cases ' + footprintLine([[0,0],[1,0]]); return null; }
     const error = footprintError(value, buttons.size);
-    if (error) { status.textContent = error; return false; }
-    return apply(value);
+    if (error) { status.textContent = error; return null; }
+    return value;
+  }
+  function decode() {
+    const value = readField();
+    return value && apply(value);
   }
   function close() {
     if (signal.aborted) return;
@@ -135,15 +144,19 @@ export function openFootprintEditor(form, target, draft, onClose) {
       case 'mirror': apply(points.map(([q,r]) => [-q-r, r])); break;
       case 'side': form.classList.toggle('admin-footprint-left'); break;
       case 'decode': decode(); break;
-      case 'copy':
+      case 'copy': {
+        const value = readField();
+        if (!value) break;
+        field.value = footprintLine(value);
         try {
           await navigator.clipboard.writeText(field.value);
-          status.textContent = 'Coordonnées copiées.';
+          status.textContent = 'Ligne copiée pour entityNest.js.';
         } catch {
           field.select();
-          status.textContent = 'Coordonnées sélectionnées. Utilise la commande Copier.';
+          status.textContent = 'Ligne sélectionnée. Utilise la commande Copier.';
         }
         break;
+      }
       case 'undo': if (apply(initial.footprint, initial.size)) close(); break;
       case 'done': if (field.value === field.defaultValue || decode()) close(); break;
     }

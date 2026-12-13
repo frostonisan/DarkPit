@@ -1,6 +1,6 @@
 // Board occupation and placement queries. Rebuilt on scene changes and updated synchronously on movement.
 import {
-  entitySizeInCells, createBoardState, footprintCells, chooseFootprintRole, putBoardOccupant,
+  entitySizeInCells, createBoardState, footprintCells, putBoardOccupant,
   removeBoardOccupant, boardOccupantsAt, snapshotBoardState, offsetToAxial, axialDistance,
   adjacentBoardOccupants,
 } from './model.js';
@@ -102,11 +102,15 @@ export function getFootprintOccupant(hex, excludeElement=null) {
   return getFootprintOccupants(hex,excludeElement)[0]||null;
 }
 
-export function footprintRole(members, previous='gueux') {
-  const order=['gueux','tank','fantassin','mage'];
-  const roles=members.map(hex=>order.includes(hex.dataset.role)?hex.dataset.role:
-    order.find(name=>hex.classList.contains(`${name}-role`)||hex.querySelector('.socle')?.classList.contains(name))||'gueux');
-  return chooseFootprintRole(roles,previous);
+const boardRoles = ['gueux', 'tank', 'fantassin', 'mage'];
+
+export function footprintRole([anchor], previous = 'gueux') {
+  if (!anchor) return previous;
+  const role = anchor.dataset.role;
+  if (role === 'neutre') return 'gueux';
+  if (boardRoles.includes(role)) return role;
+  const base = anchor.querySelector('.socle');
+  return boardRoles.find(name => anchor.classList.contains(`${name}-role`) || base?.classList.contains(name)) || 'gueux';
 }
 
 export function planEntityPlacements(requests,{push=false,allowedCell=()=>true,allowGroundConsumables=false}={}) {

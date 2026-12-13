@@ -157,31 +157,64 @@ justify-content: center;}
   display: flex;
   justify-content: center;clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);}
 
-.socle.neutre{background-image: url('../media/assets/board/hex.svg');
- }
+.socle.neutre, .socle.gueux,
+.hex[data-footprint-role="gueux"] > .socle {
+  background-image: url('../media/assets/board/hex.svg');
+  --footprint-label: none;
+}
 
-.socle.tank{background-image: url('../media/assets/board/hex-tank.svg');
- }
+.socle.tank,
+.hex[data-footprint-role="tank"] > .socle {
+  background-image: url('../media/assets/board/hex-tank.svg');
+  --footprint-label: "TANK";
+}
 
-.socle.fantassin{background-image: url('../media/assets/board/hex-fantassin.svg');
- }
+.socle.fantassin,
+.hex[data-footprint-role="fantassin"] > .socle {
+  background-image: url('../media/assets/board/hex-fantassin.svg');
+  --footprint-label: "FANTASSIN";
+}
 
-.socle.mage{background-image: url('../media/assets/board/hex-mage.svg');
- }
+.socle.mage,
+.hex[data-footprint-role="mage"] > .socle {
+  background-image: url('../media/assets/board/hex-mage.svg');
+  --footprint-label: "MAGE";
+}
 
-.hex.hovered .socle.neutre{
+/* La case maîtresse reprend le contour du socle, sans doubler son pictogramme. */
+.hex[data-footprint-entity] > .socle::after {
+  content: "";
+  position: absolute;
+  inset: 7%;
+  background-image: inherit;
+  background-size: 100% 100%;
+  mask: url('../media/assets/board/hex.svg') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+.hex[data-footprint-role] .hex-role-detail { display: none; }
+.hex[data-footprint-role] .hex-details::before {
+  content: var(--footprint-label);
+  font-size: .8em;
+}
+
+.hex.hovered .socle.neutre,
+.hex.hovered[data-footprint-role="gueux"] > .socle {
    background-color: #ffffff3b; 
    }
 
-.hex.hovered .socle.tank{
+.hex.hovered .socle.tank,
+.hex.hovered[data-footprint-role="tank"] > .socle {
   background-color: #0800ff54;
    }
 
-.hex.hovered .socle.fantassin{
+.hex.hovered .socle.fantassin,
+.hex.hovered[data-footprint-role="fantassin"] > .socle {
    background-color: #00FF283B; 
    }
 
-.hex.hovered .socle.mage{
+.hex.hovered .socle.mage,
+.hex.hovered[data-footprint-role="mage"] > .socle {
    background-color: #FF00003B; 
    }
 
@@ -205,19 +238,23 @@ justify-content: center;}
   height: 80px;
  background-repeat: no-repeat;animation: Pulsation 4s ease-in-out infinite;}
 
-.socle.neutre > .image-role-hex-info {
+.socle.neutre > .image-role-hex-info,
+.hex[data-footprint-role="gueux"] > .socle > .image-role-hex-info {
  background-image: url("../media/assets/ui/picto-gueux.svg");
 }
 
-.socle.tank > .image-role-hex-info {
+.socle.tank > .image-role-hex-info,
+.hex[data-footprint-role="tank"] > .socle > .image-role-hex-info {
 background-image: url("../media/assets/ui/picto-tank.svg");
 }
 
-.socle.fantassin > .image-role-hex-info {
+.socle.fantassin > .image-role-hex-info,
+.hex[data-footprint-role="fantassin"] > .socle > .image-role-hex-info {
 background-image: url("../media/assets/ui/picto-fantassin.svg");
 }
 
-.socle.mage > .image-role-hex-info {
+.socle.mage > .image-role-hex-info,
+.hex[data-footprint-role="mage"] > .socle > .image-role-hex-info {
  background-image: url("../media/assets/ui/picto-mage.svg");
 }
 

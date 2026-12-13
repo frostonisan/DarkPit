@@ -575,7 +575,7 @@ export function checkFocused() {
             const hexElements = document.querySelectorAll('#hexGrid .hex.occupied');
             hexElements.forEach(element => {
                 if (element.classList.contains(`Side${TargetSide}`)) {
-                    const role = element.getAttribute('data-role');
+                    const role = element.dataset.footprintRole || element.dataset.role;
                     if (role === targetZone || (role === 'neutre' && targetZone === 'gueux')) {
                         element.classList.add('targetable');
                         const sprite = element.querySelector('.sprite-container');
@@ -594,7 +594,7 @@ export function checkFocused() {
             const hexElements = document.querySelectorAll('#hexGrid .hex.occupied');
             hexElements.forEach(element => {
                 if (element.classList.contains(`Side${TargetSide}`) && element !== parent) {
-                    const role = element.getAttribute('data-role');
+                    const role = element.dataset.footprintRole || element.dataset.role;
                     if (role === targetZone || (role === 'neutre' && targetZone === 'gueux')) {
                         element.classList.add('supportable');
                         const sprite = element.querySelector('.sprite-container');

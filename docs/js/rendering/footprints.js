@@ -18,7 +18,6 @@ function ensureStyles() {
   if(document.getElementById('entity-footprint-styles')) return;
   const style=document.createElement('style');style.id='entity-footprint-styles';style.textContent=`
     .entity-size-layer{transform:scale(var(--entity-size-scale,1));transform-origin:center var(--entity-foot-y,120px);transition:transform 160ms ease-out}
-    .entity-footprint-overlay{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
     .entity-footprint-smoke{position:absolute;left:50%;top:50px;width:110px;height:auto;transform:translate(-50%,-70%);pointer-events:none;z-index:1000}
     @media(prefers-reduced-motion:reduce){.entity-size-layer{transition:none}}
   `;document.head.append(style);
@@ -38,22 +37,10 @@ export function applyEntitySizeVisual(entity) {
   }
 }
 
-function outline(members) {
-  const edges=new Map(),data=geometry(gridFor(members[0]));
-  const vertex=p=>p.map(v=>v.toFixed(2)).join(',');
-  for(const hex of members) {
-    const p=data.points.get(hex),w=hex.offsetWidth,h=hex.offsetHeight;
-    const corners=[[.5,0],[1,.25],[1,.75],[.5,1],[0,.75],[0,.25]].map(([x,y])=>[p.x+x*w,p.y+y*h]);
-    for(let i=0;i<6;i++) {const a=corners[i],b=corners[(i+1)%6],id=[vertex(a),vertex(b)].sort().join('|');if(edges.has(id)) edges.delete(id);else edges.set(id,`M${a}L${b}`);}
-  }
-  return [...edges.values()].join('');
-}
-
-function footprintOverlay(grid) {
-  ensureStyles();
-  let overlay=grid.querySelector(':scope > .entity-footprint-overlay');
-  if(!overlay) {overlay=document.createElementNS('http://www.w3.org/2000/svg','svg');overlay.classList.add('entity-footprint-overlay');overlay.setAttribute('aria-hidden','true');grid.append(overlay);}
-  return overlay;
+function clearFootprintRole(hex) {
+  if (!hex.hasAttribute('data-footprint-role')) return;
+  delete hex.dataset.footprintRole;
+  delete hex.dataset.footprintEntity;
 }
 
 function syncOccupiedCells(registry,cells) {
@@ -64,6 +51,7 @@ function syncOccupiedCells(registry,cells) {
       hex.dataset.footprintOwner=occupant.id;hex.dataset.occupiedBy=occupant.id;hex.classList.add('occupied');
       hex.querySelector('.socle')?.style.removeProperty('opacity');
     } else if(hex.dataset.footprintOwner) {
+      clearFootprintRole(hex);
       delete hex.dataset.footprintOwner;delete hex.dataset.occupiedBy;
       if(!records.length) hex.classList.remove('occupied');
     }
@@ -71,25 +59,27 @@ function syncOccupiedCells(registry,cells) {
 }
 
 function renderEntityFootprints(grid,occupants) {
-  const overlay=footprintOverlay(grid),data=geometry(grid);
+  const data=geometry(grid);
   for(const occupant of occupants) {
     if(!occupant.movable || !occupant.members.length) continue;
     const {box,entity,members}=occupant,origin=data.points.get(occupant.anchor),p=center(members);
     box.dataset.occupiedPositions=members.map(hex=>hex.dataset.position).join(' ');
     box.style.left=`${p.x-origin.x}px`;box.style.top=`${p.y-origin.y}px`;
-    entity.role=footprintRole(members,entity.role);updateRoleInDOM(entity);applyEntitySizeVisual(entity);
-    let path=overlay.querySelector(`[data-footprint-entity="${CSS.escape(occupant.id)}"]`);
-    if(members.length>1) {
-      if(!path) {path=document.createElementNS(overlay.namespaceURI,'path');path.dataset.footprintEntity=entity.id;overlay.append(path);}
-      path.setAttribute('d',outline(members));path.setAttribute('fill','none');path.setAttribute('stroke',entity.side==='B'?'#ee9292':'#ebd68c');path.setAttribute('stroke-width','3');
-    } else path?.remove();
+    entity.role=footprintRole(members);updateRoleInDOM(entity);applyEntitySizeVisual(entity);
+    // Keep the underlying terrain intact, including when swapping two occupants.
+    if (members.length === 1) clearFootprintRole(occupant.anchor);
+    else for (const hex of members) {
+      if (hex.dataset.footprintRole !== entity.role) hex.dataset.footprintRole = entity.role;
+      if (hex === occupant.anchor) {
+        if (hex.dataset.footprintEntity !== occupant.id) hex.dataset.footprintEntity = occupant.id;
+      } else if (hex.dataset.footprintEntity) delete hex.dataset.footprintEntity;
+    }
   }
 }
 
 export function syncEntityFootprints(grid=document.getElementById('hexGrid')) {
   if(!grid) return;
   const registry=rebuildBoardOccupancy(grid);
-  footprintOverlay(grid).replaceChildren();
   syncOccupiedCells(registry,registry.geometry.cells);
   renderEntityFootprints(grid,[...registry.model.occupants.keys()].map(id=>getOccupantView(registry,id)));
 }
@@ -111,10 +101,10 @@ export function releaseEntityFootprint(entity) {
   if(!grid) return;
   removeOccupant(registry,record);
   for(const hex of record?.members||[]) if(hex.dataset.footprintOwner===String(entity.id)) {
+    clearFootprintRole(hex);
     delete hex.dataset.footprintOwner;delete hex.dataset.occupiedBy;
     if(!getFootprintOccupant(hex)) hex.classList.remove('occupied');
   }
-  grid.querySelector(`[data-footprint-entity="${entity.id}"]`)?.remove();
 }
 
 function animatePlacement(entity,from) {

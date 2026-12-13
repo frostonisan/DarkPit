@@ -133,10 +133,26 @@ async function spatialAudit() {
   check(!P.entityFootprint(a).includes(freed)&&!O.isHexOccupied(freed.dataset.position),'Summon displacement actually frees the requested cell');invariant();
   const members=P.entityFootprint(a);P.releaseEntityFootprint(a);
   check(members.every(h=>!O.isHexOccupied(h.dataset.position)),'Release clears every occupied member, even while the sprite remains');
+  check(members.every(h=>!h.dataset.footprintRole&&!h.dataset.footprintEntity),'Release removes all role and anchor marks');
   delete document.getElementById(`Box_Entite_${a.id}`).dataset.footprintReleased;P.syncEntityFootprints(grid);invariant();
-  const roles=P.entityFootprint(a);roles.forEach((h,i)=>h.dataset.role=i<4?'mage':'tank');
-  P.syncEntityFootprints(grid);check(a.role==='mage','Role follows majority of occupied cells');
-  roles.forEach((h,i)=>h.dataset.role=i<3?'mage':'tank');P.syncEntityFootprints(grid);check(a.role==='mage','Role tie keeps the current role');
+  const [anchor,...rest]=P.entityFootprint(a);
+  for (const role of ['mage','tank','fantassin','gueux']) {
+    anchor.dataset.role=role==='gueux'?'neutre':role;
+    const nativeRole=role==='tank'?'mage':'tank';
+    rest.forEach(hex=>hex.dataset.role=nativeRole);
+    P.syncEntityFootprints(grid);
+    check(a.role===role && anchor.dataset.footprintEntity===String(a.id),role+': anchor overrides the five other cells');
+    check(rest.every(h=>h.dataset.footprintRole===role && h.dataset.role===nativeRole && !h.dataset.footprintEntity),role+': coverage preserves the terrain role');
+    if (!globalThis.__combatSimulation) {
+      const base=hex=>hex.querySelector('.socle');
+      const asset=role==='gueux'?'hex.svg':'hex-'+role+'.svg';
+      check([anchor,...rest].every(h=>getComputedStyle(base(h)).backgroundImage.includes('/board/'+asset)),role+': every occupied hex uses its anchor’s artwork');
+      const ring=getComputedStyle(base(anchor),'::after');
+      check(ring.content!=='none' && ring.backgroundImage.includes('/board/'+asset) && ring.maskImage.includes('/board/hex.svg')
+        && rest.every(h=>getComputedStyle(base(h),'::after').content==='none'),role+': double outline only at the anchor');
+    }
+  }
+  [anchor,...rest].forEach(hex=>hex.dataset.role='gueux');
   reset();P.clearFootprintAnimations();
   return {checks,simulation:Boolean(globalThis.__combatSimulation)};
 }
@@ -240,8 +256,10 @@ try {
     check(!P.planEntityPlacements([{entity:a,hex:destination,size:1}]).valid,'Ground consumable registration blocks placement immediately');
     summons.clearGroundItems();
     check(P.planEntityPlacements([{entity:a,hex:destination,size:1}]).valid,'Ground consumable cleanup immediately frees the registry');
-    const untouched=document.getElementById(`Box_Entite_${c.id}`),path=grid.querySelector(`[data-footprint-entity="${c.id}"]`);
+    const untouched=document.getElementById(`Box_Entite_${c.id}`),anchor=grid.querySelector(`[data-footprint-entity="${c.id}"]`);
+    check(anchor===untouched.closest('.hex'),'Only the master hex carries the entity marker');
     const observer=new MutationObserver(()=>{});observer.observe(untouched,{attributes:true,childList:true,subtree:true});
+    observer.observe(anchor,{attributes:true});
     let notifications=0;const ap=cell(2,1),bp=cell(2,2);
     const onOccupied=()=>{
       notifications++;
@@ -251,7 +269,7 @@ try {
     check(P.commitEntityPlacements(P.planEntityPlacements([{entity:a,hex:bp},{entity:b,hex:ap}])),'Atomic registry swap succeeds');
     ap.removeEventListener('hexOccupied',onOccupied);bp.removeEventListener('hexOccupied',onOccupied);
     check(notifications===2,'The commit retains one occupancy notification per moved entity');
-    check(observer.takeRecords().length===0&&path===grid.querySelector(`[data-footprint-entity="${c.id}"]`),'Moving two entities leaves other sprites and footprint paths untouched');observer.disconnect();
+    check(observer.takeRecords().length===0&&anchor===grid.querySelector(`[data-footprint-entity="${c.id}"]`),'Moving two entities leaves other sprites and footprint markers untouched');observer.disconnect();
     P.commitEntityPlacements(P.planEntityPlacements([{entity:a,hex:ap},{entity:b,hex:bp}]));
     const taken=P.entityFootprint(c);P.releaseEntityFootprint(c);
     check(taken.every(hex=>!P.getFootprintOccupant(hex)),'Released corpse leaves no ghost cells while its DOM remains');
@@ -303,7 +321,6 @@ try {
     const field = page.locator('#admin-footprint-offsets');
     const action = name => page.locator(`.admin-footprint-panel [data-action="${name}"]`).click({timeout:3000});
     const toggle = offset => page.locator(`[data-offset="${offset}"]`).click({timeout:3000});
-    const offsets = async () => JSON.parse(await field.inputValue());
     const readShape = () => page.evaluate(() => E.entites[0].footprint);
     const spriteDimensions = () => page.locator('#Box_Entite_998600 .sprite').evaluate(sprite => {
       sprite.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = 0; });
@@ -317,7 +334,7 @@ try {
     await page.screenshot({path:resolve(output,'shape-open.png')});
     await toggle('1,0');
     assert.match(await page.locator('.admin-footprint-panel small').innerText(),/occupée/);
-    assert.deepEqual(await offsets(),[[0,0]]);
+    assert.equal(await field.inputValue(),'footprint:[[0,0]],');
     await toggle('0,1');
     await toggle('0,2');
     await toggle('0,1');
@@ -327,7 +344,7 @@ try {
     await toggle('-1,0');
     await toggle('-1,1');
     const block = [[0,0],[0,1],[-1,0],[-1,1]];
-    assert.deepEqual(await offsets(),block);
+    assert.equal(await field.inputValue(),'footprint:[[0,0], [0,1], [-1,0], [-1,1]],');
     assert.deepEqual(await readShape(),block);
     assert.deepEqual(await spriteDimensions(),originalDimensions,'A 2 by 2 footprint keeps the original sprite dimensions');
     const stored = await page.evaluate(async () => {
@@ -365,23 +382,64 @@ try {
     });
     assert.deepEqual(await readShape(),line,'Gigantisme restores the custom footprint');
     await tab.click();
-    assert.deepEqual(await offsets(),line);
+    assert.equal(await field.inputValue(),'footprint:[[0,0], [0,1], [0,2], [0,3]],');
     await action('one');
     await action('undo');
     assert.deepEqual(await readShape(),line);
     await page.evaluate(() => {
       P.syncEntityFootprints(document.getElementById('hexGrid'));
-      const [a] = E.entites;
+      const [a,b] = E.entites;
       const hex = document.querySelector('[data-row="1"][data-col="3"]');
-      if (!P.commitEntityPlacements(P.planEntityPlacements([{entity:a,hex}]))) throw Error('Shape move refused');
+      // Gigantisme can push the neighbour onto the leftmost cell of the next shape.
+      const neighbour = document.querySelector('[data-row="2"][data-col="2"]');
+      if (!P.commitEntityPlacements(P.planEntityPlacements([{entity:a,hex},{entity:b,hex:neighbour}]))) throw Error('Shape move refused');
     });
     assert.deepEqual(await page.evaluate(()=>P.entityFootprint(E.entites[0]).map(h=>[+h.dataset.row,+h.dataset.col])),
       [[1,3],[2,4],[3,4],[4,5]],'Relative axial offsets survive row parity changes');
     await tab.click();
+    const leftLine = 'footprint:[[0,0], [-1,0], [-2,0]],';
+    await action('one');
+    await toggle('-1,0');
+    await toggle('-2,0');
+    assert.equal(await field.inputValue(),leftLine,await page.locator('.admin-footprint-panel small').innerText());
+    await page.evaluate(() => {
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+        writeText: async text => { window.copiedLine = text; }
+      }});
+    });
+    await action('copy');
+    const copied = await page.evaluate(() => window.copiedLine);
+    assert.equal(copied,leftLine,'Copy includes the property name and the trailing comma');
+    await action('one');
+    await field.fill(copied);
+    await action('decode');
+    assert.deepEqual(await readShape(),[[0,0],[-1,0],[-2,0]],'Pasting the complete line restores the three cells');
+    await field.fill('footprint:[[-1,0], [0,0], [-2,0]],');
+    await action('decode');
+    await page.evaluate(()=>{
+      const [a]=E.entites, master=document.getElementById(`Box_Entite_${a.id}`).closest('.hex');
+      for (const hex of P.entityFootprint(a)) {
+        const role=hex===master?'mage':'tank';
+        hex.dataset.role=role;
+        hex.querySelector('.socle').className='socle '+role;
+      }
+      P.syncEntityFootprints();
+    });
+    assert.deepEqual(await page.evaluate(()=>[E.entites[0].role,document.querySelector('[data-footprint-entity="998600"]').dataset.col]),['mage','3'],'The anchor can be in the middle of the input');
+    await page.screenshot({path:resolve(output,'shape-master.png')});
+    await field.fill('[[0,0], [-1,0]]');
+    await action('copy');
+    assert.equal(await page.evaluate(() => window.copiedLine),'footprint:[[0,0], [-1,0]],');
+    assert.deepEqual(await readShape(),[[-1,0],[0,0],[-2,0]],'Copying a draft leaves the board unchanged');
+    await page.evaluate(() => { delete navigator.clipboard; delete window.copiedLine; });
     const seven = [[0,0],[1,0],[0,1],[1,-1],[2,0],[1,1],[2,-1]];
     await field.fill(JSON.stringify(seven));
     await action('decode');
     assert.deepEqual(await readShape(),seven);
+    assert.ok(await page.evaluate(()=>[1,2].every(col=>{
+      const hex=document.querySelector('[data-row="1"][data-col="'+col+'"]');
+      return !hex.dataset.footprintRole && getComputedStyle(hex.querySelector('.socle')).backgroundImage.includes('/board/hex-tank.svg');
+    })),'Freed cells immediately recover their own artwork');
     const file = page.waitForEvent('download',{timeout:5000});
     await page.locator('#exportAdminEntities').dispatchEvent('click');
     const exported = JSON.parse(await readFile(await (await file).path(),'utf8'));
@@ -467,7 +525,7 @@ try {
     const E = await import("/js/entities/runtime.js"),P = await import("/js/board/controller.js"),O = await import("/js/rendering/boardElements.js");
     return {paused:(await import("/js/combat/clock.js")).isCombatPaused(),entities:E.entites.map(entity=>({
       id:entity.id,position:entity.position,size:entity.sizeInCells,role:entity.role,footprint:entity.footprint,
-      members:P.entityFootprint(entity).map(hex=>[hex.dataset.position,P.getFootprintOccupant(hex)?.id])
+      members:P.entityFootprint(entity).map(hex=>[hex.dataset.position,P.getFootprintOccupant(hex)?.id,hex.dataset.footprintRole,hex.dataset.footprintEntity])
     })),object:O.isHexOccupied(document.querySelector('[data-row="6"][data-col="10"]').dataset.position)};
   });
   const pausedOccupancy=await readPausedOccupancy();assert.equal(pausedOccupancy.paused,true);assert.equal(pausedOccupancy.object,true);

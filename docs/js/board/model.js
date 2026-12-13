@@ -82,7 +82,9 @@ export function footprintCells(geometry, anchor, size = 1, footprint = null) {
     for (const [q,r] of footprint) {
       const cell = geometry.byAxial.get(key(origin.q + q, origin.r + r));
       if (cell == null) return [];
-      members.push(cell);
+      // The board always exposes the anchor first, independently of the drawing order.
+      if (cell === anchor) members.unshift(cell);
+      else members.push(cell);
     }
     return members;
   }
@@ -94,13 +96,6 @@ export function footprintCenter(geometry, members) {
     const cell = geometry.byId.get(id);
     return { x: point.x + cell.x / members.length, y: point.y + cell.y / members.length };
   }, { x: 0, y: 0 });
-}
-
-export function chooseFootprintRole(roles, previous = 'gueux') {
-  const order = ['gueux', 'tank', 'fantassin', 'mage'], counts = new Map(order.map(role => [role, 0]));
-  for (const role of roles) counts.set(role, counts.get(role) + 1);
-  const winners = order.filter(role => counts.get(role) === Math.max(...counts.values()));
-  return winners.includes(String(previous)) ? String(previous) : winners[0];
 }
 
 export function createBoardState(geometry) {
