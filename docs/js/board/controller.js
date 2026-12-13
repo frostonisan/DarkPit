@@ -8,6 +8,7 @@ import { positionnerEntites } from './deployment.js';
 import { invalidateBoardGeometry, projectBoardCell } from '../rendering/boardAdapter.js';
 import { registerCombatState } from '../combat/clock.js';
 import { scenarios } from "../data/boardList.js";
+import { entites } from '../entities/battleRoster.js';
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { levelBiome } from "../biome/level.js";
 import {
@@ -81,7 +82,7 @@ export function applyBiomeRealtime(biomeClass, options = {}) {
     if (requestedScenario) {
         applyBoardDecorLayout(requestedScenario);
         createHexGrid(getGridConfigForScenario(requestedScenario));
-        generateDecor(gameContainer, null, null);
+        generateDecor(gameContainer, null, null, requestedScenario);
     } else {
         applyCurrentBoardDecorLayout();
         generateDecor(gameContainer, null, hexGrid);
@@ -98,8 +99,26 @@ export function applyBiomeRealtime(biomeClass, options = {}) {
     return true;
 }
 
-// Fonction pour générer les éléments de décor (foreground et ground)
-export function generateDecor(gameContainer, board, hexGrid) {
+// Le quatrième scénario automatique partage le cadrage du plus grand plateau.
+function syncDecorSize(scenario) {
+    const scene = document.getElementById('game-windows');
+    if (!scene) return;
+
+    const size = BOARD_SIZE_OPTIONS.find(option => scenarios[option.scenarioIndex] === scenario)
+        ?? BOARD_SIZE_OPTIONS.at(-1);
+    const layers = scene.querySelectorAll(
+        '.board > .background, #game-container > .foreground, .foreground > :is(.foreground-img, .foreground-color), ' +
+        '#hexGrid > :is(.ground, .underground, .borderGround), #ground-fx, #ground-fx > .ground-fx, ' +
+        '#meteo-fx, #meteo-fx > .meteo'
+    );
+    for (const layer of layers) {
+        for (const { key } of BOARD_SIZE_OPTIONS) {
+            layer.classList.toggle(key, key === size.key);
+        }
+    }
+}
+
+export function generateDecor(gameContainer, board, hexGrid, scenario = getScenarioForCurrentBoard()) {
     // Vérifier que matchingBiome est défini avant d'utiliser ses propriétés
     if (matchingBiome && gameContainer) {
     const foreGround = document.createElement('div');
@@ -143,6 +162,7 @@ export function generateDecor(gameContainer, board, hexGrid) {
     }
 }
 
+    syncDecorSize(scenario);
 }
 
 // Fonction pour ajouter le background dans .board
@@ -186,7 +206,7 @@ export function StageLoading() {
     gameContainer.appendChild(boardGlobal);
 
     // Appeler generateDecor pour ajouter les autres décors (foreground, ground)
-    generateDecor(gameContainer, board, hexGrid);
+    generateDecor(gameContainer, board, hexGrid, getScenario(entites.length));
 
     // Appeler playBiomeSound pour jouer le son du biome
     playBiomeSound();
@@ -295,7 +315,7 @@ export function createHexGrid(forcedGridConfig = null) {
 
         return false;
     }
-    generateDecor(null, null, hexGrid);
+    generateDecor(null, null, hexGrid, scenarios.find(s => s.rows === rows && s.cols === cols));
 
     // Une reconstruction peut déplacer plusieurs cibles d'un seul coup.
     // Une notification unique recalcule seulement les projectiles encore actifs.
