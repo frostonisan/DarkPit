@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.96.2-dev — 13 décembre 2026
+## Version actuelle : 0.97.0-dev — 13 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Formes libres sur le plateau admin — 0.97.0-dev — 13 décembre 2026
+
+Sélectionnez une entité sur le plateau admin puis ouvrez **Forme**. Cliquez sur
+les hexagones pour modifier son occupation. La case dorée `[0,0]` reste fixe.
+Le menu affiche les coordonnées relatives, permet de les copier ou de décoder
+une autre liste, de tourner la forme par pas de 60° et de la refléter.
+Les modifications sont immédiates. **Annuler** rétablit la forme initiale.
+
+Dans `docs/js/data/entityNest.js`, la propriété `footprint` définit la forme
+par des couples axiaux `[q,r]`. Par exemple, `footprint: [[0,0],[1,0],[0,1],[1,1]]`
+occupe deux rangées décalées de deux cases. La taille est déduite des coordonnées.
+Les cases doivent être reliées par les côtés, sans doublons, entièrement sur le
+plateau et libres pour l’entité. **Exporter Entité** inclut la forme personnalisée.
 
 ### Catalogue des entités — 0.96.2-dev — 13 décembre 2026
 

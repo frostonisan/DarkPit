@@ -1,9 +1,10 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.96.2-dev';
+export const GAME_VERSION = '0.97.0-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { ENTITY_SIZE_OPTIONS, entitySizeInCells } from '../board/model.js';
 import { setEntitySizeInCells } from '../board/placement.js';
+import { openFootprintEditor } from './footprintEditor.js';
 import { hexCoordonne } from '../board/hexRegistry.js';
 import { releaseEntityFootprint, syncEntityFootprints } from '../rendering/footprints.js';
 import { planEntityPlacements } from '../board/occupancy.js';
@@ -2120,6 +2121,7 @@ function removeAdminSpawnInterceptors() {
 
 export function closeAdminEntityFormOnly() {
     if (!isAdminLevelActive() || !document.getElementById('admin-entity-form')) return;
+    document.getElementById('admin-entity-form').closeFootprintEditor?.();
     document.getElementById('admin-entity-form')?._rememberNavigation?.();
     document.getElementById('admin-entity-form')?.remove();
     setAdminSelectedEntity(null);
@@ -2220,6 +2222,10 @@ function getAdminExportScopeLabel() {
 
 function cleanAdminEntityForNestExport(entity) {
     const data = cloneAdminEntityForStorage(entity);
+    if (data._gigantismBaseFootprint) data.footprint = data._gigantismBaseFootprint;
+    if (data.footprint) delete data.sizeInCells;
+    delete data._gigantismBaseFootprint;
+    delete data._gigantismBaseSize;
     const skipKeys = new Set([
         'stats',
         'currentAttack',
@@ -2583,7 +2589,8 @@ export function applyAdminLiveEntityDraft(liveTarget, draft, { refresh = true } 
     if (refresh && liveTarget.id && !ADMIN_SOUL_ENTITY_ORIGINS.has(String(liveTarget.id))) {
         ADMIN_SOUL_ENTITY_ORIGINS.set(String(liveTarget.id), captureAdminEntityStorageOrigin(liveTarget.id, liveTarget));
     }
-    const sizeResult = setEntitySizeInCells(liveTarget, entitySizeInCells(draft));
+    const sizeResult = liveTarget._gigantismBaseFootprint ? {valid:true}
+        : setEntitySizeInCells(liveTarget, entitySizeInCells(draft), { footprint: draft.footprint });
     if (!sizeResult.valid) throw new Error(sizeResult.reason);
     // Resizing may push this entity; a draft must not restore its previous anchor.
     draft.position = liveTarget.position; draft.battlePosition = liveTarget.battlePosition;
@@ -3720,6 +3727,7 @@ export function enableAdminDeleteKey() {
 
     document.addEventListener('click', event => {
         if (!isAdminLevelActive()) return;
+        if (event.target.closest?.('.admin-footprint-cell')) return;
         const battlefield = event.target.closest?.('#hexGrid .hex');
         if (!battlefield) return;
         selectedAdminBattleObject?.classList.remove('admin-selected');
@@ -3761,6 +3769,7 @@ export function enableAdminDeleteKey() {
 
 export function cleanupAdminLevel() {
     unmountCombatSimulation();
+    document.getElementById('admin-entity-form')?.closeFootprintEditor?.();
     document.getElementById('admin-entity-form')?._rememberNavigation?.();
     document.body.classList.remove('admin-level-active');
     setAdminSelectedEntity(null);
@@ -5150,16 +5159,28 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         const label = document.createElement('span');label.textContent = 'Taille — cases occupées';
         const select = document.createElement('select');select.dataset.adminEntityField = 'sizeInCells';select.setAttribute('aria-label','Taille — cases occupées');
         for (const size of ENTITY_SIZE_OPTIONS) select.add(new Option(size + (size === 1 ? ' case' : ' cases'), size));
-        select.value = entitySizeInCells(entity);
+        const refresh = () => {
+            const current = liveTarget || entity;
+            select.querySelector('[value="custom"]')?.remove();
+            if (current.footprint) {
+                const custom = new Option(`Forme · ${entitySizeInCells(current)}`, 'custom');
+                custom.disabled = true;
+                select.add(custom);
+            }
+            select.value = current.footprint ? 'custom' : entitySizeInCells(current);
+        };
+        refresh();
         const feedback = document.createElement('small');feedback.setAttribute('role','status');
         select.addEventListener('change', () => {
             const target = liveTarget || entity, result = setEntitySizeInCells(target, Number(select.value));
-            if (!result.valid) { select.value = entitySizeInCells(target); feedback.textContent = result.reason; return; }
+            if (!result.valid) { refresh(); feedback.textContent = result.reason; return; }
+            delete entity.footprint;
             entity.sizeInCells = entitySizeInCells(target);entity.position = target.position;entity.battlePosition = target.battlePosition;
+            refresh();
             feedback.textContent = '';
         });
         row.append(label, select, feedback);
-        return { element: row, searchText: 'taille cases groupement gigantisme size' };
+        return { element: row, refresh, searchText: 'taille cases groupement gigantisme size forme' };
     };
 
     const createAdminEntityNameRow = (entity, field, labelText) => {
@@ -5234,8 +5255,15 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         };
         const sectionTabs = createAdminEntityEditorTabs('Éditeur de l’entité', [
             { key: 'general', label: 'Général' }, { key: 'stats', label: 'Carac' },
-            ...(liveEdit ? [{ key: 'status', label: 'Statut' }] : [])
-        ], () => view.navigation.section, value => selectTab('section', value));
+            ...(liveEdit ? [{ key: 'status', label: 'Statut' }, { key: 'footprint', label: 'Forme' }] : [])
+        ], () => view.navigation.section, value => {
+            if (value !== 'footprint') return selectTab('section', value);
+            clearPendingAdminLiveEntityClick();
+            const error = openFootprintEditor(form, liveTarget, entity, () => {
+                if (form.isConnected) generalRows.forEach(row => row.refresh?.());
+            });
+            if (error) { eventStatus.textContent = error; eventStatus.hidden = false; }
+        });
         const filterTabs = createAdminEntityEditorTabs('Statistiques affichées', [
             { key: 'all', label: 'All' }, { key: 'entity', label: 'This entity' }
         ], () => view.navigation.filter, value => selectTab('filter', value));
@@ -7272,6 +7300,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
     form.addEventListener('submit', event => {
         event.preventDefault();
         event.stopPropagation();
+        if (form.closeFootprintEditor) return;
         if (!isAdminLevelActive() || !form.isConnected || validateLiveEntityButton.hidden || validateLiveEntityButton.disabled) return;
         const applied = validateAdminLiveEntityEditor();
         if (!applied) renderShell();
@@ -7360,6 +7389,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
     };
 
     const adminBoardEntityEditClickInterceptor = event => {
+        if (form.closeFootprintEditor) return;
         if (event?.type === 'dblclick') {
             clearPendingAdminLiveEntityClick();
             if (event.__adminLiveEntityDblClickHandled) return;

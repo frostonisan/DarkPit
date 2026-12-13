@@ -8,7 +8,7 @@ import { entitySizeInCells, boardOccupantsAt } from '../board/model.js';
 import { getBoardGeometry as geometry, gridForHex as gridFor, getFootprintCenter, getOccupantView } from './boardAdapter.js';
 import { notifyTargetGeometryChanged } from './projectileGeometry.js';
 
-const SCALES = { 1: 1, 2: 1.35, 3: 1.65, 6: 2.5 };
+const SCALES = { 1: 1, 2: 1.35, 3: 1.65, 4: 2, 5: 2.25, 6: 2.5 };
 
 const motions = new Map();
 
@@ -37,8 +37,9 @@ export function applyEntitySizeVisual(entity) {
     const frame=box.querySelector('.sprite'),animation=box.querySelector('.animation-sprite');
     if(frame) {const css=getComputedStyle(frame);layer.style.setProperty('--entity-foot-y',`${(parseFloat(css.height)||120)+(parseFloat(css.top)||0)+(parseFloat(animation&&getComputedStyle(animation).top)||0)}px`);}
   }
-  layer.style.setProperty('--entity-size-scale',SCALES[entitySizeInCells(entity)]);
-  box.style.setProperty('--entity-size-scale',SCALES[entitySizeInCells(entity)]);
+  const scale = SCALES[entitySizeInCells(entity)] ?? SCALES[6];
+  layer.style.setProperty('--entity-size-scale',scale);
+  box.style.setProperty('--entity-size-scale',scale);
 }
 
 function outline(members) {

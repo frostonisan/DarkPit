@@ -785,20 +785,25 @@ export function resetStoredShiftCurrentToStartingCharges() {
     updateMovementDisplay(entity);
   }
 }
+function writeEntityPlacement(saved, entity) {
+  saved.position = entity.position || "";
+  const footprint = entity._gigantismBaseFootprint ?? entity.footprint;
+  saved.sizeInCells = footprint?.length ?? entity._gigantismBaseSize ?? entity.sizeInCells ?? 1;
+  if (footprint) saved.footprint = footprint.map(pair => [...pair]);
+  else delete saved.footprint;
+}
+
 export function saveEntityPositionState(entite) {
   if (!entite?.id) return;
-
-  const positionSave = entite.position || "";
 
   // Army A
   const selectedArmyA = loadFromLocalStorage("selectedArmyA", []);
   const indexA = selectedArmyA.findIndex(e => Number(e.id) === Number(entite.id));
 
   if (indexA !== -1) {
-    selectedArmyA[indexA].position = positionSave;
-    selectedArmyA[indexA].sizeInCells = entite._gigantismBaseSize ?? entite.sizeInCells ?? 1;
+    writeEntityPlacement(selectedArmyA[indexA], entite);
     saveToLocalStorage("selectedArmyA", selectedArmyA);
-    console.log(`📍 Position sauvegardée Side A : ${entite.name} -> ${positionSave}`);
+    console.log(`📍 Position sauvegardée Side A : ${entite.name} -> ${entite.position}`);
     return;
   }
 
@@ -812,12 +817,11 @@ export function saveEntityPositionState(entite) {
     const indexB = entities.findIndex(e => Number(e.id) === Number(entite.id));
 
     if (indexB !== -1) {
-      entities[indexB].position = positionSave;
-      entities[indexB].sizeInCells = entite._gigantismBaseSize ?? entite.sizeInCells ?? 1;
+      writeEntityPlacement(entities[indexB], entite);
       armyBData.armies[armyBId].entities = entities;
       saveToLocalStorage("ArmyB", armyBData);
 
-      console.log(`📍 Position sauvegardée Side B : ${entite.name} -> ${positionSave}`);
+      console.log(`📍 Position sauvegardée Side B : ${entite.name} -> ${entite.position}`);
       return;
     }
   }

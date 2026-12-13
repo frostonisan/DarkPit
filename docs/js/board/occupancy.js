@@ -16,7 +16,7 @@ const occupancyRegistries = new WeakMap();
 const boxFor = entity => document.getElementById(`Box_Entite_${entity?.id}`);
 
 export function entityFootprint(entity, anchor=boxFor(entity)?.closest('.hex'), size=entitySizeInCells(entity)) {
-  return getFootprintElements(anchor, size);
+  return getFootprintElements(anchor, size, entity?.footprint?.length === size ? entity.footprint : null);
 }
 
 function removeOccupant(registry, record) {
@@ -30,8 +30,8 @@ function registerEntityOccupant(registry,entity,box,anchor) {
   removeOccupant(registry,registry.model.occupants.get(id));
   if(!anchor || box.dataset.footprintReleased==='true') return;
   const size=entitySizeInCells(entity);
-  putBoardOccupant(registry.model,{id,anchor:anchor.dataset.position,size,
-    members:footprintCells(registry.model.geometry,anchor.dataset.position,size),movable:true});
+  putBoardOccupant(registry.model,{id,anchor:anchor.dataset.position,size,footprint:entity.footprint,
+    members:footprintCells(registry.model.geometry,anchor.dataset.position,size,entity.footprint),movable:true});
   registry.views.set(id,{entity,box});
 }
 
@@ -115,7 +115,8 @@ export function planEntityPlacements(requests,{push=false,allowedCell=()=>true,a
   if(!registry) return {valid:false,reason:'Terrain introuvable.'};
   const entities=new Map([...registry.views].filter(([,view])=>view.entity).map(([id,view])=>[id,view.entity]));
   for(const {entity} of requests) entities.set(String(entity.id),entity);
-  const logicalRequests=requests.map(({entity,hex,size=entitySizeInCells(entity)})=>({id:String(entity.id),size,
+  const logicalRequests=requests.map(({entity,hex,size=entitySizeInCells(entity),
+    footprint=entity.footprint?.length===size ? entity.footprint : null})=>({id:String(entity.id),size,footprint,
     anchor:hex?.isConnected&&gridFor(hex)===grid?hex.dataset.position:null}));
   const logical=planBoardPlacements(registry.model,logicalRequests,{push,allowGroundConsumables,
     allowedCell:(id,cell)=>allowedCell(entities.get(id),registry.geometry.byPosition.get(cell))});

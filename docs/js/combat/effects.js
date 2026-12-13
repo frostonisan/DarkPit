@@ -133,7 +133,10 @@ function restoreGigantismSize(target) {
   const active = Object.values(target.controlEffects || {}).filter(state => state.kind === 'gigantisme');
   const size = Math.max(target._gigantismBaseSize, ...active.map(state => state.effect.effectSize));
   setEntitySizeInCells(target, size, { temporary: true });
-  if (!active.length) delete target._gigantismBaseSize;
+  if (!active.length) {
+    delete target._gigantismBaseSize;
+    delete target._gigantismBaseFootprint;
+  }
 }
 
 function removeControlEffect(key, { preserveBoost = false, preserveVisual = false, preserveNode = false, preserveSize = false, preserveStats = false } = {}) {
@@ -187,8 +190,10 @@ function applyTimedControl(target, effect, attacker, onEnd, saved = null) {
       .filter(entry => entry.state !== previous).map(entry => entry.state.effect.effectSize);
     const size = Math.max(baseSize, effect.effectSize, ...remainingSizes);
     // Validate and commit growth before replacing any existing application.
+    const originalFootprint = target._gigantismBaseFootprint ?? target.footprint;
     const placement = setEntitySizeInCells(target, size, { temporary: true, animate: !saved });
     if (!placement.valid) { onEnd?.(); return false; }
+    if (originalFootprint) target._gigantismBaseFootprint = originalFootprint;
     target._gigantismBaseSize = baseSize;
   }
   if (!saved && effect.applicationMode === 'replace') for (const [otherKey, entry] of controlEffects) {

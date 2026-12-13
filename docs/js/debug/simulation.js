@@ -47,7 +47,7 @@ export function captureSimulationBoard() {
   if (!actors.some(e => e.side === 'A' && alive(e)) || !actors.some(e => e.side === 'B' && alive(e))) throw new Error('Placez au moins une entité vivante dans chaque camp A et B.');
   const board = document.getElementById('game-container')?.cloneNode(true);
   if (!board) throw new Error('Board admin introuvable.');
-  board.querySelectorAll('script, iframe, #admin-entity-form, #admin-combat-simulation, .Game-helper, .loading-screen, .GameOverMessage, .projectile-parent, .entity-footprint-smoke').forEach(node => node.remove());
+  board.querySelectorAll('script, iframe, #admin-entity-form, #admin-combat-simulation, .Game-helper, .loading-screen, .GameOverMessage, .projectile-parent, .entity-footprint-smoke, .admin-footprint-cell').forEach(node => node.remove());
   const entities = actors.map(entity => {
     // Runtime references and circular links are stripped by the game's snapshot utility.
     const snapshot = cloneCombatSnapshot(entity);

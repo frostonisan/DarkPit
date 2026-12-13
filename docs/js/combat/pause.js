@@ -110,6 +110,7 @@ function captureCombatVisuals() {
   return { animations, canvases, styles, media, sequence: visualId, html: roots.map(node => {
     const scene = node.cloneNode(true);
     scene.querySelector('#combat-pause-fx')?.remove();
+    scene.querySelectorAll('.admin-footprint-cell').forEach(cell => cell.remove());
     return persistentMediaMarkup(scene.outerHTML);
   }) };
 }

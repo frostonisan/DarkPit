@@ -5,7 +5,7 @@ import {
 } from './occupancy.js';
 import { updateMovementDisplay } from '../rendering/movementCounter.js';
 import { consumeEntityMovement } from '../combat/movementCharges.js';
-import { ENTITY_SIZE_OPTIONS, entitySizeInCells, applyBoardPlacements } from './model.js';
+import { ENTITY_SIZE_OPTIONS, INVALID_SIZE, entitySizeInCells, applyBoardPlacements, footprintError, expandedFootprint } from './model.js';
 import { getOccupantView } from '../rendering/boardAdapter.js';
 import { notifyCombatAction } from '../combat/clock.js';
 import { saveEntityPositionState } from '../storage/entityStorage.js';
@@ -34,8 +34,10 @@ export function commitEntityPlacements(plan,{animate=false,persist=false,notify=
     previous?.members.forEach(hex=>dirtyCells.add(hex));
   }
   applyBoardPlacements(registry.model,check.logical);
-  for(const {entity,hex,size} of requests) {
+  for(const {entity,hex,size,footprint} of requests) {
     const box=boxFor(entity);clearMotion(entity.id);entity.sizeInCells=size;
+    if (footprint) entity.footprint = footprint;
+    else if (entity.footprint) delete entity.footprint;
     entity.position=entity.battlePosition=box.dataset.position=hex.dataset.position;
     hex.append(box);
     if(box.dataset.footprintReleased==='true') removeOccupant(registry,{id:String(entity.id)});
@@ -54,17 +56,39 @@ export function commitEntityPlacements(plan,{animate=false,persist=false,notify=
   return true;
 }
 
-export function setEntitySizeInCells(entity,size,{push=true,animate=true,temporary=false}={}) {
+export function setEntitySizeInCells(entity,size,{push=true,animate=true,temporary=false,footprint=null}={}) {
   size=Number(size);
-  if(!ENTITY_SIZE_OPTIONS.includes(size)) return {valid:false,reason:'Taille invalide : 1, 2, 3 ou 6 cases.'};
+  if (temporary) footprint = expandedFootprint(entity._gigantismBaseFootprint ?? entity.footprint, size);
+  if (footprint != null) {
+    const reason = footprintError(footprint);
+    if (reason) return {valid:false,reason};
+    size = footprint.length;
+    if (!temporary && entity._gigantismBaseSize != null)
+      return {valid:false,reason:'Attendez la fin du Gigantisme pour modifier la forme.'};
+    // Rotation and reflection can produce -0. Keep live offsets identical to exported JSON.
+    footprint = footprint.map(([q,r]) => [q || 0, r || 0]);
+  } else if(!ENTITY_SIZE_OPTIONS.includes(size)) return {valid:false,reason:INVALID_SIZE};
   const baseSize=size;
   if(!temporary && entity._gigantismBaseSize != null) size=Math.max(size,...Object.values(entity.controlEffects||{})
     .filter(state=>state.kind==='gigantisme').map(state=>state.effect.effectSize));
-  const updateBase=()=>{if(!temporary && entity._gigantismBaseSize != null) entity._gigantismBaseSize=baseSize;};
+  const updateBase=()=>{
+    if(!temporary && entity._gigantismBaseSize != null) {
+      entity._gigantismBaseSize=baseSize;
+      delete entity._gigantismBaseFootprint;
+    }
+  };
   const anchor=boxFor(entity)?.closest('.hex');
-  if(!anchor) {entity.sizeInCells=size;updateBase();return {valid:true};}
-  if(entitySizeInCells(entity)===size) {updateBase();return {valid:true};}
-  const plan=planEntityPlacements([{entity,hex:anchor,size}],{push});
+  if(!anchor) {
+    entity.sizeInCells=size;
+    if (footprint) entity.footprint=footprint;
+    else delete entity.footprint;
+    updateBase();return {valid:true};
+  }
+  if(entitySizeInCells(entity)===size && (!footprint && !entity.footprint ||
+    footprint?.every(([q,r],i)=>q===entity.footprint?.[i]?.[0] && r===entity.footprint[i][1]))) {
+    updateBase();return {valid:true};
+  }
+  const plan=planEntityPlacements([{entity,hex:anchor,size,footprint}],{push});
   if(!plan.valid) return plan;
   if(!commitEntityPlacements(plan,{animate,persist:!temporary})) return {valid:false,reason:'Le placement a changé.'};
   updateBase();

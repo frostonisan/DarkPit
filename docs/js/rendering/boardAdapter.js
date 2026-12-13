@@ -19,10 +19,10 @@ export function getBoardGeometry(grid) {
   geometryCache.set(grid, data);
   return data;
 }
-export function getFootprintElements(anchor, size = 1) {
+export function getFootprintElements(anchor, size = 1, footprint = null) {
   if (!anchor?.isConnected) return [];
   const data = getBoardGeometry(gridForHex(anchor));
-  return footprintCells(data.model, anchor.dataset.position, size).map(id => data.byPosition.get(id));
+  return footprintCells(data.model, anchor.dataset.position, size, footprint).map(id => data.byPosition.get(id));
 }
 export function getFootprintCenter(members) {
   const data = getBoardGeometry(gridForHex(members[0]));
@@ -38,7 +38,7 @@ export function getOccupantView(registry, id) {
 }
 export function getPlacementViews(registry, plan, entities) {
   return new Map([...plan.moves].map(([id, move]) => [id, {
-    entity: entities.get(id), hex: registry.geometry.byPosition.get(move.anchor), size: move.size,
+    entity: entities.get(id), hex: registry.geometry.byPosition.get(move.anchor), size: move.size, footprint: move.footprint,
     members: move.members.map(cell => registry.geometry.byPosition.get(cell)),
     ...('cost' in move ? { cost: move.cost } : {}),
   }]));

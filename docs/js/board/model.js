@@ -1,9 +1,49 @@
 // Logical hex geometry and occupancy. Values and IDs only: no elements or entity instances.
-export const ENTITY_SIZE_OPTIONS = Object.freeze([1, 2, 3, 6]);
 const SHAPES = { 1: [[0, 0]], 2: [[0, 0], [1, 0]], 3: [[0, 0], [1, 0], [0, 1]],
+  4: [[0, 0], [1, 0], [0, 1], [1, 1]],
   6: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]] };
+export const ENTITY_SIZE_OPTIONS = Object.freeze(Object.keys(SHAPES).map(Number));
+export const INVALID_SIZE = 'Taille invalide. Choisissez une forme ou une taille parmi ' + ENTITY_SIZE_OPTIONS.join(', ') + '.';
+const directions = [[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]];
 const key = (q, r) => `${q},${r}`;
-export const entitySizeInCells = entity => ENTITY_SIZE_OPTIONS.includes(Number(entity?.sizeInCells)) ? Number(entity.sizeInCells) : 1;
+export const entitySizeInCells = entity => Array.isArray(entity?.footprint) ? entity.footprint.length
+  : ENTITY_SIZE_OPTIONS.includes(Number(entity?.sizeInCells)) ? Number(entity.sizeInCells) : 1;
+export const entityOffsets = entity => (entity.footprint ?? SHAPES[entitySizeInCells(entity)]).map(pair => [...pair]);
+
+// Coordinates are relative to the anchor in axial space, independent of row parity.
+export function footprintError(points, capacity = Infinity) {
+  if (!Array.isArray(points) || !points.length) return 'Indiquez une liste de coordonnées.';
+  if (points.length > capacity) return 'La forme dépasse la taille du plateau.';
+  const cells = new Map();
+  for (const point of points) {
+    if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isSafeInteger))
+      return 'Chaque case doit contenir deux entiers, par exemple [1,0].';
+    const id = key(...point);
+    if (cells.has(id)) return `La case [${id}] apparaît deux fois.`;
+    cells.set(id, point);
+  }
+  if (!cells.has('0,0')) return 'La forme doit contenir l’ancrage [0,0].';
+  const seen = new Set(['0,0']);
+  for (const id of seen) {
+    const [q,r] = cells.get(id);
+    for (const [dq,dr] of directions) {
+      const next = key(q+dq, r+dr);
+      if (cells.has(next)) seen.add(next);
+    }
+  }
+  return seen.size === cells.size ? '' : 'Toutes les cases doivent rester reliées par un côté.';
+}
+
+// Temporary growth always contains the original footprint, even after moving.
+export function expandedFootprint(base, size) {
+  if (!base || base.length >= size) return base;
+  const result = base.slice();
+  for (const [q,r] of SHAPES[6]) {
+    if (!result.some(([x,y]) => x === q && y === r)) result.push([q,r]);
+    if (result.length === size) break;
+  }
+  return result;
+}
 export const offsetToAxial = (row, col) => ({ q: col - (row - (row & 1)) / 2, r: row });
 export const axialDistance = (a, b) => Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.q + a.r - b.q - b.r));
 
@@ -19,9 +59,9 @@ export function createBoardGeometry(input) {
     const members = SHAPES[size].map(([q, r]) => byAxial.get(key(cell.q + q, cell.r + r)));
     footprints.set(`${cell.id}:${size}`, size === 1 ? [cell.id] : members.every(Boolean) ? members : []);
   }
-  const neighbours = new Map(cells.map(cell => [cell.id, [[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]]
+  const neighbours = new Map(cells.map(cell => [cell.id, directions
     .map(([q,r]) => byAxial.get(key(cell.q+q, cell.r+r))).filter(Boolean)]));
-  return { cells, byId, footprints, neighbours };
+  return { cells, byId, byAxial, footprints, neighbours };
 }
 
 export function adjacentBoardOccupants(state, id) {
@@ -33,7 +73,19 @@ export function adjacentBoardOccupants(state, id) {
   return [...result];
 }
 
-export function footprintCells(geometry, anchor, size = 1) {
+export function footprintCells(geometry, anchor, size = 1, footprint = null) {
+  // Custom offsets are resolved only for the requested anchor, never cached per drawing.
+  if (footprint) {
+    const origin = geometry?.byId.get(anchor);
+    if (!origin || footprint.length !== size) return [];
+    const members = [];
+    for (const [q,r] of footprint) {
+      const cell = geometry.byAxial.get(key(origin.q + q, origin.r + r));
+      if (cell == null) return [];
+      members.push(cell);
+    }
+    return members;
+  }
   return geometry?.footprints.get(`${anchor}:${size}`) || [];
 }
 
@@ -68,6 +120,7 @@ export function removeBoardOccupant(state, id) {
 
 export function putBoardOccupant(state, input) {
   const record = { id: String(input.id), anchor: input.anchor, size: input.size,
+    footprint: input.footprint ?? null,
     members: [...input.members], movable: input.movable === true,
     groundConsumable: input.groundConsumable === true };
   removeBoardOccupant(state, record.id);
@@ -93,5 +146,6 @@ export function applyBoardPlacements(state, plan) {
 
 export function snapshotBoardState(state) {
   return { cells: state.geometry.cells.map(cell => ({ ...cell })),
-    occupants: [...state.occupants.values()].map(record => ({ ...record, members: [...record.members] })) };
+    occupants: [...state.occupants.values()].map(record => ({ ...record, members: [...record.members],
+      footprint: record.footprint?.map(pair => [...pair]) ?? null })) };
 }

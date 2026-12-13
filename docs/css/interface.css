@@ -5640,6 +5640,90 @@ body.admin-level-active .admin-live-entity-actions { display: flex; gap: 6px; }
 
 body.admin-level-active .admin-live-entity-actions[hidden] { display: none; }
 
+/* The footprint menu temporarily replaces the full-height admin panel. */
+body.admin-level-active #admin-entity-form.admin-editing-footprint {
+  inset: 14px 14px auto auto;
+  width: 310px;
+  height: auto;
+  max-height: calc(var(--game-height) - 28px);
+  padding: 0;
+  border: 1px solid #987343;
+  border-radius: 9px;
+  background: #161410f5;
+  box-shadow: 0 8px 26px #0009;
+}
+body.admin-level-active #admin-entity-form.admin-footprint-left { left: 14px; right: auto; }
+.admin-footprint-panel {
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  color: #faefd9;
+  font: 14px/1.4 system-ui, sans-serif;
+  text-align: left;
+}
+.admin-footprint-panel :is(header, footer, .footprint-summary, .footprint-actions) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.admin-footprint-panel strong { color: #ffda92; font-size: 17px; }
+.admin-footprint-panel .footprint-summary { border-bottom: 1px solid #af90614f; padding-bottom: 10px; }
+.admin-footprint-panel .footprint-summary span { overflow-wrap: anywhere; }
+.admin-footprint-panel output { color: #8fe6d7; white-space: nowrap; font-weight: 600; }
+.admin-footprint-panel p { margin: 0; color: #e6d9c0; font-size: 13px; }
+.admin-footprint-panel code { color: #8fe6d7; }
+.admin-footprint-panel button {
+  flex: 1;
+  padding: 7px 5px;
+  min-height: 34px;
+  border: 1px solid #927646;
+  border-radius: 4px;
+  background: #2a241b;
+  color: #fceac7;
+  font: 13px system-ui, sans-serif;
+  cursor: pointer;
+}
+.admin-footprint-panel header button { flex: 0 0 36px; font-size: 18px; padding: 2px; }
+.admin-footprint-panel button[data-action="done"] { background: #236559; border-color: #69bcae; color: white; }
+.admin-footprint-panel button:is(:hover, :focus-visible) { border-color: #ffda92; filter: brightness(1.25); }
+.admin-footprint-panel textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  color: #ebfffb;
+  background: #0c1111;
+  border: 1px solid #54837c;
+  border-radius: 4px;
+  font: 14px/1.5 monospace;
+  resize: vertical;
+  user-select: text;
+}
+.admin-footprint-panel small { color: #ffd698; font-size: 13px; }
+.admin-footprint-panel small:empty { display: none; }
+#hexGrid .admin-footprint-cell {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  clip-path: polygon(50% 2%,98% 26%,98% 74%,50% 98%,2% 74%,2% 26%);
+  background: #fff1d42b;
+  color: white;
+  text-shadow: 0 1px 3px #000;
+  font: 700 16px monospace;
+  z-index: 2147483647;
+  transform: translateZ(2px);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#hexGrid .admin-footprint-cell[aria-pressed="true"] { background: #087c78da; }
+#hexGrid .admin-footprint-cell[aria-disabled="true"] { background: #b57413ed; cursor: default; }
+#hexGrid .admin-footprint-cell:not([aria-disabled]):is(:hover, :focus-visible) { background: #55bca9cc; }
+
 .admin-entity-editor-tabs {
   display: flex;
   gap: 6px;

@@ -289,9 +289,130 @@ try {
     return checks;
   });
   // Live admin change, using the real select and event handler.
-  await page.evaluate(async()=>{(await import("/js/debug/admin.js")).initializeAdminLevel(E.entitesNestUp);});
+  await page.evaluate(async(legacy)=>{
+    const admin = await import("/js/debug/admin.js");
+    if (legacy) admin.initializeAdminLevel(E.entitesNestUp);
+    else admin.AdminButtons();
+  },Boolean(baseline));
   await page.locator('#Box_Entite_998600').dispatchEvent('click',{detail:1});
   const select=page.locator('[data-admin-entity-field="sizeInCells"]');await select.waitFor({state:'visible'});
+  if (!baseline) {
+    const tab = page.locator('[data-editor-tab="footprint"]');
+    const field = page.locator('#admin-footprint-offsets');
+    const action = name => page.locator(`.admin-footprint-panel [data-action="${name}"]`).click({timeout:3000});
+    const toggle = offset => page.locator(`[data-offset="${offset}"]`).click({timeout:3000});
+    const offsets = async () => JSON.parse(await field.inputValue());
+    const readShape = () => page.evaluate(() => E.entites[0].footprint);
+    await tab.click({timeout:5000});
+    await page.screenshot({path:resolve(output,'shape-open.png')});
+    await toggle('1,0');
+    assert.match(await page.locator('.admin-footprint-panel small').innerText(),/occupée/);
+    assert.deepEqual(await offsets(),[[0,0]]);
+    await toggle('0,1');
+    await toggle('0,2');
+    await toggle('0,1');
+    assert.match(await page.locator('.admin-footprint-panel small').innerText(),/reliées/);
+    assert.deepEqual(await readShape(),[[0,0],[0,1],[0,2]]);
+    await toggle('0,2');
+    await toggle('-1,0');
+    await toggle('-1,1');
+    const block = [[0,0],[0,1],[-1,0],[-1,1]];
+    assert.deepEqual(await offsets(),block);
+    assert.deepEqual(await readShape(),block);
+    const stored = await page.evaluate(async () => {
+      const S = await import('/js/storage/gameStorage.js');
+      const a = E.entites[0];
+      S.saveToLocalStorage('selectedArmyA',[{id:a.id}]);
+      const {saveEntityPositionState} = await import('/js/storage/entityStorage.js');
+      saveEntityPositionState(a);
+      return S.loadFromLocalStorage('selectedArmyA')[0].footprint;
+    });
+    assert.deepEqual(stored,block);
+    await page.screenshot({path:resolve(output,'shape-block.png')});
+    await field.fill('[[0,0],[0,0]]');
+    await action('decode');
+    assert.match(await page.locator('.admin-footprint-panel small').innerText(),/deux fois/);
+    assert.deepEqual(await readShape(),block);
+    const line = [[0,0],[0,1],[0,2],[0,3]];
+    await field.fill(JSON.stringify(line));
+    await action('decode');
+    assert.deepEqual(await readShape(),line,'Different shapes with equal size are applied');
+    await action('done');
+    assert.equal(await page.locator('.admin-footprint-cell').count(),0);
+    await page.evaluate(async () => {
+      const [a,,,d] = E.entites;
+      const A = await import('/js/combat/vitals.js');
+      const FX = await import('/js/combat/effects.js');
+      const random = Math.random;
+      try {
+        Math.random = () => .999999;
+        const applied = A.applyEffect(a,'gigantisme',d,{attackId:'free-shape',effets:['gigantisme'],
+          effectOverrides:{gigantisme:{effectSize:6,effectDuration:10}}});
+        if (applied !== true || P.entityFootprint(a).length !== 6) throw Error('Custom Gigantisme failed');
+      } finally { FX.clearControlEffects(a); Math.random=random; }
+    });
+    assert.deepEqual(await readShape(),line,'Gigantisme restores the custom footprint');
+    await tab.click();
+    assert.deepEqual(await offsets(),line);
+    await action('one');
+    await action('undo');
+    assert.deepEqual(await readShape(),line);
+    await page.evaluate(() => {
+      P.syncEntityFootprints(document.getElementById('hexGrid'));
+      const [a] = E.entites;
+      const hex = document.querySelector('[data-row="1"][data-col="3"]');
+      if (!P.commitEntityPlacements(P.planEntityPlacements([{entity:a,hex}]))) throw Error('Shape move refused');
+    });
+    assert.deepEqual(await page.evaluate(()=>P.entityFootprint(E.entites[0]).map(h=>[+h.dataset.row,+h.dataset.col])),
+      [[1,3],[2,4],[3,4],[4,5]],'Relative axial offsets survive row parity changes');
+    await tab.click();
+    const seven = [[0,0],[1,0],[0,1],[1,-1],[2,0],[1,1],[2,-1]];
+    await field.fill(JSON.stringify(seven));
+    await action('decode');
+    assert.deepEqual(await readShape(),seven);
+    const file = page.waitForEvent('download',{timeout:5000});
+    await page.locator('#exportAdminEntities').dispatchEvent('click');
+    const exported = JSON.parse(await readFile(await (await file).path(),'utf8'));
+    assert.deepEqual(exported.footprint,seven);
+    assert.ok(!('sizeInCells' in exported),'Free shape determines size on export');
+    await action('mirror');
+    await action('mirror');
+    assert.deepEqual(await readShape(),seven);
+    await action('one');
+    await toggle('1,0');
+    await action('rotate');
+    assert.deepEqual(await readShape(),[[0,0],[0,1]]);
+    // This small fixture builds game-windows separately. Use the actual rotated host for touch.
+    await page.evaluate(() => {
+      document.getElementById('game-shell').prepend(document.getElementById('game-windows'));
+      document.getElementById('hexGrid').style.removeProperty('transform');
+    });
+    const mobile = await page.context().newCDPSession(page);
+    await mobile.send('Emulation.setTouchEmulationEnabled',{enabled:true});
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(async ()=>(await import('/js/ui/viewport.js')).layoutGameShell());
+    await page.waitForSelector('#game-shell[data-rotated="true"]',{timeout:3000});
+    const touch = await page.locator('[data-offset="1,0"]').boundingBox();
+    const point = {x:touch.x+touch.width/2,y:touch.y+touch.height/2};
+    await page.screenshot({path:resolve(output,'shape-touch.png')});
+    assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.dataset.offset,point),'1,0');
+    await mobile.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await mobile.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitForFunction(()=>window.E.entites[0].sizeInCells===3,null,{timeout:3000});
+    await page.screenshot({path:resolve(output,'shape-mobile.png')});
+    await mobile.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await mobile.detach();
+    await page.setViewportSize({width:1536,height:960});
+    await page.evaluate(() => {
+      document.body.prepend(document.getElementById('game-windows'));
+      document.getElementById('hexGrid').style.transform='none';
+    });
+    await page.evaluate(async ()=>(await import('/js/ui/viewport.js')).layoutGameShell());
+    await action('done');
+    await select.selectOption('1');
+    assert.equal(await readShape(),undefined);
+    await page.evaluate(()=>P.commitEntityPlacements(P.planEntityPlacements([{entity:E.entites[0],hex:document.querySelector('[data-row="2"][data-col="1"]')}])));
+  }
   await select.selectOption('6');
   assert.equal(await page.evaluate(()=>E.entites[0].sizeInCells),6,'Admin updates live size');
   assert.equal(await page.evaluate(()=>P.entityFootprint(E.entites[0]).length),6,'Admin updates live group');
@@ -305,14 +426,18 @@ try {
     return {size:actor.sizeInCells,value:select.value,error:select.parentElement.textContent};
   });
   assert.equal(refused.size,1);assert.equal(refused.value,'1');assert.match(refused.error,/limites/);
-  await page.evaluate(async()=>{
+  await page.evaluate(async(custom)=>{
     const cells=[[2,1],[2,2],[4,6],[0,9]],sizes=[1,1,3,2];
     const plan=P.planEntityPlacements(E.entites.map((entity,i)=>({entity,size:sizes[i],hex:document.querySelector(`#hexGrid [data-row="${cells[i][0]}"][data-col="${cells[i][1]}"]`)})));
     if(!P.commitEntityPlacements(plan))throw Error('Live combat placement');
+    if (custom) {
+      const free = P.setEntitySizeInCells(E.entites[3], 4, { footprint: [[0,0],[-1,0],[-1,1],[0,1]], push:false });
+      if (!free.valid) throw Error(free.reason);
+    }
     window.__liveHits=[];window.addEventListener('combatLogEntry',ev=>{if(ev.detail.type==='damage_resolution')__liveHits.push(ev.detail);});
     (await import("/js/combat/loop.js")).initFightEntites();(await import("/js/app/state.js")).startGame();
     const grown=P.setEntitySizeInCells(E.entites[0],6);if(!grown.valid)throw Error('Live combat growth');
-  });
+  }, !baseline);
   await page.waitForFunction(()=>window.__liveHits.length>=4,{},{timeout:12000});
   const combat=await page.evaluate(()=>({hits:__liveHits.length,groups:E.entites.map(entity=>({size:entity.sizeInCells,cells:P.entityFootprint(entity).map(h=>h.dataset.position)}))}));
   assert.ok(combat.groups.every(g=>g.size===g.cells.length));
@@ -329,7 +454,7 @@ try {
   const readPausedOccupancy=()=>page.evaluate(async()=>{
     const E = await import("/js/entities/runtime.js"),P = await import("/js/board/controller.js"),O = await import("/js/rendering/boardElements.js");
     return {paused:(await import("/js/combat/clock.js")).isCombatPaused(),entities:E.entites.map(entity=>({
-      id:entity.id,position:entity.position,size:entity.sizeInCells,role:entity.role,
+      id:entity.id,position:entity.position,size:entity.sizeInCells,role:entity.role,footprint:entity.footprint,
       members:P.entityFootprint(entity).map(hex=>[hex.dataset.position,P.getFootprintOccupant(hex)?.id])
     })),object:O.isHexOccupied(document.querySelector('[data-row="6"][data-col="10"]').dataset.position)};
   });

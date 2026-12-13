@@ -1,4 +1,4 @@
-import { ENTITY_SIZE_OPTIONS, footprintCells, footprintCenter, boardOccupantsAt } from './model.js';
+import { ENTITY_SIZE_OPTIONS, INVALID_SIZE, footprintError, footprintCells, footprintCenter, boardOccupantsAt } from './model.js';
 
 // No writes to the board, entities, random state or presentation while searching.
 export function planBoardPlacements(state, requests, {
@@ -8,13 +8,16 @@ export function planBoardPlacements(state, requests, {
   if (!requests.length) return fail('Aucun placement.');
   if (!state) return fail('Terrain introuvable.');
   const data = state.geometry, moves = new Map(), fixed = new Set(), collisions = new Set();
-  for (const { id: rawId, anchor, size = 1 } of requests) {
-    if (!ENTITY_SIZE_OPTIONS.includes(Number(size))) return fail('Taille invalide : 1, 2, 3 ou 6 cases.');
-    const members = footprintCells(data, anchor, Number(size)), id = String(rawId);
+  for (const { id: rawId, anchor, footprint = null, size = footprint?.length ?? 1 } of requests) {
+    if (footprint != null) {
+      const error = footprintError(footprint, data.cells.length);
+      if (error) return fail(error);
+    } else if (!ENTITY_SIZE_OPTIONS.includes(Number(size))) return fail(INVALID_SIZE);
+    const members = footprintCells(data, anchor, Number(size), footprint), id = String(rawId);
     if (members.length !== Number(size)) return fail('Le groupement entier doit rester dans les limites du terrain.');
     if (members.some(cell => fixed.has(cell) || !allowedCell(id, cell))) return fail('Les groupements se chevauchent ou traversent une zone interdite.');
     members.forEach(cell => fixed.add(cell));
-    moves.set(id, { id, anchor, size: Number(size), members });
+    moves.set(id, { id, anchor, size: Number(size), members, footprint });
   }
   for (const cell of fixed) for (const occupant of boardOccupantsAt(state, cell)) {
     if (moves.has(occupant.id)) continue;
@@ -29,10 +32,10 @@ export function planBoardPlacements(state, requests, {
   const candidates = displaced.map(occupant => {
     const origin = footprintCenter(data, occupant.members);
     return data.cells.map(cell => {
-      const members = footprintCells(data, cell.id, occupant.size);
+      const members = footprintCells(data, cell.id, occupant.size, occupant.footprint);
       if (!members.length || members.some(member => fixed.has(member) || !allowedCell(occupant.id, member))) return null;
       const point = footprintCenter(data, members);
-      return { id: occupant.id, anchor: cell.id, size: occupant.size, members,
+      return { id: occupant.id, anchor: cell.id, size: occupant.size, members, footprint: occupant.footprint,
         cost: (point.x - origin.x) ** 2 + (point.y - origin.y) ** 2 };
     }).filter(Boolean).sort((a, b) => a.cost - b.cost);
   });
