@@ -8,8 +8,6 @@ import { entitySizeInCells, boardOccupantsAt } from '../board/model.js';
 import { getBoardGeometry as geometry, gridForHex as gridFor, getFootprintCenter, getOccupantView } from './boardAdapter.js';
 import { notifyTargetGeometryChanged } from './projectileGeometry.js';
 
-const SCALES = { 1: 1, 2: 1.35, 3: 1.65, 4: 2, 5: 2.25, 6: 2.5 };
-
 const motions = new Map();
 
 let smokeSequence = 0;
@@ -28,6 +26,7 @@ function ensureStyles() {
 
 export function applyEntitySizeVisual(entity) {
   const box=boxFor(entity);if(!box) return;
+  // The footprint determines placement only. Sprite dimensions belong to the monster's CSS.
   ensureStyles();box.dataset.sizeInCells=entitySizeInCells(entity);
   const sprite=document.getElementById(`spriteContainer_${entity.id}`);
   if(!sprite || !box.contains(sprite)) return;
@@ -37,9 +36,6 @@ export function applyEntitySizeVisual(entity) {
     const frame=box.querySelector('.sprite'),animation=box.querySelector('.animation-sprite');
     if(frame) {const css=getComputedStyle(frame);layer.style.setProperty('--entity-foot-y',`${(parseFloat(css.height)||120)+(parseFloat(css.top)||0)+(parseFloat(animation&&getComputedStyle(animation).top)||0)}px`);}
   }
-  const scale = SCALES[entitySizeInCells(entity)] ?? SCALES[6];
-  layer.style.setProperty('--entity-size-scale',scale);
-  box.style.setProperty('--entity-size-scale',scale);
 }
 
 function outline(members) {

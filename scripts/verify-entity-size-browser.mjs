@@ -73,10 +73,12 @@ async function spatialAudit() {
   } finally {FX.clearControlEffects();Math.random=originalRandom;}
   reset();
   const neighborBefore=b.position, sprite=document.getElementById(`spriteContainer_${a.id}`);
+  const layer=sprite.parentElement;
+  const originalTransform=getComputedStyle(layer).transform;
   const growth=P.setEntitySizeInCells(a,6);
   check(growth.valid&&growth.pushed.includes(String(b.id))&&b.position!==neighborBefore,'Growth pushes the obstructing neighbor');
   check(document.getElementById(`spriteContainer_${a.id}`)===sprite,'Growth preserves sprite/canvas identity');
-  check(sprite.parentElement.style.getPropertyValue('--entity-size-scale')==='2.5','Six cells grows the sprite through a separate scale wrapper');
+  check(!layer.getAnimations().length && getComputedStyle(layer).transform===originalTransform,'Six cells preserve the sprite scale without a resize transition');
   if(!globalThis.__combatSimulation) {
     check(document.getElementById(`Box_Entite_${b.id}`).getAnimations().length>0,'Pushed neighbor slides using WAAPI');
     check(Boolean(document.getElementById(`Box_Entite_${b.id}`).querySelector('.entity-footprint-smoke')),'Pushed neighbor emits foot smoke');
@@ -303,6 +305,14 @@ try {
     const toggle = offset => page.locator(`[data-offset="${offset}"]`).click({timeout:3000});
     const offsets = async () => JSON.parse(await field.inputValue());
     const readShape = () => page.evaluate(() => E.entites[0].footprint);
+    const spriteDimensions = () => page.locator('#Box_Entite_998600 .sprite').evaluate(sprite => {
+      sprite.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = 0; });
+      sprite.closest('.entity-size-layer').getAnimations().forEach(animation => animation.finish());
+      const {width, height} = sprite.getBoundingClientRect();
+      return [width, height].map(value => Math.round(value * 100));
+    });
+    const originalDimensions = await spriteDimensions();
+    assert.ok(originalDimensions.every(value => value > 0));
     await tab.click({timeout:5000});
     await page.screenshot({path:resolve(output,'shape-open.png')});
     await toggle('1,0');
@@ -319,6 +329,7 @@ try {
     const block = [[0,0],[0,1],[-1,0],[-1,1]];
     assert.deepEqual(await offsets(),block);
     assert.deepEqual(await readShape(),block);
+    assert.deepEqual(await spriteDimensions(),originalDimensions,'A 2 by 2 footprint keeps the original sprite dimensions');
     const stored = await page.evaluate(async () => {
       const S = await import('/js/storage/gameStorage.js');
       const a = E.entites[0];
@@ -338,6 +349,7 @@ try {
     await action('decode');
     assert.deepEqual(await readShape(),line,'Different shapes with equal size are applied');
     await action('done');
+    assert.deepEqual(await spriteDimensions(),originalDimensions,'A line of four keeps the original sprite dimensions after closing the editor');
     assert.equal(await page.locator('.admin-footprint-cell').count(),0);
     await page.evaluate(async () => {
       const [a,,,d] = E.entites;

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.97.0-dev — 13 décembre 2026
+## Version actuelle : 0.97.0.1-dev — 14 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,12 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Taille des sprites — 0.97.0.1-dev — 14 décembre 2026
+
+Le sprite conserve les dimensions définies pour le monstre, quel que soit le
+nombre de cases occupées. Il reste centré sur la forme dessinée dans le menu
+**Forme** ou définie dans `entityNest.js` avec `footprint` ou `sizeInCells`.
 
 ### Formes libres sur le plateau admin — 0.97.0-dev — 13 décembre 2026
 

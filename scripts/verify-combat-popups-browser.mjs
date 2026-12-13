@@ -38,6 +38,7 @@ async function sampleFountain({ production, entityIndex = 0 }) {
   const clear = () => production ? Popups.clearCombatPopups() : visualLab.popups.clear();
   // Match the reference's no-aura message mode, then its full one-halo mode.
   const priorAuraCount = owner.style.getPropertyValue('--aura-count');
+  const priorScale = owner.style.getPropertyValue('--entity-size-scale');
   for (const auras of [0, 1]) {
     if (production) owner.style.setProperty('--aura-count', auras);
     else {
@@ -47,6 +48,7 @@ async function sampleFountain({ production, entityIndex = 0 }) {
     }
     for (const [size, scale] of [[1,1],[2,1.35],[3,1.65],[6,2.5]]) {
       if (production) {
+        owner.style.setProperty('--entity-size-scale', scale);
         E.entites[entityIndex].sizeInCells = size; Board.applyEntitySizeVisual(E.entites[entityIndex]);
         owner.querySelectorAll('.entity-size-layer,.combat-popup-damages,.combat-popup-status,.effects-container,.cast-animation-container').forEach(node => node.getAnimations().forEach(a => a.finish()));
       } else document.getElementById('lab').style.setProperty('--lab-scale', scale);
@@ -78,6 +80,7 @@ async function sampleFountain({ production, entityIndex = 0 }) {
   clear();
   if (production) {
     owner.style.setProperty('--aura-count', priorAuraCount);
+    owner.style.setProperty('--entity-size-scale', priorScale);
     E.entites[entityIndex].sizeInCells = 1; Board.applyEntitySizeVisual(E.entites[entityIndex]);
     owner.querySelectorAll('.entity-size-layer,.combat-popup-damages,.combat-popup-status,.effects-container,.cast-animation-container').forEach(node => node.getAnimations().forEach(a => a.finish()));
   }
@@ -187,23 +190,27 @@ try {
       const initial = [wraps[0], nodes[1], circleParent].map(node => __popupProbe.rectOf(node).width);
       const initialFoot = __popupProbe.rectOf(frame);
       const frameStyle = frame.style.cssText;
-      for (const [size, factor] of [[2,1.35],[3,1.65],[6,2.5],[1,1]]) {
+      for (const size of [2,3,4,5,6,1]) {
         entity.sizeInCells = size; Board.applyEntitySizeVisual(entity); owner.querySelectorAll('.entity-size-layer,.combat-popup-damages,.combat-popup-status,.effects-container,.cast-animation-container').forEach(node => node.getAnimations().forEach(a => a.finish()));
-        ok([wraps[0], nodes[1], circleParent].every((node,i) => near(__popupProbe.rectOf(node).width, initial[i]*factor)) && frame.style.cssText === frameStyle, entity.class + ': size ' + size + ' scales overlays once without recalibration');
+        ok([wraps[0], nodes[1], circleParent].every((node,i) => near(__popupProbe.rectOf(node).width, initial[i])) && frame.style.cssText === frameStyle, entity.class + ': size ' + size + ' preserves overlay dimensions without recalibration');
         const foot = __popupProbe.rectOf(frame);
+        ok(near(foot.width,initialFoot.width) && near(foot.height,initialFoot.height), entity.class + ': size ' + size + ' preserves the original sprite frame');
         for (const host of [effects, cast]) {
           const actual = __popupProbe.rectOf(host);
-          ok(['x','y','width','height'].every(key => near(actual[key], foot[key])), entity.class + ': original ' + host.className + ' matches the sprite box at scale ' + factor + ' ' + JSON.stringify({ actual: actual.toJSON(), expected: foot.toJSON() }));
+          ok(['x','y','width','height'].every(key => near(actual[key], foot[key])), entity.class + ': original ' + host.className + ' matches the sprite box at size ' + size + ' ' + JSON.stringify({ actual: actual.toJSON(), expected: foot.toJSON() }));
         }
         ok(near(foot.bottom, initialFoot.bottom) && near(foot.x + foot.width / 2, initialFoot.x + initialFoot.width / 2), entity.class + ': size ' + size + ' keeps feet fixed on the board');
       }
-      entity.sizeInCells = 6; Board.applyEntitySizeVisual(entity);
+      owner.style.setProperty('--entity-size-scale', '2.5');
+      entity.sizeInCells = 4; Board.applyEntitySizeVisual(entity);
       const scaleHosts = [owner.querySelector('.entity-size-layer'), effects, cast, document.getElementById(`PopUp_${entity.id}`), document.getElementById(`PopDow_${entity.id}`)];
       const transitions = scaleHosts.flatMap(node => node.getAnimations());
       transitions.forEach(animation => { animation.pause(); animation.currentTime = 80; });
       const middle = __popupProbe.rectOf(frame);
-      ok([effects,cast].every(node => { const rect = __popupProbe.rectOf(node); return ['x','y','width','height'].every(key => near(rect[key], middle[key])); }), entity.class + ': overlays remain aligned halfway through growth');
+      ok([effects,cast].every(node => { const rect = __popupProbe.rectOf(node); return ['x','y','width','height'].every(key => near(rect[key], middle[key])); }), entity.class + ': overlays remain aligned halfway through a manual scale change');
       transitions.forEach(animation => animation.finish());
+      ok(near(__popupProbe.rectOf(frame).width, initialFoot.width*2.5), entity.class + ': footprint changes preserve a manually specified CSS scale');
+      owner.style.removeProperty('--entity-size-scale');
       entity.sizeInCells = 1; Board.applyEntitySizeVisual(entity);
       scaleHosts.forEach(node => node.getAnimations().forEach(a => a.finish()));
       entity.stopPreparationAnimation?.(); nodes.forEach(node => node.remove());
