@@ -347,6 +347,7 @@ try {
     check(P.entityFootprint(spawned).length===3,'Spawn pipeline places the complete three-cell entity');
     E.RemoveEntite(spawned);
     const king=(await import('/js/data/entityNest.js')).entitesNest.find(e=>e.class==='cockroach-king');
+    const {attackSurprise}=await import('/js/events/runtime.js');
     const center=node=>{const rect=node.getBoundingClientRect();return rect.left+rect.width/2;};
     const shifts=[];
     for (const [side,col,step] of [['A',4,-1],['B',8,1]]) {
@@ -359,6 +360,20 @@ try {
       shifts.push(center(frame)-center(members[1]));
       for (const selector of ['.effects-container','.cast-animation-container'])
         check(Math.abs(center(box.querySelector(selector))-center(frame))<1,side+': '+selector+' follows the sprite offset');
+      // Track one edge so a missing flip cannot pass the centre check.
+      const marker=document.createElement('span');
+      marker.style.cssText='position:absolute;left:0;top:50%;width:0;height:0';
+      frame.append(marker);
+      const origin=center(frame), edge=center(marker)-origin;
+      attackSurprise(side==='B'?'sideA':'sideB');
+      check(actor.isSurprised && edge*(center(marker)-origin)<0,side+': surprise reverses the king');
+      const turned=P.entityFootprint(actor);
+      check(Math.abs(center(frame)-origin)<1 && turned.length===members.length && turned.every((hex,i)=>hex===members[i]),
+        side+': surprise keeps the sprite and occupied cells in place');
+      attackSurprise(null);
+      check(!actor.isSurprised && Math.abs(center(frame)-origin)<1 && Math.abs(center(marker)-origin-edge)<1,
+        side+': ending surprise restores the original facing without a jump');
+      marker.remove();
       E.RemoveEntite(actor);
     }
     check(Math.abs(shifts[0]+shifts[1])<1,'Sprite offsets mirror each other relative to the occupied cells');

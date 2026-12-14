@@ -2256,7 +2256,9 @@ function ensureSurprisedStyle() {
 
   const style = document.createElement('style');
   style.id = 'surprised-army-style';
-  style.textContent = '.img-container.surprised { transform: scaleX(-1); }';
+  // Mirror the positioned frame around its own centre. Flipping its parent
+  // would also reverse the monster's CSS offset relative to the board.
+  style.textContent = '.img-container.surprised > .animation-sprite { scale: -1 1; }';
   document.head.appendChild(style);
 }
 
