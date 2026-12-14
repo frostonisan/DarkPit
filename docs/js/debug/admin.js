@@ -1,7 +1,8 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.97.5.1-dev';
+export const GAME_VERSION = '0.97.6-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
+import { syncAdminPhotoControl } from '../ui/display.js';
 import { ENTITY_SIZE_OPTIONS, entitySizeInCells } from '../board/model.js';
 import { commitEntityPlacements, setEntitySizeInCells } from '../board/placement.js';
 import { getOriginalCombatSide } from '../combat/control.js';
@@ -3771,6 +3772,7 @@ export function cleanupAdminLevel() {
     document.getElementById('admin-entity-form')?.closeFootprintEditor?.();
     document.getElementById('admin-entity-form')?._rememberNavigation?.();
     document.body.classList.remove('admin-level-active');
+    syncAdminPhotoControl();
     setAdminSelectedEntity(null);
     document.getElementById('admin-entity-form')?.remove();
     document.getElementById('admin-open-btn')?.remove();
@@ -3942,6 +3944,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         ADMIN_NAVIGATION.lastEntity = null;
     }
     document.body.classList.add('admin-level-active');
+    syncAdminPhotoControl();
     mountCombatSimulation();
     enableAdminDeleteKey();
     activateAdminBalanceExperience();

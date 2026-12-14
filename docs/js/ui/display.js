@@ -760,7 +760,44 @@ export function helperDisplay() {
     }
 }
 
-export function LevelUi(){   
+export function syncAdminPhotoControl(viewControls = document.querySelector('#game-container > .Game-UI > .view-controls')) {
+    let button = viewControls?.querySelector('#photomod');
+    if (!document.body.classList.contains('admin-level-active')) {
+        document.body.removeAttribute('data-photomod');
+        button?.remove();
+        return;
+    }
+    if (!viewControls) return;
+
+    if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'photomod';
+        button.className = 'picto-ui';
+        button.setAttribute('aria-label', 'Photomod');
+        button.innerHTML = `
+            <svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor">
+                <path fill-rule="evenodd" d="M4 8h5l2-4h10l2 4h5a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3m12 2a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15"/>
+                <circle cx="16" cy="17.5" r="5"/>
+            </svg>
+            <span aria-hidden="true">OFF</span>`;
+        button.addEventListener('click', event => {
+            event.stopPropagation();
+            document.body.toggleAttribute('data-photomod');
+            updatePhotoButton(button);
+        });
+    }
+    updatePhotoButton(button);
+    viewControls.insertBefore(button, viewControls.querySelector('.reset-view-button'));
+}
+
+function updatePhotoButton(button) {
+    const active = document.body.hasAttribute('data-photomod');
+    button.setAttribute('aria-pressed', String(active));
+    button.title = active ? 'Photomod OFF – Réafficher l’interface' : 'Photomod – Masquer l’interface';
+}
+
+export function LevelUi(){
     const gameContainer = getOrCreateGameContainer();
 
     // Une seule `.board-ui`, toujours enfant direct de `#game-container`.
@@ -856,6 +893,7 @@ export function LevelUi(){
     if (seeHexControl) viewControls.appendChild(seeHexControl);
     if (hideHexControl) viewControls.appendChild(hideHexControl);
     if (resetViewControl) viewControls.appendChild(resetViewControl);
+    syncAdminPhotoControl(viewControls);
 
     // Une interface reconstruite doit retrouver exactement l'état normal
     // persisté des socles et de ses contrôles de vue.

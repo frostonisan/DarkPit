@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.97.5.1-dev — 14 décembre 2026
+## Version actuelle : 0.97.6-dev — 14 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Photomod en admin — 0.97.6-dev — 14 décembre 2026
+
+Dans le niveau admin, le bouton Photomod se trouve à gauche, entre l’œil et
+la caméra. Il masque les commandes admin, les menus du jeu, les socles et
+les indicateurs de combat. Le combat continue. Le bouton OFF reste visible
+à 30 % d’opacité, passe à 100 % au survol et réaffiche l’interface au clic.
 
 ### Perspective des Ruines — 0.97.5.1-dev — 14 décembre 2026
 

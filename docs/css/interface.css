@@ -1328,6 +1328,69 @@ position: absolute;
   display: flex;
   z-index: 9999999;}
 
+#photomod {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: white;
+  filter: drop-shadow(0 1px 2px #000);
+}
+
+#photomod svg { display: block; width: 100%; }
+#photomod span { display: none; }
+#photomod[aria-pressed="true"] { opacity: .3; }
+#photomod[aria-pressed="true"] svg { display: none; }
+#photomod[aria-pressed="true"] span {
+  display: block;
+  font: bold 15px/25px sans-serif;
+  border: 2px solid currentColor;
+  border-radius: 5px;
+}
+
+@media (hover: hover) {
+  #photomod[aria-pressed="true"]:hover { opacity: 1; }
+}
+
+#photomod[aria-pressed="true"]:focus-visible { opacity: 1; }
+
+/* La scène et les effets restent en place. La pause automatique garde son action de reprise. */
+body[data-photomod] :is(
+  #admin-combat-simulation, #game-shell > :not(#game-windows, #game-screen-effects, #combat-pause-fx.is-absolute),
+  .admin-commands, .board-ui, .Game-UI > :not(.view-controls),
+  .AllEntitiesHud, .AllEntitiesScan, .global-help, .combat-attack-control-panel,
+  .game-popup-layer, .graph-tooltip, .stat-gain-feedback, .IngameAlert, #combat-pause-fx:not(.is-absolute)
+) {
+  display: none !important;
+}
+
+/* La transition « all » du HUD sélectionné retarderait aussi le retour avec OFF. */
+body.admin-level-active .hex:is(.focused, .targeted) .hud-ingame {
+  transition-property: transform, opacity, filter;
+}
+
+/* Conserver les dimensions des ancrages de combat et la position du bouton OFF. */
+body[data-photomod] :is(
+  .view-controls > :not(#photomod), .hud-ingame, .socle, .image-role-hex-info, .TargetInfos,
+  .target-search-indicator, .order-exclamation, .runaway-info, .ground-item-lifetime,
+  .pop-up-txt, .pop-down-txt, .combat-popup-card
+),
+body[data-photomod] #hexGrid .admin-selected-entity .animation-sprite::after {
+  visibility: hidden !important;
+  transition-property: transform;
+}
+
+/* Neutraliser l'assombrissement et les halos de sélection sans perdre le focus. */
+body[data-photomod] #game-container:has(.sprite-container.focused)
+  :is(.background, .ground, .underground, .foreground, .hex .drag-box),
+body[data-photomod] .sprite-container:is(.focused, .targetable, .supportable) {
+  filter: none !important;
+  transition-property: transform, top;
+}
+
+body[data-photomod] #hexGrid:has(.sprite-container.focused) .drag-box {
+  opacity: 1 !important;
+}
+
 .entity-role-picto{
   background-size: 45px;
   margin-right: 7px;}

@@ -56,6 +56,8 @@ try {
     return { snapshot: snapshot(), army: S.loadFromLocalStorage('selectedArmyA'), day: localStorage.getItem('gameDay') };
   });
   await page.evaluate(() => document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove()));
+  const photo = page.locator('#photomod');
+  check(await photo.count() === 0, 'Photomod is absent on the world map');
   await page.locator('.level-button.admin').first().click();
   await page.locator('.loading-h2.loaded').waitFor({ timeout: 45000 });
   await page.locator('.loading-h2.loaded').click();
@@ -65,6 +67,35 @@ try {
   }, null, { timeout: 30000 });
   check(await page.evaluate(async () => (await import("/js/storage/sessionStorage.js")).isAdminSessionActive()), 'Real map entry activates the in-memory admin session');
   check(await page.evaluate(snapshot => window.__adminPersistentSnapshot() === snapshot && window.__adminNativeWrites.length === 0, original.snapshot), 'Entering admin performs zero localStorage writes');
+
+  check(await page.locator('.view-controls > #hide-hex + #photomod + .reset-view-button').count() === 1,
+    'Photomod sits between the hex and camera controls');
+  await page.locator('#see-hex').click();
+  const panels = ['#admin-entity-form', '#admin-combat-simulation', '.admin-commands', '#game-version',
+    '#hide-hex', '#help-display', '.scoring-ui', '#startButton', '.hud-ingame', '.hex.occupied .socle'];
+  const panelsVisible = visible => page.evaluate(({ panels, visible }) => panels.every(selector =>
+    document.querySelector(selector)?.checkVisibility({ visibilityProperty: true }) === visible
+  ), { panels, visible });
+  check(await panelsVisible(true), 'Admin, gameplay and hex controls are initially visible');
+  await page.locator('#spriteContainer_981970').dispatchEvent('click');
+  await page.locator('.sprite-container.focused').waitFor({ state: 'attached' });
+  await photo.click();
+  await page.mouse.move(750, 500);
+  const opacity = () => photo.evaluate(button => getComputedStyle(button).opacity);
+  check(await panelsVisible(false) && await page.locator('#hexGrid .sprite canvas').first().isVisible(),
+    'Photomod hides admin and game UI while keeping the actor visible');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.ground')).filter === 'none');
+  check(await page.locator('.sprite-container.focused').evaluate(sprite => getComputedStyle(sprite).filter === 'none'),
+    'Photomod removes selection shading and highlights without clearing the selection');
+  check(await photo.getAttribute('aria-pressed') === 'true' && await photo.innerText() === 'OFF' && await opacity() === '0.3',
+    'Only the dimmed OFF action remains in the view controls');
+  await photo.hover();
+  check(await opacity() === '1', 'Hover makes OFF fully opaque');
+  await photo.click();
+  check(await photo.getAttribute('aria-pressed') === 'false' && await panelsVisible(true),
+    'OFF restores the admin panel, gameplay and the previous hex setting');
+  check(await page.locator('.sprite-container.focused').count() === 1, 'OFF preserves the selected actor');
+  await page.locator('#hide-hex').click();
 
   for (let round = 0; round < 2; round++) {
     await page.evaluate(async () => {
@@ -129,6 +160,18 @@ try {
     });
     await page.waitForFunction(() => document.querySelectorAll('[data-ground-summon]').length === 3);
     check(await page.locator('[data-ground-summon]').count() === 3, 'Combat contains a timed item, infinite crystal and infinite native summon');
+    if (round === 0) {
+      await photo.click();
+      await page.mouse.move(750, 500);
+      check(await page.locator('#combat-pause-control:visible, .battle-satchel--combat:visible, .hud-ingame:visible, .ground-item-lifetime:visible').count() === 0
+        && await page.locator('#hexGrid .sprite canvas:visible').count() === 2, 'Photomod hides the live HUD and keeps both fighters');
+      const timer = await page.evaluate(() => window.__adminCombatActors[0].speedTimer);
+      await page.waitForFunction(timer => window.__adminCombatActors[0].speedTimer !== timer, timer, { timeout: 3000 });
+      await page.screenshot({ path: resolve(output, 'photomod.png') });
+      await photo.click();
+      check(await page.locator('#combat-pause-control').isVisible() && await page.locator('.battle-satchel--combat').isVisible()
+        && await page.locator('.hud-ingame:visible').count() === 2, 'Combat continues in Photomod and OFF restores live controls');
+    }
     await page.screenshot({ path: resolve(output, `combat-${round + 1}-before-reset.png`) });
     if (round === 1) await page.evaluate(async () => {
       (await import("/js/app/state.js")).setOrderSide('A');
@@ -151,8 +194,19 @@ try {
     check(stopped, `Combat ${round + 1}: reset removes entities, auras, items and timers, clears order/surprise and restores Start`);
     check(await page.evaluate(snapshot => window.__adminPersistentSnapshot() === snapshot && window.__adminNativeWrites.length === 0, original.snapshot), 'Combat, gains and reset perform zero persistent writes');
   }
+  await photo.click();
+  await page.evaluate(async () => {
+    const events = await import('/js/events/runtime.js');
+    events.hideAllInterface();
+    await events.restoreAllInterface();
+  });
+  check(await photo.count() === 1 && await photo.isVisible() && await photo.getAttribute('aria-pressed') === 'true',
+    'Rebuilding the interface restores exactly one active Photomod control');
   await page.evaluate(async () => (await import("/js/app/stages.js")).QuitCurrentLevel());
   await page.waitForFunction(async () => window.levelRunning === 'worldmap' && !window.__QUIT_LEVEL_LOCK__ && !(await import("/js/storage/sessionStorage.js")).isAdminSessionActive());
+  await page.locator('.level-button.admin').first().waitFor({ state: 'visible' });
+  check(await photo.count() === 0 && await page.locator('#game-version').isVisible() && await page.locator('body[data-photomod]').count() === 0,
+    'Leaving admin clears Photomod even when active');
   check(await page.evaluate(snapshot => window.__adminPersistentSnapshot() === snapshot && window.__adminNativeWrites.length === 0, original.snapshot), 'Leaving admin restores the map with the persistent save byte-for-byte unchanged');
   check(await page.evaluate(async original => {
     const S = await import("/js/storage/gameStorage.js");
