@@ -152,38 +152,59 @@ try {
   await page.screenshot({ path: resolve(output, 'resized-board.png') });
   report.levels = [];
   await page.addInitScript(() => { localStorage.clear(); sessionStorage.clear(); });
-  for (const [label, opponents, savedPositions] of [
+  for (const [label, opponents, savedPositions, kings = 0, expectedHexes] of [
     ['small-to-large', 25, ['hex_13', 'hex_13', undefined]],
     ['large-to-small', 3, ['hex_105', 'hex_13', 'hex_13']],
+    ['king-blocked', 13, ['hex_1','hex_2','hex_3'], 1, 78],
+    ['kings-compact', 7, ['hex_1','hex_2','hex_3'], 7, 50],
+    ['kings-larger', 13, ['hex_1','hex_2','hex_3'], 13, 105],
   ]) {
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
-    const level = await page.evaluate(async ({ label, opponents, savedPositions }) => {
+    const level = await page.evaluate(async ({ label, opponents, savedPositions, kings }) => {
       const E = await import("/js/entities/runtime.js"), S = await import("/js/storage/gameStorage.js");
       const { entitesNest } = await import("/js/data/entityNest.js");
       const G = await import("/js/app/stages.js");
       const template = entitesNest.find(entity => entity.serial === 900013);
-      const actor = (index, side, position) => E.enrichEntityStats({ ...structuredClone(template),
+      const king = entitesNest.find(entity => entity.class === 'cockroach-king');
+      const actor = (index, side, position, source = template) => E.enrichEntityStats({ ...structuredClone(source),
         id: 991000 + index, side, level: 1, position, role: index % 2 ? 'mage' : ['tank'] });
       const allies = savedPositions.map((position, index) => actor(index, 'A', position));
-      const enemies = Array.from({ length: opponents }, (_, index) => actor(100 + index, 'B', undefined));
+      const enemies = Array.from({ length: opponents }, (_, index) => {
+        if (index >= opponents - kings) return actor(100 + index, 'B', undefined, king);
+        // Columns 7 and 10 block every possible three-cell B row in a 13-column grid.
+        const saved = kings ? 'hex_' + (13 * Math.floor(index / 2) + 8 + 3 * (index % 2)) : undefined;
+        return actor(100 + index, 'B', saved);
+      });
       S.saveToLocalStorage('selectedArmyA', allies);
       S.saveToLocalStorage('ArmyB', { armies: { [`ArmyB_${label}`]: { entities: enemies, ArmyB_id: `ArmyB_${label}` } } });
-      S.saveToLocalStorage('GameStages', { stages: [{ id: label, biome_serial: 'prison', difficulty: 1, level_type: 'scripted' }] });
+      const biome = kings ? 'marecage' : 'prison';
+      S.saveToLocalStorage('GameStages', { stages: [{ id: label, biome_serial: biome, difficulty: 1, level_type: 'scripted' }] });
       window.currentStageId = label; window.levelRunning = 'scripted';
-      const loaded = await G.launchLevel({ biome: 'prison', difficulty: 1, levelId: label });
+      const loaded = await G.launchLevel({ biome, difficulty: 1, levelId: label });
       if (!loaded) throw Error(`${label}: real level failed to load`);
-      const positions = new Set();
+      const board = await import('/js/board/controller.js');
+      const positions = new Set(), occupied = new Set();
+      if (E.entites.filter(e=>e.class==='cockroach-king').length !== kings) throw Error(label + ': missing kings');
       for (const entity of E.entites) {
         const box = document.getElementById(`Box_Entite_${entity.id}`), hex = box?.closest('.hex');
-        if (!hex || !hex.classList.contains(`Side${entity.side}`)
+        if (!hex || !(hex.classList.contains(`Side${entity.side}`) || (kings && hex.classList.contains('Neutral')))
           || entity.position !== hex.dataset.position || box.dataset.position !== entity.position
           || positions.has(entity.position)) throw Error(`${label}: invalid placement for ${entity.id}`);
         positions.add(entity.position);
+        const cells = board.entityFootprint(entity);
+        if (cells[0] !== hex || cells.length !== (entity.class === 'cockroach-king' ? 3 : 1)
+            || !box.querySelector('.hud-ingame')) throw Error(label + ': incomplete group or detached HUD');
+        for (const cell of cells) {
+          if (occupied.has(cell) || board.getFootprintOccupant(cell) !== box ||
+              cell.classList.contains(entity.side === 'B' ? 'SideA' : 'SideB')) throw Error(label + ': invalid group');
+          occupied.add(cell);
+        }
       }
       if (E.entites.length !== allies.length + enemies.length) throw Error(`${label}: expected ${allies.length + enemies.length}, got ${E.entites.length}: ${E.entites.map(entity => `${entity.id}/${entity.side}`).join(', ')}`);
       return { label, loaded, entities: E.entites.length, positioned: positions.size,
         hexes: document.querySelectorAll('#hexGrid .hex').length };
-    }, { label, opponents, savedPositions });
+    }, { label, opponents, savedPositions, kings });
+    if (expectedHexes) assert.equal(level.hexes, expectedHexes, label + ': keep the smallest suitable board');
     report.levels.push(level);
     await page.locator('.loading-h2.loaded').click();
     await page.waitForFunction(() => !document.querySelector('.loading-screen')

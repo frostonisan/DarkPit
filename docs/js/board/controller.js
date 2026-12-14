@@ -213,7 +213,7 @@ export function StageLoading() {
 }
 
 // Fonction createHexGrid
-export function createHexGrid(forcedGridConfig = null) {
+export function createHexGrid(forcedGridConfig = null, { initialDeployment = false } = {}) {
     const hexGrid = document.getElementById('hexGrid');
     if (!hexGrid) {
         console.error("L'élément #hexGrid est introuvable.");
@@ -286,6 +286,9 @@ export function createHexGrid(forcedGridConfig = null) {
 
     invalidateFootprintGeometry(hexGrid);
     const placed = positionnerEntites(null, { previousCoordinates });
+    if (initialDeployment && placed.length !== entites.length) {
+        if (positionnerEntites(null, { compact: true }).length !== entites.length) return false;
+    }
     if (previousBoxes.length && placed.length < previousBoxes.length) {
         // A smaller terrain must not strand a large entity outside its cells.
         hexGrid.replaceChildren(...previousNodes);
@@ -517,9 +520,13 @@ export function setupBoard(entityCount) {
         console.error("L'élément .board-global est introuvable.");
         return;
     }
-    applyBoardDecorLayout(scenario);
-
-    createHexGrid(getGridConfigForScenario(scenario));
+    // A failed initial formation has no old board to restore. Retry on the
+    // smallest larger preset only after both layouts on this board failed.
+    for (const candidate of scenarios.slice(scenarios.indexOf(scenario))) {
+        applyBoardDecorLayout(candidate);
+        if (createHexGrid(getGridConfigForScenario(candidate), { initialDeployment: true }) !== false) return;
+    }
+    throw new Error('Impossible de placer toutes les entités sur les terrains disponibles.');
 }
 
 // Fonction calculateHexes

@@ -20,8 +20,61 @@ export function logPositionsAndAnalyze() {
     return positionnerEntites();
 }
 
+// Only a new level may retry from an empty formation. Try the largest shapes
+// first, leaving the shared neutral strip available to either camp.
+function packInitialFormation(entries, hexes, occupied, allowed) {
+    const demand = new Map();
+    for (const {entity} of entries) {
+        demand.set(entity.side, (demand.get(entity.side) || 0) + entitySizeInCells(entity));
+    }
+    for (const [side, count] of demand) {
+        if (count > hexes.filter(hex => !occupied.has(hex) && allowed({side}, hex)).length) return [];
+    }
+    const groups = entries.map(({entity}) => {
+        const size = entitySizeInCells(entity);
+        const roles = (Array.isArray(entity.role) ? entity.role : [entity.role])
+            .map(role => role === 'gueux' ? 'neutre' : role);
+        const options = [];
+        for (const hex of hexes) {
+            if (!allowed(entity, hex)) continue;
+            const cells = size === 1 ? [hex] : entityFootprint(entity, hex);
+            if (cells.length !== size || cells.some(cell => occupied.has(cell) || !allowed(entity, cell))) continue;
+            const neutral = cells.filter(cell => cell.classList.contains('Neutral')).length;
+            // Pack from each outer edge to avoid splitting a row into unusable gaps.
+            const edge = size === 1 ? 0 : Number(hex.dataset.col) * (entity.side === 'B' ? -1 : 1);
+            const preference = hex.dataset.position === entity.position ? 0 : roles.includes(hex.dataset.role) ? 1 : 2;
+            options.push({hex, cells, neutral, edge, preference});
+        }
+        options.sort((a,b) => a.neutral - b.neutral || a.edge - b.edge || a.preference - b.preference);
+        return {entity, size, options};
+    }).sort((a,b) => b.size - a.size || a.options.length - b.options.length);
+    if (groups.some(group => !group.options.length)) return [];
+
+    // A one-cell unit can use any remaining cell of its camp, then neutral.
+    // Backtrack only on multi-cell choices, with a bound for impossible layouts.
+    const requests = [];
+    let remaining = 20000;
+    function fit(index) {
+        if (index === groups.length) return true;
+        const {entity, size, options} = groups[index];
+        for (const {hex, cells} of options) {
+            if (cells.some(cell => occupied.has(cell))) continue;
+            if (size > 1 && --remaining < 0) return false;
+            cells.forEach(cell => occupied.add(cell));
+            requests.push({entity, hex});
+            if (fit(index + 1)) return true;
+            requests.pop();
+            cells.forEach(cell => occupied.delete(cell));
+            if (size === 1 || remaining < 0) break;
+        }
+        return false;
+    }
+    return fit(0) && commitEntityPlacements(planEntityPlacements(requests))
+        ? requests.map(({entity}) => entity) : [];
+}
+
 // POSITION DANS LE DOM
-export function positionnerEntites(newEntite = null, { previousCoordinates = new Map() } = {}) {
+export function positionnerEntites(newEntite = null, { previousCoordinates = new Map(), compact = false } = {}) {
     const hexes = [...document.querySelectorAll('#hexGrid .hex[data-position]')];
     if (!hexes.length) return [];
     const byPosition = new Map(hexes.map(hex => [hex.dataset.position, hex]));
@@ -35,6 +88,7 @@ export function positionnerEntites(newEntite = null, { previousCoordinates = new
         entityFootprint(other).forEach(hex => occupied.add(hex));
     }
     for (const hex of hexes) if (hex.classList.contains('consommable-summoned') || hex.querySelector(':scope > .battle-element, :scope > [data-occupies-hex="true"]')) occupied.add(hex);
+    if (compact) return packInitialFormation(entries, hexes, occupied, allowed);
     const fits = (entity, hex) => {
         const cells = entityFootprint(entity, hex);
         return cells.length && cells.every(cell => !occupied.has(cell) && allowed(entity, cell));
