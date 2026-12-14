@@ -1202,9 +1202,14 @@ export function resetParallaxView({ force = false } = {}) {
 export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } = {}) {
     const hexGrid = document.querySelector('#hexGrid');
     const board = document.querySelector('.board');
-    const backgroundBas = document.querySelector('.foreground');
+    // Le premier plan peut être remplacé ou absent après un changement de biome.
+    const setForegroundStyles = styles => {
+        const foreground = board.closest('#game-container')?.querySelector(':scope > .foreground');
+        if (foreground) Object.assign(foreground.style, styles);
+    };
 
-    if (hexGrid && board && backgroundBas) {
+    if (hexGrid && board) {
+
         if (parallaxWheelTarget && parallaxWheelHandler) {
             parallaxWheelTarget.removeEventListener('wheel', parallaxWheelHandler);
         }
@@ -1253,22 +1258,21 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
             hexGrid.style.transform =
                 `perspective(2000px) rotateX(${hexGridRotation}deg)`;
 
-            backgroundBas.style.top = `${backgroundBasTop}%`;
+            setForegroundStyles({
+                top: `${backgroundBasTop}%`,
+                transform: backgroundBasTop >= 75 && backgroundBasTop <= 90 ? 'scale(1)' : 'scale(1.1)',
+                transformOrigin: 'center'
+            });
 
             if (backgroundBasTop > 90) {
                 board.style.top = '-20%';
-                backgroundBas.style.transform = 'scale(1.1)';
             } else if (backgroundBasTop >= 75) {
-                backgroundBas.style.transform = 'scale(1)';
                 board.style.transform = 'scale(0.7)';
                 board.style.top = '-8%';
             } else {
-                backgroundBas.style.transform = 'scale(1.1)';
                 board.style.transform = 'scale(0.65)';
                 board.style.top = '10%';
             }
-
-            backgroundBas.style.transformOrigin = 'center';
         };
 
         // Palier léger : 55°. Les variables internes de la molette
@@ -1302,10 +1306,11 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
             hexGrid.style.transform =
                 `perspective(2000px) rotateX(${hexGridRotation}deg)`;
 
-            backgroundBas.style.top = `${backgroundBasTop}%`;
-            backgroundBas.style.transform =
-                `scale(${INTERMEDIATE_PARALLAX.foregroundScale})`;
-            backgroundBas.style.transformOrigin = 'center';
+            setForegroundStyles({
+                top: `${backgroundBasTop}%`,
+                transform: `scale(${INTERMEDIATE_PARALLAX.foregroundScale})`,
+                transformOrigin: 'center'
+            });
 
             board.style.top = INTERMEDIATE_PARALLAX.boardTop;
             board.style.transform =
@@ -1345,8 +1350,9 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
         board.style.transition =
             'top 2s ease, transform 2s ease';
 
-        backgroundBas.style.transition =
-            'top 2s ease, transform 2s ease';
+        setForegroundStyles({
+            transition: 'top 2s ease, transform 2s ease'
+        });
 
         let parallaxEnabled = false;
 

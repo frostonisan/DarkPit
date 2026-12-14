@@ -43,5 +43,14 @@ export const levelBiome = [
 	background: "./media/decors/glacier/background.jpg",
 	meteo: "snowstorm, sunray ",
 	sound:"./media/sound/ambiant/artic.mp3"
+  },{
+    name: 'Ruines',
+    classe: 'ruines',
+    serial: 12,
+    ground: "./media/decors/ruines/ground.jpg",
+    background: "./media/decors/ruines/background.jpg",
+    backgroundBelow: "./media/decors/ruines/underground.jpg",
+    borderGround: "./media/decors/ruines/borderGround.png",
+    sound: "./media/sound/ambiant/artic.mp3"
   }
 ];

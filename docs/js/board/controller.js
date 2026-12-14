@@ -71,7 +71,7 @@ export function applyBiomeRealtime(biomeClass, options = {}) {
     clearBiomeEffects();
 
     document.querySelectorAll('.background, .foreground').forEach(element => element.remove());
-    document.querySelectorAll('#hexGrid > .ground').forEach(element => element.remove());
+    document.querySelectorAll('#hexGrid > .ground, #hexGrid > .borderGround').forEach(element => element.remove());
 
     const gameContainer = getOrCreateGameContainer();
     const board = document.querySelector('.board');
@@ -119,15 +119,22 @@ function syncDecorSize(scenario) {
 }
 
 export function generateDecor(gameContainer, board, hexGrid, scenario = getScenarioForCurrentBoard()) {
-    // Vérifier que matchingBiome est défini avant d'utiliser ses propriétés
-    if (matchingBiome && gameContainer) {
+
+    if (!matchingBiome) return;
+
+    const hasValue = value =>
+        typeof value === 'string' && value.trim() !== '';
+
+    // FOREGROUND
+    if (gameContainer && hasValue(matchingBiome.foreground)) {
+
     const foreGround = document.createElement('div');
     foreGround.className = `foreground ${matchingBiome.classe}`;
 
     const foreGroundImage = document.createElement('img');
     foreGroundImage.className = `foreground-img ${matchingBiome.classe}`;  // Corriger la classe CSS dynamique
     // Utiliser la valeur de matchingBiome.foreground
-    foreGroundImage.src = cachedResourceUrl(matchingBiome.foreground || 'media/decors/prison/foreground.png');
+    foreGroundImage.src = cachedResourceUrl(matchingBiome.foreground);
     foreGround.appendChild(foreGroundImage);
 
     const foreGroundColor = document.createElement('div');
@@ -148,6 +155,16 @@ export function generateDecor(gameContainer, board, hexGrid, scenario = getScena
     // Appliquer l'image de fond avec l'URL du biome
     const imageUrl = matchingBiome.ground;
     Ground.style.backgroundImage = `url('${cachedResourceUrl(imageUrl)}')`;
+
+        // BORDER GROUND — COUCHE AUTONOME
+        if (hasValue(matchingBiome.borderGround)) {
+
+            const borderGround = document.createElement('div');
+            borderGround.className = `borderGround ${matchingBiome.classe}`;
+            borderGround.style.backgroundImage = `url('${cachedResourceUrl(matchingBiome.borderGround)}')`;
+
+            hexGrid.appendChild(borderGround);
+        }
 
       // GROUND FX
     if (matchingBiome.ground_fx) {
@@ -177,6 +194,14 @@ const backgroundUrl = matchingBiome.background;
 
 // Appliquer l'image de fond avec l'URL du biome
 backGround.style.backgroundImage = `url('${cachedResourceUrl(backgroundUrl)}')`;
+    // Un panorama lointain suit le cadrage du fond, sans basculer avec le sol.
+    if (matchingBiome.backgroundBelow) {
+        const panorama = document.createElement('div');
+        panorama.className = 'background-below';
+        panorama.style.backgroundImage = `url('${cachedResourceUrl(matchingBiome.backgroundBelow)}')`;
+        backGround.appendChild(panorama);
+    }
+
         const hexGrid = board.querySelector(':scope > #hexGrid');
         if (hexGrid) board.insertBefore(backGround, hexGrid);
         else board.appendChild(backGround);
@@ -284,6 +309,9 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
         }
     }
 
+    // Les cases sont encore les seuls enfants. Réutiliser la position logique,
+    // indépendante de l'angle de caméra et sans lecture de géométrie à l'écran.
+    const lastRowTop = hexGrid.lastElementChild?.style.top || '0px';
     invalidateFootprintGeometry(hexGrid);
     const placed = positionnerEntites(null, { previousCoordinates });
     if (initialDeployment && placed.length !== entites.length) {
@@ -318,6 +346,7 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
 
         return false;
     }
+    hexGrid.style.setProperty('--last-row-top', lastRowTop);
     generateDecor(null, null, hexGrid, scenarios.find(s => s.rows === rows && s.cols === cols));
 
     // Une reconstruction peut déplacer plusieurs cibles d'un seul coup.
