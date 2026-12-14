@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.97.2-dev — 14 décembre 2026
+## Version actuelle : 0.97.3-dev — 14 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Formes en miroir — 0.97.3-dev — 14 décembre 2026
+
+Définissez la forme et les décalages CSS une seule fois, côté A. Le côté B
+les reflète horizontalement, y compris dans **Admin → Forme**. La ligne
+copiée reste identique pour les deux camps. Le Souverain des Blattes occupe
+trois cases avec la case maîtresse à l’avant. Son sprite garde ses dimensions
+de 540 × 310 px. Le contour extérieur de la case maîtresse reste jaune pâle
+et le trait intérieur reprend la couleur du rôle.
 
 ### Échange de positions — 0.97.2-dev — 14 décembre 2026
 

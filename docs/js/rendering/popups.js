@@ -19,14 +19,15 @@ export function calibrateEntityVisuals(sprite, parent, damageHost, statusHost, {
   statusHost.classList.add('combat-popup-status');
   const css = getComputedStyle(sprite);
   const width = parseFloat(css.width) || 120, height = parseFloat(css.height) || 120;
-  let top = 0;
+  let top = 0, facingOffset = (width - parent.offsetWidth) / 2;
   // Local layout offsets exclude idle transforms and the scale of ancestors.
   // Read once when the entity has been inserted, never when a hit arrives.
   for (let node = sprite; node && node !== parent; node = node.offsetParent) {
     top += node.offsetTop;
+    facingOffset += node.offsetLeft;
   }
-  const facingOffset = parseFloat(getComputedStyle(sprite.closest('.img-container')).left) || 0;
-  const left = sprite.classList.contains('side-B') ? -facingOffset : facingOffset;
+  const mirrored = sprite.classList.contains('side-B');
+  const left = mirrored ? -facingOffset : facingOffset;
   const entityHost = damageHost.parentElement, drag = entityHost.parentElement;
   const baseScale = new DOMMatrixReadOnly(getComputedStyle(entityHost).transform).a;
   const dragCSS = getComputedStyle(drag);
@@ -35,7 +36,7 @@ export function calibrateEntityVisuals(sprite, parent, damageHost, statusHost, {
     '--popup-sprite-w': `${width}px`, '--popup-sprite-h': `${height}px`,
     '--entity-visual-left': `${left}px`, '--entity-foot-y': `${top + height}px`,
     '--entity-base-scale': baseScale,
-    '--entity-cast-left': dragCSS.position === 'absolute' && drag.offsetWidth === 0 ? '0px' : '50%',
+    '--entity-cast-left': dragCSS.position === 'absolute' && drag.offsetWidth === 0 ? (mirrored ? '100%' : '0px') : '50%',
     '--entity-drag-top': `${drag.offsetTop}px`, '--entity-drag-origin-y': `${dragOriginY}px`,
     '--entity-drag-transform': dragCSS.transform
   };

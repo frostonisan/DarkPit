@@ -1,4 +1,4 @@
-import { entityOffsets, entitySizeInCells, footprintError } from '../board/model.js';
+import { entityOffsets, entitySizeInCells, footprintError, mirrorAxialQ } from '../board/model.js';
 import { boxFor } from '../board/occupancy.js';
 import { setEntitySizeInCells } from '../board/placement.js';
 import { getBoardGeometry } from '../rendering/boardAdapter.js';
@@ -117,7 +117,8 @@ export function openFootprintEditor(form, target, draft, onClose) {
   form.closeFootprintEditor = close;
   for (const hex of geometry.cells) {
     const cell = geometry.points.get(hex);
-    const pair = [cell.q - origin.q, cell.r - origin.r];
+    const q = cell.q - origin.q, r = cell.r - origin.r;
+    const pair = [target.side === 'B' ? mirrorAxialQ(q, r) : q, r];
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'admin-footprint-cell';
@@ -141,7 +142,7 @@ export function openFootprintEditor(form, target, draft, onClose) {
     switch (event.target.dataset.action) {
       case 'one': apply([[0,0]]); break;
       case 'rotate': apply(points.map(([q,r]) => [-r, q+r])); break;
-      case 'mirror': apply(points.map(([q,r]) => [-q-r, r])); break;
+      case 'mirror': apply(points.map(([q,r]) => [mirrorAxialQ(q,r), r])); break;
       case 'side': form.classList.toggle('admin-footprint-left'); break;
       case 'decode': decode(); break;
       case 'copy': {

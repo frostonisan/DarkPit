@@ -899,6 +899,7 @@ level: 35,
 		DeadSprite: null, 
         attacks: ['venin'],
 		stuff:[],
+		footprint:[[0,0], [-1,0], [-2,0]],
 		baseStats: {
   "strength": 10,
   "agility": 7,

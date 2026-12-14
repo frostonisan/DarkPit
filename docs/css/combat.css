@@ -181,15 +181,22 @@ justify-content: center;}
   --footprint-label: "MAGE";
 }
 
-/* La case maîtresse reprend le contour du socle, sans doubler son pictogramme. */
+/* Case maîtresse : liseré extérieur jaune pâle, trait intérieur du rôle. */
+.hex[data-footprint-entity] > .socle::before,
 .hex[data-footprint-entity] > .socle::after {
   content: "";
   position: absolute;
+  mask: url('../media/assets/board/hex.svg') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.hex[data-footprint-entity] > .socle::before {
+  inset: 0;
+  background-color: #fff0b5;
+}
+.hex[data-footprint-entity] > .socle::after {
   inset: 7%;
   background-image: inherit;
   background-size: 100% 100%;
-  mask: url('../media/assets/board/hex.svg') center / 100% 100% no-repeat;
-  pointer-events: none;
 }
 
 .hex[data-footprint-role] .hex-role-detail { display: none; }

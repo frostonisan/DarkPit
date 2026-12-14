@@ -9,6 +9,9 @@ const key = (q, r) => `${q},${r}`;
 export const entitySizeInCells = entity => Array.isArray(entity?.footprint) ? entity.footprint.length
   : ENTITY_SIZE_OPTIONS.includes(Number(entity?.sizeInCells)) ? Number(entity.sizeInCells) : 1;
 export const entityOffsets = entity => (entity.footprint ?? SHAPES[entitySizeInCells(entity)]).map(pair => [...pair]);
+// Horizontal position in axial space is q + r/2. Reflecting twice recovers the
+// template coordinates, which are always stored in side A's orientation.
+export const mirrorAxialQ = (q, r) => -(q + r) || 0;
 
 // Coordinates are relative to the anchor in axial space, independent of row parity.
 export function footprintError(points, capacity = Infinity) {
@@ -56,8 +59,10 @@ export function createBoardGeometry(input) {
   // Build footprints once; planning only reads this cache, including on a restored board.
   const footprints = new Map();
   for (const cell of cells) for (const size of ENTITY_SIZE_OPTIONS) {
-    const members = SHAPES[size].map(([q, r]) => byAxial.get(key(cell.q + q, cell.r + r)));
-    footprints.set(`${cell.id}:${size}`, size === 1 ? [cell.id] : members.every(Boolean) ? members : []);
+    const id = `${cell.id}:${size}`;
+    if (size === 1) { footprints.set(id, [cell.id]); continue; }
+    footprints.set(id, projectOffsets(byAxial, cell, SHAPES[size], 'A'));
+    footprints.set(id + ':B', projectOffsets(byAxial, cell, SHAPES[size], 'B'));
   }
   const neighbours = new Map(cells.map(cell => [cell.id, directions
     .map(([q,r]) => byAxial.get(key(cell.q+q, cell.r+r))).filter(Boolean)]));
@@ -73,22 +78,27 @@ export function adjacentBoardOccupants(state, id) {
   return [...result];
 }
 
-export function footprintCells(geometry, anchor, size = 1, footprint = null) {
+function projectOffsets(byAxial, origin, offsets, side) {
+  const members = [];
+  for (const [q,r] of offsets) {
+    const cell = byAxial.get(key(origin.q + (side === 'B' ? mirrorAxialQ(q,r) : q), origin.r + r));
+    if (cell == null) return [];
+    // The board always exposes the anchor first, independently of the drawing order.
+    if (cell === origin.id) members.unshift(cell);
+    else members.push(cell);
+  }
+  return members;
+}
+
+export function footprintCells(geometry, anchor, size = 1, footprint = null, side = 'A') {
   // Custom offsets are resolved only for the requested anchor, never cached per drawing.
   if (footprint) {
     const origin = geometry?.byId.get(anchor);
     if (!origin || footprint.length !== size) return [];
-    const members = [];
-    for (const [q,r] of footprint) {
-      const cell = geometry.byAxial.get(key(origin.q + q, origin.r + r));
-      if (cell == null) return [];
-      // The board always exposes the anchor first, independently of the drawing order.
-      if (cell === anchor) members.unshift(cell);
-      else members.push(cell);
-    }
-    return members;
+    return projectOffsets(geometry.byAxial, origin, footprint, side);
   }
-  return geometry?.footprints.get(`${anchor}:${size}`) || [];
+  const id = `${anchor}:${size}`;
+  return geometry?.footprints.get(side === 'B' && size > 1 ? id + ':B' : id) || [];
 }
 
 export function footprintCenter(geometry, members) {
@@ -115,7 +125,7 @@ export function removeBoardOccupant(state, id) {
 
 export function putBoardOccupant(state, input) {
   const record = { id: String(input.id), anchor: input.anchor, size: input.size,
-    footprint: input.footprint ?? null,
+    footprint: input.footprint ?? null, side: input.side,
     members: [...input.members], movable: input.movable === true,
     groundConsumable: input.groundConsumable === true };
   removeBoardOccupant(state, record.id);

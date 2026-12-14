@@ -302,8 +302,8 @@ try{
           Object.assign(hex.dataset,{position:`aoe-${size}-${row}-${col}`,row,col});grid.append(hex);
           cells.push({id:hex.dataset.position,row,col});
         }
-        const geometry=Board.createBoardGeometry(cells),anchor=`aoe-${size}-2-3`;
-        const members=Board.footprintCells(geometry,anchor,size);
+        const geometry=Board.createBoardGeometry(cells),anchor=`aoe-${size}-2-5`;
+        const members=Board.footprintCells(geometry,anchor,size,null,'B');
         const outer=[...new Set(members.flatMap(cell=>geometry.neighbours.get(cell)).filter(cell=>!members.includes(cell)))];
         const at=id=>grid.querySelector(`[data-position="${id}"]`);
         const giant=actor('B',{},at(anchor));giant.sizeInCells=size;

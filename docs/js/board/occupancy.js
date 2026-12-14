@@ -16,7 +16,7 @@ const occupancyRegistries = new WeakMap();
 const boxFor = entity => document.getElementById(`Box_Entite_${entity?.id}`);
 
 export function entityFootprint(entity, anchor=boxFor(entity)?.closest('.hex'), size=entitySizeInCells(entity)) {
-  return getFootprintElements(anchor, size, entity?.footprint?.length === size ? entity.footprint : null);
+  return getFootprintElements(anchor, size, entity?.footprint?.length === size ? entity.footprint : null, entity?.side);
 }
 
 function removeOccupant(registry, record) {
@@ -30,8 +30,8 @@ function registerEntityOccupant(registry,entity,box,anchor) {
   removeOccupant(registry,registry.model.occupants.get(id));
   if(!anchor || box.dataset.footprintReleased==='true') return;
   const size=entitySizeInCells(entity);
-  putBoardOccupant(registry.model,{id,anchor:anchor.dataset.position,size,footprint:entity.footprint,
-    members:footprintCells(registry.model.geometry,anchor.dataset.position,size,entity.footprint),movable:true});
+  putBoardOccupant(registry.model,{id,anchor:anchor.dataset.position,size,footprint:entity.footprint,side:entity.side,
+    members:footprintCells(registry.model.geometry,anchor.dataset.position,size,entity.footprint,entity.side),movable:true});
   registry.views.set(id,{entity,box});
 }
 
@@ -55,7 +55,7 @@ export function rebuildBoardOccupancy(grid=document.getElementById('hexGrid')) {
   for(const box of grid.querySelectorAll('.entite-box')) {
     const anchor=box.closest('.hex');
     const id=box.id.replace('Box_Entite_','');
-    const entity=entitiesById.get(id)||{id,sizeInCells:Number(box.dataset.sizeInCells)||1};
+    const entity=entitiesById.get(id)||{id,sizeInCells:Number(box.dataset.sizeInCells)||1,side:box.classList.contains('side-B')?'B':'A'};
     registerEntityOccupant(registry,entity,box,anchor);
   }
   for(const hex of registry.geometry.cells) registerHexObjects(registry,hex);
@@ -120,7 +120,7 @@ export function planEntityPlacements(requests,{push=false,swap=false,allowedCell
   const entities=new Map([...registry.views].filter(([,view])=>view.entity).map(([id,view])=>[id,view.entity]));
   for(const {entity} of requests) entities.set(String(entity.id),entity);
   const logicalRequests=requests.map(({entity,hex,size=entitySizeInCells(entity),
-    footprint=entity.footprint?.length===size ? entity.footprint : null})=>({id:String(entity.id),size,footprint,
+    footprint=entity.footprint?.length===size ? entity.footprint : null})=>({id:String(entity.id),size,footprint,side:entity.side,
     anchor:hex?.isConnected&&gridFor(hex)===grid?hex.dataset.position:null}));
   const logical=planBoardPlacements(registry.model,logicalRequests,{push,swap,allowGroundConsumables,
     allowedCell:(id,cell)=>allowedCell(entities.get(id),registry.geometry.byPosition.get(cell))});

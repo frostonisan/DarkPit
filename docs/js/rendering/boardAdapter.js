@@ -19,10 +19,10 @@ export function getBoardGeometry(grid) {
   geometryCache.set(grid, data);
   return data;
 }
-export function getFootprintElements(anchor, size = 1, footprint = null) {
+export function getFootprintElements(anchor, size = 1, footprint = null, side) {
   if (!anchor?.isConnected) return [];
   const data = getBoardGeometry(gridForHex(anchor));
-  return footprintCells(data.model, anchor.dataset.position, size, footprint).map(id => data.byPosition.get(id));
+  return footprintCells(data.model, anchor.dataset.position, size, footprint, side).map(id => data.byPosition.get(id));
 }
 export function getFootprintCenter(members) {
   const data = getBoardGeometry(gridForHex(members[0]));

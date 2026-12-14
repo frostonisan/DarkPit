@@ -3,6 +3,8 @@
   }.undead{clip-path: none; }
 .animation-sprite.dead{top:0px;}
 .sprite-container.B{transform:scaleX(-1)}
+/* Les sprites en position absolue prennent le bord opposé comme origine du miroir. */
+.entite-box.side-B > .drag-box {right: 0;}
 .animation-sprite{position:absolute;}
 .animation-sprite.dead, .iddle.dead {top:0px}
 @keyframes bougeote {
@@ -195,11 +197,11 @@ height: 390px;
 .iddle.goinfre-vase {animation: bougeote 4.8s linear infinite;} 
 
 .cockroach-king:not(.codex-scan-image, .item-icon){height: 310px;
-  width: 540px;}
+  width: 540px;left: -146px;}
   .drag-box:has(.cockroach-king) {top: 60px;
   position: absolute;}
   
-  .img-container:has(.cockroach-king){top: -170px;
+  .img-container:has(.cockroach-king){top: -180px;
   left: -3px;}
 .iddle.cockroach-king {animation: bougeote 15s linear infinite;}
 

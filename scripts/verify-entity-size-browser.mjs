@@ -35,6 +35,15 @@ async function spatialAudit() {
     check(plan.valid&&P.commitEntityPlacements(plan),'Atomic fixture placements');invariant();
   };
   reset();
+  check(P.entityFootprint(c).map(h=>h.dataset.col).join() === '6,5,5','Side B mirrors the default triangle across staggered rows');
+  const bent=[[0,0],[-1,0],[0,1],[1,-1]], saved=JSON.stringify(bent);
+  for (const row of [2,3]) {
+    const origin=cell(row,6);
+    const offsets=side=>P.entityFootprint({side,footprint:bent},origin).map(h=>parseFloat(h.style.left)-parseFloat(origin.style.left));
+    const left=offsets('A'),right=offsets('B');
+    check(right.length===4 && right.every((x,i)=>x===-left[i]) && JSON.stringify(bent)===saved,
+      'Side B reflects both diagonals without rewriting offsets at row '+row);
+  }
   const FX = await import("/js/combat/effects.js"), A = await import("/js/combat/vitals.js");
   const Rules = await import("/js/entities/rules.js"), Clock = await import("/js/combat/clock.js");
   const applied=(target,size,key='size-effect')=>A.applyEffect(target,'gigantisme',d,{attackId:key,effets:['gigantisme'],
@@ -162,6 +171,10 @@ async function spatialAudit() {
       const asset=role==='gueux'?'hex.svg':'hex-'+role+'.svg';
       check([anchor,...rest].every(h=>getComputedStyle(base(h)).backgroundImage.includes('/board/'+asset)),role+': every occupied hex uses its anchor’s artwork');
       const ring=getComputedStyle(base(anchor),'::after');
+      const outer=getComputedStyle(base(anchor),'::before');
+      check(outer.backgroundColor==='rgb(255, 240, 181)' && outer.maskImage.includes('/board/hex.svg')
+        && parseFloat(outer.left)===0 && parseFloat(ring.left)>0
+        && rest.every(h=>getComputedStyle(base(h),'::before').content==='none'),role+': pale yellow outer ring only at the anchor');
       check(ring.content!=='none' && ring.backgroundImage.includes('/board/'+asset) && ring.maskImage.includes('/board/hex.svg')
         && rest.every(h=>getComputedStyle(base(h),'::after').content==='none'),role+': double outline only at the anchor');
     }
@@ -302,7 +315,7 @@ try {
     const checks=[],check=(ok,msg)=>{if(!ok)throw Error(msg);checks.push(msg);};
     const cell=(r,c)=>document.querySelector(`#hexGrid [data-row="${r}"][data-col="${c}"]`),[a,b,c,d]=E.entites;
     const relocate=spec=>check(P.commitEntityPlacements(P.planEntityPlacements(spec.map(([entity,r,col,size])=>({entity,hex:cell(r,col),size})))),'Test placement succeeds');
-    relocate([[a,2,1,6],[b,4,3,1],[c,4,6,3],[d,0,9,2]]);
+    relocate([[a,2,1,6],[b,4,3,1],[c,4,7,3],[d,0,9,2]]);
     const D = await import("/js/board/interaction.js");D.restoreEntityDragAndDrop();
     function drop(entity,hex){const dataTransfer=new DataTransfer();dataTransfer.setData('text',`Box_Entite_${entity.id}`);hex.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}));}
     const ap=a.position,bp=b.position;drop(a,cell(4,3));check(a.position===bp&&b.position===ap,'Native drop swaps 6 ↔ 1 allied entities');
@@ -333,11 +346,27 @@ try {
     const spawned=await spawner.createEntityIngame({...structuredClone(template),sizeInCells:3},{side:'B',position:cell(2,9).dataset.position});
     check(P.entityFootprint(spawned).length===3,'Spawn pipeline places the complete three-cell entity');
     E.RemoveEntite(spawned);
+    const king=(await import('/js/data/entityNest.js')).entitesNest.find(e=>e.class==='cockroach-king');
+    const center=node=>{const rect=node.getBoundingClientRect();return rect.left+rect.width/2;};
+    const shifts=[];
+    for (const [side,col,step] of [['A',4,-1],['B',8,1]]) {
+      const actor=await spawner.createEntityIngame(king,{side,position:cell(6,col).dataset.position});
+      const members=P.entityFootprint(actor),box=document.getElementById('Box_Entite_'+actor.id);
+      check(members.length===3 && members.every((hex,i)=>hex===cell(6,col+i*step) && P.getFootprintOccupant(hex)===box)
+        && members[0].dataset.footprintEntity===String(actor.id),side+': king occupies three cells behind its master');
+      const frame=box.querySelector('.animation-sprite'),css=getComputedStyle(frame);
+      check(css.width==='540px' && css.height==='310px' && css.left==='-146px',side+': king uses a single CSS definition');
+      shifts.push(center(frame)-center(members[1]));
+      for (const selector of ['.effects-container','.cast-animation-container'])
+        check(Math.abs(center(box.querySelector(selector))-center(frame))<1,side+': '+selector+' follows the sprite offset');
+      E.RemoveEntite(actor);
+    }
+    check(Math.abs(shifts[0]+shifts[1])<1,'Sprite offsets mirror each other relative to the occupied cells');
     const oldNodes=[...document.querySelectorAll('#hexGrid .hex')],oldPositions=E.entites.map(e=>e.position).join();
     const B = await import("/js/board/controller.js");
     const resized=B.createHexGrid({rows:1,cols:2,totalHexagons:2,hexWidth:70,hexHeight:80,staggeredRowHeight:60,scale:1});
     check(resized===false&&oldNodes.every(n=>n.isConnected)&&oldPositions===E.entites.map(e=>e.position).join(),'Terrain shrink rejected if complete groups cannot fit');
-    relocate([[a,2,1,1],[b,2,2,1],[c,4,6,3],[d,0,9,2]]);
+    relocate([[a,2,1,1],[b,2,2,1],[c,4,7,3],[d,0,9,2]]);
     return checks;
   });
   // Live admin change, using the real select and event handler.
@@ -346,7 +375,23 @@ try {
     if (legacy) admin.initializeAdminLevel(E.entitesNestUp);
     else admin.AdminButtons();
   },Boolean(baseline));
+  if (!baseline) {
+    await page.locator('#Box_Entite_998602').dispatchEvent('click',{detail:1});
+    await page.locator('[data-editor-tab="footprint"]').click();
+    const button=name=>page.locator(`.admin-footprint-panel [data-action="${name}"]`).click();
+    const field=page.locator('#admin-footprint-offsets');
+    await button('one');
+    for (const col of [8,9]) await page.locator(`[data-row="4"][data-col="${col}"] .admin-footprint-cell`).click();
+    assert.equal(await field.inputValue(),'footprint:[[0,0], [-1,0], [-2,0]],','Right-hand clicks export side A offsets');
+    await field.fill('footprint:[[0,0], [0,-1], [-1,1]],');
+    await button('decode');
+    assert.deepEqual(await page.evaluate(()=>P.entityFootprint(E.entites[2]).map(h=>[+h.dataset.row,+h.dataset.col])),
+      [[4,7],[3,7],[5,7]],'The editor decodes diagonals in side B orientation');
+    await button('undo');
+    assert.deepEqual(await page.evaluate(()=>P.entityFootprint(E.entites[2]).map(h=>+h.dataset.col)),[7,6,6]);
+  }
   await page.locator('#Box_Entite_998600').dispatchEvent('click',{detail:1});
+  if (!baseline) await page.waitForFunction(()=>window.__adminActiveLiveEntityId==='998600',null,{timeout:3000});
   const select=page.locator('[data-admin-entity-field="sizeInCells"]');await select.waitFor({state:'visible'});
   if (!baseline) {
     const tab = page.locator('[data-editor-tab="footprint"]');
