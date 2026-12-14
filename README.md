@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.97.6-dev — 14 décembre 2026
+## Version actuelle : 0.97.6.1-dev — 14 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,11 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Retour à la parallaxe d’origine des Ruines — 0.97.6.1-dev — 14 décembre 2026
+
+Le sous-sol et la corniche des Ruines suivent de nouveau l’inclinaison du
+plateau. Le tapis retrouve sa hauteur et le décor son cadrage d’origine.
 
 ### Photomod en admin — 0.97.6-dev — 14 décembre 2026
 

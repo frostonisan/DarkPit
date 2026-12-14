@@ -37,7 +37,7 @@ try {
       U.restoreParallaxViewAndControls();
       await new Promise(done => setTimeout(done, 0));
       const grid = document.getElementById('hexGrid');
-      const { width, height, rotated } = V.effectViewport();
+      const { rotated } = V.effectViewport();
       const rect = node => V.overlayRect(game, node);
       const wheel = deltaY => grid.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true }));
       const check = (condition, label) => { if (!condition) throw Error(label); };
@@ -45,27 +45,29 @@ try {
         B.setupBoard(count);
         const floor = grid.querySelector('.ground.ruines');
         const edge = grid.querySelector('.borderGround.ruines');
-        const city = game.querySelector('.background.ruines > .background-below');
-        const last = [...grid.querySelectorAll('.hex')].at(-1);
-        check(floor && edge && city && last, 'Missing Ruins layers or cells');
-        check(edge.offsetTop >= last.offsetTop + last.offsetHeight, 'Last row extends past the cliff');
+        const city = grid.querySelector(':scope > .underground.ruines');
+        check(floor && edge && city && grid.querySelector('.hex'), 'Missing Ruins layers or cells');
+        check(floor.offsetHeight === 670 && getComputedStyle(edge).top === '617px'
+          && getComputedStyle(city).top === '618px', 'Ruins should use the original fixed layer positions');
+        const tilt = layer => {
+          const matrix = new DOMMatrixReadOnly(getComputedStyle(layer).transform);
+          return Math.round(Math.atan2(matrix.m23, matrix.m22) * 180 / Math.PI);
+        };
+        check(tilt(edge) === -80 && tilt(city) === -86, 'Unexpected Ruins layer angles');
         U.resetParallaxView({ force: true });
         const normal = rect(floor);
+        const cityTop = rect(city).top;
         for (let i = 0; i < 40; i++) wheel(-1);
         for (let angle = 10; angle <= 75; angle++) {
           if (angle > 10) wheel(1);
           const label = count + ' entities at ' + angle + '°';
           check(grid.style.transform.includes('rotateX(' + angle + 'deg)'), 'Wheel inactive at ' + label);
-          const ground = rect(floor), cliff = rect(edge), below = rect(city);
-          check(below.left <= 0 && below.right >= width && below.top < ground.bottom && below.bottom >= height,
-            'Uncovered panorama at ' + label);
-          if (ground.bottom < height) {
-            check(Math.abs(ground.bottom - cliff.top) < 2 && cliff.left <= 0 && cliff.right >= width,
-              'Detached cliff at ' + label);
-          }
+          check(edge.parentElement === grid && city.parentElement === grid, 'Detached layers at ' + label);
         }
+        check(Math.abs(rect(city).top - cityTop) > 1, 'Underground did not move with the camera');
         U.resetParallaxView({ force: true });
-        check(Math.abs(rect(floor).bottom - normal.bottom) < 1, 'Camera did not reset');
+        check(Math.abs(rect(floor).bottom - normal.bottom) < 1 && Math.abs(rect(city).top - cityTop) < 1,
+          'Camera did not reset');
       }
       B.applyBiomeRealtime('prison', { size: 'medium' });
       check(!game.querySelector('.ruines, .background-below'), 'Stale Ruins after resize');
@@ -73,8 +75,8 @@ try {
       B.applyBiomeRealtime('prison');
       check(!game.querySelector('.ruines, .background-below'), 'Stale Ruins without resize');
       B.applyBiomeRealtime('ruines', { size: 'large' });
-      check(game.querySelectorAll('.background-below').length === 1, 'Duplicate panorama');
-      const layers = game.querySelectorAll('.background.ruines, .background-below, .ground.ruines, .borderGround.ruines');
+      check(grid.querySelectorAll(':scope > .underground.ruines').length === 1, 'Duplicate underground');
+      const layers = game.querySelectorAll('.background.ruines, .underground.ruines, .ground.ruines, .borderGround.ruines');
       await Promise.all([...layers].map(layer => {
         const image = new Image();
         image.src = getComputedStyle(layer).backgroundImage.match(/url\("([^"]+)"\)/)[1];

@@ -71,7 +71,7 @@ export function applyBiomeRealtime(biomeClass, options = {}) {
     clearBiomeEffects();
 
     document.querySelectorAll('.background, .foreground').forEach(element => element.remove());
-    document.querySelectorAll('#hexGrid > .ground, #hexGrid > .borderGround').forEach(element => element.remove());
+    document.querySelectorAll('#hexGrid > .ground, #hexGrid > .underground, #hexGrid > .borderGround').forEach(element => element.remove());
 
     const gameContainer = getOrCreateGameContainer();
     const board = document.querySelector('.board');
@@ -147,6 +147,16 @@ export function generateDecor(gameContainer, board, hexGrid, scenario = getScena
 }
 
     if (hexGrid) {
+        // UNDERGROUND
+        if (hasValue(matchingBiome.underground)) {
+
+            const UnderGround = document.createElement('div');
+            UnderGround.className = `underground ${matchingBiome.classe}`;
+            UnderGround.style.backgroundImage = `url('${cachedResourceUrl(matchingBiome.underground)}')`;
+
+            hexGrid.appendChild(UnderGround);
+        }
+
     // Création de l'élément ground
     const Ground = document.createElement('div');
     Ground.className = `ground ${matchingBiome.classe}`;
@@ -194,14 +204,6 @@ const backgroundUrl = matchingBiome.background;
 
 // Appliquer l'image de fond avec l'URL du biome
 backGround.style.backgroundImage = `url('${cachedResourceUrl(backgroundUrl)}')`;
-    // Un panorama lointain suit le cadrage du fond, sans basculer avec le sol.
-    if (matchingBiome.backgroundBelow) {
-        const panorama = document.createElement('div');
-        panorama.className = 'background-below';
-        panorama.style.backgroundImage = `url('${cachedResourceUrl(matchingBiome.backgroundBelow)}')`;
-        backGround.appendChild(panorama);
-    }
-
         const hexGrid = board.querySelector(':scope > #hexGrid');
         if (hexGrid) board.insertBefore(backGround, hexGrid);
         else board.appendChild(backGround);
@@ -309,9 +311,6 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
         }
     }
 
-    // Les cases sont encore les seuls enfants. Réutiliser la position logique,
-    // indépendante de l'angle de caméra et sans lecture de géométrie à l'écran.
-    const lastRowTop = hexGrid.lastElementChild?.style.top || '0px';
     invalidateFootprintGeometry(hexGrid);
     const placed = positionnerEntites(null, { previousCoordinates });
     if (initialDeployment && placed.length !== entites.length) {
@@ -346,7 +345,6 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
 
         return false;
     }
-    hexGrid.style.setProperty('--last-row-top', lastRowTop);
     generateDecor(null, null, hexGrid, scenarios.find(s => s.rows === rows && s.cols === cols));
 
     // Une reconstruction peut déplacer plusieurs cibles d'un seul coup.
