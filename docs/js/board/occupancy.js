@@ -113,7 +113,7 @@ export function footprintRole([anchor], previous = 'gueux') {
   return boardRoles.find(name => anchor.classList.contains(`${name}-role`) || base?.classList.contains(name)) || 'gueux';
 }
 
-export function planEntityPlacements(requests,{push=false,allowedCell=()=>true,allowGroundConsumables=false}={}) {
+export function planEntityPlacements(requests,{push=false,swap=false,allowedCell=()=>true,allowGroundConsumables=false}={}) {
   if(!requests.length) return {valid:false,reason:'Aucun placement.'};
   const grid=gridFor(requests[0].hex),registry=boardOccupancy(grid);
   if(!registry) return {valid:false,reason:'Terrain introuvable.'};
@@ -122,7 +122,7 @@ export function planEntityPlacements(requests,{push=false,allowedCell=()=>true,a
   const logicalRequests=requests.map(({entity,hex,size=entitySizeInCells(entity),
     footprint=entity.footprint?.length===size ? entity.footprint : null})=>({id:String(entity.id),size,footprint,
     anchor:hex?.isConnected&&gridFor(hex)===grid?hex.dataset.position:null}));
-  const logical=planBoardPlacements(registry.model,logicalRequests,{push,allowGroundConsumables,
+  const logical=planBoardPlacements(registry.model,logicalRequests,{push,swap,allowGroundConsumables,
     allowedCell:(id,cell)=>allowedCell(entities.get(id),registry.geometry.byPosition.get(cell))});
   if(!logical.valid) return logical;
   return {valid:true,grid,moves:getPlacementViews(registry,logical,entities),pushed:logical.pushed,

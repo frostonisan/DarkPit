@@ -24,7 +24,9 @@ import { isEntityMovementBlocked } from '../combat/control.js';
 
 export function commitEntityPlacements(plan,{animate=false,persist=false,notify=false,forced=false}={}) {
   if(!plan?.valid) return false;
-  const requests=[...plan.moves.values()],check=planEntityPlacements(requests,{allowGroundConsumables:plan.allowGroundConsumables===true});
+  const requests=[...plan.moves.values()],check=planEntityPlacements(requests,{
+    swap:plan.logical.swap,allowGroundConsumables:plan.allowGroundConsumables===true,
+  });
   if(!check.valid || requests.some(({entity})=>!boxFor(entity))) return false;
   const starts=new Map(requests.map(({entity})=>[String(entity.id),visibleOrigin(entity)]));
   const registry=boardOccupancy(plan.grid),dirtyCells=new Set();
@@ -97,8 +99,7 @@ export function setEntitySizeInCells(entity,size,{push=true,animate=true,tempora
   return plan;
 }
 
-function commitPositions(moves, effect = null) {
-  const plan = planEntityPlacements(moves);
+function commitPositions(moves, effect = null, plan = planEntityPlacements(moves)) {
   if (!plan.valid) return false;
   const prepared = moves.map(({ entity, hex }) => ({ entity, hex,
     box: document.getElementById(`Box_Entite_${entity.id}`) }));
@@ -150,7 +151,9 @@ export function swapEntitiesFromEffect(attacker, first, second, effect = { type:
   const b = document.getElementById(`Box_Entite_${second.id}`)?.closest('.hex');
   if (!a || !b || a === b) return false;
   // Validate both differently sized footprints before resistance rolls or any mutation.
-  if (!planEntityPlacements([{entity:first,hex:b},{entity:second,hex:a}]).valid) return false;
+  const moves = [{entity:first,hex:b},{entity:second,hex:a}];
+  const plan = planEntityPlacements(moves, { swap: true });
+  if (!plan.valid) return false;
   // All resistance checks precede both position changes and consume no movement.
   for (const entity of [first, second]) {
     const resistance = attemptAlterationResistance(attacker, entity, effect);
@@ -159,5 +162,5 @@ export function swapEntitiesFromEffect(attacker, first, second, effect = { type:
       return false;
     }
   }
-  return commitPositions([{ entity: first, hex: b }, { entity: second, hex: a }], effect);
+  return commitPositions(moves, effect, plan);
 }

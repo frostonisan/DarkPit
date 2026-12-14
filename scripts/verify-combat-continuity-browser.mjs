@@ -356,6 +356,14 @@ try {
   await interactions.evaluate(async () => {
     window.Move = await Promise.all([import("/js/board/controller.js"), import("/js/rendering/boardElements.js")]).then(parts => Object.defineProperties({}, Object.fromEntries(parts.flatMap(part => Object.keys(part).map(key => [key, { enumerable: true, get: () => part[key] }])))));
     await import("/js/board/interaction.js");
+    // Keep both allies adjacent for the recovery test. The enemy initially stands between them.
+    const partner = E.entites[2];
+    if (Move.swapEntitiesFromEffect(enemy, actor, partner)) throw Error('A swap crossed the enemy');
+    const layout = Move.planEntityPlacements([
+      { entity: enemy, hex: document.getElementById('hex_3') },
+      { entity: partner, hex: document.getElementById('hex_2') },
+    ]);
+    if (!Move.commitEntityPlacements(layout)) throw Error('Cannot prepare adjacent allies');
     editAttack({ preparationTime: 500, recoveryTime: 100 });
     window.hit = () => Damage.applyDamage(actor, 5, enemy, {
       ...enemy.attackDetails[0], launchContextId: 'continuity-hit', forceDamageSources: { physical: 5 },

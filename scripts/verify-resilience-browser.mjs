@@ -42,6 +42,7 @@ try{
         attacks:['autoAttack'],stuff:{},baseStats:{HP:1000,...baseStats},position:`hex_${id}`});
       e.isDEAD=false;e.statut=['alive'];
       const hex=document.createElement('div');hex.className='hex Neutral occupied';hex.dataset.position=e.position;
+      hex.dataset.row='0';hex.dataset.col=String(host.children.length);
       hex.innerHTML=`<div id="Box_Entite_${id}" class="entite-box" data-position="${e.position}"><div id="sbire_${id}"><div id="effectsContainer_${id}"></div><div id="PopDow_${id}"></div></div></div>`;
       host.append(hex);E.entites.push(e);
       Board.invalidateFootprintGeometry(host);Board.rebuildBoardOccupancy(host);return e;
@@ -230,7 +231,7 @@ try{
       UI.createUmbraBlock(document.getElementById('audit'),'Résilience',()=>e.stats.resilience,e,'resilience');
       const row=document.querySelector('#audit .stat-container');UI.bindHelperEntity(row,e);row.click();
     });
-    const card=page.locator('[data-umbra-pinned="true"]');await card.waitFor({state:'visible'});
+    const card=page.locator('[data-umbra-pinned="true"]:not([data-umbra-detail])');await card.waitFor({state:'visible'});
     assert.equal(await card.locator('.umbra-header-name').innerText(),'Résilience');
     assert.match(await card.locator('.umbra-description').innerText(),/utilitaire de Force niveau 2/);
     assert.deepEqual(await card.locator('[data-umbra-capacity]').evaluateAll(rows=>rows.map(row=>row.dataset.umbraCapacity)),
@@ -272,14 +273,14 @@ try{
     assert.equal(await detail.evaluate(el=>el.classList.contains('umbra-helper-card')),false,'Nested helper keeps its plain style');
     assert.match(await detail.innerText(),/Total de l’entité/);assert.doesNotMatch(await detail.innerText(),/malus à distance|Vision/);
     assert.equal(await detail.locator('[data-resilience-limit]').getAttribute('data-resilience-limit'),'25','Passive detail uses the current shared cap');
-    await page.keyboard.press('Escape');
+    // Escape closes the entire consultation. Keep its parent open while checking each resistance.
     for(const key of ['criticalResistance','alterationResistance','hindranceResistance']){
       await card.locator('.stat-hover-body').evaluate(body=>{body.scrollTop=0;});
-      await card.locator(`[data-helper-value="${key}UmbraGrant"]`).first().focus();
-      const detail=page.locator('[data-umbra-detail]');await detail.waitFor({state:'visible'});
+      await card.locator(`[data-helper-value="${key}UmbraGrant"]`).first().press('Enter');
+      const detail=page.locator(`[data-umbra-detail][data-stat="${key}"]:not([data-helper-closing])`);await detail.waitFor({state:'visible'});
       assert.equal(await detail.locator('[data-resilience-limit]').getAttribute('data-resilience-limit'),'50',`${key}: detail shares the resistance cap`);
-      await page.keyboard.press('Escape');
     }
+    await page.keyboard.press('Escape');
   }
   await page.goto(origin+'/index-14.html');
   await page.locator('[data-mode="maj"]').first().click();

@@ -97,6 +97,20 @@ async function spatialAudit() {
   try {
     const before=state();let rolls=0;Math.random=()=>{rolls++;return .999999;};
     check(!M.swapEntitiesFromEffect(d,a,b)&&before===state()&&rolls===0,'6 ↔ 1 swap at edge rejected atomically, before resistance rolls');
+    reset([1,3,1,1],[[2,1],[2,5],[3,3],[0,9]]);
+    const sideBlocked=state();rolls=0;
+    check(!M.swapEntitiesFromEffect(d,a,b)&&state()===sideBlocked&&rolls===0,'A blocker in the returning footprint stops the swap before resistance');
+    check(!M.swapEntitiesFromEffect(d,b,a)&&state()===sideBlocked&&rolls===0,'The same obstruction blocks the outgoing footprint');
+    reset([1,3,3,1],[[2,1],[2,5],[1,3],[0,9]]);
+    const crossing=state();rolls=0;
+    check(!M.swapEntitiesFromEffect(d,a,b)&&state()===crossing&&rolls===0,'A secondary cell of a third entity blocks the direct path');
+    reset([1,3,1,1],[[2,1],[2,5],[4,3],[0,9]]);
+    const pendingSwap=P.planEntityPlacements([{entity:a,hex:cell(2,5)},{entity:b,hex:cell(2,1)}],{swap:true});
+    check(pendingSwap.valid && !pendingSwap.pushed.length,'A nearby entity outside both paths does not block the swap');
+    check(P.commitEntityPlacements(P.planEntityPlacements([{entity:c,hex:cell(2,3)}])),'A third entity can enter a pending swap path');
+    const stale=state();
+    check(!P.commitEntityPlacements(pendingSwap)&&stale===state(),'Commit rechecks intervening cells before moving either participant');
+    reset([6,1,3,2],[[2,1],[6,12],[4,6],[0,9]]);
     const ap=a.position,cp=c.position;check(M.swapEntitiesFromEffect(d,a,c)&&a.position===cp&&c.position===ap,'6 ↔ 3 swap moves both complete groups');invariant();
     reset([2,1,3,2],[[2,1],[6,12],[4,6],[0,9]]);
     check(M.swapEntitiesFromEffect(d,a,c),'2 ↔ 3 swap succeeds');invariant();
@@ -292,8 +306,26 @@ try {
     const D = await import("/js/board/interaction.js");D.restoreEntityDragAndDrop();
     function drop(entity,hex){const dataTransfer=new DataTransfer();dataTransfer.setData('text',`Box_Entite_${entity.id}`);hex.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}));}
     const ap=a.position,bp=b.position;drop(a,cell(4,3));check(a.position===bp&&b.position===ap,'Native drop swaps 6 ↔ 1 allied entities');
-    drop(b,P.entityFootprint(a)[2]);check(a.position===ap&&b.position===bp,'Native drop on a non-anchor cell resolves the full occupant');
+    drop(b,P.entityFootprint(a)[2]);check(a.position===bp&&b.position===ap,'Native drop on a secondary cell is refused');
+    drop(b,cell(4,3));check(a.position===ap&&b.position===bp,'Dropping on the master cell swaps both complete footprints');
     const before=a.position;drop(a,cell(6,12));check(a.position===before,'Native drop cannot clip a large entity at the edge');
+    relocate([[a,2,1,1],[b,2,4,3],[c,3,3,1],[d,0,9,2]]);
+    const readPositions=()=>E.entites.map(entity=>entity.position).join();
+    const blocked=readPositions();
+    drop(a,cell(2,4));
+    check(readPositions()===blocked,'Admin swap does not push a third entity out of the return path');
+    const previousLevel=window.levelRunning;
+    try {
+      window.levelRunning='worldmap';
+      const {ensureMovementState}=await import('/js/combat/movementCharges.js');
+      const movement=ensureMovementState(a);
+      const previousCharges=movement.current;
+      movement.current=5;
+      drop(a,cell(2,4));
+      check(readPositions()===blocked&&movement.current===5,'A blocked manual swap costs no movement');
+      movement.current=previousCharges;
+    } finally { window.levelRunning=previousLevel; }
+    relocate([[a,2,1,6],[b,4,3,1],[c,4,6,3],[d,0,9,2]]);
     const spawner = await import("/js/entities/spawn.js"),template=(await import("/js/data/entityNest.js")).entitesNest.find(e=>e.class==='mouche-asticoteuse');
     const count=E.entites.length,positions=E.entites.map(e=>e.position).join();let refused=false;
     try{await spawner.createEntityIngame({...structuredClone(template),sizeInCells:6},{side:'B',position:cell(6,12).dataset.position});}catch{refused=true;}

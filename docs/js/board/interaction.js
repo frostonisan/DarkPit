@@ -210,7 +210,7 @@ hex.addEventListener('drop', event => {
     const isAdminMode = isGameAdminMode() && window.levelRunning === 'admin';
 
     // 🎯 Vérification de la case cible
-    let dropHex = event.target.closest('.hex') || lastHoveredHex; // Priorité à la case sous la souris
+    const dropHex = event.target.closest('.hex') || lastHoveredHex; // Priorité à la case sous la souris
 
     if (!dropHex) {
         console.warn("❌ Drop annulé : Aucune case détectée.");
@@ -283,13 +283,20 @@ const previousRole = entite.role;
 const existingElement = getFootprintOccupant(dropHex, draggedElement);
 const swappedEntite = existingElement && entites.find(e => String(e.id) === existingElement.id.replace('Box_Entite_', ''));
 if (existingElement && (!swappedEntite || swappedEntite.side !== entite.side)) return;
-if (swappedEntite) dropHex = existingElement.closest('.hex');
 const targetHexPosition = dropHex.dataset.position;
 const isEffectiveHexMove = originalHexPosition !== targetHexPosition;
 const requests = [{ entity: entite, hex: dropHex }];
 if (swappedEntite) requests.push({ entity: swappedEntite, hex: originalParent });
-const plan = planEntityPlacements(requests, { allowGroundConsumables: !isAdminMode, allowedCell: (_entity, cell) => isAdminMode || !cell.classList.contains('SideB') });
-if (!plan.valid) { EffectMessage(entite, 'Placement impossible !'); finishDragHexFeedback(); return; }
+const plan = planEntityPlacements(requests, {
+    swap: Boolean(swappedEntite),
+    allowGroundConsumables: !isAdminMode,
+    allowedCell: (_entity, cell) => isAdminMode || !cell.classList.contains('SideB'),
+});
+if (!plan.valid) {
+    EffectMessage(entite, swappedEntite ? 'Déplacement impossible !' : 'Placement impossible !');
+    finishDragHexFeedback();
+    return;
+}
 let movementCheck = null;
 if (isEffectiveHexMove && !isAdminMode) {
     if (isEntityMovementBlocked(entite)) { EffectMessage(entite, 'Immobilisé !'); return; }
