@@ -401,27 +401,21 @@ export function runTargetSearchWindow(attacker, duration = Number(getSafe(attack
     return cycle.promise;
 }
 
-function getSideImageContainers(side) {
-    return Array.from(
-        document.querySelectorAll(`.img-container.img-side-${side}`)
-    );
-}
-
 export function wakeSurprisedArmy(target) {
     const currentSurprisedSide = getSurprisedSide();
-    if (!target || target.nodeType === 1 || target.side !== currentSurprisedSide) {
+    // The opening hit may have just charmed the target. Its temporary camp
+    // must not leave the original army (or the converted unit) stuck asleep.
+    if (!target || target.nodeType === 1 || getOriginalCombatSide(target) !== currentSurprisedSide) {
         return;
     }
 
-    const awakenedSide = releaseSurprisedSide(target.side);
+    const awakenedSide = releaseSurprisedSide(currentSurprisedSide);
     if (!awakenedSide) return;
     // On libère l'état avant de démarrer les tours pour empêcher deux attaques
     // simultanées de lancer deux fois la même armée.
-    getSideImageContainers(awakenedSide)
-        .forEach(container => container.classList.remove('surprised'));
-
-    const awakenedEntites = entites.filter(entite => entite.side === awakenedSide);
+    const awakenedEntites = entites.filter(entite => getOriginalCombatSide(entite) === awakenedSide);
     awakenedEntites.forEach(entite => {
+        document.getElementById(`imgContainer_${entite.id}`)?.classList.remove('surprised');
         entite.isSurprised = false;
     });
 

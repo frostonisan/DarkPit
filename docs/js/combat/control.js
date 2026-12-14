@@ -1,4 +1,5 @@
 import { combatNow, combatDelay, scheduleCombatTask, cancelCombatTask } from "./timeline.js";
+import { syncEntitySideView } from '../rendering/entityFacing.js';
 
 const preparationWaits = new WeakMap();
 export function waitPreparationPulse(entity, ms) {
@@ -48,21 +49,7 @@ export function updateCharmedSide(entity) {
   if (charm) { entity._combatOriginalSide ??= entity.side; entity.side = charm.side; }
   else if (entity._combatOriginalSide != null) { entity.side = entity._combatOriginalSide; delete entity._combatOriginalSide; }
   if (before === entity.side) return;
-  for (const prefix of ['Box_Entite_', 'headsup-container_', 'ScanEntity_']) {
-    const root = document.getElementById(`${prefix}${entity.id}`);
-    if (!root) continue;
-    for (const node of [root, ...root.querySelectorAll('[class]')]) for (const classPrefix of ['', 'side-', 'img-side-']) {
-      if (!['A', 'B', 'neutral'].some(side => node.classList.contains(classPrefix + side))) continue;
-      node.classList.remove(...['A', 'B', 'neutral'].map(side => classPrefix + side));
-      node.classList.add(classPrefix + entity.side);
-    }
-  }
-  const camp = document.querySelector(`#ScanEntity_${entity.id} .entity-camp`);
-  if (camp) camp.textContent = `Camp ${entity.side === 'neutral' ? 'Neutre' : entity.side}`;
-  const hud = document.getElementById(`headsup-container_${entity.id}`);
-  const hudSide = document.querySelector(`.headsup-hud-side.side-${entity.side}`);
-  if (hudSide && hud) hudSide.append(hud);
-  if (hud) hud.hidden = entity.side === 'neutral';
+  syncEntitySideView(entity, getOriginalCombatSide(entity));
   window.dispatchEvent(new CustomEvent('entityCombatSideChanged', { detail: { entity, previousSide: before } }));
 }
 

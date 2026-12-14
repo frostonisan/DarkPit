@@ -26,17 +26,15 @@ export function calibrateEntityVisuals(sprite, parent, damageHost, statusHost, {
     top += node.offsetTop;
     facingOffset += node.offsetLeft;
   }
-  const mirrored = sprite.classList.contains('side-B');
-  const left = mirrored ? -facingOffset : facingOffset;
   const entityHost = damageHost.parentElement, drag = entityHost.parentElement;
   const baseScale = new DOMMatrixReadOnly(getComputedStyle(entityHost).transform).a;
   const dragCSS = getComputedStyle(drag);
   const dragOriginY = parseFloat(dragCSS.transformOrigin.split(' ')[1]) || 0;
   const vars = {
     '--popup-sprite-w': `${width}px`, '--popup-sprite-h': `${height}px`,
-    '--entity-visual-left': `${left}px`, '--entity-foot-y': `${top + height}px`,
+    '--entity-visual-left': `calc(${facingOffset}px * var(--layout-direction, 1))`, '--entity-foot-y': `${top + height}px`,
     '--entity-base-scale': baseScale,
-    '--entity-cast-left': dragCSS.position === 'absolute' && drag.offsetWidth === 0 ? (mirrored ? '100%' : '0px') : '50%',
+    '--entity-cast-left': dragCSS.position === 'absolute' && drag.offsetWidth === 0 ? 'var(--layout-edge, 0px)' : '50%',
     '--entity-drag-top': `${drag.offsetTop}px`, '--entity-drag-origin-y': `${dragOriginY}px`,
     '--entity-drag-transform': dragCSS.transform
   };
@@ -44,7 +42,7 @@ export function calibrateEntityVisuals(sprite, parent, damageHost, statusHost, {
   // Finish all reads before publishing geometry on the original hosts.
   // Wide sprites may offset img-container: keep hex growth at their feet.
   parent.style.setProperty('--entity-foot-y', `${top + height}px`);
-  parent.style.transformOrigin = `calc(50% + ${left}px) var(--entity-foot-y)`;
+  parent.style.transformOrigin = 'calc(50% + var(--entity-visual-left)) var(--entity-foot-y)';
   box.dataset.spriteWidth = String(width); box.dataset.spriteHeight = String(height);
   for (const [key, value] of Object.entries(vars)) box.style.setProperty(key, value);
   auraHost.style.setProperty('--aura-local-x', `${auraX}px`);

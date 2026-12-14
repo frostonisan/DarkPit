@@ -3,6 +3,7 @@ import { applyEnergyProjectile, colorMeleeTrail, attackTone, createMagicProjecti
 import { createProjectileTrail, removeProjectileTrail, updateMagicTrail, updatePhysicalTrail,
     scheduleProjectileFrame, cancelProjectileFrames, clearProjectileTrails } from './projectileTrails.js';
 import { flushCombatDisplay } from "./displayBatch.js";
+import { spriteFacesLeft } from './entityFacing.js';
 import {
   setProjectileTransform, setDecorativeStyle, readProjectileTargetRect, trackProjectileGeometry,
   invalidateProjectileGeometry, notifyTargetGeometryChanged, clearProjectileGeometry,
@@ -1256,10 +1257,7 @@ export function mysticismBoostedAttackAnimation(attackerId, saved = null) {
   const previousCanvasTransition = saved?.state?.previousCanvasTransition ?? (canvas.style.transition || "");
   const previousCanvasWillChange = saved?.state?.previousCanvasWillChange ?? (canvas.style.willChange || "");
 
-  const isSideB =
-    sprite?.classList.contains("side-B") ||
-    sprite?.classList.contains("B") ||
-    sprite?.classList.contains("sideB");
+  const isSideB = sprite && spriteFacesLeft(sprite);
 
   const direction = saved?.state?.direction ?? (isSideB ? -1 : 1);
 
@@ -1499,7 +1497,7 @@ export function shakeImpact(targetId, saved = null) {
 
     const { previousTransform, previousTop, previousTransition, previousWillChange } = pose;
 
-    const isSideB = !spriteContainer.classList.contains("A");
+    const isSideB = spriteContainer.classList.contains("B");
 
     let direction = saved?.state?.direction ?? (isSideB ? -1 : 1);
     let jumpDirection = saved?.state?.jumpDirection ?? (1);
@@ -1812,53 +1810,32 @@ export function animateAstrality(targetId, saved = null) {
 export function animateDodge(entityId, saved = null) {
     const visualRun = beginCanvasRun('animateDodge', entityId, {}, saved);
     const startedAt = saved?.state.startedAt ?? clockNow();
-    const sprite = document.getElementById(`imgContainer_${entityId}`);
-    if (!sprite) return;
+    // The local X axis already includes camp and temporary turns. Moving the
+    // frame leaves the monster's left/right offsets and its pivot intact.
+    const sprite = document.getElementById(`Animationsprite_${entityId}`);
+    if (!sprite) { finishCanvasRun(visualRun); return; }
 
-    const isSideB = sprite.classList.contains("img-side-B");
-
-    const previousTransition = saved?.state.previousTransition ?? sprite.style.transition;
-    const previousPosition = saved?.state.previousPosition ?? sprite.style.position;
-    const previousLeft = saved?.state.previousLeft ?? sprite.style.left;
-    const previousRight = saved?.state.previousRight ?? sprite.style.right;
-    const previousTransform = saved?.state.previousTransform ?? sprite.style.transform;
-
-    visualRun.capture = () => ({ startedAt, previousTransition, previousPosition, previousLeft, previousRight, previousTransform });
+    const pose = acquireImpactPose(sprite, saved?.state);
+    const { previousTransition, previousTransform } = pose;
+    pose.lastDodge = startedAt;
+    visualRun.capture = () => ({ startedAt, previousTransition, previousTransform });
     if (!saved) {
-    sprite.style.transition = "left 0.1s ease-out, right 0.1s ease-out, transform 0.1s ease-out";
-    sprite.style.position = "relative";
-
-    if (isSideB) {
-        sprite.style.right = "60px";
-        sprite.style.left = "";
-        sprite.style.transform = "rotate(10deg)";
-    } else {
-        sprite.style.left = "-60px";
-        sprite.style.right = "";
-        sprite.style.transform = "rotate(10deg)";
-    }
-
+        sprite.style.transition = "transform 0.1s ease-out";
+        sprite.style.transform = "translateX(-60px) rotate(10deg)";
     }
     const restoreStyle = () => {
         finishCanvasRun(visualRun);
-        Object.assign(sprite.style, { transition: previousTransition, position: previousPosition, left: previousLeft, right: previousRight, transform: previousTransform });
+        releaseImpactPose(sprite, pose);
     };
     if (saved && clockNow() >= startedAt + 100) {
         setTimeout(restoreStyle, Math.max(0, startedAt + 400 - clockNow()));
         return;
     }
     setTimeout(() => {
-        sprite.style.transition = "left 0.3s ease-out, right 0.3s ease-out, transform 0.3s ease-out";
-
-        if (isSideB) {
-            sprite.style.right = previousRight || "0px";
-            sprite.style.left = previousLeft || "";
-        } else {
-            sprite.style.left = previousLeft || "0px";
-            sprite.style.right = previousRight || "";
+        if (pose.lastDodge === startedAt) {
+            sprite.style.transition = "transform 0.3s ease-out";
+            sprite.style.transform = previousTransform || "translateX(0) rotate(0deg)";
         }
-
-        sprite.style.transform = previousTransform || "rotate(0deg)";
 
         setTimeout(restoreStyle, 300);
     }, Math.max(0, startedAt + 100 - clockNow()));
@@ -3065,15 +3042,7 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
 
     sprite.style.willChange = "transform, opacity";
 
-    const spriteContainer = document.getElementById(`spriteContainer_${attacker.id}`);
-    const isSideB =
-        String(attacker.side ?? "").toUpperCase() === "B" ||
-        sprite.classList.contains("side-B") ||
-        sprite.classList.contains("sideB") ||
-        sprite.classList.contains("B") ||
-        spriteContainer?.classList.contains("side-B") ||
-        spriteContainer?.classList.contains("sideB") ||
-        spriteContainer?.classList.contains("B");
+    const isSideB = spriteFacesLeft(sprite);
 
     let fxContainer = document.querySelector(".BattleFX");
 
@@ -4149,8 +4118,6 @@ export function RunawayAnimation(entite) {
     }
 
     playCachedGif(recoveryGif, `./media/assets/effects/recovery.gif`);
-
-    sprite.classList.add("runaway-animate");
 }
 
 export function runawayInfosBulle(entite, type) {
@@ -4531,10 +4498,7 @@ export function mysticismAttackGif(attackerId) {
     existingGif.remove();
   }
 
-  const isSideB =
-    sprite.classList.contains("side-B") ||
-    sprite.classList.contains("B") ||
-    sprite.classList.contains("sideB");
+  const isSideB = spriteFacesLeft(sprite);
 
   const gif = document.createElement("img");
   playCachedGif(gif, `./media/assets/effects/mysticism-attack.gif`);

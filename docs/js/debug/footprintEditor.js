@@ -1,4 +1,5 @@
 import { entityOffsets, entitySizeInCells, footprintError, mirrorAxialQ } from '../board/model.js';
+import { getOriginalCombatSide } from '../combat/control.js';
 import { boxFor } from '../board/occupancy.js';
 import { setEntitySizeInCells } from '../board/placement.js';
 import { getBoardGeometry } from '../rendering/boardAdapter.js';
@@ -118,7 +119,7 @@ export function openFootprintEditor(form, target, draft, onClose) {
   for (const hex of geometry.cells) {
     const cell = geometry.points.get(hex);
     const q = cell.q - origin.q, r = cell.r - origin.r;
-    const pair = [target.side === 'B' ? mirrorAxialQ(q, r) : q, r];
+    const pair = [getOriginalCombatSide(target) === 'B' ? mirrorAxialQ(q, r) : q, r];
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'admin-footprint-cell';

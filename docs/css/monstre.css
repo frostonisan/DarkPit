@@ -4,7 +4,8 @@
 .animation-sprite.dead{top:0px;}
 .sprite-container.B{transform:scaleX(-1)}
 /* Les sprites en position absolue prennent le bord opposé comme origine du miroir. */
-.entite-box.side-B > .drag-box {right: 0;}
+.entite-box.mirror-layout {--layout-direction: -1; --layout-edge: 100%;}
+.entite-box.mirror-layout > .drag-box {right: 0;}
 .animation-sprite{position:absolute;}
 .animation-sprite.dead, .iddle.dead {top:0px}
 @keyframes bougeote {

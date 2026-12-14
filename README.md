@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.97.4.2-dev — 14 décembre 2026
+## Version actuelle : 0.97.5-dev — 14 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Orientation en combat — 0.97.5-dev — 14 décembre 2026
+
+Le charme retourne la créature sur ses cases, même si le premier coup d’une
+attaque surprise la fait changer de camp. L’esquive et la mêlée suivent son
+orientation visible. Lors d’une fuite volontaire ou sous Effroi, les effets
+accompagnent la créature vers son camp d’origine. En admin, changer de camp
+inverse la forme autour de la case maîtresse si les cases sont libres.
 
 ### Fuite — 0.97.4.2-dev — 14 décembre 2026
 

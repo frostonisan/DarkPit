@@ -121,6 +121,29 @@ try {
   assert.equal(restored.stage.surpriseEncountered, true);
   assert.equal(restored.stage.surpriseAttack, 'sideA');
   report.push('F5 during pause preserves the existing surprise and its stage history');
+  const wake = await page.evaluate(async () => {
+    const { entites } = await import('/js/entities/runtime.js');
+    const { wakeSurprisedArmy } = await import('/js/combat/loop.js');
+    const { getSurprisedSide } = await import('/js/combat/surprise.js');
+    const { applyEffect } = await import('/js/combat/vitals.js');
+    const { clearControlEffects } = await import('/js/combat/effects.js');
+    const caster = entites.find(e => e.side === 'A'), victim = entites.find(e => e.side === 'B');
+    const image = document.getElementById('imgContainer_' + victim.id);
+    const scale = () => parseFloat(getComputedStyle(image.querySelector('.animation-sprite')).scale) || 1;
+    const random = Math.random;
+    try {
+      Math.random = () => .999999;
+      const before = scale();
+      applyEffect(victim, 'charme', caster, { attackId: 'opening-charm', effets: ['charme'],
+        effectOverrides: { charme: { effectDuration: 30 } } });
+      wakeSurprisedArmy(victim);
+      const state = [before, getSurprisedSide(), victim.isSurprised, image.classList.contains('surprised'), victim.side, scale()];
+      clearControlEffects(victim);
+      return [...state, victim.side, scale()];
+    } finally { Math.random = random; }
+  });
+  assert.deepEqual(wake, [-1, null, false, false, 'A', -1, 'B', 1]);
+  report.push('An opening charm wakes the original army and preserves its own turn until expiry');
   assert.deepEqual(errors, []);
   await writeFile(resolve(output, 'checks.json'), JSON.stringify({ report, restored, errors }, null, 2));
   console.log(`PASS ${report.length} checks: first encounter, repeat probability, loader, controls and paused reload`);

@@ -6178,8 +6178,9 @@ content: "!";
       transform: translate(2px, 1px);
     }
 
-/* Le demi-tour conserve le décalage défini par le CSS du monstre. */
-.img-container.flip-horizontal > .animation-sprite {
+/* Un seul demi-tour, même si plusieurs états se superposent. Le cadre
+   pivote sur place sans inverser le décalage CSS propre au monstre. */
+.img-container:is(.flip-horizontal, .surprised, .charm-turn) > .animation-sprite {
     scale: -1 1;
 }
 

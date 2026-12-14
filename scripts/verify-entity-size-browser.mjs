@@ -348,6 +348,12 @@ try {
     E.RemoveEntite(spawned);
     const king=(await import('/js/data/entityNest.js')).entitesNest.find(e=>e.class==='cockroach-king');
     const {attackSurprise}=await import('/js/events/runtime.js');
+    const {applyEffect}=await import('/js/combat/vitals.js');
+    const {clearControlEffects}=await import('/js/combat/effects.js');
+    const {spriteFacesLeft}=await import('/js/rendering/entityFacing.js');
+    const {RunawayAnimation}=await import('/js/rendering/animations.js');
+    const {playRunawayDeparture}=await import('/js/rendering/entityDeparture.js');
+    const {applyAdminLiveEntityDraft}=await import('/js/debug/admin.js');
     const center=node=>{const rect=node.getBoundingClientRect();return rect.left+rect.width/2;};
     const shifts=[];
     for (const [side,col,step] of [['A',4,-1],['B',8,1]]) {
@@ -373,6 +379,52 @@ try {
       attackSurprise(null);
       check(!actor.isSurprised && Math.abs(center(frame)-origin)<1 && Math.abs(center(marker)-origin-edge)<1,
         side+': ending surprise restores the original facing without a jump');
+      const enemy=side==='A'?c:a, effects=box.querySelector('.effects-container');
+      const cast=box.querySelector('.cast-animation-container'), hud=box.querySelector('.hud-ingame');
+      const hudX=center(hud);
+      const aligned=()=>[frame,effects,cast].every(node=>Math.abs(center(node)-origin)<1)
+        && Math.abs(center(hud)-hudX)<1 && P.entityFootprint(actor).length===members.length
+        && members.every((hex,i)=>P.entityFootprint(actor)[i]===hex && P.getFootprintOccupant(hex)===box);
+      const reversed=()=>edge*(center(marker)-center(frame))<0
+        && spriteFacesLeft(frame.querySelector('.sprite'))===(side==='A');
+      const random=Math.random;
+      try {
+        Math.random=()=>.999999;
+        attackSurprise(enemy.side);
+        check(applyEffect(actor,'charme',enemy,{attackId:'charm-king',effets:['charme'],
+          effectOverrides:{charme:{effectDuration:30}}})===true && actor.side===enemy.side,
+          side+': real charm changes faction');
+        check(reversed() && aligned(),side+': surprise plus charm turns exactly once');
+        attackSurprise(null);
+        P.syncEntityFootprints();
+        check(reversed() && aligned(),side+': charm survives waking and occupancy rebuild without mirroring the cells');
+      } finally { Math.random=random; clearControlEffects(actor); }
+      check(actor.side===side && aligned() && Math.abs(center(marker)-origin-edge)<1,
+        side+': lifting charm restores the initial pose');
+
+      const changeSide=next=>applyAdminLiveEntityDraft(actor,{...actor,side:next});
+      const blocker=P.createBattleElementInDOM({id:'king-side-blocker',position:cell(6,col-step).dataset.position,blocking:true});
+      let blocked=false;
+      try { changeSide(enemy.side); } catch { blocked=true; }
+      check(blocker && blocked && actor.side===side && aligned(),side+': blocked admin mirror leaves the king in place');
+      P.removeBattleElementFromDOM(blocker);
+      changeSide(enemy.side);
+      check(P.entityFootprint(actor).every((hex,i)=>hex===cell(6,col-i*step) && P.getFootprintOccupant(hex)===box)
+        && Math.abs(center(effects)-center(frame))<1 && Math.abs(center(cast)-center(frame))<1 && reversed(),
+        side+': admin mirrors cells, sprite and effect anchors together');
+      changeSide(side);
+      check(aligned(),side+': original admin alignment restored');
+
+      // Exercise both the prepared order and the direct exit used by Effroi.
+      if (side==='A') RunawayAnimation(actor);
+      playRunawayDeparture(actor);
+      check(reversed() && aligned(),side+': runaway turns in place before leaving');
+      const departures=[frame,effects].map(node=>node.getAnimations().find(anim=>anim.effect.getTiming().delay===400));
+      for (const time of [1400,2250]) {
+        for (const anim of departures) { anim.pause(); anim.currentTime=time; }
+        check((center(frame)-origin)*step>1 && Math.abs(center(effects)-center(frame))<1,
+          side+': effects follow the fleeing sprite toward its home at '+time+' ms');
+      }
       marker.remove();
       E.RemoveEntite(actor);
     }

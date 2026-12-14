@@ -1,9 +1,11 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.97.4.2-dev';
+export const GAME_VERSION = '0.97.5-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { ENTITY_SIZE_OPTIONS, entitySizeInCells } from '../board/model.js';
-import { setEntitySizeInCells } from '../board/placement.js';
+import { commitEntityPlacements, setEntitySizeInCells } from '../board/placement.js';
+import { getOriginalCombatSide } from '../combat/control.js';
+import { syncEntitySideView } from '../rendering/entityFacing.js';
 import { openFootprintEditor } from './footprintEditor.js';
 import { hexCoordonne } from '../board/hexRegistry.js';
 import { releaseEntityFootprint, syncEntityFootprints } from '../rendering/footprints.js';
@@ -2589,9 +2591,27 @@ export function applyAdminLiveEntityDraft(liveTarget, draft, { refresh = true } 
     if (refresh && liveTarget.id && !ADMIN_SOUL_ENTITY_ORIGINS.has(String(liveTarget.id))) {
         ADMIN_SOUL_ENTITY_ORIGINS.set(String(liveTarget.id), captureAdminEntityStorageOrigin(liveTarget.id, liveTarget));
     }
-    const sizeResult = liveTarget._gigantismBaseFootprint ? {valid:true}
-        : setEntitySizeInCells(liveTarget, entitySizeInCells(draft), { footprint: draft.footprint });
-    if (!sizeResult.valid) throw new Error(sizeResult.reason);
+    const box = previousSide !== nextSide && document.getElementById(`Box_Entite_${liveTarget.id}`);
+    const anchor = box && box.dataset.footprintReleased !== 'true' && box.closest('.hex');
+    if (anchor && liveTarget._combatOriginalSide == null) {
+        // Validate the new orientation at the same master cell before changing
+        // the live entity. A camp change must never displace a neighbour.
+        const shape = liveTarget._gigantismBaseSize != null ? liveTarget : draft;
+        const preview = { id: liveTarget.id, side: nextSide };
+        const plan = planEntityPlacements([{ entity: preview, hex: anchor,
+            size: entitySizeInCells(shape), footprint: shape.footprint ?? null }]);
+        if (!plan.valid) throw new Error(plan.reason);
+        const move = plan.moves.get(String(liveTarget.id));
+        move.entity = liveTarget;
+        liveTarget.side = nextSide;
+        if (!commitEntityPlacements(plan)) {
+            liveTarget.side = previousSide;
+            throw new Error('Le placement a changé.');
+        }
+    } else if (!liveTarget._gigantismBaseFootprint) {
+        const sizeResult = setEntitySizeInCells(liveTarget, entitySizeInCells(draft), { footprint: draft.footprint });
+        if (!sizeResult.valid) throw new Error(sizeResult.reason);
+    }
     // Resizing may push this entity; a draft must not restore its previous anchor.
     draft.position = liveTarget.position; draft.battlePosition = liveTarget.battlePosition;
     const oldStats = cloneAdminPlainData(liveTarget.stats || {}, {});
@@ -2611,28 +2631,7 @@ export function applyAdminLiveEntityDraft(liveTarget, draft, { refresh = true } 
 }
 
 function refreshAdminEntitySide(entity) {
-    const side = entity.side;
-    const roots = ['Box_Entite_', 'headsup-container_', 'ScanEntity_']
-        .map(prefix => document.getElementById(`${prefix}${entity.id}`)).filter(Boolean);
-    for (const root of roots) {
-        for (const node of [root, ...root.querySelectorAll('[class]')]) {
-            for (const prefix of ['', 'side-', 'img-side-']) {
-                const classes = ADMIN_SPAWN_SIDES.map(entry => `${prefix}${entry.key}`);
-                if (!classes.some(name => node.classList.contains(name))) continue;
-                node.classList.remove(...classes);
-                node.classList.add(`${prefix}${side}`);
-            }
-        }
-    }
-    const camp = document.querySelector(`#ScanEntity_${entity.id} .entity-camp`);
-    if (camp) camp.textContent = `Camp ${side === 'neutral' ? 'Neutre' : side}`;
-    const sprite = document.getElementById(`spriteContainer_${entity.id}`);
-    if (sprite?.style.transform === 'scaleX(-1)' && side !== 'B') sprite.style.transform = '';
-    const hud = document.getElementById(`headsup-container_${entity.id}`);
-    const hudSide = document.querySelector(`.headsup-hud-side.side-${side}`);
-    if (hudSide && hud) hudSide.appendChild(hud);
-    // Neutral entities have no faction HUD, but keep their existing nodes for a return to A/B.
-    if (hud) hud.hidden = side === 'neutral';
+    syncEntitySideView(entity, getOriginalCombatSide(entity));
     clearBattleTargetDisplays();
     updateCombatantRoleIndex();
     updateCombatantTargetZones();
@@ -5417,7 +5416,13 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         }
 
         syncStatusDraft(draft, liveTarget);
-        applyAdminLiveEntityDraft(liveTarget, draft);
+        try {
+            applyAdminLiveEntityDraft(liveTarget, draft);
+        } catch (error) {
+            eventStatus.textContent = error.message;
+            eventStatus.hidden = false;
+            return false;
+        }
 
         replaceAdminEntityData(draft, liveTarget);
         statusSnapshots.set(draft, cloneAdminEntityForStorage(liveTarget));

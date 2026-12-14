@@ -1,4 +1,5 @@
 import { setSurprisedSide } from "../combat/surprise.js";
+import { getOriginalCombatSide } from '../combat/control.js';
 import { surprisedSide } from '../combat/surprise.js';
 import { updateHealthBar } from "../rendering/vitalFeedback.js";
 import { getOpenViewRoots } from '../ui/viewRoots.js';
@@ -2094,7 +2095,7 @@ export async function wanderingTheatre(entityOrOptions = {}, directOptions = {})
 
         // sideA regarde naturellement vers la droite ; sideB est inversé.
         if (Math.abs(moveX) > 2) {
-          const entitySide = String(entity?.side ?? '').trim().toUpperCase();
+          const entitySide = String(getOriginalCombatSide(entity) ?? '').trim().toUpperCase();
           const shouldFlipHorizontal = entitySide === 'B'
             ? moveX > 0
             : moveX < 0;
@@ -2251,17 +2252,6 @@ function normalizeSurpriseAttackSide(side) {
   return null;
 }
 
-function ensureSurprisedStyle() {
-  if (document.getElementById('surprised-army-style')) return;
-
-  const style = document.createElement('style');
-  style.id = 'surprised-army-style';
-  // Mirror the positioned frame around its own centre. Flipping its parent
-  // would also reverse the monster's CSS offset relative to the board.
-  style.textContent = '.img-container.surprised > .animation-sprite { scale: -1 1; }';
-  document.head.appendChild(style);
-}
-
 /** Retourne le camp actuellement surpris, ou null. */
 
 /**
@@ -2291,10 +2281,9 @@ export function attackSurprise(sideOrOptions) {
   }
 
   setSurprisedSide(attackingSide === 'A' ? 'B' : 'A');
-  ensureSurprisedStyle();
 
   entites
-    .filter((entity) => entity.side === surprisedSide)
+    .filter((entity) => getOriginalCombatSide(entity) === surprisedSide)
     .forEach((entity) => {
       const isAlive = isAliveEventEntity(entity);
       entity.isSurprised = isAlive;
@@ -8719,6 +8708,6 @@ export async function initializeEvents({
   return restoreOrStartEvents({ levelId: activeLevelId });
 }
 
-registerCombatState('surprise', () => surprisedSide, saved => { setSurprisedSide(saved); if (saved) ensureSurprisedStyle(); });
+registerCombatState('surprise', () => surprisedSide, setSurprisedSide);
 
 export { getSurprisedSide, releaseSurprisedSide } from '../combat/surprise.js';

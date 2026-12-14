@@ -8,6 +8,8 @@ import { updateRoleInDOM, applyCombatProfileView } from './combatProfile.js';
 import { entitySizeInCells } from '../board/model.js';
 import { applyEntitySizeVisual } from './footprints.js';
 import { calibrateEntityVisuals } from "./popups.js";
+import { getOriginalCombatSide } from '../combat/control.js';
+import { setEntityFacing } from './entityFacing.js';
 import { setTimeout } from '../combat/clock.js';
 import { cachedResourceImage, cachedResourceUrl, playCachedGif } from "../data/loaderList.js";
 import { determineClasse } from '../combat/attackResolution.js';
@@ -122,11 +124,6 @@ export function stabilizeDeadEntityVisual(entite, { playDeathBlood = false } = {
   animationSprite?.classList.add('dead');
   animationSprite?.classList.remove('no-animation');
 
-  const spriteContainer = document.getElementById(`spriteContainer_${entite.id}`);
-  if (entite.side === 'B' && spriteContainer && !spriteContainer.style.transform) {
-    spriteContainer.style.transform = 'scaleX(-1)';
-  }
-
   getBattleEntityElement(entite)?.classList.remove('dead', 'hbox');
 
   let effectsContainer = document.getElementById(`effectsContainer_${entite.id}`);
@@ -221,7 +218,8 @@ export function createEntiteInDOM(entite, { spriteImage = null } = {}) {
 
     let spriteContainer = document.createElement('div');
     spriteContainer.id = `spriteContainer_${entite.id}`;
-    spriteContainer.className = `sprite-container ${entite.side}`;
+    const layoutSide = getOriginalCombatSide(entite);
+    spriteContainer.className = `sprite-container ${layoutSide}`;
     spriteContainer.dataset.dropable = 'true';
     spriteContainer.dataset.entityId = entite.id;
 
@@ -233,6 +231,7 @@ export function createEntiteInDOM(entite, { spriteImage = null } = {}) {
     let imgSide = document.createElement('div');
     imgSide.id = `imgContainer_${entite.id}`
     imgSide.className = `img-container img-side-${entite.side} ${entite.type}`;
+    setEntityFacing(entiteBox, imgSide, layoutSide, entite.side);
     if (!entityStartsDead && entite.isSurprised === true) {
       imgSide.classList.add('surprised');
     }
