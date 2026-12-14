@@ -6178,8 +6178,9 @@ content: "!";
       transform: translate(2px, 1px);
     }
 
-.flip-horizontal {
-    transform: scaleX(-1);
+/* Le demi-tour conserve le décalage défini par le CSS du monstre. */
+.img-container.flip-horizontal > .animation-sprite {
+    scale: -1 1;
 }
 
 .runaway-animate {
