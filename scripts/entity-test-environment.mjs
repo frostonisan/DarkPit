@@ -33,7 +33,7 @@ export async function installEntityTestEnvironment(initialEntries = []) {
   const stubs = new Map(Object.entries({
     "board/controller.js": unexpected(['releaseEntityFootprint', 'getFootprintOccupant']),
     "debug/admin.js": unexpected(['selectAdminEntitiesForSideB']),
-    "entities/armies.js": unexpected(['generateArmyA', 'selectRandomEntitiesForSideB', 'selectScriptedEntitiesForSideB']),
+    "entities/armies.js": unexpected(['generateArmyA', 'formationArmy', 'selectRandomEntitiesForSideB', 'selectScriptedEntitiesForSideB']),
     "app/startup.js": unexpected(['getOrCreateWorldMapID', 'initializeArmyConfig', 'ResetGameStages', 'ResetEntitesB',
       'ResetXp', 'ResetGameDay', 'detectPageReload', 'createUmbraBlock', 'syncStatCurseMarker', 'bindHelperEntity', 'closeOpenHelpers']),
     "ui/application.js": unexpected(['getOrCreateWorldMapID', 'initializeArmyConfig', 'ResetGameStages', 'ResetEntitesB',

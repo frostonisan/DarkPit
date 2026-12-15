@@ -134,6 +134,10 @@ try {
   await page.evaluate(() => {
     const { E, check } = window.__journey;
     check(E.entites.length === 3, 'Same three entities loaded onto real board');
+    const allies = E.entites.filter(unit => unit.side === 'A');
+    check(allies.length === 2 && allies[0].type === 'lord' && allies[1].type === 'sbire',
+      'First combat without opening Composition deploys the entire army under one Lord');
+    sessionStorage.setItem('journeyLord', String(allies[0].id));
     check(E.entites.every(entity => document.getElementById(`Box_Entite_${entity.id}`)?.closest('.hex')), 'Each entity occupies a real board hex');
     check(E.entites.find(entity => entity.id === 995701).stats.shift.current > E.entites.find(entity => entity.id === 995701).stats.shift.max,
       'Entering combat preserves map movement surplus');
@@ -203,7 +207,8 @@ try {
     const { items } = JSON.parse(sessionStorage.getItem('journeyFixture'));
     UI.closeOpenHelpers();
     const host = document.createElement('section'); host.id = 'journey-equipment';
-    host.style.cssText = 'position:fixed;top:80px;left:30px;width:300px;z-index:100';
+    // Keep the fixture clear of both pinned cards so the real hover reaches the statistic.
+    host.style.cssText = 'position:fixed;top:80px;right:30px;width:300px;z-index:100';
     document.body.append(host); UI.createStuffDom(owner, host);
     for (const name of ['DevMovementCurrentFive', 'DevExtraLifeSixDays']) {
       const item = S.getEquippedItemById(items[name]);
@@ -214,7 +219,7 @@ try {
     }
     document.querySelector(`.item-description-card[data-item-id="${items.DevMovementCurrentFive}"] .stuff-stat-resource-reserve`).dataset.journeyHover = 'true';
   });
-  await page.locator('[data-journey-hover="true"]').hover({ force: true });
+  await page.locator('[data-journey-hover="true"]').hover();
   await page.evaluate(() => {
     const { actor, S, Gear, check } = window.__journey;
     const owner = actor(995701), recipient = actor(995702);
@@ -271,6 +276,9 @@ try {
     const { E, check, actor } = window.__journey;
     const { items } = JSON.parse(sessionStorage.getItem('journeyFixture'));
     check(E.entites.every(entity => !entity.battleStopped && entity.turnCount >= 2), 'All entities start and continue turns after swap and reload');
+    const lords = E.entites.filter(unit => unit.side === 'A' && unit.type === 'lord');
+    check(lords.length === 1 && String(lords[0].id) === sessionStorage.getItem('journeyLord'),
+      'The same Lord commands the army after returning to the map and reloading');
     check(actor(995702).resourceStocks.shift.stuff[items.DevMovementCurrentFive].current === 4, 'Second combat does not refill transferred movement');
     check(actor(995702).resourceStocks.extraLife.stuff[items.DevExtraLifeSixDays].regen['001'].currentRegen === 1, 'Entering second combat does not advance recharge');
   });

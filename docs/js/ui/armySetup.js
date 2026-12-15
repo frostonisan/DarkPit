@@ -4,6 +4,7 @@ import { gameStorage as localStorage } from '../storage/sessionStorage.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { isAdminMode } from '../storage/playerState.js';
+import { loadArmyFormations } from '../storage/gameSession.js';
 import { loadFromLocalStorage, saveToLocalStorage, getEquippedItemById } from '../storage/valueStorage.js';
 import { getSafe } from '../entities/statAccess.js';
 import { normalizeStatKey } from '../entities/statModifiers.js';
@@ -375,6 +376,7 @@ function selectStarterEntity(entity) {
     const army = generateArmyA(armyConfig, entitesNestUp);
     saveToLocalStorage('armyAConfig', armyConfig);
     saveToLocalStorage('selectedArmyA', army);
+    loadArmyFormations(army);
     window.selectedArmyA = army;
 }
 

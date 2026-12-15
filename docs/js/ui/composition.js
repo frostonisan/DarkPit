@@ -1,13 +1,13 @@
 import { campWidth, medium, dummyCell, specialRoles, roleLimit, setCellRole, moveUnit,
-    createComposition, compositionOccupants } from '../board/composition.js';
+    appointLord, compositionOccupants } from '../board/composition.js';
 import { requireSafeMenuAccess } from '../app/stageAccess.js';
 import { entitesNest, isEntityAvailableInMode } from '../data/entityNest.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { setDOMText } from '../rendering/displayBatch.js';
 import { loadFromLocalStorage } from '../storage/valueStorage.js';
 import { isAdminMode } from '../storage/playerState.js';
-import { isAdminSessionActive } from '../storage/sessionStorage.js';
-import { loadArmyComposition, saveArmyComposition } from '../storage/gameSession.js';
+import { formationArmy } from '../entities/armies.js';
+import { mountFormationPicker } from './formationPicker.js';
 import { createEntityCodex } from './codex/index.js';
 import { ensureGameShell } from './viewport.js';
 import { bindTouchDrag, cancelTouchDrag } from './touchDrag.js';
@@ -82,7 +82,6 @@ function openComposition() {
     bindTouchDrag();
     const admin = isAdminMode();
     const army = loadFromLocalStorage('selectedArmyA', []).filter(unit => isEntityAvailableInMode(unit, admin));
-    const draft = createComposition(loadArmyComposition(), army);
     const root = document.createElement('section');
     root.id = 'composition-menu';
     root.setAttribute('role', 'dialog');
@@ -90,14 +89,27 @@ function openComposition() {
     root.setAttribute('aria-label', 'Composition');
     root.tabIndex = -1;
     root.innerHTML = `
-        <header>${crest}<h1>Composition</h1><span>Terrain moyen</span>
+        <header>${crest}<h1>Composition</h1>
+            <div class="formation-picker">
+                <input aria-label="Nom de la formation" placeholder="Nom de la formation" maxlength="40"
+                    role="combobox" aria-controls="formation-list" aria-expanded="false" autocomplete="off">
+                <button aria-label="Choisir une formation" aria-controls="formation-list" aria-expanded="false">⌄</button>
+                <div id="formation-list" role="listbox" aria-label="Formations enregistrées" hidden></div>
+            </div>
+            <span>Terrain moyen</span>
             <div class="composition-counts" title="Cases disponibles">${specialRoles.map(role => `
                 <div data-count="${role}"><img alt="" src="${icons[role]}">${labels[role]} <b></b></div>`).join('')}
             </div>
             <button class="composition-close" aria-label="Fermer" title="Fermer">×</button>
         </header>
-        <aside><h2>Mon armée <span></span></h2><div class="composition-army"></div>
-            <p>Glissez une entité sur une case ou sélectionnez-la puis touchez sa destination.</p>
+        <aside><h2>Mon armée <span></span></h2>
+            <div class="composition-command">
+                <div class="composition-crown" draggable="true" tabindex="0" role="button" aria-pressed="false"
+                    aria-label="Nommer le Lord" title="Glissez la couronne sur une entité"></div>
+                <div><strong></strong><small>Glissez la couronne sur une entité.</small></div>
+            </div>
+            <div class="composition-army"></div>
+            <p>Glissez vos unités sur le terrain. Les autres restent en réserve.</p>
         </aside>
         <main>
             <div class="composition-camps"><span>Camp A</span><span>Camp B</span></div>
@@ -105,15 +117,22 @@ function openComposition() {
             <div class="composition-choices" hidden></div>
             <span class="composition-target">Mannequin de frappe<small>Invincible</small></span>
         </main>
-        <footer><button class="composition-clear">Vider le terrain</button>
+        <footer><button class="composition-clear">Garder le Lord seul</button>
             <span role="status"></span>
-            <button class="composition-save">Sauvegarder la composition</button>
+            <button class="composition-save">Enregistrer</button>
             <button class="composition-play">Lancer le combat</button>
         </footer>`;
     const get = selector => root.querySelector(selector);
     const list = get('.composition-army'), grid = get('.composition-grid'), choices = get('.composition-choices');
     const play = get('.composition-play'), save = get('.composition-save'), clear = get('.composition-clear');
     const status = message => setDOMText(get('[role="status"]'), message);
+    const picker = get('.formation-picker'), command = get('.composition-command');
+    const crown = command.querySelector('.composition-crown');
+    const { draft, sync, close: closeList } = mountFormationPicker(picker, army, save, status, () => {
+        dismissPicker();
+        selected = null;
+        refresh();
+    });
     const entries = new Map(), tiles = new Map();
     const byId = new Map(army.map(unit => [String(unit.id), unit]));
     let selected = null, activeCell = null, dragging = null, hover = null;
@@ -126,7 +145,6 @@ function openComposition() {
         entry.dataset.unit = unit.id;
         entry.setAttribute('role', 'button');
         const remove = document.createElement('button');
-        remove.title = 'Retirer ' + name(unit) + ' du terrain';
         remove.className = 'composition-remove';
         remove.addEventListener('click', event => {
             event.stopPropagation();
@@ -173,16 +191,23 @@ function openComposition() {
         const occupants = compositionOccupants(draft, army);
         const count = Object.keys(draft.positions).length;
         setDOMText(get('aside h2 span'), count + ' / ' + army.length);
-        play.disabled = !count;
+        const lord = byId.get(String(draft.lordId));
+        play.disabled = clear.disabled = !lord;
+        crown.setAttribute('aria-pressed', String(selected === crown));
+        setDOMText(command.querySelector('strong'), lord ? 'Lord · ' + name(lord) : 'Aucun Lord');
+        sync();
         for (const role of specialRoles) {
             setDOMText(get('[data-count="' + role + '"] b'), remaining(role) + ' / ' + roleLimit);
         }
         for (const [unit, { entry, remove }] of entries) {
             const anchor = draft.positions[unit.id];
             entry.classList.toggle('placed', !!anchor);
+            entry.classList.toggle('commander', unit === lord);
             entry.setAttribute('aria-pressed', String(unit === selected));
             remove.hidden = !anchor;
-            if (anchor) setDOMText(remove, coordinate(anchor) + ' ×');
+            remove.disabled = unit === lord;
+            remove.title = unit === lord ? 'Nommez un autre Lord avant de le retirer.' : 'Retirer ' + name(unit) + ' du terrain';
+            if (anchor) setDOMText(remove, coordinate(anchor) + (unit === lord ? '' : ' ×'));
         }
         for (const [cell, tile] of tiles) {
             const role = draft.roles[cell] || 'gueux', unit = occupants.get(cell);
@@ -192,14 +217,24 @@ function openComposition() {
                 tile.firstElementChild.src = icons[role];
             }
             tile.classList.toggle('occupied', !!unit);
-            tile.title = coordinate(cell) + ' · ' + labels[role] + (unit ? ' · ' + name(unit) : '');
+            tile.title = coordinate(cell) + ' · ' + labels[role] + (unit ? ' · ' + name(unit) : '')
+                + (unit && unit === lord ? ' · Lord' : '');
             tile.setAttribute('aria-label', tile.title);
             if (unit) tile.dataset.unit = unit.id;
             else delete tile.dataset.unit;
             tile.draggable = !!unit;
-            const sprite = tile.lastElementChild;
+            const sprite = tile.querySelector('.composition-unit');
             sprite.hidden = !anchor;
             if (anchor) sprite.src = cachedResourceUrl(unit.sprite || unit.portrait);
+            const badge = tile.querySelector('.composition-crown');
+            if (anchor && unit === lord) {
+                if (!badge) {
+                    const mark = crown.cloneNode(false);
+                    mark.removeAttribute('tabindex');
+                    mark.removeAttribute('aria-pressed');
+                    tile.append(mark);
+                }
+            } else badge?.remove();
         }
     }
     function dismissPicker() {
@@ -243,15 +278,39 @@ function openComposition() {
     function place(unit, cell) {
         dismissPicker();
         selected = null;
-        if (!moveUnit(draft, army, unit, cell)) status('Espace insuffisant pour cette entité.');
+        if (unit.id === draft.lordId && cell == null
+            || !draft.positions[unit.id] && tiles.get(cell)?.dataset.unit === String(draft.lordId)) {
+            status('Nommez un autre Lord avant de retirer le commandant.');
+        } else if (!moveUnit(draft, army, unit, cell)) status('Espace insuffisant pour cette entité.');
         else status(name(unit) + (cell ? ' · ' + coordinate(cell) : ' a quitté le terrain.'));
+        refresh();
+    }
+    function promote(unit) {
+        dismissPicker();
+        selected = null;
+        if (appointLord(draft, army, unit)) status(name(unit) + ' commande cette formation.');
+        else status('Libérez de la place pour déployer le nouveau Lord.');
         refresh();
     }
     root.addEventListener('click', event => {
         event.stopPropagation();
+        if (picker.contains(event.target)) {
+            dismissPicker();
+            return;
+        }
+        closeList();
         const tile = event.target.closest('[data-cell]');
         const entry = event.target.closest('.codex-entity-list');
-        if (tile) {
+        if (event.target.closest('.composition-crown')) {
+            dismissPicker();
+            selected = selected === crown ? null : crown;
+            status(selected ? 'Choisissez le nouveau Lord sur le terrain ou dans la liste.' : hint);
+            refresh();
+        } else if (selected === crown && (entry || tile)) {
+            const unit = byId.get((entry || tile).dataset.unit);
+            if (unit) promote(unit);
+            else status('Sélectionnez une entité pour lui donner la couronne.');
+        } else if (tile) {
             if (selected) place(selected, tile.dataset.cell);
             else choose(tile.dataset.cell);
         } else if (entry) {
@@ -265,14 +324,16 @@ function openComposition() {
     root.addEventListener('keydown', event => {
         event.stopPropagation();
         if (event.key === 'Escape') {
-            if (activeCell) dismissPicker();
+            if (!get('#formation-list').hidden) closeList();
+            else if (activeCell) dismissPicker();
+            else if (selected) { selected = null; refresh(); status(hint); }
             else if (root.querySelector('iframe')) play.click();
             else closeComposition();
         } else if (event.target.matches('[role="button"]') && ['Enter', ' '].includes(event.key)) {
             event.preventDefault();
             event.target.click();
         } else if (event.key === 'Tab') {
-            const focusable = [...root.querySelectorAll('button:enabled, [tabindex="0"]')]
+            const focusable = [...root.querySelectorAll('button:enabled, input:enabled, [tabindex="0"]')]
                 .filter(node => !node.closest('[hidden], [inert]'));
             const first = focusable[0], last = focusable.at(-1);
             if (event.shiftKey && [root, first].includes(event.target) || !event.shiftKey && event.target === last) {
@@ -289,17 +350,19 @@ function openComposition() {
     }
     root.addEventListener('dragstart', event => {
         event.stopPropagation();
-        dragging = byId.get(event.target.closest('[data-unit]')?.dataset.unit);
+        closeList();
+        dragging = event.target.closest('.composition-crown') ? crown : byId.get(event.target.closest('[data-unit]')?.dataset.unit);
         if (!dragging) return event.preventDefault();
-        event.dataTransfer.setData('text/plain', String(dragging.id));
+        event.dataTransfer.setData('text/plain', dragging === crown ? 'lord' : String(dragging.id));
         event.dataTransfer.effectAllowed = 'move';
     });
     root.addEventListener('dragover', event => {
         if (!dragging) return;
         event.stopPropagation();
         const tile = event.target.closest('[data-cell]');
-        highlight(tile);
-        if (tile || list.contains(event.target)) {
+        const target = dragging === crown ? event.target.closest('[data-unit]') : tile;
+        highlight(target);
+        if (target || dragging !== crown && list.contains(event.target)) {
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
         }
@@ -309,30 +372,26 @@ function openComposition() {
         event.preventDefault();
         event.stopPropagation();
         const tile = event.target.closest('[data-cell]');
-        if (tile || list.contains(event.target)) place(dragging, tile?.dataset.cell ?? null);
+        if (dragging === crown) {
+            const unit = byId.get(event.target.closest('[data-unit]')?.dataset.unit);
+            if (unit) promote(unit);
+        } else if (tile || list.contains(event.target)) place(dragging, tile?.dataset.cell ?? null);
         highlight(null);
         dragging = null;
     });
     root.addEventListener('dragend', () => { highlight(null); dragging = null; });
     get('.composition-close').onclick = closeComposition;
     clear.onclick = () => {
-        Object.assign(draft, createComposition(null, army));
+        draft.roles = {};
+        draft.positions = { [draft.lordId]: draft.positions[draft.lordId] };
         selected = null;
         refresh();
-        status('Terrain vidé. Sauvegardez pour conserver ce changement.');
-    };
-    save.onclick = () => {
-        try {
-            saveArmyComposition(draft);
-            status(isAdminSessionActive() ? 'Composition enregistrée pour la session admin.' : 'Composition sauvegardée.');
-        } catch {
-            status('Sauvegarde impossible. Vérifiez le stockage du navigateur.');
-        }
+        status('Seul le Lord reste déployé. Les cases sont revenues au rôle Gueux.');
     };
     function finishTrial(message) {
         stopPractice(root);
         root.classList.remove('testing');
-        list.inert = grid.inert = clear.disabled = false;
+        command.inert = picker.inert = list.inert = grid.inert = clear.disabled = false;
         setDOMText(play, 'Lancer le combat');
         status(message);
     }
@@ -341,9 +400,9 @@ function openComposition() {
         dismissPicker();
         selected = null;
         refresh();
-        const squad = army.filter(unit => draft.positions[unit.id]);
+        const squad = formationArmy(army, { ...draft, automatic: false });
         if (!squad.length) return;
-        list.inert = grid.inert = clear.disabled = true;
+        command.inert = picker.inert = list.inert = grid.inert = clear.disabled = true;
         root.classList.add('testing');
         status('Préparation du combat…');
         setDOMText(play, 'Arrêter le combat');

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.98.0.1-dev — 15 décembre 2026
+## Version actuelle : 0.99.0-dev — 15 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Formations et commandant — 0.99.0-dev — 15 décembre 2026
+
+**Composition** propose une formation initiale complète. Glisser la couronne
+(`picto-commandant.svg`) sur une unité la nomme Lord. Le commandant doit rester
+déployé. Les autres unités peuvent rejoindre la réserve et restent dans le codex.
+
+Le champ du nom permet d’enregistrer une nouvelle formation ou de mettre à jour
+celle du même nom. Choisir une entrée dans la liste déroulante charge ses unités,
+leurs positions, les rôles des cases et le Lord pour le prochain combat.
+
+Sur un terrain plus petit, les unités avancent ou reculent en priorité sur leur
+rangée. Le jeu cherche aussi à réorganiser les grandes créatures pour dégager
+de la place, sans modifier la formation enregistrée.
 
 ### Cases disponibles — 0.98.0.1-dev — 15 décembre 2026
 

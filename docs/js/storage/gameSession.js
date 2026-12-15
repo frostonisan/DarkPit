@@ -4,6 +4,7 @@ import { purgeStatPreview } from './valueStorage.js';
 // Game and level identity, session snapshots and persisted view preferences.
 import { gameStorage as localStorage } from './sessionStorage.js';
 import { generateUniqueID } from './identifiers.js';
+import { createFormation } from '../board/composition.js';
 
 export function getOrCreateGameID() {
     let currentGameID = localStorage.getItem('currentGameID');
@@ -17,18 +18,56 @@ export function getOrCreateGameID() {
     return currentGameID;
 }
 
-export function loadArmyComposition() {
+function readFormations() {
     try {
         const saved = loadFromLocalStorage('armyComposition', null);
-        return saved?.roles && saved.positions && saved.gameId === localStorage.getItem('currentGameID') ? saved : null;
+        if (saved?.gameId === localStorage.getItem('currentGameID') && Array.isArray(saved?.formations)
+            && saved.formations[saved.active] && saved.formations.every(item =>
+                item?.name && item.roles && item.positions && item.positions[item.lordId])) return saved;
     } catch (error) {
         console.warn('Composition illisible, déploiement automatique.', error);
-        return null;
     }
+    return { active: 0, formations: [] };
 }
 
-export function saveArmyComposition({ roles, positions }) {
-    saveToLocalStorage('armyComposition', { gameId: getOrCreateGameID(), roles, positions });
+function writeFormations(book) {
+    book.gameId = getOrCreateGameID();
+    saveToLocalStorage('armyComposition', book);
+    return book;
+}
+
+export function loadArmyFormations(army) {
+    const book = readFormations();
+    if (!book.formations.length && army.length) {
+        const first = createFormation(null, army);
+        if (first.lordId != null) {
+            book.formations.push(first);
+            writeFormations(book);
+        }
+    }
+    return book;
+}
+
+export function loadArmyComposition() {
+    const { formations, active } = readFormations();
+    return formations[active] ?? null;
+}
+
+export function selectArmyFormation(index) {
+    const book = readFormations();
+    if (!book.formations[index]) throw new Error('Formation introuvable.');
+    book.active = index;
+    return writeFormations(book);
+}
+
+export function saveArmyComposition({ name, lordId, roles, positions }) {
+    const label = name.trim();
+    if (!label || lordId == null || !positions[lordId]) throw new Error('Formation incomplète.');
+    const book = readFormations();
+    const index = book.formations.findIndex(item => item.name.toLocaleLowerCase('fr') === label.toLocaleLowerCase('fr'));
+    book.active = index < 0 ? book.formations.length : index;
+    book.formations[book.active] = { name: label, lordId, roles, positions };
+    return writeFormations(book);
 }
 
 export function setCurrentLevel(id) {

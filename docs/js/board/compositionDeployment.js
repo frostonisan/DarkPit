@@ -1,6 +1,6 @@
 import { loadArmyComposition } from '../storage/gameSession.js';
 import { getBoardGeometry } from '../rendering/boardAdapter.js';
-import { projectComposition } from './composition.js';
+import { createFormation, projectComposition } from './composition.js';
 import { boardOccupancy, planEntityPlacements } from './occupancy.js';
 import { commitEntityPlacements } from './placement.js';
 import { isEntiteAlive } from '../entities/identity.js';
@@ -16,7 +16,8 @@ export function prepareComposition(grid, entities) {
 function applyTerrain(grid, entities, saved, blocked = []) {
     const { model, cells } = getBoardGeometry(grid);
     const camp = cells.filter(hex => hex.classList.contains('SideA'));
-    const { positions, roles } = projectComposition(saved, entities.filter(unit => unit.side === 'A'),
+    const army = entities.filter(unit => unit.side === 'A');
+    const { positions, roles } = projectComposition(createFormation(saved, army), army,
         model, new Set(camp.map(hex => hex.dataset.position)), blocked);
     for (const hex of camp) {
         const role = roles.get(hex.dataset.position) || 'neutre';

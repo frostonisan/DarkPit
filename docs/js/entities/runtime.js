@@ -10,7 +10,8 @@ import { maxLevel, levelDetails } from './levelRules.js';
 
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 
-import { saveCurrentGameData } from '../storage/gameSession.js';
+import { saveCurrentGameData, loadArmyFormations } from '../storage/gameSession.js';
+import { createFormation } from '../board/composition.js';
 import { armyAConfig } from '../storage/armyConfig.js';
 import { isAdminMode } from '../storage/playerState.js';
 
@@ -18,7 +19,7 @@ import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorag
 import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { selectRandomEntitiesForSideB, selectScriptedEntitiesForSideB } from "./armies.js";
 import { selectAdminEntitiesForSideB } from "../debug/admin.js";
-import { generateArmyA } from "./armies.js";
+import { generateArmyA, formationArmy } from "./armies.js";
 
 import { hasReverseArchetypeConfig } from './archetypes.js';
 
@@ -249,11 +250,17 @@ function EntitiesB(totalPoints, moyennePower, maxUtilisation, variation, difficu
     }
 }
 
+function deployedArmy(army) {
+    if (!army.length || !window.levelRunning || ['admin', 'worldmap'].includes(window.levelRunning)) return army;
+    const { formations, active } = loadArmyFormations(army);
+    return formationArmy(army, createFormation(formations[active], army));
+}
+
 // 🎮 Génération finale
 function generateEntities(totalPoints, moyennePower, maxUtilisation, variation, difficulte, lordcount) {
   if (!matchingDifficulty) return;
 
-  const selectedEntitiesA = EntitiesA();
+  const selectedEntitiesA = deployedArmy(EntitiesA());
   const selectedEntitiesB = EntitiesB(totalPoints, moyennePower, maxUtilisation, variation, difficulte, lordcount);
 
   enrichEntityLevels(selectedEntitiesB);
@@ -283,7 +290,7 @@ document.addEventListener('difficultyUpdated', (event) => {
 });
 
 export function injectSavedEntities() {
-    const saved = loadFromLocalStorage('selectedArmyA', []).filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
+    const saved = deployedArmy(loadFromLocalStorage('selectedArmyA', []).filter(entity => isEntityAvailableInMode(entity, isAdminMode())));
     console.groupCollapsed("inject 🔁 Injection des entités sauvegardées dans `entites`");
 
     if (!saved || !saved.length) {

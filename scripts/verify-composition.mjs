@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { createBoardGeometry } from '../docs/js/board/model.js';
-import { createComposition, compositionOccupants, moveUnit, projectComposition,
+import { createBoardGeometry, footprintCells } from '../docs/js/board/model.js';
+import { appointLord, createFormation, createComposition, compositionOccupants, moveUnit, projectComposition,
     setCellRole, specialRoles } from '../docs/js/board/composition.js';
 
 const army = [{ id: 21, sizeInCells: 3 }, { id: 22 }, { id: 23 }, { id: 24, footprint: [[0,0], [-1,0]] }];
@@ -49,4 +49,55 @@ for (const widths of [[4,4,4,4,4], [5,5,5,5,5,5], [6,6,6,6,6,6,6], [3,4,5,5,4,3]
 }
 assert.ok(moveUnit(draft, army, army[1], null));
 assert.equal(draft.positions[22], undefined);
+const full = createFormation(null, army);
+assert.equal(Object.keys(full.positions).length, 4);
+assert.equal(full.lordId, 21);
+assert.equal(moveUnit(full, army, army[0], null), false);
+assert.ok(moveUnit(full, army, army[1], null));
+assert.equal(moveUnit(full, army, army[1], full.positions[21]), false);
+assert.ok(appointLord(full, army, army[1]));
+assert.equal(full.lordId, 22);
+assert.ok(full.positions[22]);
+assert.ok(moveUnit(full, army, army[0], null));
+const selected = createFormation({ ...full, automatic: false }, [...army, { id: 25 }]);
+assert.deepEqual(selected.positions, full.positions);
+assert.equal(selected.lordId, 22);
+const remaining = createFormation(selected, army.filter(unit => unit.id !== 22));
+assert.ok(remaining.positions[remaining.lordId]);
+
+const small = createBoardGeometry(Array.from({ length: 20 }, (_, i) =>
+    ({ id: Math.floor(i / 4) + ':' + i % 4, row: Math.floor(i / 4), col: i % 4 })));
+const camp = new Set(small.byId.keys());
+const rank = [1,2,3,4].map(id => ({ id }));
+const front = { lordId: 1, positions:{1:'1:1', 2:'1:2', 3:'1:3', 4:'1:4'}, roles:{'1:4':'mage'} };
+const shifted = projectComposition(front, rank, small, camp);
+assert.deepEqual(rank.map(unit => shifted.positions.get(unit)), ['1:0','1:1','1:2','1:3']);
+assert.equal(shifted.roles.get('1:3'), 'mage');
+assert.equal(front.positions[4], '1:4');
+const rear = { lordId: 2, positions:{1:'3:0', 2:'3:1', 3:'3:2'} };
+const advanced = projectComposition(rear, rank, small, camp, ['2:0']);
+assert.deepEqual(rank.slice(0, 3).map(unit => advanced.positions.get(unit)), ['2:1','2:2','2:3']);
+const grown = createFormation(front, [{id:1},{id:2},{id:3},{id:4, sizeInCells:4},{id:5}]);
+assert.equal(Object.keys(grown.positions).length, 4);
+assert.ok(grown.positions[4]);
+assert.equal(grown.positions[5], undefined);
+const broad = Array.from({length:6}, (_, i) => ({id:i+1, sizeInCells:4}));
+assert.equal(compositionOccupants(createFormation(null, broad), broad).size, 24);
+const packed = ['0:0', '0:3', '3:0', '3:2', '5:0', '5:1', '5:3', '5:4'];
+const large = packed.map((_, i) => ({ id: 101 + i, sizeInCells: i < 4 ? 4 : 1 }));
+const formation = { lordId: 101, positions: Object.fromEntries(large.map((unit, i) => [unit.id, packed[i]])),
+    roles: { '3:2': 'mage', '0:3': 'tank', '5:3': 'fantassin' } };
+const compressed = projectComposition(formation, large, small, camp);
+assert.equal(compressed.positions.size, large.length);
+const occupied = [...compressed.positions].flatMap(([unit, anchor]) => footprintCells(small, anchor, unit.sizeInCells));
+assert.equal(new Set(occupied).size, 20, 'All 20 cells used without overlaps');
+for (const unit of large) {
+    const role = formation.roles[formation.positions[unit.id]];
+    if (role) assert.equal(compressed.roles.get(compressed.positions.get(unit)), role);
+}
+const pair = [{id:1}, {id:2}];
+for (const [left, right, expected] of [['1:2', '1:1', '1:0'], ['1:1', '1:2', '1:2']]) {
+    const line = projectComposition({ lordId:1, positions:{1:left, 2:right} }, pair, small, camp);
+    assert.equal(line.positions.get(pair[1]), expected);
+}
 console.log('PASS composition quotas, valid footprints, atomic swaps and layout projection');

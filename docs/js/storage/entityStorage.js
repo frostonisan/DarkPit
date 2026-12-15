@@ -491,6 +491,8 @@ export function saveEntireEntityToStorage(entite) {
         const selectedArmyA = loadFromLocalStorage('selectedArmyA', []);
         const index = selectedArmyA.findIndex(e => e.id === entite.id);
         if (index !== -1) {
+            // The Lord rank belongs to the deployed formation, not the catalogue identity.
+            snapshot.type = selectedArmyA[index].type;
             selectedArmyA[index] = snapshot;
             saveToLocalStorage('selectedArmyA', selectedArmyA);
             console.log(`💾 Entité ${entite.name} mise à jour entièrement dans ArmyA`);

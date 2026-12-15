@@ -33,7 +33,7 @@ async function setup(page) {
     const UI = await import('/js/ui/application.js');
     const { entitesNest } = await import('/js/data/entityNest.js');
     window.levelRunning = 'worldmap';
-    const army = [11, 9, 10, 12, 4].map((serial, i) => {
+    const army = [11, 9, 10, 12, 4, 8].map((serial, i) => {
       const template = entitesNest.find(unit => unit.serial === serial);
       return E.enrichEntityStats({ ...structuredClone(template), id: 501 + i, side: 'A', level: i + 1,
         attacks: ['shot-p-r'], stats: {}, baseStats: { ...template.baseStats, HP: 100, physicalDamage: 55, shift: 10, speed: 500 },
@@ -58,6 +58,26 @@ try {
   const counts = () => page.locator('.composition-counts b').allTextContents();
   const badges = () => page.locator('.composition-choices button span').allTextContents();
   const play = page.locator('.composition-play');
+  const field = page.getByRole('combobox', { name: 'Nom de la formation' });
+  const toggle = page.getByRole('button', { name: 'Choisir une formation' });
+  const save = page.locator('.composition-save');
+  const crown = page.locator('.composition-command .composition-crown');
+  const deployed = page.locator('.composition-army .placed');
+  const chooseFormation = async name => {
+    await toggle.click();
+    await page.locator('#formation-list').getByText(name, { exact:true }).click();
+  };
+  assert.equal(await deployed.count(), 6);
+  assert.equal(await field.inputValue(), 'Formation initiale');
+  assert.ok(await save.isDisabled());
+  await toggle.click();
+  assert.equal(await page.locator('#formation-list [role=option]').count(), 1);
+  await toggle.click();
+  await crown.dragTo(unit(501));
+  assert.ok(await unit(501).locator('button').isDisabled());
+  await page.locator('.composition-clear').click();
+  assert.equal(await deployed.count(), 1);
+  await field.fill('Avant-garde');
   assert.equal(await page.locator('[data-cell]').count(), 30);
   assert.deepEqual(await counts(), ['3 / 3', '3 / 3', '3 / 3']);
   for (const [key, role] of [['1:3','mage'], ['2:4','tank'], ['3:4','tank'], ['4:4','tank'], ['4:3','fantassin']]) {
@@ -76,6 +96,12 @@ try {
   await unit(502).click();
   await cell('1:3').click();
   await unit(503).dragTo(cell('4:3'));
+  await crown.dragTo(cell('1:3'));
+  assert.ok(await unit(502).locator('button').isDisabled());
+  await cell('1:3').dragTo(unit(501));
+  assert.equal(await cell('1:3').getAttribute('data-unit'), '502');
+  await unit(504).dragTo(cell('1:3'));
+  assert.equal(await cell('1:3').getAttribute('data-unit'), '502');
   await cell('2:4').click();
   assert.equal(await choice('tank').count(), 0);
   assert.deepEqual(await badges(), ['∞', '2', '2']);
@@ -87,7 +113,30 @@ try {
   assert.ok(await choice('tank').isEnabled());
   await page.screenshot({path:resolve(output, 'available.png')});
   await choice('tank').click();
-  await page.locator('.composition-save').click();
+  await save.click();
+  assert.ok(await save.isDisabled());
+  await field.fill('Duo');
+  await save.click();
+  await unit(503).locator('button').click();
+  await save.click();
+  assert.equal(await deployed.count(), 2);
+  await toggle.click();
+  assert.equal(await page.locator('#formation-list [role=option]').count(), 3);
+  await page.screenshot({path:resolve(output, 'formations.png')});
+  await toggle.click();
+  for (let i = 1; i <= 4; i++) {
+    await field.fill('Réserve ' + i);
+    await save.click();
+  }
+  await toggle.click();
+  assert.ok(await page.locator('#formation-list').evaluate(list => list.scrollHeight > list.clientHeight && list.scrollTop > 0));
+  await toggle.click();
+  await chooseFormation('Formation initiale');
+  assert.equal(await deployed.count(), 6);
+  assert.deepEqual(await counts(), ['3 / 3', '3 / 3', '3 / 3']);
+  await chooseFormation('Avant-garde');
+  assert.equal(await deployed.count(), 3);
+  assert.ok(await unit(502).locator('button').isDisabled());
   const snapshot = () => page.evaluate(() => JSON.stringify([localStorage, sessionStorage].map(store => Object.entries(store).sort())));
   const saved = await snapshot();
   await cell('4:3').dragTo(cell('3:4'));
@@ -108,9 +157,10 @@ try {
       living.push(!dummy.isDEAD && dummy.stats.HP.current === dummy.stats.HP.max);
     }
     return { living, passive: !dummy.turnCount && !dummy.totalDamage, unitCount: entites.length,
+      lords: entites.filter(unit => unit.side === 'A' && unit.type === 'lord').map(unit => unit.id),
       unsaved: entites.find(unit => unit.id === 503).position, role: entites.find(unit => unit.id === 503).role };
   });
-  assert.deepEqual(trial, { living:[true,true], passive:true, unitCount:4, unsaved:'hex_44', role:'tank' });
+  assert.deepEqual(trial, { living:[true,true], passive:true, unitCount:4, lords:[502], unsaved:'hex_44', role:'tank' });
   await play.click();
   assert.equal(await snapshot() === saved, true, 'Training must preserve the entire campaign');
   assert.equal(await cell('3:4').getAttribute('data-unit'), '503');
@@ -128,7 +178,8 @@ try {
   assert.equal(await page.locator('#composition-menu iframe').count(), 0);
   assert.equal(await snapshot() === saved, true);
   await page.locator('.composition-clear').click();
-  assert.ok(await play.isDisabled());
+  assert.equal(await deployed.count(), 1);
+  assert.ok(await play.isEnabled());
   assert.deepEqual(await counts(), ['3 / 3', '3 / 3', '3 / 3']);
   await page.locator('.composition-close').click();
   await page.reload();
@@ -144,6 +195,11 @@ try {
   assert.equal(await cell('4:3').getAttribute('data-unit'), '503');
   assert.equal(await cell('2:4').getAttribute('data-role'), 'tank');
   assert.deepEqual(await counts(), ['0 / 3', '2 / 3', '2 / 3']);
+  assert.equal(await field.inputValue(), 'Avant-garde');
+  await chooseFormation('Duo');
+  assert.equal(await deployed.count(), 2);
+  assert.equal(await cell('4:3').getAttribute('data-unit'), null);
+  assert.equal(await cell('4:3').getAttribute('data-role'), 'fantassin');
   await page.keyboard.press('Escape');
   const deployment = await page.evaluate(async () => {
     const S = await import('/js/storage/gameStorage.js');
@@ -158,6 +214,9 @@ try {
     const loaded = await launchLevel({ biome: 'prison', difficulty: 1, levelId: 'trainingtest' });
     if (!loaded) throw Error('Level not loaded');
     const { entites } = await import('/js/entities/battleRoster.js');
+    if (S.loadFromLocalStorage('selectedArmyA').length !== 6) throw Error('Reserves were lost');
+    const lords = entites.filter(unit => unit.side === 'A' && unit.type === 'lord');
+    if (lords.length !== 1 || lords[0].id !== 502 || !document.getElementById('lord_502')) throw Error('Wrong Lord');
     const { setupBoard } = await import('/js/board/controller.js');
     function inspect() {
       const tiles = document.querySelectorAll('#hexGrid .SideA');
@@ -192,8 +251,9 @@ try {
   for (const { result, tanks } of deployment) {
     assert.equal(tanks, 3);
     assert.ok(result.every(row => row[4]));
-    assert.equal(new Set(result.map(row => row[1])).size, 5);
-    for (const [id, role] of [[501, 'tank'], [502, 'mage'], [503, 'fantassin']]) {
+    assert.deepEqual(result.map(row => row[0]), [501,502]);
+    assert.equal(new Set(result.map(row => row[1])).size, 2);
+    for (const [id, role] of [[501, 'tank'], [502, 'mage']]) {
       const row = result.find(entry => entry[0] === id);
       assert.equal(row[2], role);
       assert.equal(row[3], role);
@@ -203,9 +263,39 @@ try {
     const coordinates = Object.fromEntries(deployment[index].result.map(([id, coord]) => [id, coord]));
     assert.equal(coordinates[501], 'E3');
     assert.equal(coordinates[502], 'D2');
-    assert.equal(coordinates[503], 'D5');
   }
   await page.close();
+
+  const crowded = await browser.newPage({ viewport: { width: 1536, height: 676 } });
+  crowded.on('pageerror', error => errors.push(error.message));
+  await crowded.goto(url);
+  const compact = await crowded.evaluate(async () => {
+    const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
+    const { saveArmyComposition } = await import('/js/storage/gameSession.js');
+    const { enrichEntityStats } = await import('/js/entities/model.js');
+    const { entitesNest } = await import('/js/data/entityNest.js');
+    const { launchLevel } = await import('/js/app/stages.js');
+    const anchors = ['0:0', '0:3', '3:0', '3:2', '5:0', '5:1', '5:3', '5:4'];
+    const make = (id, side, sizeInCells) => enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.serial === 9)), id, side, sizeInCells, level:1
+    });
+    const army = anchors.map((cell, i) => make(701 + i, 'A', i < 4 ? 4 : 1));
+    saveToLocalStorage('selectedArmyA', army);
+    saveArmyComposition({ name:'Serrée', lordId:701, roles:{'0:3':'tank', '3:2':'mage'},
+      positions:Object.fromEntries(army.map((unit, i) => [unit.id, anchors[i]])) });
+    saveToLocalStorage('ArmyB', { armies:{ ArmyB_compact:{ entities:[make(801, 'B', 1)], ArmyB_id:'ArmyB_compact' } } });
+    saveToLocalStorage('GameStages', { stages:[{ id:'compact', biome_serial:'prison', difficulty:1, level_type:'scripted' }] });
+    if (!await launchLevel({ biome:'prison', difficulty:1, levelId:'compact' })) throw Error('Compact level failed to load');
+    const { entites } = await import('/js/entities/battleRoster.js');
+    const { entityFootprint } = await import('/js/board/occupancy.js');
+    const allies = entites.filter(unit => unit.side === 'A');
+    const members = allies.flatMap(unit => entityFootprint(unit));
+    return { allies: allies.length, cells: document.querySelectorAll('#hexGrid .SideA').length,
+      occupied:new Set(members).size, own:members.every(cell => cell.classList.contains('SideA')),
+      roles:[allies[1].role, allies[3].role], lord:document.getElementById('lord_701')?.isConnected };
+  });
+  assert.deepEqual(compact, { allies:8, cells:20, occupied:20, own:true, roles:['tank','mage'], lord:true });
+  await crowded.close();
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await setup(mobile);
@@ -222,6 +312,12 @@ try {
   }
   assert.equal(await mobile.locator('[data-cell="5:0"]').getAttribute('data-unit'), '501');
   assert.equal(await mobile.locator('[data-cell="5:0"]').getAttribute('data-role'), 'mage');
+  const badge = await mobile.locator('.composition-command .composition-crown').boundingBox();
+  const recipient = await mobile.locator('.composition-army [data-unit="502"]').boundingBox();
+  for (const [type, box] of [['touchStart', badge], ['touchMove', recipient], ['touchEnd', null]]) {
+    await finger.send('Input.dispatchTouchEvent', { type, touchPoints: box ? [{ x:box.x + box.width/2, y:box.y + box.height/2 }] : [] });
+  }
+  assert.equal(await mobile.locator('.composition-army .commander').getAttribute('data-unit'), '502');
   await mobile.screenshot({path:resolve(output, 'portrait.png')});
   assert.ok(await mobile.locator('#game-version').isVisible());
   assert.deepEqual(errors, []);

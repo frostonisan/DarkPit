@@ -50,6 +50,7 @@ export function moveUnit(draft, army, unit, cell) {
         }
         positions[unit.id] = cell;
     }
+    if (draft.lordId != null && !positions[draft.lordId]) return false;
     if (!compositionOccupants({ positions }, army)) return false;
     draft.positions = positions;
     return true;
@@ -70,6 +71,122 @@ export function createComposition(saved, army) {
     return draft;
 }
 
+// Fill from the middle towards the edges. Give wide footprints room before
+// placing single units, which can use any remaining cell.
+const startingCells = [...source.cells].sort((a, b) => {
+    const distance = cell => (cell.row - (medium.rows - 1) / 2) ** 2 + (cell.col - (campWidth - 1) / 2) ** 2;
+    return distance(a) - distance(b);
+});
+
+function placeAvailable(draft, unit, occupied) {
+    for (const cell of startingCells) {
+        const cells = members(source, unit, cell.id);
+        if (!cells.length || cells.some(id => occupied.has(id))) continue;
+        draft.positions[unit.id] = cell.id;
+        cells.forEach(id => occupied.add(id));
+        return true;
+    }
+    return false;
+}
+
+export function appointLord(draft, army, unit) {
+    if (!army.includes(unit)) return false;
+    if (!draft.positions[unit.id]) {
+        const occupied = new Set(compositionOccupants(draft, army).keys());
+        if (!placeAvailable(draft, unit, occupied)) return false;
+    }
+    draft.lordId = unit.id;
+    return true;
+}
+
+export function createFormation(saved, army) {
+    const automatic = !saved || saved.automatic === true;
+    const draft = createComposition(saved, army);
+    draft.name = saved?.name || 'Formation initiale';
+    draft.automatic = automatic;
+    draft.lordId = null;
+    if (!army.length) return draft;
+    const commander = army.find(unit => String(unit.id) === String(saved?.lordId))
+        || army.find(unit => draft.positions[unit.id])
+        || army.find(unit => unit.type === 'lord') || army[0];
+    // A changed footprint can invalidate a previously deployed unit's anchor.
+    // Only the initial automatic formation also accepts new recruits.
+    const squad = army.filter(unit => automatic || source.byId.has(saved.positions?.[unit.id]) || unit === commander);
+    const unplaced = squad.filter(unit => !draft.positions[unit.id])
+        .sort((a, b) => entitySizeInCells(b) - entitySizeInCells(a));
+    if (unplaced.length) {
+        const occupied = new Set(compositionOccupants(draft, army).keys());
+        for (const unit of unplaced) placeAvailable(draft, unit, occupied);
+        if (unplaced.some(unit => !draft.positions[unit.id])
+            && squad.reduce((sum, unit) => sum + entitySizeInCells(unit), 0) <= source.cells.length) {
+            const groups = squad.map(unit => ({
+                unit, size: entitySizeInCells(unit),
+                options: startingCells.map(cell => members(source, unit, cell.id)).filter(cells => cells.length)
+            })).sort((a, b) => b.size - a.size);
+            if (fitGroups(groups, new Set())) {
+                occupied.clear();
+                for (const { unit, choice } of groups) {
+                    if (choice) {
+                        draft.positions[unit.id] = choice[0];
+                        choice.forEach(cell => occupied.add(cell));
+                    } else placeAvailable(draft, unit, occupied);
+                }
+            }
+        }
+    }
+    if (!appointLord(draft, army, commander)) {
+        draft.lordId = army.find(unit => draft.positions[unit.id])?.id ?? null;
+    }
+    return draft;
+}
+
+// Try a complete layout of the large footprints first. Keep single-cell units
+// for the free spaces. Limit backtracking on impossible or irregular boards.
+function fitGroups(groups, occupied) {
+    let remaining = 12000;
+    function fit(index) {
+        const group = groups[index];
+        if (!group || group.size === 1) return true;
+        for (const cells of group.options) {
+            if (--remaining < 0) return false;
+            if (cells.some(id => occupied.has(id))) continue;
+            cells.forEach(id => occupied.add(id));
+            const success = fit(index + 1);
+            cells.forEach(id => occupied.delete(id));
+            if (success) {
+                group.choice = cells;
+                return true;
+            }
+        }
+        return false;
+    }
+    return fit(0);
+}
+
+// On a smaller board, slide the whole formation before separating anyone.
+// Translating in axial coordinates preserves adjacency across staggered rows.
+function slideFormation(groups, geometry, lordId) {
+    const leader = groups.find(group => group.unit.id === lordId) || groups[0];
+    if (!leader) return;
+    const origin = source.byId.get(leader.from[0]);
+    for (const [anchor] of leader.options) {
+        const target = geometry.byId.get(anchor);
+        const dq = target.q - origin.q, dr = target.r - origin.r;
+        const choices = groups.map(group => {
+            const start = source.byId.get(group.from[0]);
+            return group.options.find(([id]) => {
+                const cell = geometry.byId.get(id);
+                return cell.q === start.q + dq && cell.r === start.r + dr;
+            });
+        });
+        if (choices.every(Boolean)) {
+            groups.forEach((group, i) => { group.choice = choices[i]; });
+            return true;
+        }
+    }
+    return false;
+}
+
 // Scale depth separately for each row so clipped levels retain front and back lines.
 export function projectComposition(saved, army, geometry, camp, blocked = []) {
     const draft = createComposition(saved, army);
@@ -80,26 +197,33 @@ export function projectComposition(saved, army, geometry, camp, blocked = []) {
     for (const { row, col } of available) lastCol.set(row, Math.max(lastCol.get(row) || 0, col));
     function nearest(origin) {
         const { row, col } = source.byId.get(origin);
-        const distance = cell => (cell.row - row * maxRow / (medium.rows - 1)) ** 2
-            + (cell.col - col * lastCol.get(cell.row) / (campWidth - 1)) ** 2;
-        return [...available].sort((a, b) => distance(a) - distance(b));
+        const targetRow = Math.round(row * maxRow / (medium.rows - 1));
+        // Move forward or backward on the same line before changing rows.
+        const depth = cell => Math.abs(cell.col - col * lastCol.get(cell.row) / (campWidth - 1));
+        return [...available].sort((a, b) => Math.abs(a.row - targetRow) - Math.abs(b.row - targetRow)
+            || depth(a) - depth(b));
     }
-    const units = army.filter(unit => draft.positions[unit.id])
-        .sort((a, b) => entitySizeInCells(b) - entitySizeInCells(a));
     const occupied = new Set(blocked), mapped = new Map();
-    for (const unit of units) {
+    const groups = army.filter(unit => draft.positions[unit.id]).map(unit => {
         const origin = draft.positions[unit.id];
         const from = members(source, unit, origin);
-        for (const cell of nearest(origin)) {
-            const to = members(geometry, unit, cell.id);
-            if (!to.length || to.some(id => !camp.has(id) || occupied.has(id))) continue;
-            positions.set(unit, cell.id);
-            to.forEach((id, i) => {
-                occupied.add(id);
-                mapped.set(from[i], id);
-            });
-            break;
-        }
+        const options = nearest(origin).map(cell => members(geometry, unit, cell.id))
+            .filter(cells => cells.length && cells.every(id => camp.has(id) && !occupied.has(id)));
+        return { unit, from, size: from.length, options };
+    }).sort((a, b) => b.size - a.size || a.options.length - b.options.length
+        || Number(b.unit.id === saved.lordId) - Number(a.unit.id === saved.lordId));
+    if (groups.reduce((sum, group) => sum + group.size, 0) <= camp.size) {
+        const smaller = available.length < source.cells.length;
+        if (!smaller || !slideFormation(groups, geometry, saved?.lordId)) fitGroups(groups, occupied);
+    }
+    for (const { unit, from, options, choice } of groups) {
+        const to = choice || options.find(cells => cells.every(id => !occupied.has(id)));
+        if (!to) continue; // The level's deployment can still use the neutral strip.
+        positions.set(unit, to[0]);
+        to.forEach((id, i) => {
+            occupied.add(id);
+            mapped.set(from[i], id);
+        });
     }
     for (const [origin, id] of mapped) {
         if (draft.roles[origin]) roles.set(id, draft.roles[origin]);

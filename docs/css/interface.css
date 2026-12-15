@@ -10804,7 +10804,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   grid-column: 1 / -1; display: flex; align-items: center; gap: 20px;
   padding: 0 34px; background: linear-gradient(110deg, #211d1a, #131214 60%, #201c19);
 }
-#composition-menu header { border-bottom: 1px solid #867254; }
+#composition-menu header { position: relative; z-index: 2; border-bottom: 1px solid #867254; }
 #composition-menu header svg { width: 38px; color: var(--gold); }
 #composition-menu :is(h1, h2, p) { margin: 0; font-weight: normal; }
 #composition-menu h1 { font-size: 41px; letter-spacing: 1px; }
@@ -10812,6 +10812,28 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   color: var(--gold); font: 13px/1.4 Arial, sans-serif; text-transform: uppercase; letter-spacing: 2.5px;
 }
 #composition-menu header > span { border-left: 1px solid #ac8b5a77; padding: 4px 22px; }
+.formation-picker { position: relative; width: 332px; display: flex; margin-left: 24px; }
+.formation-picker input {
+  box-sizing: border-box; flex: 1; min-width: 0; height: 45px; padding: 0 14px; cursor: text;
+  background: #100e0d; color: #fff3d9; border: 1px solid #937954; border-right: 0;
+  font: 22px 'EB Garamond', serif; user-select: text;
+}
+.formation-picker input:focus { outline: 1px solid var(--gold); outline-offset: -2px; }
+#composition-menu .formation-picker button { width: 46px; font: 25px/1 Arial, sans-serif; padding-bottom: 9px; }
+#formation-list {
+  position: absolute; top: 100%; left: 0; right: 0; overflow-y: auto; max-height: 255px;
+  background: #161414; border: 1px solid #937954; box-shadow: 0 12px 30px #000b;
+  scrollbar-color: #9a815a #211d1a; overscroll-behavior: contain; touch-action: pan-y;
+}
+#formation-list [role=option] {
+  display: flex; gap: 10px; align-items: center; padding: 0 12px; height: 50px;
+  cursor: pointer; border-bottom: 1px solid #ac8b5a33;
+}
+#formation-list [role=option]::before { content: ''; width: 7px; height: 7px; transform: rotate(45deg); }
+#formation-list [aria-selected=true]::before { background: var(--gold); }
+#formation-list [role=option]:is(.highlight, :hover) { background: #483827; }
+#formation-list span, .composition-command strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#formation-list small { flex: none; margin-left: auto; font-size: 16px; color: var(--gold); }
 .composition-counts { margin-left: auto; display: flex; gap: 32px; }
 .composition-counts > div { display: flex; align-items: center; gap: 10px; font-size: 22px; }
 .composition-counts img { width: 32px; height: 32px; }
@@ -10838,7 +10860,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   border-color: transparent; margin-left: 24px;
 }
 #composition-menu aside {
-  display: grid; grid-template-rows: 62px minmax(0, 1fr) auto;
+  display: grid; grid-template-rows: 53px 69px minmax(0, 1fr) auto;
   padding: 0 16px; background: #141315; border-right: 1px solid #9c805673;
 }
 #composition-menu h2 {
@@ -10846,6 +10868,26 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   padding: 0 10px; font-size: 27px; color: var(--gold); border-bottom: 1px solid #9c80565e;
 }
 #composition-menu h2 span { font: 16px Arial, sans-serif; }
+.composition-command {
+  display: flex; align-items: center; gap: 12px; padding: 0 8px; border-bottom: 1px solid #9c80565e;
+  background: linear-gradient(90deg, #ac782425, transparent);
+}
+.composition-command > div:last-child { min-width: 0; }
+.composition-command strong { display: block; color: var(--gold); font-weight: normal; font-size: 21px; }
+.composition-command small { color: #c9bda9; font-size: 16px; }
+.composition-crown {
+  flex: none; width: 46px; height: 46px; cursor: grab; touch-action: none;
+  background: url('../media/assets/ui/picto-commandant.svg') center / 85% auto no-repeat;
+  filter: drop-shadow(0 2px 3px #000);
+}
+.composition-crown:is(:hover, [aria-pressed=true]) { filter: drop-shadow(0 0 6px #ffc758); }
+.composition-hex .composition-crown { position: absolute; width: 28px; height: 28px; top: 2px; left: 24px; z-index: 1; }
+.composition-army .commander .codex-entity-sprite-container::after {
+  content: ''; position: absolute; inset: -2px auto auto 0; width: 23px; height: 23px;
+  background: url('../media/assets/ui/picto-commandant.svg') center / contain no-repeat; filter: drop-shadow(0 1px 2px black);
+}
+#composition-menu .commander .composition-remove { opacity: 1; color: var(--gold); border-color: transparent; background: none; }
+.composition-army .codex-entity-list.over { outline: 2px solid var(--gold); outline-offset: -2px; }
 #composition-menu aside > p {
   padding: 16px 10px; border-top: 1px solid #9c80565e; color: #c9bda9; font-size: 19px;
 }
