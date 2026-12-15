@@ -10785,3 +10785,155 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .attackProjectileSpeed { --stat-x-from: var(--color-strength); --stat-x-to: var(--color-haste); }
 
 .helper-source-malus { font-style: normal; font-weight: bold; }
+
+/* Composition — même cadre logique et même rotation que le plateau. */
+.menu-player-icons .composition-icon {
+  position: relative; bottom: 15px; right: 25px; width: 52px; height: 55px;
+  padding: 2px; margin: 0 11px; border: 0; color: white; background: none;
+  cursor: pointer; transition: transform .3s, filter .3s;
+}
+.composition-icon:hover { transform: scale(1.1); filter: drop-shadow(0 0 4px #fffa); }
+#composition-menu {
+  --gold: #dfc798;
+  position: absolute; inset: 0; z-index: 2147483645; display: grid;
+  grid-template: 80px 512px 84px / 352px 1fr;
+  color: #f7eedc; font: 20px/1.2 'EB Garamond', serif; outline: none;
+  background: #100e0d; text-align: left; pointer-events: auto;
+}
+#composition-menu :is(header, footer) {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 20px;
+  padding: 0 34px; background: linear-gradient(110deg, #211d1a, #131214 60%, #201c19);
+}
+#composition-menu header { border-bottom: 1px solid #867254; }
+#composition-menu header svg { width: 38px; color: var(--gold); }
+#composition-menu :is(h1, h2, p) { margin: 0; font-weight: normal; }
+#composition-menu h1 { font-size: 41px; letter-spacing: 1px; }
+#composition-menu header > span, .composition-camps, .composition-target small {
+  color: var(--gold); font: 13px/1.4 Arial, sans-serif; text-transform: uppercase; letter-spacing: 2.5px;
+}
+#composition-menu header > span { border-left: 1px solid #ac8b5a77; padding: 4px 22px; }
+.composition-counts { margin-left: auto; display: flex; gap: 32px; }
+.composition-counts > div { display: flex; align-items: center; gap: 10px; font-size: 22px; }
+.composition-counts img { width: 32px; height: 32px; }
+#composition-menu :is([data-count=tank] img, [data-role=tank] .composition-role, button[data-role=tank] img) {
+  filter: brightness(0) saturate(100%) invert(83%) sepia(22%) saturate(1365%) hue-rotate(174deg);
+}
+#composition-menu :is([data-count=mage] img, [data-role=mage] .composition-role, button[data-role=mage] img) {
+  filter: brightness(0) invert(81%) sepia(32%) saturate(1034%) hue-rotate(231deg);
+}
+#composition-menu :is([data-count=fantassin] img, [data-role=fantassin] .composition-role, button[data-role=fantassin] img) {
+  filter: brightness(0) invert(87%) sepia(39%) saturate(590%) hue-rotate(342deg);
+}
+.composition-counts b { color: var(--gold); font: 17px Arial, sans-serif; }
+#composition-menu button {
+  background: #141313; color: var(--gold); border: 1px solid #9a815a;
+  font: inherit; cursor: pointer; padding: 0;
+}
+#composition-menu button:disabled { opacity: .4; cursor: default; }
+#composition-menu button:hover:enabled, #composition-menu button:focus-visible {
+  color: white; border-color: #ffe4ab; background: #463628;
+}
+#composition-menu .composition-close {
+  font: 34px/1 Arial, sans-serif; background: none; width: 48px; height: 48px;
+  border-color: transparent; margin-left: 24px;
+}
+#composition-menu aside {
+  display: grid; grid-template-rows: 62px minmax(0, 1fr) auto;
+  padding: 0 16px; background: #141315; border-right: 1px solid #9c805673;
+}
+#composition-menu h2 {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 10px; font-size: 27px; color: var(--gold); border-bottom: 1px solid #9c80565e;
+}
+#composition-menu h2 span { font: 16px Arial, sans-serif; }
+#composition-menu aside > p {
+  padding: 16px 10px; border-top: 1px solid #9c80565e; color: #c9bda9; font-size: 19px;
+}
+.composition-army { overflow: auto; scrollbar-color: #846f54 transparent; }
+.composition-army .codex-entity-list {
+  box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 4px;
+  min-height: 82px; padding: 7px 4px; cursor: grab; border-bottom: 1px solid #ffffff13;
+}
+.composition-army .codex-entity-list > :not(button) { pointer-events: none; }
+.composition-army .codex-entity-sprite-container { margin: 0; width: 58px; height: 63px; }
+.composition-army .codex-entity-sprite { object-fit: contain; }
+.composition-army .codex-Level { margin: 0; }
+.composition-army .codex-entite-infos { flex: 1; min-width: 0; margin: 0; padding: 0 6px; }
+.composition-army .entity-resource-summary > .codex-text-infos { flex: 1 1 100%; margin-bottom: 5px; }
+.composition-army .entity-power-name-row > .codex-entity-name {
+  font-size: 17px; line-height: 1; margin: 0; overflow-wrap: normal;
+}
+.composition-army .entity-resource-summary > .movement-counter.hu { display: none; }
+.composition-army .codex-entity-list.placed { box-shadow: inset 3px 0 #c6a674; background: #c9ab7a0e; }
+.composition-army .codex-entity-list:is(:hover, [aria-pressed=true]) { background-color: #ae884635; }
+#composition-menu .composition-remove { font: 14px Arial, sans-serif; width: 48px; height: 35px; }
+#composition-menu main {
+  position: relative; isolation: isolate;
+  background: linear-gradient(#090c10c4, #0d0e13aa 45%, #050407e3),
+    url('../media/decors/ruines/background.jpg') center 53% / cover;
+}
+.composition-camps { display: flex; justify-content: space-between; padding: 12px 82px 0; }
+.composition-camps span:last-child { color: #eca592; }
+.composition-grid { position: absolute; inset: 30px 52px 0; }
+.composition-hex {
+  position: absolute; width: 76px; height: 86px; display: grid; place-items: center;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: #bfb59c33;
+}
+.composition-hex::before {
+  content: ''; position: absolute; inset: 1px; clip-path: inherit;
+  background: #11121980; z-index: -1;
+}
+.composition-hex.enemy { background: #cc816557; }
+.composition-hex.enemy::before { background: #1d0f12aa; }
+.composition-hex[data-cell] { background: #b5c8c79e; cursor: pointer; touch-action: none; }
+.composition-hex[data-cell]::before { background: radial-gradient(#30383e, #18212a); }
+.composition-hex[data-role=tank] { background: #7dbcea; }
+.composition-hex[data-role=tank]::before { background: radial-gradient(#315782, #162737); }
+.composition-hex[data-role=mage] { background: #e4a6f4; }
+.composition-hex[data-role=mage]::before { background: radial-gradient(#6f477d, #2e213b); }
+.composition-hex[data-role=fantassin] { background: #e9b574; }
+.composition-hex[data-role=fantassin]::before { background: radial-gradient(#875234, #382215); }
+.composition-hex[data-cell]:is(:hover, :focus-visible, .over, .editing) { background: #ffdfa3; }
+.composition-hex[data-cell]:is(:hover, :focus-visible, .over, .editing)::before {
+  inset: 4px; background: #59442e;
+}
+.composition-hex img { object-fit: contain; pointer-events: none; }
+.composition-hex .composition-role { width: 36px; height: 36px; opacity: .96; }
+.composition-hex[data-role=gueux] .composition-role { width: 29px; opacity: .38; }
+.composition-hex.occupied { cursor: grab; }
+.composition-hex.occupied .composition-role {
+  position: absolute; left: 3px; bottom: 17px; width: 22px; height: 22px;
+  filter: drop-shadow(0 1px 3px black); z-index: 1; opacity: 1;
+}
+.composition-hex.occupied::before { inset: 3px; }
+.composition-unit, .composition-hex.dummy img { max-width: 65px; height: 67px; filter: drop-shadow(0 3px 3px #000); }
+.composition-hex.dummy { background: #eca592; }
+.composition-hex.dummy::before { inset: 2px; background: radial-gradient(#74362e, #2b1615); }
+.composition-target {
+  position: absolute; top: 262px; left: 890px; transform: translateX(-50%);
+  text-align: center; padding: 8px 18px; background: #150f11e8;
+  border-block: 1px solid #ab725778; font-size: 21px; pointer-events: none;
+}
+.composition-target small { display: block; margin-top: 3px; color: #f4b39a; }
+.composition-choices:not([hidden]) {
+  position: absolute; display: flex; gap: 4px; margin: 116px 0 0 8px; padding: 5px;
+  background: #0c0b0c; border: 1px solid var(--gold); box-shadow: 0 5px 16px black;
+}
+#composition-menu .composition-choices button { width: 44px; height: 42px; display: grid; place-items: center; }
+.composition-choices img { width: 31px; height: 31px; }
+#composition-menu footer { border-top: 1px solid #867254; padding-bottom: 18px; }
+#composition-menu footer button { height: 49px; padding: 0 26px; font-size: 22px; }
+#composition-menu footer [role=status] { margin-right: auto; color: #dac9ac; }
+#composition-menu .composition-play {
+  color: #fff4dc; background: linear-gradient(#82382c, #491c18);
+  border-color: #cb8c59; min-width: 228px;
+}
+#composition-menu.testing main > :not(iframe) { visibility: hidden; }
+#composition-menu iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.composition-training #game-windows { opacity: 1; }
+.composition-training :is(.Game-UI, .board-ui, #game-version) { display: none; }
+@media (pointer: coarse) {
+  .composition-army .codex-entity-list > .codex-entity-sprite-container { touch-action: none; pointer-events: auto; }
+  .composition-army .codex-entity-sprite { pointer-events: none; }
+}

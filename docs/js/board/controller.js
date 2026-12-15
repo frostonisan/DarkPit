@@ -4,6 +4,7 @@ import { syncEntityFootprints, clearFootprintAnimations } from '../rendering/foo
 import { occupancyRegistries } from './occupancy.js';
 
 import { positionnerEntites } from './deployment.js';
+import { prepareComposition } from './compositionDeployment.js';
 
 import { invalidateBoardGeometry, projectBoardCell } from '../rendering/boardAdapter.js';
 import { registerCombatState } from '../combat/clock.js';
@@ -323,7 +324,10 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
     // Avant l’ajout des décors, la dernière case donne la limite du tapis sans mesurer l’écran.
     const lastRowTop = hexGrid.lastElementChild?.style.top || '0px';
     invalidateFootprintGeometry(hexGrid);
-    const placed = positionnerEntites(null, { previousCoordinates });
+    const placed = positionnerEntites(null, {
+        preferredPositions: initialDeployment ? prepareComposition(hexGrid, entites) : null,
+        previousCoordinates
+    });
     if (initialDeployment && placed.length !== entites.length) {
         if (positionnerEntites(null, { compact: true }).length !== entites.length) return false;
     }

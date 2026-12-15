@@ -127,9 +127,9 @@ export function LifeandDeath(entite, attacker = null, { summonOrigin } = {}) {
   // Ne jamais retourner sur la seule base de statut/isDEAD/ancien log : ces
   // marqueurs peuvent avoir été posés avant cet appel ou provenir du stockage.
   if (hpCur <= 0) {
-    if (isAdminInvincibleModeEnabled()) {
+    if (entite.isTrainingDummy || isAdminInvincibleModeEnabled()) {
       restoreAdminInvincibleEntity(entite);
-      console.log(`🛡️ Mode invincible admin : ${entite.name} récupère tous ses HP.`);
+      if (!entite.isTrainingDummy) console.log(`🛡️ Mode invincible admin : ${entite.name} récupère tous ses HP.`);
       return;
     }
 

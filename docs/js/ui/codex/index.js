@@ -277,7 +277,7 @@ function openInventoryEntityCodexTarget({
     return true;
 }
 
-function createEntityCodex(entite, parentDiv) {
+function createEntityCodex(entite, parentDiv, { composition = false } = {}) {
     if (!isEntityAvailableInMode(entite, isAdminMode())) return null;
     const codexEntry = document.createElement('div');
     if (isAdminEntity(entite)) codexEntry.dataset.adminEntity = 'true';
@@ -301,7 +301,7 @@ spriteImgContainer.classList.add('codex-entity-sprite-container');
 spriteImgContainer.id = `codex-entity-sprite-container_${entite.id}`;
 spriteImgContainer.dataset.dropable = 'true';
 spriteImgContainer.dataset.entityId = entite.id;
-requestAnimationFrame(() => {
+if (!composition) requestAnimationFrame(() => {
   LevelupSignal(entite, 'icon', {
     parent: `#codex-entity-sprite-container_${entite.id}`
   });
@@ -331,7 +331,13 @@ requestAnimationFrame(() => {
 	codexEntry.appendChild(levelDiv);
     codexEntry.appendChild(entiteInfos);
 
-DropInventorytoCodex(codexEntry, entite.id);
+    if (composition) {
+        for (const node of [codexEntry, ...codexEntry.querySelectorAll('[id], [data-dropable]')]) {
+            node.removeAttribute('id');
+            node.removeAttribute('data-dropable');
+        }
+        spriteImg.draggable = false;
+    } else DropInventorytoCodex(codexEntry, entite.id);
     parentDiv.appendChild(codexEntry);
 	return codexEntry;
 }

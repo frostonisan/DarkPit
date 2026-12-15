@@ -117,7 +117,7 @@ window.addEventListener('battleStarted', () => {
     clearContinuityChecks();
     for (const entity of entites) {
         recoveryAttempts.delete(entity);
-        if (['A', 'B'].includes(entity.side) && isAttackEntityAlive(entity)) {
+        if (!entity.isTrainingDummy && ['A', 'B'].includes(entity.side) && isAttackEntityAlive(entity)) {
             pendingTurnStarts.set(entity, { attempts: 0, started: false, error: null });
         }
     }
@@ -533,6 +533,7 @@ export function entiteCamp(entites) {
 
 // One decision loop owns the entity until recovery completes.
 export function entiteTurn(attacker, defendingEntites, { resume = false } = {}) {
+    if (attacker?.isTrainingDummy) return Promise.resolve(false);
     if (!canContinueTargetSearch(attacker)) return Promise.resolve(false);
     ensureAstralityEffects(attacker);
     if (activeTurns.has(attacker)) return activeTurns.get(attacker);

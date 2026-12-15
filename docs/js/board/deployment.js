@@ -74,7 +74,7 @@ function packInitialFormation(entries, hexes, occupied, allowed) {
 }
 
 // POSITION DANS LE DOM
-export function positionnerEntites(newEntite = null, { previousCoordinates = new Map(), compact = false } = {}) {
+export function positionnerEntites(newEntite = null, { previousCoordinates = new Map(), preferredPositions = null, compact = false } = {}) {
     const hexes = [...document.querySelectorAll('#hexGrid .hex[data-position]')];
     if (!hexes.length) return [];
     const byPosition = new Map(hexes.map(hex => [hex.dataset.position, hex]));
@@ -95,7 +95,7 @@ export function positionnerEntites(newEntite = null, { previousCoordinates = new
     };
     const reserve = (entity, hex) => { assignments.set(entity, hex); entityFootprint(entity, hex).forEach(cell => occupied.add(cell)); };
     for (const {entity} of entries) {
-        const hex = byPosition.get(entity.position);
+        const hex = byPosition.get(preferredPositions && entity.side === 'A' ? preferredPositions.get(entity) : entity.position);
         const canKeep = hex && (hex.classList.contains(sideClass(entity)) || (hex.classList.contains('Neutral') &&
             (newEntite || previousCoordinates.get(entity.position)?.side === 'Neutral' || document.getElementById(`Box_Entite_${entity.id}`)?.parentElement === hex)));
         if (canKeep && fits(entity, hex)) reserve(entity, hex);

@@ -17,6 +17,20 @@ export function getOrCreateGameID() {
     return currentGameID;
 }
 
+export function loadArmyComposition() {
+    try {
+        const saved = loadFromLocalStorage('armyComposition', null);
+        return saved?.roles && saved.positions && saved.gameId === localStorage.getItem('currentGameID') ? saved : null;
+    } catch (error) {
+        console.warn('Composition illisible, déploiement automatique.', error);
+        return null;
+    }
+}
+
+export function saveArmyComposition({ roles, positions }) {
+    saveToLocalStorage('armyComposition', { gameId: getOrCreateGameID(), roles, positions });
+}
+
 export function setCurrentLevel(id) {
     localStorage.setItem('currentLevel', String(id));
     console.log(`📌 currentLevel défini sur : ${id}`);
@@ -103,6 +117,7 @@ export function clearAllGameData() {
         'currentGameID',
         'worldmap_id',
         'selectedArmyA',
+        'armyComposition',
         'armyAConfig',
         'playerExperience',
         'GameStages',

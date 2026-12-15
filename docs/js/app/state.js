@@ -13,6 +13,7 @@ import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { RemoveEntite } from '../entities/lifecycle.js';
 
 import { entites, removedEntities } from '../entities/battleRoster.js';
+import { redeployAfterVictory } from '../board/compositionDeployment.js';
 import { isAdminEntity } from '../data/entityNest.js';
 import { entiteCamp, initFightEntites } from "../combat/loop.js";
 import { registerStageVictory } from '../storage/lootStorage.js';
@@ -116,6 +117,7 @@ window.addEventListener('playerExperienceRequested', event => {
 });
 
 window.addEventListener('beforeunload', () => {
+    if (window.levelRunning === 'composition') return;
     if (sessionStorage.getItem('globalGameOverScreen') === 'true') {
         // A previous test/defeat must never erase a different, live combat on F5.
         // Only the actual terminal defeat screen is allowed to reset the world.
@@ -374,6 +376,7 @@ export function startGame() {
             console.log("Le jeu est déjà en cours.");
             return;
         }
+        if (battleOutcome === 'victory') redeployAfterVictory(document.getElementById('hexGrid'), entites);
         resetBattleResolution();
         // A post-victory event can start another fight on the same board.
         // Release the previous battle's stop flags before dispatching any turns.
@@ -637,6 +640,8 @@ function MarkFinishedStage(stageId) {
 }
 
 function GameStatut() {
+    // The practice frame shares the tab's sessionStorage. Never arm a campaign reset here.
+    if (window.levelRunning === 'composition') return;
     const allDead = entites.filter(e => e.side === 'A' && !isDead(e) && !e.hasFled).length === 0;
 
     const allStages = loadFromLocalStorage('GameStages', { stages: [] });

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.97.6.2-dev — 15 décembre 2026
+## Version actuelle : 0.98.0-dev — 15 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Composition de l’armée — 0.98.0-dev — 15 décembre 2026
+
+L’icône aux trois hexagones ouvre **Composition** à côté du codex. Sur le terrain
+moyen, cliquez sur une case du camp A pour choisir son rôle. Vous disposez de
+trois cases Tank, trois Mage et trois Fantassin. Repasser une case en Gueux
+libère son rôle. Glissez les entités depuis la liste ou sélectionnez une entité
+puis sa destination. Le bouton de coordonnées retire l’entité du terrain.
+
+**Lancer le combat** teste les unités placées contre un porc invincible et passif.
+L’essai affiche les dégâts et utilise une copie de l’armée. **Arrêter le combat**
+rend la formation en cours. **Sauvegarder la composition** mémorise les rôles et
+les positions pour la partie. Les niveaux adaptent la disposition à leur terrain
+et placent automatiquement les unités sans emplacement réservé.
 
 ### Fond lointain des Ruines — 0.97.6.2-dev — 15 décembre 2026
 

@@ -1,6 +1,7 @@
 import { EntityNewGameStarter, initializeArmyConfig, ResetGameStages, ResetEntitesB, ResetXp, ResetGameDay } from './armySetup.js';
 import { detectPageReload, markPageLoaded, getOrCreateWorldMapID } from '../storage/gameSession.js';
 import { ensureGameShell, layoutGameShell, scheduleGameLayout } from './viewport.js';
+import { mountCompositionButton, closeComposition } from './composition.js';
 
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { cachedResourceUrl } from '../data/loaderList.js';
@@ -217,6 +218,7 @@ if (
 const restrictedMenuSelectors = '.inventory-interface, .shop-interface, .essenceur-interface, .army-codex-list, .codex-entity-scan, #battle-book-window, .attack-essence-popup';
 
 function closeStagePlayerMenus() {
+    closeComposition();
     closeAttackEssenceSocketPopups();
     clearItemDescriptions();
     dismissGamePopups();
@@ -253,6 +255,7 @@ function syncStagePlayerInterface() {
         if (!icons.querySelector('.player-inventory-icon')) PlayerInventory(icons);
         if (!icons.querySelector('.essenceur-icon')) PlayerEssenceur(icons);
         if (!icons.querySelector('.army-codex-icon')) PlayerArmyCodex(icons);
+        if (!icons.querySelector('.composition-icon')) mountCompositionButton(icons);
         if (!icons.querySelector('.battle-book-icon')) createBattleBook(icons);
     }
 }
