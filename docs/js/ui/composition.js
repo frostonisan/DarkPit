@@ -91,7 +91,7 @@ function openComposition() {
     root.tabIndex = -1;
     root.innerHTML = `
         <header>${crest}<h1>Composition</h1><span>Terrain moyen</span>
-            <div class="composition-counts">${specialRoles.map(role => `
+            <div class="composition-counts" title="Cases disponibles">${specialRoles.map(role => `
                 <div data-count="${role}"><img alt="" src="${icons[role]}">${labels[role]} <b></b></div>`).join('')}
             </div>
             <button class="composition-close" aria-label="Fermer" title="Fermer">×</button>
@@ -164,14 +164,18 @@ function openComposition() {
         }
     }
 
+    function remaining(role) {
+        if (role === 'gueux') return Infinity;
+        return roleLimit - Object.values(draft.roles).filter(value => value === role).length;
+    }
+
     function refresh() {
         const occupants = compositionOccupants(draft, army);
         const count = Object.keys(draft.positions).length;
         setDOMText(get('aside h2 span'), count + ' / ' + army.length);
         play.disabled = !count;
         for (const role of specialRoles) {
-            const used = Object.values(draft.roles).filter(value => value === role).length;
-            setDOMText(get('[data-count="' + role + '"] b'), used + ' / ' + roleLimit);
+            setDOMText(get('[data-count="' + role + '"] b'), remaining(role) + ' / ' + roleLimit);
         }
         for (const [unit, { entry, remove }] of entries) {
             const anchor = draft.positions[unit.id];
@@ -219,9 +223,10 @@ function openComposition() {
             if (role === tile.dataset.role) continue;
             const button = document.createElement('button');
             button.dataset.role = role;
-            button.innerHTML = `<img alt="${labels[role]}" src="${icons[role]}">`;
-            button.disabled = Object.values(draft.roles).filter(value => value === role).length >= roleLimit;
-            button.title = labels[role] + (button.disabled ? ' · Limite atteinte' : '');
+            const available = remaining(role);
+            button.innerHTML = `<img alt="${labels[role]}" src="${icons[role]}"><span>${available === Infinity ? '∞' : available}</span>`;
+            button.disabled = available === 0;
+            button.title = labels[role] + ' · ' + (available === Infinity ? 'Illimité' : available + ' / ' + roleLimit + ' disponibles');
             button.addEventListener('click', () => {
                 if (setCellRole(draft, cell, role)) {
                     dismissPicker();

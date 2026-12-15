@@ -55,8 +55,11 @@ try {
   const cell = key => page.locator(`[data-cell="${key}"]`);
   const unit = id => page.locator(`.composition-army [data-unit="${id}"]`);
   const choice = role => page.locator(`.composition-choices [data-role="${role}"]`);
+  const counts = () => page.locator('.composition-counts b').allTextContents();
+  const badges = () => page.locator('.composition-choices button span').allTextContents();
   const play = page.locator('.composition-play');
   assert.equal(await page.locator('[data-cell]').count(), 30);
+  assert.deepEqual(await counts(), ['3 / 3', '3 / 3', '3 / 3']);
   for (const [key, role] of [['1:3','mage'], ['2:4','tank'], ['3:4','tank'], ['4:4','tank'], ['4:3','fantassin']]) {
     await cell(key).click();
     assert.equal(await page.locator('.composition-choices button').count(), 3);
@@ -65,6 +68,8 @@ try {
   }
   await cell('5:0').click();
   assert.ok(await choice('tank').isDisabled());
+  assert.deepEqual(await counts(), ['0 / 3', '2 / 3', '2 / 3']);
+  assert.deepEqual(await badges(), ['0', '2', '2']);
   await page.keyboard.press('Escape');
   await unit(501).dragTo(cell('2:4'));
   assert.equal(await cell('2:4').getAttribute('data-unit'), '501');
@@ -73,9 +78,14 @@ try {
   await unit(503).dragTo(cell('4:3'));
   await cell('2:4').click();
   assert.equal(await choice('tank').count(), 0);
+  assert.deepEqual(await badges(), ['∞', '2', '2']);
   await page.screenshot({path:resolve(output, 'composition.png')});
   await choice('gueux').click();
+  assert.deepEqual(await counts(), ['1 / 3', '2 / 3', '2 / 3']);
   await cell('2:4').click();
+  assert.deepEqual(await badges(), ['1', '2', '2']);
+  assert.ok(await choice('tank').isEnabled());
+  await page.screenshot({path:resolve(output, 'available.png')});
   await choice('tank').click();
   await page.locator('.composition-save').click();
   const snapshot = () => page.evaluate(() => JSON.stringify([localStorage, sessionStorage].map(store => Object.entries(store).sort())));
@@ -119,6 +129,7 @@ try {
   assert.equal(await snapshot() === saved, true);
   await page.locator('.composition-clear').click();
   assert.ok(await play.isDisabled());
+  assert.deepEqual(await counts(), ['3 / 3', '3 / 3', '3 / 3']);
   await page.locator('.composition-close').click();
   await page.reload();
   await page.evaluate(async () => {
@@ -132,6 +143,7 @@ try {
   await page.locator('.composition-icon').click();
   assert.equal(await cell('4:3').getAttribute('data-unit'), '503');
   assert.equal(await cell('2:4').getAttribute('data-role'), 'tank');
+  assert.deepEqual(await counts(), ['0 / 3', '2 / 3', '2 / 3']);
   await page.keyboard.press('Escape');
   const deployment = await page.evaluate(async () => {
     const S = await import('/js/storage/gameStorage.js');
@@ -199,7 +211,9 @@ try {
   await setup(mobile);
   assert.equal(await mobile.locator('#game-shell').getAttribute('data-rotated'), 'true');
   await mobile.locator('[data-cell="5:0"]').tap();
+  assert.deepEqual(await mobile.locator('.composition-choices button span').allTextContents(), ['3', '3', '3']);
   await mobile.locator('.composition-choices [data-role="mage"]').tap();
+  assert.equal(await mobile.locator('[data-count="mage"] b').textContent(), '2 / 3');
   const finger = await mobile.context().newCDPSession(mobile);
   const start = await mobile.locator('.composition-army [data-unit="501"] .codex-entity-sprite-container').boundingBox();
   const end = await mobile.locator('[data-cell="5:0"]').boundingBox();

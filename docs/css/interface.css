@@ -10920,8 +10920,17 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   position: absolute; display: flex; gap: 4px; margin: 116px 0 0 8px; padding: 5px;
   background: #0c0b0c; border: 1px solid var(--gold); box-shadow: 0 5px 16px black;
 }
-#composition-menu .composition-choices button { width: 44px; height: 42px; display: grid; place-items: center; }
-.composition-choices img { width: 31px; height: 31px; }
+#composition-menu .composition-choices button {
+  position: relative; width: 44px; height: 42px; display: grid; place-items: center;
+}
+.composition-choices img { width: 30px; height: 30px; margin: 0 0 4px 5px; }
+.composition-choices button span {
+  position: absolute; bottom: 1px; left: 1px; min-width: 14px; text-align: center;
+  font: bold 14px/15px Arial, sans-serif; color: #fff1d2;
+  background: #100e0ded; border-top-right-radius: 5px; pointer-events: none;
+}
+#composition-menu .composition-choices button:disabled { opacity: 1; border-color: #534735; }
+.composition-choices button:disabled img { opacity: .35; }
 #composition-menu footer { border-top: 1px solid #867254; padding-bottom: 18px; }
 #composition-menu footer button { height: 49px; padding: 0 26px; font-size: 22px; }
 #composition-menu footer [role=status] { margin-right: auto; color: #dac9ac; }
