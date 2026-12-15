@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.99.2.3-dev — 15 décembre 2026
+## Version actuelle : 0.99.2.4-dev — 16 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,11 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Rochers en retrait dans les Ruines — 0.99.2.4-dev — 16 décembre 2026
+
+Les deux rochers suivent le sol dans le même sens sur 30 % de sa course
+verticale. La corniche passe devant eux et la ville reste fixe.
 
 ### Parallaxe des Ruines à 30 % — 0.99.2.3-dev — 15 décembre 2026
 
