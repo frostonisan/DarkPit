@@ -41,6 +41,7 @@ try {
       const grid = document.getElementById('hexGrid');
       const { width, height, rotated } = V.effectViewport();
       const rect = node => V.overlayRect(game, node);
+      const nextFrame = () => new Promise(requestAnimationFrame);
       const wheel = deltaY => grid.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true }));
       const check = (condition, label) => { if (!condition) throw Error(label); };
       const ruins = levelBiome.find(biome => biome.classe === 'ruines');
@@ -54,6 +55,28 @@ try {
           check(['top', 'left', 'bottom', 'right'].every(key => Math.abs(current[key] - initial[i][key]) < .5),
             node.className + ' moved during ' + label);
         });
+      };
+      const trackRocks = (city, rocks, floor) => {
+        const checkCity = assertFixedView([city]);
+        const initial = rocks.map(rect);
+        const normal = rect(floor).bottom;
+        return label => {
+          checkCity(label);
+          const groundY = rect(floor).bottom;
+          const travel = groundY - normal;
+          const [a, b] = rocks.map((rock, index) => {
+            const now = rect(rock), start = initial[index];
+            check(['left', 'width', 'height'].every(key => Math.abs(now[key] - start[key]) < .1),
+              'Horizontal drift or scaling at ' + label);
+            return now.top - start.top;
+          });
+          check(Math.abs(a - b) < .1 && Math.abs(a) <= 20, 'Uneven or excessive rock motion at ' + label);
+          if (Math.abs(travel) < .5) check(Math.abs(a) < .1, 'Rock drift at ' + label);
+          if (Math.abs(travel) > 10 && Math.min(normal, groundY) < height) {
+            check(a * travel < 0 && Math.abs(a) > .1 && Math.abs(a) < Math.abs(travel) * .1,
+              'Expected slight inverse parallax at ' + label + ' (ground ' + travel + ', rocks ' + a + ')');
+          }
+        };
       };
       check(collectLevelResources({ biome: 'ruines' }).has(cityImage), 'Missing deepBackground preload');
       check(!collectLevelResources({ biome: 'prison' }).has(cityImage), 'Unexpected deepBackground preload');
@@ -81,11 +104,13 @@ try {
         check(!grid.querySelector('.underground.ruines'), 'Duplicate city on the tilted grid');
         check(edge.offsetTop >= last.offsetTop + last.offsetHeight, 'Last row extends past the cliff');
         U.resetParallaxView({ force: true });
+        await nextFrame();
         const normal = rect(floor);
-        const checkView = assertFixedView([city, left, right]);
+        const checkView = trackRocks(city, [left, right], floor);
         for (let i = 0; i < 40; i++) wheel(-1);
         for (let angle = 10; angle <= 75; angle++) {
           if (angle > 10) wheel(1);
+          await nextFrame();
           const label = count + ' entities at ' + angle + '°';
           check(grid.style.transform.includes('rotateX(' + angle + 'deg)'), 'Wheel inactive at ' + label);
           checkView(label);
@@ -103,6 +128,7 @@ try {
           }
         }
         U.resetParallaxView({ force: true });
+        await nextFrame();
         check(Math.abs(rect(floor).bottom - normal.bottom) < 1, 'Camera did not reset');
         checkView('reset');
       }
@@ -120,6 +146,11 @@ try {
           'Second slot should work independently');
         check(game.querySelector('.board-global > .deepBackground')?.offsetWidth > 0,
           'The optional layer must work outside the Ruins');
+        const fixed = assertFixedView([game.querySelector('.deepBackground > .deep-horizontal-2')]);
+        wheel(1);
+        await nextFrame();
+        fixed('change of incline outside the Ruins');
+        U.resetParallaxView({ force: true });
         for (const empty of ['', '   ', null, undefined]) {
           prison.decors = { 'element-1': ruins.decors['element-1'], 'element-2': empty };
           prison.deepBackground = ruins.deepBackground;
@@ -140,7 +171,8 @@ try {
       const pair = [...game.querySelectorAll('.deepBackground.large > .deep-horizontal')];
       check(pair.length === 2, 'Missing or duplicate mountain after returning');
       await Promise.all(pair.map(rock => rock.decode()));
-      const checkCinematic = assertFixedView(pair);
+      await nextFrame();
+      const checkCinematic = trackRocks(pair[0].parentElement, pair, grid.querySelector('.ground.ruines'));
       const layers = game.querySelectorAll('.background.ruines, .deepBackground, .ground.ruines, .borderGround.ruines');
       await Promise.all([...layers].map(layer => {
         const image = new Image();
@@ -148,6 +180,7 @@ try {
         return image.decode();
       }));
       U.cinematicView();
+      await nextFrame();
       check(grid.style.transform.includes('rotateX(55deg)'), 'Missing cinematic view');
       checkCinematic('cinematic view');
       return { rotated, layers: layers.length };
@@ -157,7 +190,7 @@ try {
     await page.screenshot({ path: resolve(output, mobile ? 'portrait.png' : 'desktop.png') });
     await page.close();
   }
-  console.log('Ruins: two independent fixed rocks and deepBackground, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
+  console.log('Ruins: subtle inverse vertical rock parallax, fixed city, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
 } finally {
   await browser.close();
 }

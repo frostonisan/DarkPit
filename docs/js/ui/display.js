@@ -1,6 +1,7 @@
 import { showStatGainFeedback } from '../rendering/statFeedback.js';
 import { showGamePopupMessage } from './popups.js';
 
+import { effectViewport, overlayRect } from './viewport.js';
 import { HelpText } from '../data/helpers.js';
 
 import { createEntiteScanInDOM, createHeadUpInDom } from './entityInspection.js';
@@ -901,8 +902,43 @@ export function LevelUi(){
     setResetViewButtonVisible(false);
 }
 
+// Une seule mise à jour pour les deux rochers, uniquement pendant les mouvements de caméra.
+let deepParallaxFrame = null;
+
+export function syncDeepParallax(hexGrid) {
+    if (deepParallaxFrame !== null) {
+        cancelAnimationFrame(deepParallaxFrame);
+        deepParallaxFrame = null;
+    }
+    const board = hexGrid.parentElement;
+    const rocks = board?.parentElement?.querySelectorAll(':scope > .deepBackground > .deep-vertical');
+    if (!rocks?.length) return;
+    const ground = hexGrid.querySelector(':scope > .ground');
+    if (!ground) return;
+
+    const moving = animation => animation.playState === 'running' &&
+        (animation.transitionProperty === 'transform' || animation.transitionProperty === 'top');
+    function update() {
+        deepParallaxFrame = null;
+        if (!ground.isConnected || !rocks[0].isConnected) return;
+
+        // Le bord projeté tient compte de l'inclinaison, de la hauteur et du zoom.
+        // Autour des 3/4 de l'écran, inverser 10 % du trajet et amortir jusqu'à ±12 px locaux.
+        const delta = effectViewport().height * .75 - overlayRect(hexGrid, ground).bottom;
+        const offset = Number((12 * Math.tanh(delta / 120)).toFixed(2));
+        const translate = `0px ${offset}px`;
+        const active = hexGrid.getAnimations().some(moving) || board.getAnimations().some(moving);
+        for (const rock of rocks) {
+            if (rock.style.translate !== translate) rock.style.translate = translate;
+        }
+        if (active) deepParallaxFrame = requestAnimationFrame(update);
+    }
+    deepParallaxFrame = requestAnimationFrame(update);
+}
+
 function setBoardIncline(hexGrid, angle) {
     hexGrid.style.transform = `perspective(2000px) rotateX(${angle}deg)`;
+    syncDeepParallax(hexGrid);
 }
 
 export function setInitialParallaxValues() {

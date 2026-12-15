@@ -13,7 +13,7 @@ import { entites } from '../entities/battleRoster.js';
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { levelBiome } from "../biome/level.js";
 import {
-  LevelUi, getOrCreateGameContainer,
+  LevelUi, getOrCreateGameContainer, syncDeepParallax,
 } from "../ui/display.js";
 import { clearBiomeEffects, handleMeteo, handleGroundFx } from '../biome/meteo.js';
 import { createSoundManager } from "../rendering/sound.js";
@@ -191,6 +191,7 @@ export function generateDecor(gameContainer, board, hexGrid, scenario = getScena
 }
 
     syncDecorSize(scenario);
+    if (hexGrid) syncDeepParallax(hexGrid);
 }
 
 // Fonction pour ajouter le background dans .board
@@ -211,12 +212,12 @@ backGround.style.backgroundImage = `url('${cachedResourceUrl(backgroundUrl)}')`;
         const deepBackground = document.createElement('div');
         deepBackground.className = 'deepBackground';
         deepBackground.style.backgroundImage = `url('${cachedResourceUrl(deepBackgroundUrl.trim())}')`;
-        // Les rochers restent dans le panorama, hors des transformations de la caméra.
         for (const index of [1, 2]) {
             const url = matchingBiome.decors?.[`element-${index}`];
             if (typeof url !== 'string' || !url.trim()) continue;
             const rock = document.createElement('img');
             rock.className = `deep-horizontal deep-horizontal-${index}`;
+            if (matchingBiome.classe === 'ruines') rock.classList.add('deep-vertical');
             rock.alt = '';
             rock.draggable = false;
             rock.src = cachedResourceUrl(url.trim());
