@@ -923,12 +923,12 @@ export function syncDeepParallax(hexGrid) {
         if (!ground.isConnected || !rocks[0].isConnected) return;
 
         // Le bord projeté tient compte de l'inclinaison, de la hauteur et du zoom.
-        // Compenser le zoom du panorama pour conserver 10 % du déplacement à l'écran.
+        // Compenser le zoom du panorama pour conserver la proportion du déplacement à l'écran.
         const panorama = rocks[0].parentElement;
         const height = overlayRect(hexGrid, panorama).height;
         if (!height) return;
         const delta = effectViewport().height * .75 - overlayRect(hexGrid, ground).bottom;
-        const offset = Number((delta * .1 * panorama.offsetHeight / height).toFixed(2));
+        const offset = Number((delta * .3 * panorama.offsetHeight / height).toFixed(2));
         const translate = `0px ${offset}px`;
         const active = hexGrid.getAnimations().some(moving) || board.getAnimations().some(moving);
         for (const rock of rocks) {

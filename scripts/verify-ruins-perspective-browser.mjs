@@ -70,9 +70,9 @@ try {
               'Horizontal drift or scaling at ' + label);
             return now.top - start.top;
           });
-          const expected = -travel * .1;
+          const expected = -travel * .3;
           check(Math.abs(a - expected) < .05 && Math.abs(b - expected) < .05,
-            'Expected 10% inverse parallax at ' + label + ' (ground ' + travel + ', rocks ' + a + ', ' + b + ')');
+            'Expected 30% inverse parallax at ' + label + ' (ground ' + travel + ', rocks ' + a + ', ' + b + ')');
         };
       };
       check(collectLevelResources({ biome: 'ruines' }).has(cityImage), 'Missing deepBackground preload');
@@ -187,7 +187,7 @@ try {
     await page.screenshot({ path: resolve(output, mobile ? 'portrait.png' : 'desktop.png') });
     await page.close();
   }
-  console.log('Ruins: 10% inverse vertical rock parallax, fixed city, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
+  console.log('Ruins: 30% inverse vertical rock parallax, fixed city, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
 } finally {
   await browser.close();
 }
