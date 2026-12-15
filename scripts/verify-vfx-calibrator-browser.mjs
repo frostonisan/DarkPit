@@ -19,7 +19,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
 const checks = [], errors = [];
 const check = (ok, label) => { assert.ok(ok, label); checks.push(label); };
-const url = pathToFileURL(resolve('docs/index-16.html')).href;
+const url = pathToFileURL(resolve('docs/index-16-placement.html')).href;
 page.on('pageerror', error => errors.push(error.message));
 page.on('requestfailed', request => errors.push(request.url()));
 const select = async key => { await page.locator('#vfx-effect').selectOption(key); await page.waitForFunction(key => !vfxCalibrator.inspect().loading && vfxCalibrator.inspect().selected === key, key); };

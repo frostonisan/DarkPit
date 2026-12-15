@@ -9,7 +9,7 @@ const output=resolve('outputs/index-16');await mkdir(output,{recursive:true});
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
 const errors=[],checks=[];
 const page=await browser.newPage({viewport:{width:1440,height:1100}});
-const url=pathToFileURL(resolve('docs/index-16.html')).href;
+const url=pathToFileURL(resolve('docs/index-16-placement.html')).href;
 async function attach(p){
   p.on('pageerror',e=>errors.push(e.message));p.on('requestfailed',r=>errors.push(r.url()));
   await p.addInitScript(()=>{window.probe={writes:0,frames:0};const set=Storage.prototype.setItem,raf=window.requestAnimationFrame;
