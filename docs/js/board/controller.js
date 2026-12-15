@@ -71,8 +71,8 @@ export function applyBiomeRealtime(biomeClass, options = {}) {
     matchingBiome = selectedBiome;
     clearBiomeEffects();
 
-    document.querySelectorAll('.background, .foreground').forEach(element => element.remove());
-    document.querySelectorAll('#hexGrid > :is(.ground, .underground, .borderGround, .decor-element)').forEach(element => element.remove());
+    document.querySelectorAll('.background, .deepBackground, .foreground').forEach(element => element.remove());
+    document.querySelectorAll('#hexGrid > :is(.ground, .underground, .borderGround)').forEach(element => element.remove());
 
     const gameContainer = getOrCreateGameContainer();
     const board = document.querySelector('.board');
@@ -108,8 +108,8 @@ function syncDecorSize(scenario) {
     const size = BOARD_SIZE_OPTIONS.find(option => scenarios[option.scenarioIndex] === scenario)
         ?? BOARD_SIZE_OPTIONS.at(-1);
     const layers = scene.querySelectorAll(
-        '.board > .background, #game-container > .foreground, .foreground > :is(.foreground-img, .foreground-color), ' +
-        '#hexGrid > :is(.ground, .underground, .borderGround, .decor-element), #ground-fx, #ground-fx > .ground-fx, ' +
+        '.board > .background, .board-global > .deepBackground, #game-container > .foreground, .foreground > :is(.foreground-img, .foreground-color), ' +
+        '#hexGrid > :is(.ground, .underground, .borderGround), #ground-fx, #ground-fx > .ground-fx, ' +
         '#meteo-fx, #meteo-fx > .meteo'
     );
     for (const layer of layers) {
@@ -148,16 +148,6 @@ export function generateDecor(gameContainer, board, hexGrid, scenario = getScena
 }
 
     if (hexGrid) {
-        const decorUrl = matchingBiome.decors?.element;
-        if (hasValue(decorUrl)) {
-            const decor = document.createElement('img');
-            decor.className = `decor-element ${matchingBiome.classe}`;
-            decor.alt = '';
-            decor.draggable = false;
-            decor.src = cachedResourceUrl(decorUrl.trim());
-            hexGrid.appendChild(decor);
-        }
-
         // UNDERGROUND
         if (hasValue(matchingBiome.underground)) {
 
@@ -221,7 +211,18 @@ backGround.style.backgroundImage = `url('${cachedResourceUrl(backgroundUrl)}')`;
         const deepBackground = document.createElement('div');
         deepBackground.className = 'deepBackground';
         deepBackground.style.backgroundImage = `url('${cachedResourceUrl(deepBackgroundUrl.trim())}')`;
-        backGround.appendChild(deepBackground);
+        // Les rochers restent dans le panorama, hors des transformations de la caméra.
+        for (const index of [1, 2]) {
+            const url = matchingBiome.decors?.[`element-${index}`];
+            if (typeof url !== 'string' || !url.trim()) continue;
+            const rock = document.createElement('img');
+            rock.className = `deep-horizontal deep-horizontal-${index}`;
+            rock.alt = '';
+            rock.draggable = false;
+            rock.src = cachedResourceUrl(url.trim());
+            deepBackground.appendChild(rock);
+        }
+        board.before(deepBackground);
     }
 
         const hexGrid = board.querySelector(':scope > #hexGrid');
@@ -241,15 +242,13 @@ export function StageLoading() {
     const board = document.createElement('div');
     board.className = 'board';
 
-    // Appeler addBackground pour ajouter le background dans .board
+    boardGlobal.appendChild(board);
     addBackground(board);
 
     const hexGrid = document.createElement('div');
 	 hexGrid.id = 'hexGrid';
     hexGrid.className = 'hex-grid';
     board.appendChild(hexGrid); // hexGrid est ajouté après le background
-
-    boardGlobal.appendChild(board);
     gameContainer.appendChild(boardGlobal);
 
     // Appeler generateDecor pour ajouter les autres décors (foreground, ground)

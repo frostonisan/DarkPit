@@ -358,18 +358,36 @@ background-position: center;
   background-position-y: calc(100% + 160px);
 }
 
-/* Le fond lointain reste vertical quand le plateau s’incline. */
-.background > .deepBackground {
+/* La caméra déplace .board. Le panorama partage seulement le cadrage du terrain. */
+.board-global > .deepBackground {
   position: absolute;
-  top: 100%;
   left: 50%;
-  transform: translateX(-50%);
+  top: 23%;
   width: 2800px;
-  height: 185%;
+  height: 1200px;
+  transform-origin: center top;
+  transform: translateX(-50%) scale(.7);
   background: center 15% / cover no-repeat;
   pointer-events: none;
+  overflow: hidden;
 }
-.background.large > .deepBackground { width: 3200px; }
+.deepBackground.small { left: 37%; top: 14%; }
+.deepBackground.large { left: 60%; top: 22%; width: 3200px; }
+
+/* Centrer les deux décalages autour du panorama. */
+.deepBackground > .deep-horizontal {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 335px);
+  width: 2090px;
+  max-width: none;
+  height: auto;
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+}
+.deep-horizontal-1 { margin-left: 1870px; }
+.deep-horizontal-2 { margin-left: -1200px; }
 
 /* Le plateau et sa tranche partagent l'arête située après la dernière case. */
 .background.ruines + #hexGrid {
@@ -380,26 +398,6 @@ background-position: center;
 .background.ruines.large + #hexGrid {
   scale: 0.7;
 }
-
-/* Le socle suit l'arête du plateau. La rotation inverse le garde face à
-   la caméra, en retrait de la corniche, devant le panorama lointain. */
-#hexGrid > .decor-element {
-  position: absolute;
-  left: 50%;
-  top: var(--ruins-edge, calc(var(--last-row-top, 0px) + var(--h)));
-  width: 1960px;
-  max-width: none;
-  height: auto;
-  transform-origin: center top;
-  transform: translateX(-50%) rotateX(calc(-1 * var(--board-incline, 50deg))) translateZ(-155px) rotateX(-8deg);
-  transition: inherit;
-  pointer-events: none;
-  user-select: none;
-}
-
-/* Compenser le cadrage horizontal des petits et grands plateaux. */
-#hexGrid > .decor-element.small { width: 1770px; margin-left: -280px; }
-#hexGrid > .decor-element.large { width: 2280px; margin-left: 200px; }
 
 .ground.ruines {
   top: -42px;

@@ -51,7 +51,7 @@ function resetBattlefieldFocusStyles() {
         element.style.filter = '';
         element.style.opacity = '';
     });
-    document.querySelectorAll('.background, .foreground, .ground').forEach((element) => {
+    document.querySelectorAll('.background, .deepBackground, .foreground, .ground').forEach((element) => {
         element.style.filter = '';
     });
     document.querySelectorAll('#hexGrid .hex').forEach((hex) => {
@@ -541,7 +541,7 @@ export function checkFocused() {
             : parent.dataset.attackFunction || 'Unknown';
 
         const elementsToFilter = document.querySelectorAll(
-            '.hex .hud-ingame, .hex .drag-box, .foreground, .ground, .background, .socle'
+            '.hex .hud-ingame, .hex .drag-box, .foreground, .ground, .background, .deepBackground, .socle'
         );
         elementsToFilter.forEach((el) => {
             el.style.filter = 'brightness(0.5)';
@@ -903,7 +903,6 @@ export function LevelUi(){
 
 function setBoardIncline(hexGrid, angle) {
     hexGrid.style.transform = `perspective(2000px) rotateX(${angle}deg)`;
-    hexGrid.style.setProperty('--board-incline', angle + 'deg');
 }
 
 export function setInitialParallaxValues() {

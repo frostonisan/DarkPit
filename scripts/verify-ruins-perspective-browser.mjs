@@ -45,7 +45,16 @@ try {
       const check = (condition, label) => { if (!condition) throw Error(label); };
       const ruins = levelBiome.find(biome => biome.classe === 'ruines');
       const cityImage = resourceKey(ruins.deepBackground);
-      const rockImage = resourceKey(ruins.decors.element);
+      const rockImage = resourceKey(ruins.decors['element-1']);
+      check(rockImage === resourceKey(ruins.decors['element-2']), 'Ruins should share the same PNG');
+      const assertFixedView = nodes => {
+        const initial = nodes.map(rect);
+        return label => nodes.forEach((node, i) => {
+          const current = rect(node);
+          check(['top', 'left', 'bottom', 'right'].every(key => Math.abs(current[key] - initial[i][key]) < .5),
+            node.className + ' moved during ' + label);
+        });
+      };
       check(collectLevelResources({ biome: 'ruines' }).has(cityImage), 'Missing deepBackground preload');
       check(!collectLevelResources({ biome: 'prison' }).has(cityImage), 'Unexpected deepBackground preload');
       check(collectLevelResources({ biome: 'ruines' }).has(rockImage), 'Missing mountain preload');
@@ -54,59 +63,72 @@ try {
         B.setupBoard(count);
         const floor = grid.querySelector('.ground.ruines');
         const edge = grid.querySelector('.borderGround.ruines');
-        const rock = grid.querySelector(':scope > .decor-element.ruines');
-        const city = game.querySelector('.background.ruines > .deepBackground');
+        const city = game.querySelector('.board-global > .deepBackground');
         const last = [...grid.querySelectorAll('.hex')].at(-1);
         check(floor && edge && city && last, 'Missing Ruins layers or cells');
-        check(rock && grid.querySelectorAll('.decor-element').length === 1, 'Expected one mountain');
-        await rock.decode();
-        check(rock.naturalWidth > rock.naturalHeight && getComputedStyle(rock).pointerEvents === 'none',
-          'Mountain should be horizontal and leave the board interactive');
-        check(Math.abs(rock.offsetTop - floor.offsetTop - floor.offsetHeight) <= 1, 'Mountain anchor missed the edge');
+        const right = city.querySelector(':scope > .deep-horizontal-1');
+        const left = city.querySelector(':scope > .deep-horizontal-2');
+        check(left && right && game.querySelectorAll('.deep-horizontal').length === 2, 'Expected two mountains');
+        check(!grid.querySelector('.decor-element, .deep-horizontal'), 'Rock is attached to the floor');
+        await Promise.all([left.decode(), right.decode()]);
+        check(left.currentSrc === right.currentSrc, 'Both rocks should reuse one image');
+        check(getComputedStyle(right).marginLeft === '1870px' && getComputedStyle(left).marginLeft === '-1200px',
+          'Incorrect horizontal offsets');
+        for (const rock of [left, right]) {
+          check(rock.naturalWidth > rock.naturalHeight && getComputedStyle(rock).pointerEvents === 'none',
+            'Mountains should be horizontal and leave the board interactive');
+        }
         check(!grid.querySelector('.underground.ruines'), 'Duplicate city on the tilted grid');
         check(edge.offsetTop >= last.offsetTop + last.offsetHeight, 'Last row extends past the cliff');
         U.resetParallaxView({ force: true });
         const normal = rect(floor);
+        const checkView = assertFixedView([city, left, right]);
         for (let i = 0; i < 40; i++) wheel(-1);
         for (let angle = 10; angle <= 75; angle++) {
           if (angle > 10) wheel(1);
           const label = count + ' entities at ' + angle + '°';
           check(grid.style.transform.includes('rotateX(' + angle + 'deg)'), 'Wheel inactive at ' + label);
-          check(grid.style.getPropertyValue('--board-incline') === angle + 'deg', 'Stale mountain angle at ' + label);
+          checkView(label);
           const ground = rect(floor), cliff = rect(edge), below = rect(city);
           check(below.left <= 0 && below.right >= width && below.top < ground.bottom && below.bottom >= height,
             'Uncovered panorama at ' + label);
           if (ground.bottom < height) {
-            const mountain = rect(rock);
-            check(mountain.top <= ground.bottom && mountain.bottom >= height, 'Floating mountain at ' + label);
-            check(mountain.left > 0 && mountain.right < width && mountain.width > width / 2,
-              'Mountain hides the city or is too narrow at ' + label);
+            const a = rect(left), b = rect(right);
+            check(a.top <= ground.bottom && b.top <= ground.bottom && a.bottom >= height && b.bottom >= height,
+              'Floating mountain at ' + label);
+            check(a.right > 0 && a.right < width / 2 && b.left > width / 2 && b.left < width,
+              'Rocks should frame the center of the panorama at ' + label);
             check(Math.abs(ground.bottom - cliff.top) < 2 && cliff.left <= 0 && cliff.right >= width,
               'Detached cliff at ' + label);
           }
         }
         U.resetParallaxView({ force: true });
         check(Math.abs(rect(floor).bottom - normal.bottom) < 1, 'Camera did not reset');
-        check(grid.style.getPropertyValue('--board-incline') === '50deg', 'Mountain did not reset');
+        checkView('reset');
       }
       B.applyBiomeRealtime('prison', { size: 'medium' });
-      check(!game.querySelector('.ruines, .deepBackground, .decor-element'), 'Stale Ruins after resize');
+      check(!game.querySelector('.ruines, .deepBackground, .deep-horizontal'), 'Stale Ruins after resize');
       B.applyBiomeRealtime('ruines');
       B.applyBiomeRealtime('prison');
-      check(!game.querySelector('.ruines, .deepBackground, .decor-element'), 'Stale Ruins without resize');
+      check(!game.querySelector('.ruines, .deepBackground, .deep-horizontal'), 'Stale Ruins without resize');
       const prison = levelBiome.find(biome => biome.classe === 'prison');
       try {
         prison.deepBackground = ruins.deepBackground;
-        prison.decors = { element: ruins.decors.element };
+        prison.decors = { 'element-2': ruins.decors['element-2'] };
         B.applyBiomeRealtime('prison');
-        check(game.querySelectorAll('.decor-element.prison').length === 1, 'Missing optional decor outside Ruins');
-        check(game.querySelector('.background.prison > .deepBackground')?.offsetWidth > 0,
+        check(game.querySelector('.deepBackground > .deep-horizontal-2') && !game.querySelector('.deep-horizontal-1'),
+          'Second slot should work independently');
+        check(game.querySelector('.board-global > .deepBackground')?.offsetWidth > 0,
           'The optional layer must work outside the Ruins');
         for (const empty of ['', '   ', null, undefined]) {
-          prison.decors.element = empty;
+          prison.decors = { 'element-1': ruins.decors['element-1'], 'element-2': empty };
+          prison.deepBackground = ruins.deepBackground;
+          B.applyBiomeRealtime('prison');
+          check(game.querySelector('.deepBackground > .deep-horizontal-1') && !game.querySelector('.deep-horizontal-2'),
+            'Empty second slot should leave only the first rock');
           prison.deepBackground = empty;
           B.applyBiomeRealtime('prison');
-          check(!game.querySelector('.decor-element'), 'Empty decors.element should not create a layer');
+          check(!game.querySelector('.deep-horizontal'), 'Rocks need a panorama');
           check(!game.querySelector('.deepBackground'), 'Empty deepBackground should not create a layer');
         }
       } finally {
@@ -115,8 +137,10 @@ try {
       }
       B.applyBiomeRealtime('ruines', { size: 'large' });
       check(game.querySelectorAll('.deepBackground').length === 1, 'Duplicate panorama');
-      check(game.querySelectorAll('.decor-element.ruines.large').length === 1, 'Missing or duplicate mountain');
-      await grid.querySelector('.decor-element').decode();
+      const pair = [...game.querySelectorAll('.deepBackground.large > .deep-horizontal')];
+      check(pair.length === 2, 'Missing or duplicate mountain after returning');
+      await Promise.all(pair.map(rock => rock.decode()));
+      const checkCinematic = assertFixedView(pair);
       const layers = game.querySelectorAll('.background.ruines, .deepBackground, .ground.ruines, .borderGround.ruines');
       await Promise.all([...layers].map(layer => {
         const image = new Image();
@@ -125,7 +149,7 @@ try {
       }));
       U.cinematicView();
       check(grid.style.transform.includes('rotateX(55deg)'), 'Missing cinematic view');
-      check(grid.style.getPropertyValue('--board-incline') === '55deg', 'Missing cinematic mountain angle');
+      checkCinematic('cinematic view');
       return { rotated, layers: layers.length };
     });
     assert.deepEqual(result, { rotated: mobile, layers: 4 });
@@ -133,7 +157,7 @@ try {
     await page.screenshot({ path: resolve(output, mobile ? 'portrait.png' : 'desktop.png') });
     await page.close();
   }
-  console.log('Ruins: optional decors.element and deepBackground, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
+  console.log('Ruins: two independent fixed rocks and deepBackground, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
 } finally {
   await browser.close();
 }
