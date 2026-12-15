@@ -70,9 +70,9 @@ try {
               'Horizontal drift or scaling at ' + label);
             return now.top - start.top;
           });
-          const expected = travel * .3;
+          const expected = travel * .1;
           check(Math.abs(a - expected) < .05 && Math.abs(b - expected) < .05,
-            'Expected rocks to follow 30% of ground travel at ' + label + ' (ground ' + travel + ', rocks ' + a + ', ' + b + ')');
+            'Expected rocks to follow 10% of ground travel at ' + label + ' (ground ' + travel + ', rocks ' + a + ', ' + b + ')');
         };
       };
       check(collectLevelResources({ biome: 'ruines' }).has(cityImage), 'Missing deepBackground preload');
@@ -187,7 +187,7 @@ try {
     await page.screenshot({ path: resolve(output, mobile ? 'portrait.png' : 'desktop.png') });
     await page.close();
   }
-  console.log('Ruins: both rocks follow 30% of ground travel, fixed city, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
+  console.log('Ruins: both rocks follow 10% of ground travel, fixed city, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
 } finally {
   await browser.close();
 }

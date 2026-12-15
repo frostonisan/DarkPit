@@ -928,7 +928,7 @@ export function syncDeepParallax(hexGrid) {
         const height = overlayRect(hexGrid, panorama).height;
         if (!height) return;
         const delta = overlayRect(hexGrid, ground).bottom - effectViewport().height * .75;
-        const offset = Number((delta * .3 * panorama.offsetHeight / height).toFixed(2));
+        const offset = Number((delta * .1 * panorama.offsetHeight / height).toFixed(2));
         const translate = `0px ${offset}px`;
         const active = hexGrid.getAnimations().some(moving) || board.getAnimations().some(moving);
         for (const rock of rocks) {
