@@ -72,7 +72,7 @@ export function applyBiomeRealtime(biomeClass, options = {}) {
     clearBiomeEffects();
 
     document.querySelectorAll('.background, .foreground').forEach(element => element.remove());
-    document.querySelectorAll('#hexGrid > .ground, #hexGrid > .underground, #hexGrid > .borderGround').forEach(element => element.remove());
+    document.querySelectorAll('#hexGrid > :is(.ground, .underground, .borderGround, .decor-element)').forEach(element => element.remove());
 
     const gameContainer = getOrCreateGameContainer();
     const board = document.querySelector('.board');
@@ -109,7 +109,7 @@ function syncDecorSize(scenario) {
         ?? BOARD_SIZE_OPTIONS.at(-1);
     const layers = scene.querySelectorAll(
         '.board > .background, #game-container > .foreground, .foreground > :is(.foreground-img, .foreground-color), ' +
-        '#hexGrid > :is(.ground, .underground, .borderGround), #ground-fx, #ground-fx > .ground-fx, ' +
+        '#hexGrid > :is(.ground, .underground, .borderGround, .decor-element), #ground-fx, #ground-fx > .ground-fx, ' +
         '#meteo-fx, #meteo-fx > .meteo'
     );
     for (const layer of layers) {
@@ -148,6 +148,16 @@ export function generateDecor(gameContainer, board, hexGrid, scenario = getScena
 }
 
     if (hexGrid) {
+        const decorUrl = matchingBiome.decors?.element;
+        if (hasValue(decorUrl)) {
+            const decor = document.createElement('img');
+            decor.className = `decor-element ${matchingBiome.classe}`;
+            decor.alt = '';
+            decor.draggable = false;
+            decor.src = cachedResourceUrl(decorUrl.trim());
+            hexGrid.appendChild(decor);
+        }
+
         // UNDERGROUND
         if (hasValue(matchingBiome.underground)) {
 

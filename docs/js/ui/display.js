@@ -901,6 +901,11 @@ export function LevelUi(){
     setResetViewButtonVisible(false);
 }
 
+function setBoardIncline(hexGrid, angle) {
+    hexGrid.style.transform = `perspective(2000px) rotateX(${angle}deg)`;
+    hexGrid.style.setProperty('--board-incline', angle + 'deg');
+}
+
 export function setInitialParallaxValues() {
     // console.log("Définition des valeurs de base dans setInitialParallaxValues");
 
@@ -923,7 +928,7 @@ export function setInitialParallaxValues() {
 
     const hexGrid = document.querySelector('#hexGrid');
     if (hexGrid) {
-        hexGrid.style.transform = 'perspective(2000px) rotateX(75deg)';
+        setBoardIncline(hexGrid, 75);
         hexGrid.style.transition = 'none';
         // console.log("hexGrid : transform = perspective(2000px) rotateX(75deg)");
     }
@@ -995,7 +1000,7 @@ export function loadStageAnimation() {
         const hexGrid = document.querySelector('#hexGrid');
         if (hexGrid) {
             hexGrid.style.transition = 'transform 4s ease';
-            hexGrid.style.transform = 'perspective(2000px) rotateX(50deg)';
+            setBoardIncline(hexGrid, 50);
             // console.log("hexGrid : transform = perspective(2000px) rotateX(50deg)");
         }
 
@@ -1137,7 +1142,7 @@ export function cinematicView() {
     });
 
     if (hexGrid) {
-        hexGrid.style.transform = `perspective(2000px) rotateX(${INTERMEDIATE_PARALLAX.hexRotation}deg)`;
+        setBoardIncline(hexGrid, INTERMEDIATE_PARALLAX.hexRotation);
     }
 
     if (backgroundBas) {
@@ -1211,7 +1216,7 @@ export function resetParallaxView({ force = false } = {}) {
 
     const hexGrid = document.querySelector('#hexGrid');
     if (hexGrid) {
-        hexGrid.style.transform = 'perspective(2000px) rotateX(50deg)';
+        setBoardIncline(hexGrid, 50);
     }
 
     const backgroundBas = document.querySelector('.foreground');
@@ -1293,8 +1298,7 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
                         `rotateX(${consommablesRotation}deg)`;
                 });
 
-            hexGrid.style.transform =
-                `perspective(2000px) rotateX(${hexGridRotation}deg)`;
+            setBoardIncline(hexGrid, hexGridRotation);
 
             setForegroundStyles({
                 top: `${backgroundBasTop}%`,
@@ -1341,8 +1345,7 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
                         `rotateX(${consommablesRotation}deg)`;
                 });
 
-            hexGrid.style.transform =
-                `perspective(2000px) rotateX(${hexGridRotation}deg)`;
+            setBoardIncline(hexGrid, hexGridRotation);
 
             setForegroundStyles({
                 top: `${backgroundBasTop}%`,

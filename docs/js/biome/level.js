@@ -50,6 +50,7 @@ export const levelBiome = [
     ground: "./media/decors/ruines/ground.jpg",
     background: "./media/decors/ruines/background.jpg",
     deepBackground: "./media/decors/ruines/underground.jpg",
+    decors: { element: "./media/decors/ruines/socle.png" },
     borderGround: "./media/decors/ruines/borderGround.png",
     sound: "./media/sound/ambiant/artic.mp3"
   }
