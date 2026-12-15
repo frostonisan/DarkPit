@@ -204,6 +204,15 @@ const backgroundUrl = matchingBiome.background;
 
 // Appliquer l'image de fond avec l'URL du biome
 backGround.style.backgroundImage = `url('${cachedResourceUrl(backgroundUrl)}')`;
+
+    const deepBackgroundUrl = matchingBiome.deepBackground;
+    if (typeof deepBackgroundUrl === 'string' && deepBackgroundUrl.trim()) {
+        const deepBackground = document.createElement('div');
+        deepBackground.className = 'deepBackground';
+        deepBackground.style.backgroundImage = `url('${cachedResourceUrl(deepBackgroundUrl.trim())}')`;
+        backGround.appendChild(deepBackground);
+    }
+
         const hexGrid = board.querySelector(':scope > #hexGrid');
         if (hexGrid) board.insertBefore(backGround, hexGrid);
         else board.appendChild(backGround);
@@ -311,6 +320,8 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
         }
     }
 
+    // Avant l’ajout des décors, la dernière case donne la limite du tapis sans mesurer l’écran.
+    const lastRowTop = hexGrid.lastElementChild?.style.top || '0px';
     invalidateFootprintGeometry(hexGrid);
     const placed = positionnerEntites(null, { previousCoordinates });
     if (initialDeployment && placed.length !== entites.length) {
@@ -345,6 +356,7 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
 
         return false;
     }
+    hexGrid.style.setProperty('--last-row-top', lastRowTop);
     generateDecor(null, null, hexGrid, scenarios.find(s => s.rows === rows && s.cols === cols));
 
     // Une reconstruction peut déplacer plusieurs cibles d'un seul coup.

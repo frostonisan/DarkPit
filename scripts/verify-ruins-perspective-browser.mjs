@@ -27,6 +27,8 @@ try {
       const B = await import('/js/board/controller.js');
       const U = await import('/js/ui/display.js');
       const V = await import('/js/ui/viewport.js');
+      const { levelBiome } = await import('/js/biome/level.js');
+      const { collectLevelResources, resourceKey } = await import('/js/data/loaderList.js');
       const game = document.querySelector('#game-windows');
       document.getElementById('game-shell').replaceChildren(document.getElementById('game-version'), game);
       game.innerHTML = '<div id="game-container"><div class="Game-UI"></div><div class="Game-helper"></div></div>';
@@ -37,46 +39,63 @@ try {
       U.restoreParallaxViewAndControls();
       await new Promise(done => setTimeout(done, 0));
       const grid = document.getElementById('hexGrid');
-      const { rotated } = V.effectViewport();
+      const { width, height, rotated } = V.effectViewport();
       const rect = node => V.overlayRect(game, node);
       const wheel = deltaY => grid.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true }));
       const check = (condition, label) => { if (!condition) throw Error(label); };
+      const ruins = levelBiome.find(biome => biome.classe === 'ruines');
+      const cityImage = resourceKey(ruins.deepBackground);
+      check(collectLevelResources({ biome: 'ruines' }).has(cityImage), 'Missing deepBackground preload');
+      check(!collectLevelResources({ biome: 'prison' }).has(cityImage), 'Unexpected deepBackground preload');
       for (const count of [10, 20, 40, 80]) {
         B.setupBoard(count);
         const floor = grid.querySelector('.ground.ruines');
         const edge = grid.querySelector('.borderGround.ruines');
-        const city = grid.querySelector(':scope > .underground.ruines');
-        check(floor && edge && city && grid.querySelector('.hex'), 'Missing Ruins layers or cells');
-        check(floor.offsetHeight === 670 && getComputedStyle(edge).top === '617px'
-          && getComputedStyle(city).top === '618px', 'Ruins should use the original fixed layer positions');
-        const tilt = layer => {
-          const matrix = new DOMMatrixReadOnly(getComputedStyle(layer).transform);
-          return Math.round(Math.atan2(matrix.m23, matrix.m22) * 180 / Math.PI);
-        };
-        check(tilt(edge) === -80 && tilt(city) === -86, 'Unexpected Ruins layer angles');
+        const city = game.querySelector('.background.ruines > .deepBackground');
+        const last = [...grid.querySelectorAll('.hex')].at(-1);
+        check(floor && edge && city && last, 'Missing Ruins layers or cells');
+        check(!grid.querySelector('.underground.ruines'), 'Duplicate city on the tilted grid');
+        check(edge.offsetTop >= last.offsetTop + last.offsetHeight, 'Last row extends past the cliff');
         U.resetParallaxView({ force: true });
         const normal = rect(floor);
-        const cityTop = rect(city).top;
         for (let i = 0; i < 40; i++) wheel(-1);
         for (let angle = 10; angle <= 75; angle++) {
           if (angle > 10) wheel(1);
           const label = count + ' entities at ' + angle + '°';
           check(grid.style.transform.includes('rotateX(' + angle + 'deg)'), 'Wheel inactive at ' + label);
-          check(edge.parentElement === grid && city.parentElement === grid, 'Detached layers at ' + label);
+          const ground = rect(floor), cliff = rect(edge), below = rect(city);
+          check(below.left <= 0 && below.right >= width && below.top < ground.bottom && below.bottom >= height,
+            'Uncovered panorama at ' + label);
+          if (ground.bottom < height) {
+            check(Math.abs(ground.bottom - cliff.top) < 2 && cliff.left <= 0 && cliff.right >= width,
+              'Detached cliff at ' + label);
+          }
         }
-        check(Math.abs(rect(city).top - cityTop) > 1, 'Underground did not move with the camera');
         U.resetParallaxView({ force: true });
-        check(Math.abs(rect(floor).bottom - normal.bottom) < 1 && Math.abs(rect(city).top - cityTop) < 1,
-          'Camera did not reset');
+        check(Math.abs(rect(floor).bottom - normal.bottom) < 1, 'Camera did not reset');
       }
       B.applyBiomeRealtime('prison', { size: 'medium' });
-      check(!game.querySelector('.ruines, .background-below'), 'Stale Ruins after resize');
+      check(!game.querySelector('.ruines, .deepBackground'), 'Stale Ruins after resize');
       B.applyBiomeRealtime('ruines');
       B.applyBiomeRealtime('prison');
-      check(!game.querySelector('.ruines, .background-below'), 'Stale Ruins without resize');
+      check(!game.querySelector('.ruines, .deepBackground'), 'Stale Ruins without resize');
+      const prison = levelBiome.find(biome => biome.classe === 'prison');
+      try {
+        prison.deepBackground = ruins.deepBackground;
+        B.applyBiomeRealtime('prison');
+        check(game.querySelector('.background.prison > .deepBackground')?.offsetWidth > 0,
+          'The optional layer must work outside the Ruins');
+        for (const empty of ['', '   ', null]) {
+          prison.deepBackground = empty;
+          B.applyBiomeRealtime('prison');
+          check(!game.querySelector('.deepBackground'), 'Empty deepBackground should not create a layer');
+        }
+      } finally {
+        delete prison.deepBackground;
+      }
       B.applyBiomeRealtime('ruines', { size: 'large' });
-      check(grid.querySelectorAll(':scope > .underground.ruines').length === 1, 'Duplicate underground');
-      const layers = game.querySelectorAll('.background.ruines, .underground.ruines, .ground.ruines, .borderGround.ruines');
+      check(game.querySelectorAll('.deepBackground').length === 1, 'Duplicate panorama');
+      const layers = game.querySelectorAll('.background.ruines, .deepBackground, .ground.ruines, .borderGround.ruines');
       await Promise.all([...layers].map(layer => {
         const image = new Image();
         image.src = getComputedStyle(layer).backgroundImage.match(/url\("([^"]+)"\)/)[1];
@@ -91,7 +110,7 @@ try {
     await page.screenshot({ path: resolve(output, mobile ? 'portrait.png' : 'desktop.png') });
     await page.close();
   }
-  console.log('Ruins: 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
+  console.log('Ruins: optional deepBackground, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
 } finally {
   await browser.close();
 }

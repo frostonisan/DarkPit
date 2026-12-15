@@ -49,7 +49,7 @@ export const levelBiome = [
     serial: 12,
     ground: "./media/decors/ruines/ground.jpg",
     background: "./media/decors/ruines/background.jpg",
-    underground: "./media/decors/ruines/underground.jpg",
+    deepBackground: "./media/decors/ruines/underground.jpg",
     borderGround: "./media/decors/ruines/borderGround.png",
     sound: "./media/sound/ambiant/artic.mp3"
   }
