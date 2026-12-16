@@ -4,8 +4,9 @@ import { createBoardGeometry, entitySizeInCells, footprintCells } from './model.
 export const specialRoles = ['tank', 'mage', 'fantassin'];
 export const roleLimit = 3;
 export const medium = scenarios[1];
-export const campWidth = Math.floor(medium.cols * .4);
-export const dummyCell = { row: Math.floor((medium.rows - 1) / 2), col: medium.cols - 1 - Math.floor(campWidth / 2) };
+const enemyWidth = 3;
+export const campWidth = medium.cols - enemyWidth;
+export const dummyCell = { row: Math.floor((medium.rows - 1) / 2), col: campWidth + Math.floor(enemyWidth / 2) };
 const key = (row, col) => row + ':' + col;
 const source = createBoardGeometry(Array.from({ length: medium.rows * campWidth }, (_, index) => {
     const row = Math.floor(index / campWidth), col = index % campWidth;
@@ -195,11 +196,17 @@ export function projectComposition(saved, army, geometry, camp, blocked = []) {
     const maxRow = Math.max(...available.map(cell => cell.row));
     const lastCol = new Map();
     for (const { row, col } of available) lastCol.set(row, Math.max(lastCol.get(row) || 0, col));
+    // Keep an exact layout on a board of the same height when it already fits.
+    // Otherwise scale the depth of each row before trying a group translation.
+    const keepColumns = maxRow === medium.rows - 1 && Object.values(draft.positions).every(id => {
+        const { row, col } = source.byId.get(id);
+        return col <= lastCol.get(row);
+    });
     function nearest(origin) {
         const { row, col } = source.byId.get(origin);
         const targetRow = Math.round(row * maxRow / (medium.rows - 1));
         // Move forward or backward on the same line before changing rows.
-        const depth = cell => Math.abs(cell.col - col * lastCol.get(cell.row) / (campWidth - 1));
+        const depth = cell => Math.abs(cell.col - (keepColumns ? col : col * lastCol.get(cell.row) / (campWidth - 1)));
         return [...available].sort((a, b) => Math.abs(a.row - targetRow) - Math.abs(b.row - targetRow)
             || depth(a) - depth(b));
     }

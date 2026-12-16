@@ -121,7 +121,7 @@ export function showGamePopupMessage(options = {}) {
     focusSelector = ".primary",
   } = options;
   const normalizedMode = normalizePopupMode(mode);
-  const host = getPopupHost();
+  const host = options.host ?? getPopupHost();
   if (!host) {
     return normalizedMode === "manual"
       ? Promise.resolve(options.fallbackValue ?? false)

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.99.2.5-dev — 16 décembre 2026
+## Version actuelle : 0.99.3-dev — 16 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Composition des armées — 0.99.3-dev — 16 décembre 2026
+
+**Votre armée** dispose de 60 cases sur dix colonnes, de A à J. Les trois
+colonnes de l’**Armée ennemie** accueillent le mannequin en L3. Le combat
+d’entraînement reprend cette disposition. En campagne, le jeu adapte la
+formation à la taille du terrain sans modifier les emplacements enregistrés.
+
+La composition reprend le cadre et le socle du Codex pour le commandant.
+Glissez la couronne sur une unité pour lui confier le commandement.
+**Vider les troupes** remet les autres unités en réserve et réinitialise
+les rôles des cases. Un message rappelle que le commandant reste déployé.
 
 ### Parallaxe des Ruines à +10 % — 0.99.2.5-dev — 16 décembre 2026
 

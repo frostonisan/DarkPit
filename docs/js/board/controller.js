@@ -5,6 +5,7 @@ import { occupancyRegistries } from './occupancy.js';
 
 import { positionnerEntites } from './deployment.js';
 import { prepareComposition } from './compositionDeployment.js';
+import { campWidth, medium } from './composition.js';
 
 import { invalidateBoardGeometry, projectBoardCell } from '../rendering/boardAdapter.js';
 import { registerCombatState } from '../combat/clock.js';
@@ -283,6 +284,7 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
     hexGrid.querySelectorAll('[id^="Box_Entite_"]').forEach(box => hexGrid.parentElement.appendChild(box));
     hexGrid.innerHTML = '';
 
+    const practice = window.levelRunning === 'composition' && rows === medium.rows && cols === medium.cols;
     let hexIdCounter = 1; // Commencer la numérotation à 1
 
     replaceHexGroups({ hexesSideA: [] });
@@ -316,10 +318,10 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
             const sideAWidth = Math.floor(cols * 0.4);
             const neutralWidth = Math.floor(cols * 0.2);
 
-            if (col < sideAWidth) {
+            if (col < (practice ? campWidth : sideAWidth)) {
                 hex.classList.add('SideA');
                 hexesSideA.push(hex);
-            } else if (col < sideAWidth + neutralWidth) {
+            } else if (!practice && col < sideAWidth + neutralWidth) {
                 hex.classList.add('Neutral');
                 hexesNeutral.push(hex);
             } else {

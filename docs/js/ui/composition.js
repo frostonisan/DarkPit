@@ -7,6 +7,7 @@ import { setDOMText } from '../rendering/displayBatch.js';
 import { loadFromLocalStorage } from '../storage/valueStorage.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { formationArmy } from '../entities/armies.js';
+import { showGamePopupMessage } from './popups.js';
 import { mountFormationPicker } from './formationPicker.js';
 import { createEntityCodex } from './codex/index.js';
 import { ensureGameShell } from './viewport.js';
@@ -19,6 +20,7 @@ const icons = {
     mage: './media/assets/ui/picto-mage.svg',
     fantassin: './media/assets/ui/picto-fantassin.svg'
 };
+const commanderMessage = "Votre commandant doit rester dans l'armée.";
 const coordinate = key => String.fromCharCode(65 + Number(key.split(':')[1])) + (Number(key.split(':')[0]) + 1);
 const crest = `<svg viewBox="0 0 54 54" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true">
     <path d="M27 2 39 9v14l-12 7-12-7V9Z M15 23 3 30v14l12 7 12-7V30 M39 23l12 7v14l-12 7-12-7"/>
@@ -89,35 +91,49 @@ function openComposition() {
     root.setAttribute('aria-label', 'Composition');
     root.tabIndex = -1;
     root.innerHTML = `
-        <header>${crest}<h1>Composition</h1>
+        <header><h1>${crest}Composition</h1>
             <div class="formation-picker">
                 <input aria-label="Nom de la formation" placeholder="Nom de la formation" maxlength="40"
                     role="combobox" aria-controls="formation-list" aria-expanded="false" autocomplete="off">
                 <button aria-label="Choisir une formation" aria-controls="formation-list" aria-expanded="false">⌄</button>
                 <div id="formation-list" role="listbox" aria-label="Formations enregistrées" hidden></div>
             </div>
-            <span>Terrain moyen</span>
-            <div class="composition-counts" title="Cases disponibles">${specialRoles.map(role => `
-                <div data-count="${role}"><img alt="" src="${icons[role]}">${labels[role]} <b></b></div>`).join('')}
+            <div class="composition-counts">
+                <div class="composition-terrain">${crest}Terrain moyen</div>
+                ${specialRoles.map(role => `
+                <div data-count="${role}" title="Cases disponibles"><img alt="" src="${icons[role]}">${labels[role]} <b></b></div>`).join('')}
             </div>
             <button class="composition-close" aria-label="Fermer" title="Fermer">×</button>
         </header>
-        <aside><h2>Mon armée <span></span></h2>
+        <aside>
             <div class="composition-command">
-                <div class="composition-crown" draggable="true" tabindex="0" role="button" aria-pressed="false"
-                    aria-label="Nommer le Lord" title="Glissez la couronne sur une entité"></div>
-                <div><strong></strong><small>Glissez la couronne sur une entité.</small></div>
+                <div class="codex-portrait-frame" aria-hidden="true">
+                    ${['top-left', 'top-right', 'bottom-left', 'bottom-right'].map(corner =>
+                        `<span class="codex-portrait-corner ${corner}"></span>`).join('')}
+                </div>
+                <div class="composition-portrait">
+                    <img class="codex-portrait-pedestal" alt="" draggable="false">
+                    <img class="composition-commander" alt="" draggable="false" hidden>
+                    <div class="composition-crown" draggable="true" tabindex="0" role="button" aria-pressed="false"
+                        aria-label="Nommer le commandant" title="Glissez la couronne sur une entité"></div>
+                </div>
+                <div><strong>Commandant</strong><span class="composition-commander-name"></span><small>Glissez la couronne sur une entité.</small></div>
             </div>
+            <h2>Mon armée <span></span></h2>
             <div class="composition-army"></div>
             <p>Glissez vos unités sur le terrain. Les autres restent en réserve.</p>
+            <button class="composition-clear">Vider les troupes</button>
         </aside>
         <main>
-            <div class="composition-camps"><span>Camp A</span><span>Camp B</span></div>
-            <div class="composition-grid"></div>
-            <div class="composition-choices" hidden></div>
-            <span class="composition-target">Mannequin de frappe<small>Invincible</small></span>
+            <div class="composition-field">
+                <div class="composition-camps"><span>Votre armée</span><span>Armée ennemie</span></div>
+                <div class="composition-grid">
+                    <div class="composition-choices" hidden></div>
+                    <span class="composition-target">Mannequin de frappe<small>Invincible</small></span>
+                </div>
+            </div>
         </main>
-        <footer><button class="composition-clear">Garder le Lord seul</button>
+        <footer>
             <span role="status"></span>
             <button class="composition-save">Enregistrer</button>
             <button class="composition-play">Lancer le combat</button>
@@ -125,9 +141,19 @@ function openComposition() {
     const get = selector => root.querySelector(selector);
     const list = get('.composition-army'), grid = get('.composition-grid'), choices = get('.composition-choices');
     const play = get('.composition-play'), save = get('.composition-save'), clear = get('.composition-clear');
-    const status = message => setDOMText(get('[role="status"]'), message);
+    const feedback = get('footer [role="status"]');
+    const status = message => setDOMText(feedback, message);
+    const remindCommander = () => showGamePopupMessage({
+        host: root, key: 'composition-commander', message: commanderMessage, duration: 2100, fadeMs: 300
+    });
     const picker = get('.formation-picker'), command = get('.composition-command');
     const crown = command.querySelector('.composition-crown');
+    const portrait = command.querySelector('.composition-commander');
+    const commanderName = command.querySelector('.composition-commander-name');
+    command.querySelector('.codex-portrait-pedestal').src = cachedResourceUrl('./media/assets/misc/entity-socle.png');
+    const battlefield = get('.composition-field');
+    battlefield.style.setProperty('--columns', medium.cols);
+    battlefield.style.setProperty('--allies', campWidth);
     const { draft, sync, close: closeList } = mountFormationPicker(picker, army, save, status, () => {
         dismissPicker();
         selected = null;
@@ -136,7 +162,7 @@ function openComposition() {
     const entries = new Map(), tiles = new Map();
     const byId = new Map(army.map(unit => [String(unit.id), unit]));
     let selected = null, activeCell = null, dragging = null, hover = null;
-    const hint = 'Cliquez sur une case du camp A pour changer son rôle.';
+    const hint = 'Cliquez sur une case de votre armée pour changer son rôle.';
     const name = unit => unit.nickname || unit.name;
     for (const unit of army) {
         const entry = createEntityCodex(unit, list, { composition: true });
@@ -159,18 +185,21 @@ function openComposition() {
             const cell = row + ':' + col;
             const tile = document.createElement('div');
             tile.className = 'composition-hex';
-            tile.style.left = (col + (row % 2) / 2) * 80 + 'px';
-            tile.style.top = row * 68 + 'px';
+            tile.style.left = `calc(${col + (row % 2) / 2} * var(--step-x))`;
+            tile.style.top = `calc(${row} * var(--step-y))`;
             if (col < campWidth) {
                 tile.dataset.cell = cell;
                 tile.setAttribute('role', 'button');
                 tile.tabIndex = 0;
                 tile.innerHTML = '<img class="composition-role" draggable="false" alt=""><img class="composition-unit" draggable="false" alt="" hidden>';
                 tiles.set(cell, tile);
-            } else if (col >= campWidth + Math.floor(medium.cols * .2)) {
+            } else {
                 tile.classList.add('enemy');
                 if (row === dummyCell.row && col === dummyCell.col) {
                     tile.classList.add('dummy');
+                    const target = get('.composition-target');
+                    target.style.left = tile.style.left;
+                    target.style.top = tile.style.top;
                     const sprite = document.createElement('img');
                     sprite.alt = 'Mannequin de frappe';
                     sprite.draggable = false;
@@ -191,10 +220,15 @@ function openComposition() {
         const occupants = compositionOccupants(draft, army);
         const count = Object.keys(draft.positions).length;
         setDOMText(get('aside h2 span'), count + ' / ' + army.length);
-        const lord = byId.get(String(draft.lordId));
-        play.disabled = clear.disabled = !lord;
+        const commander = byId.get(String(draft.lordId));
+        play.disabled = clear.disabled = !commander;
         crown.setAttribute('aria-pressed', String(selected === crown));
-        setDOMText(command.querySelector('strong'), lord ? 'Lord · ' + name(lord) : 'Aucun Lord');
+        setDOMText(commanderName, commander ? name(commander) : 'Aucun commandant');
+        if (commander && portrait.dataset.unit !== String(commander.id)) {
+            portrait.dataset.unit = commander.id;
+            portrait.src = cachedResourceUrl(commander.sprite || commander.portrait);
+            portrait.hidden = false;
+        }
         sync();
         for (const role of specialRoles) {
             setDOMText(get('[data-count="' + role + '"] b'), remaining(role) + ' / ' + roleLimit);
@@ -202,12 +236,12 @@ function openComposition() {
         for (const [unit, { entry, remove }] of entries) {
             const anchor = draft.positions[unit.id];
             entry.classList.toggle('placed', !!anchor);
-            entry.classList.toggle('commander', unit === lord);
+            entry.classList.toggle('commander', unit === commander);
             entry.setAttribute('aria-pressed', String(unit === selected));
             remove.hidden = !anchor;
-            remove.disabled = unit === lord;
-            remove.title = unit === lord ? 'Nommez un autre Lord avant de le retirer.' : 'Retirer ' + name(unit) + ' du terrain';
-            if (anchor) setDOMText(remove, coordinate(anchor) + (unit === lord ? '' : ' ×'));
+            remove.disabled = unit === commander;
+            remove.title = unit === commander ? commanderMessage : 'Retirer ' + name(unit) + ' du terrain';
+            if (anchor) setDOMText(remove, coordinate(anchor) + (unit === commander ? '' : ' ×'));
         }
         for (const [cell, tile] of tiles) {
             const role = draft.roles[cell] || 'gueux', unit = occupants.get(cell);
@@ -218,7 +252,7 @@ function openComposition() {
             }
             tile.classList.toggle('occupied', !!unit);
             tile.title = coordinate(cell) + ' · ' + labels[role] + (unit ? ' · ' + name(unit) : '')
-                + (unit && unit === lord ? ' · Lord' : '');
+                + (unit && unit === commander ? ' · Commandant' : '');
             tile.setAttribute('aria-label', tile.title);
             if (unit) tile.dataset.unit = unit.id;
             else delete tile.dataset.unit;
@@ -227,7 +261,7 @@ function openComposition() {
             sprite.hidden = !anchor;
             if (anchor) sprite.src = cachedResourceUrl(unit.sprite || unit.portrait);
             const badge = tile.querySelector('.composition-crown');
-            if (anchor && unit === lord) {
+            if (anchor && unit === commander) {
                 if (!badge) {
                     const mark = crown.cloneNode(false);
                     mark.removeAttribute('tabindex');
@@ -250,6 +284,7 @@ function openComposition() {
         activeCell = cell;
         const tile = tiles.get(cell);
         tile.classList.add('editing');
+        choices.classList.toggle('above', cell.startsWith((medium.rows - 1) + ':'));
         choices.style.left = tile.style.left;
         choices.style.top = tile.style.top;
         choices.replaceChildren();
@@ -280,7 +315,8 @@ function openComposition() {
         selected = null;
         if (unit.id === draft.lordId && cell == null
             || !draft.positions[unit.id] && tiles.get(cell)?.dataset.unit === String(draft.lordId)) {
-            status('Nommez un autre Lord avant de retirer le commandant.');
+            remindCommander();
+            status('Glissez la couronne sur une autre unité pour changer de commandant.');
         } else if (!moveUnit(draft, army, unit, cell)) status('Espace insuffisant pour cette entité.');
         else status(name(unit) + (cell ? ' · ' + coordinate(cell) : ' a quitté le terrain.'));
         refresh();
@@ -289,7 +325,7 @@ function openComposition() {
         dismissPicker();
         selected = null;
         if (appointLord(draft, army, unit)) status(name(unit) + ' commande cette formation.');
-        else status('Libérez de la place pour déployer le nouveau Lord.');
+        else status('Libérez de la place pour déployer le nouveau commandant.');
         refresh();
     }
     root.addEventListener('click', event => {
@@ -304,7 +340,7 @@ function openComposition() {
         if (event.target.closest('.composition-crown')) {
             dismissPicker();
             selected = selected === crown ? null : crown;
-            status(selected ? 'Choisissez le nouveau Lord sur le terrain ou dans la liste.' : hint);
+            status(selected ? 'Choisissez le nouveau commandant sur le terrain ou dans la liste.' : hint);
             refresh();
         } else if (selected === crown && (entry || tile)) {
             const unit = byId.get((entry || tile).dataset.unit);
@@ -353,7 +389,7 @@ function openComposition() {
         closeList();
         dragging = event.target.closest('.composition-crown') ? crown : byId.get(event.target.closest('[data-unit]')?.dataset.unit);
         if (!dragging) return event.preventDefault();
-        event.dataTransfer.setData('text/plain', dragging === crown ? 'lord' : String(dragging.id));
+        event.dataTransfer.setData('text/plain', dragging === crown ? 'commandant' : String(dragging.id));
         event.dataTransfer.effectAllowed = 'move';
     });
     root.addEventListener('dragover', event => {
@@ -386,7 +422,8 @@ function openComposition() {
         draft.positions = { [draft.lordId]: draft.positions[draft.lordId] };
         selected = null;
         refresh();
-        status('Seul le Lord reste déployé. Les cases sont revenues au rôle Gueux.');
+        status('Les autres unités sont en réserve. Les cases ont retrouvé le rôle Gueux.');
+        remindCommander();
     };
     function finishTrial(message) {
         stopPractice(root);
