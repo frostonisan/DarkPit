@@ -807,6 +807,15 @@ filter: drop-shadow(0 0 5px rgba(235, 237, 255, 0.30));}
   transform: scaleX(var(--tail-scale, 1));
   clip-path: var(--tail-clip, none);
 }
+/* Once fully extended, the two halves are contiguous on the sheet.
+   Paint one rectangle around the same anchor until impact or dispel. */
+.nature-flight.full-tail:not(.head-only) {
+  left: calc(50% - 120px);
+  width: 152px;
+  transform-origin: 120px 32px;
+  background-position-x: 0;
+}
+.nature-flight.full-tail::before { display: none; }
 .nature-impact {
   left: -38px;
   top: -38px;

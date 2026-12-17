@@ -9,7 +9,7 @@ import { gameStarted, isBattleFinished, getOrderSide } from './battleState.js';
 import { entites, removedEntities } from '../entities/battleRoster.js';
 import { captureAdminSession, restoreAdminSession } from "../storage/sessionStorage.js";
 
-import { persistentMediaMarkup, loadResource } from "../data/loaderList.js";
+import { persistentMediaMarkup, loadResource, restoreLevelProjectiles } from "../data/loaderList.js";
 
 // Combat visuals freeze and restore with the pause lifecycle.
 const held = new Map(), audioHeld = new Set();
@@ -117,8 +117,12 @@ function captureCombatVisuals() {
 
 async function restoreCombatVisuals(snapshot) {
   visualId = snapshot.sequence;
+  // A checkpoint stores original paths. Resolve the new document's sheet URLs
+  // before inserting the scene, including impacts from already removed attackers.
+  const bindSheets = await restoreLevelProjectiles(entites, snapshot.html);
+  for (const entry of snapshot.styles || []) if (entry.style) entry.style = bindSheets(entry.style);
   for (const node of document.querySelectorAll(ROOTS)) node.remove();
-  for (const html of snapshot.html) document.body.insertAdjacentHTML('beforeend', html);
+  for (const html of snapshot.html) document.body.insertAdjacentHTML('beforeend', bindSheets(html));
   const gifJobs = [];
   for (const node of document.querySelectorAll(`${ROOTS.replaceAll(', ', ' img, ')} img`)) {
     if (/\.gif(?:[?#]|$)/i.test(node.src)) gifJobs.push(loadResource(node.src).then(resource => { node.src = resource.url; }));

@@ -167,7 +167,7 @@ export function cachedResourceImage(source) {
   return source ? touchResource(source)?.value?.image || null : null;
 }
 
-export function loadResource(source, { timeout = 20000 } = {}) {
+export function loadResource(source, { timeout = 20000, makeBlob } = {}) {
   const key = resourceKey(source);
   if (resources.has(key)) return touchResource(key).promise;
   const entry = { lastUsed: Date.now() };
@@ -176,11 +176,15 @@ export function loadResource(source, { timeout = 20000 } = {}) {
   entry.promise = (async () => {
     let url;
     try {
-      const response = await fetch(key, { signal: controller.signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       // Preserve native frame delays and loop counts: one-shot VFX must finish,
       // while persistent effects keep the loop encoded in their source file.
-      const blob = await response.blob();
+      let blob;
+      if (makeBlob) blob = await makeBlob();
+      else {
+        const response = await fetch(key, { signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        blob = await response.blob();
+      }
       url = URL.createObjectURL(blob);
       const value = { key, blob, url, image: null };
       if (IMAGE_RESOURCE.test(key)) {
@@ -286,6 +290,26 @@ function projectileSheet(natures) {
   return `./media/assets/projectiles/nature-${key}.webp`;
 }
 
+// Only the failed sheets of this level, one at a time to bound scratch memory.
+// The ordinary cache still owns the URL, decoding, level pin and eviction.
+async function recoverProjectileSheets(errors) {
+  const remaining = [];
+  for (const error of errors) {
+    const key = error.resourceKey;
+    const id = key?.match(/\/media\/assets\/projectiles\/nature-([a-z-]+)\.webp$/)?.[1];
+    if (!id) { remaining.push(error); continue; }
+    try {
+      const { makeProjectileBlob } = await import('../rendering/projectileFallback.js');
+      await loadResource(key, { makeBlob: () => makeProjectileBlob(id) });
+      console.warn('[LevelLoader] Projectile reconstruit localement', error.message);
+    } catch (failure) {
+      console.warn('[LevelLoader] Reconstruction impossible', failure);
+      remaining.push(error);
+    }
+  }
+  return remaining;
+}
+
 // A manifest entry without a decoded image is pending or unavailable. Use
 // the built-in trail in that case, without retrying the same URL on every shot.
 export function projectileSheetUrl(natures) {
@@ -301,11 +325,28 @@ function collectProjectileResources(attack, sources) {
   if (remnant) sources.add(resourceKey(projectileSheet([remnant === 'piercing' ? 'piercingDamage' : 'physicalDamage'])));
 }
 
-export async function preloadPracticeProjectiles(army) {
-  const sources = new Set();
+function collectArmyProjectiles(army, sources) {
   for (const unit of army) {
     for (const attack of readAttackDefinitionsForEntity(unit, attackDetails)) collectProjectileResources(attack, sources);
   }
+  return sources;
+}
+
+export async function restoreLevelProjectiles(army, markup) {
+  const pattern = /https?:\/\/[^\s"'<>()]+\/media\/assets\/projectiles\/nature-[a-z-]+\.webp/g;
+  const prefix = resourceKey('.', resourceKey(projectileSheet([])));
+  const sources = collectArmyProjectiles(army, new Set());
+  for (const html of markup) {
+    for (const path of html.match(pattern) || []) if (path.startsWith(prefix)) sources.add(path);
+  }
+  for (const source of sources) levelResources.add(source);
+  const failures = await preloadResources(sources, { allowFailures: true });
+  if (failures.length) await recoverProjectileSheets(failures);
+  return html => html.replace(pattern, path => sources.has(path) ? cachedResourceUrl(path) : path);
+}
+
+export async function preloadPracticeProjectiles(army) {
+  const sources = collectArmyProjectiles(army, new Set());
   // At most eight sheets, owned by this practice frame until its removal.
   for (const source of sources) levelResources.add(source);
   const failures = await preloadResources(sources, { allowFailures: true, concurrency: 8 });
@@ -429,7 +470,7 @@ export async function prepareLevelResources(sources, options = {}) {
     slowest: requests.sort((a, b) => b.duration - a.duration).slice(0, 5)
       .map(entry => ({ source: entry.name, durationMs: Math.round(entry.duration), bytes: entry.transferSize })),
   });
-  return errors;
+  return retryOnly && errors.length ? recoverProjectileSheets(errors) : errors;
 }
 
 // Persist source URLs, not blob handles belonging to the old document.

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.7-dev — 17 décembre 2026
+## Version actuelle : 0.100.8-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,17 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Projectiles en combat sur la carte — 0.100.8-dev — 17 décembre 2026
+
+Dans les niveaux de la carte, si une image de projectile reste absente ou
+illisible après la seconde tentative, le jeu dessine une variante animée de
+la nature concernée. Les tirs partagent cette image et conservent leurs
+traînées et impacts. Le jeu recharge aussi les images nécessaires à la
+reprise d’un combat en pause après actualisation de la page. Le plateau
+reste aligné avec les effets quand le navigateur cadre le bouton de départ.
+Une fois la traînée déployée, le jeu affiche la pointe et la traînée
+ensemble dans un seul rectangle de l’image.
 
 ### Première salve dans la Prison — 0.100.7-dev — 17 décembre 2026
 

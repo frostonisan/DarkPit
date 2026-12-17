@@ -55,7 +55,9 @@ function paintNature(trail, dx, dy, elapsed, distance, curved) {
   // Reveal from the head, keeping the baked bend gentle even for very short shots.
   const length = Math.min(98, Math.max(2, distance - 16));
   if (trail.length === length) return;
+  if (length === 98 || trail.length === 98) trail.visual.classList.toggle('full-tail', length === 98);
   trail.length = length;
+  // Keep the reveal state identical when pause restores a fully extended shot.
   const span = curved ? Math.sqrt(98 * length) : 98;
   style.setProperty('--tail-scale', length / span);
   if (curved) style.setProperty('--tail-clip', length === 98 ? 'none' : `inset(0 0 0 ${98 - span}px)`);
