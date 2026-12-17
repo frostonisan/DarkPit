@@ -1062,6 +1062,24 @@ export function loadStageAnimation() {
     }, 1000);
 }
 
+function setClassicCameraMotion(grid, foreground) {
+    const movement = 'top 4s ease, transform 4s ease';
+    grid.style.transition = 'transform 4s ease';
+    grid.parentElement.style.transition = movement;
+    if (foreground) foreground.style.transition = movement;
+}
+
+export function restoreClassicCamera(grid) {
+    resetParallaxView({ force: true });
+    // Publier la pose à 50° sans interpoler depuis la projection de la caméra 2.
+    // Cette lecture n'a lieu qu'au retour en caméra classique.
+    void getComputedStyle(grid).transform;
+    setClassicCameraMotion(grid, grid.closest('#game-container')?.querySelector(':scope > .foreground'));
+    for (const actor of grid.querySelectorAll('.drag-box, .chest-container')) {
+        actor.style.transition = 'none';
+    }
+}
+
 function animateClassicStage() {
     document.querySelectorAll('.hud-ingame').forEach(element => {
         element.style.transition = 'transform 4s ease';
@@ -1077,21 +1095,16 @@ function animateClassicStage() {
     });
 
     const hexGrid = document.querySelector('#hexGrid');
-    if (hexGrid) {
-        hexGrid.style.transition = 'transform 4s ease';
-        setBoardIncline(hexGrid, 50);
-    }
-
     const backgroundBas = document.querySelector('.foreground');
+    setClassicCameraMotion(hexGrid, backgroundBas);
+    setBoardIncline(hexGrid, 50);
     if (backgroundBas) {
-        backgroundBas.style.transition = 'top 4s ease, transform 4s ease';
         backgroundBas.style.top = '75%';
         backgroundBas.style.transform = 'scale(1)';
     }
 
     const board = document.querySelector('.board');
     if (board) {
-        board.style.transition = 'top 4s ease, transform 4s ease';
         board.style.transform = 'scale(0.7)';
         board.style.top = '-8%';
     }

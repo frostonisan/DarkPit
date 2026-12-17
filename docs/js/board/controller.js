@@ -15,7 +15,7 @@ import { entites } from '../entities/battleRoster.js';
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { levelBiome } from "../biome/level.js";
 import {
-  LevelUi, getOrCreateGameContainer, syncDeepParallax, parallaxEffect, resetParallaxView,
+  LevelUi, getOrCreateGameContainer, syncDeepParallax, parallaxEffect, restoreClassicCamera,
 } from "../ui/display.js";
 import { clearBiomeEffects, handleMeteo, handleGroundFx } from '../biome/meteo.js';
 import { createSoundManager } from "../rendering/sound.js";
@@ -104,6 +104,8 @@ export function applyBiomeRealtime(biomeClass, options = {}) {
 
         clearBiomeEffects();
 
+        const previousForeground = !hasBoardCamera(hexGrid) && boardCameraMode(matchingBiome) === 1
+            ? gameContainer.querySelector(':scope > .foreground') : null;
         document.querySelectorAll(
             '.background, .deepBackground, .foreground'
         ).forEach(element => element.remove());
@@ -113,6 +115,12 @@ export function applyBiomeRealtime(biomeClass, options = {}) {
         applyBoardDecorLayout(scenario);
 
         generateDecor(gameContainer, null, null, scenario);
+        // Le nouveau premier plan reprend le cadrage et le rythme de la caméra classique.
+        const foreground = gameContainer.querySelector(':scope > .foreground');
+        if (previousForeground && foreground) {
+            const { top, transform, transformOrigin, transition } = previousForeground.style;
+            Object.assign(foreground.style, { top, transform, transformOrigin, transition });
+        }
     };
 
     if (shouldRebuild) {
@@ -260,10 +268,7 @@ function frameBoard(grid) {
     const wasProjected = hasBoardCamera(grid);
     configureBoardCamera(grid, matchingBiome);
     if (!hasBoardCamera(grid)) {
-        if (wasProjected) {
-            resetParallaxView({ force: true });
-            grid.parentElement.style.transition = 'top 2s ease, transform 2s ease';
-        }
+        if (wasProjected) restoreClassicCamera(grid);
         centerHexesOnGround(grid);
         applyHLimitFraming(grid);
         document.dispatchEvent(new Event('projectileTargetsMoved'));
@@ -294,10 +299,12 @@ export function addBackground(board) {
         const deepBackground = document.createElement('div');
         deepBackground.className = `deepBackground ${matchingBiome.classe}`;
         deepBackground.style.backgroundImage = `url('${cachedResourceUrl(deepBackgroundUrl.trim())}')`;
+        const isThrone = matchingBiome.classe === 'throne';
+        const usePillars = isThrone && boardCameraMode(matchingBiome) === 2;
         for (const index of [1, 2]) {
             const url = matchingBiome.decors?.[`element-${index}`];
             if (typeof url !== 'string' || !url.trim()) continue;
-            if (matchingBiome.classe === 'ruines' && boardCameraMode(matchingBiome) === 2) {
+            if (usePillars) {
                 const pillar = document.createElement('div');
                 pillar.className = `camera-pillar pillar-${index}`;
                 const texture = cachedResourceUrl(url.trim());
@@ -312,7 +319,7 @@ export function addBackground(board) {
             }
             const rock = document.createElement('img');
             rock.className = `deep-horizontal deep-horizontal-${index}`;
-            if (matchingBiome.classe === 'ruines') rock.classList.add('deep-vertical');
+            if (isThrone) rock.classList.add('deep-vertical');
             rock.alt = '';
             rock.draggable = false;
             rock.src = cachedResourceUrl(url.trim());

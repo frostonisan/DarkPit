@@ -87,10 +87,14 @@ try {
       };
       U.restoreParallaxViewAndControls();
       await new Promise(done => setTimeout(done, 10));
-      change('ruines', 'medium');
-      check(C.hasBoardCamera(grid), 'Default Ruins');
-      const city = root.querySelector('.deepBackground'), floor = grid.querySelector('.ground');
-      const rim = grid.querySelector('.borderGround'), pillar = city.querySelector('.pillar-front');
+      change('throne', 'medium');
+      check(C.hasBoardCamera(grid), 'Default Throne camera');
+      const city = root.querySelector('.deepBackground.throne.medium'), floor = grid.querySelector('.ground.throne');
+      const rim = grid.querySelector('.borderGround.throne');
+      check(city && floor && rim && city.querySelectorAll(':scope > .camera-pillar').length === 2, 'Missing Throne layers or pillars');
+      check(getComputedStyle(rim).backgroundSize === '25% 100%' && getComputedStyle(rim, '::before').content !== 'none',
+        'Stretched Throne ledge or missing carpet edge');
+      const pillar = city.querySelector('.pillar-front');
       const box = rect(city);
       for (const y of [560, 680, 800, 1020]) {
         C.moveBoardCamera(grid, y - Number(grid.dataset.cameraHeight));
@@ -140,8 +144,9 @@ try {
       C.moveBoardCamera(grid, 2000);
       U.LevelUi();
       check(Number(grid.dataset.cameraHeight) === high, 'UI reconstruction reset camera');
-      for (const id of ['ruines', 'magma']) {
+      for (const id of ['throne', 'magma']) {
         change(id, 'small');
+        if (id === 'throne') check(root.querySelector('.deepBackground.throne.small'), 'Small Throne panorama');
         for (const [count, total] of [[10, 50], [20, 78], [40, 105], [80, 525]]) {
           B.setupBoard(count);
           frame(total, id + ' ' + count);
@@ -161,8 +166,32 @@ try {
       check(C.hasBoardCamera(grid), 'Restore automatic selection');
       change('prison', 'medium');
       check(!C.hasBoardCamera(grid) && !root.style.getPropertyValue('--board-projection'), 'Stale camera');
+      const classicAngle = () => {
+        const m = new DOMMatrixReadOnly(getComputedStyle(grid).transform);
+        return Math.atan2(m.m23, m.m22) * 180 / Math.PI;
+      };
+      check(Math.abs(classicAngle() - 50) < .01, 'Classic camera interpolated from the projected view');
+      check(!grid.getAnimations().some(a => a.transitionProperty === 'transform'), 'Unrequested camera travel');
+      const foreground = () => document.querySelector('#game-container > .foreground');
+      const classicMotion = element => {
+        const style = getComputedStyle(element);
+        return style.transitionDuration.split(', ').every(t => t === '4s') &&
+          style.transitionTimingFunction.split(', ').every(e => e === 'ease');
+      };
+      check(classicMotion(grid) && classicMotion(grid.parentElement) && classicMotion(foreground()),
+        'Lost classic transitions after switching cameras');
       wheel(-120);
       check(grid.style.transform.includes('rotateX(49deg)'), 'Classic control lost or duplicated');
+      check(Math.abs(classicAngle() - 50) < .01, 'Classic wheel jumped to its destination');
+      await settle(() => classicAngle() < 49.99);
+      check(classicAngle() > 49, 'Missing intermediate classic angle');
+      const angleBeforeReversal = classicAngle();
+      wheel(120);
+      check(Math.abs(classicAngle() - angleBeforeReversal) < .01, 'Classic reversal jumped');
+      await settle(() => Math.abs(classicAngle() - 50) < .01);
+      change('desert');
+      check(foreground().style.top === '75%' && classicMotion(foreground()), 'New foreground lost its motion');
+      change('prison');
       const prison = levelBiome.find(b => b.classe === 'prison');
       prison.camera = 2;
       change('prison');
@@ -170,7 +199,7 @@ try {
       frame(78, 'forced');
       check(!root.querySelector('.deepBackground') && getComputedStyle(document.querySelector('.foreground')).opacity === '0', 'Forced flat biome');
       delete prison.camera;
-      change('ruines');
+      change('throne');
       U.cinematicView();
       check(C.isBoardCameraOffset(grid), 'Missing cinematic');
       U.restoreParallaxViewAndControls();

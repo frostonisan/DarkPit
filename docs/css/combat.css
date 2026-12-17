@@ -365,16 +365,16 @@ background-position: center;
   transform: translateX(-50%);}
 
 /* Au redimensionnement, le fond et le tapis doivent suivre la grille sans retard. */
-.background.ruines, .ground.ruines { transition-property: filter, opacity; }
+.background.throne, .ground.throne { transition-property: filter, opacity; }
 
 /* Cadrer les marches au départ du tapis pour chaque format de plateau. */
-.background.ruines {
+.background.throne {
   width: 270%;
   background-position-y: calc(100% + 126px);
 }
-.background.ruines.small { margin-left: -330px; }
-.background.ruines.medium { background-position-y: calc(100% + 66px); }
-.background.ruines.large {
+.background.throne.small { margin-left: -330px; }
+.background.throne.medium { background-position-y: calc(100% + 66px); }
+.background.throne.large {
   width: 330%;
   margin-left: 180px;
   background-position-y: calc(100% + 160px);
@@ -412,37 +412,39 @@ background-position: center;
 .deep-horizontal-2 { margin-left: -1200px; }
 
 /* Le plateau et sa tranche partagent l'arête située après la dernière case. */
-.background.ruines + #hexGrid {
-  --ruins-edge: calc(var(--last-row-top, 0px) + var(--h) + 10px);
+.background.throne + #hexGrid {
+  --throne-edge: calc(var(--last-row-top, 0px) + var(--h) + 10px);
   scale: 0.75;
 }
 
-.background.ruines.large + #hexGrid {
+.background.throne.large + #hexGrid {
   scale: 0.7;
 }
 
-.ground.ruines {
+.ground.throne {
   top: -42px;
   margin: 0;
-  height: calc(var(--ruins-edge) + 42px);
+  height: calc(var(--throne-edge) + 42px);
   background-size: auto min(100%, 920px);
   mask-image: linear-gradient(transparent, black 80px);
 }
 
-.borderGround.ruines {
+.borderGround.throne {
   position: absolute;
   left: 50%;
-  top: calc(var(--ruins-edge) - 1px);
   width: 5000px;
-  height: 132px;
-  transform-origin: center top;
-  transform: translateX(-50%) rotateX(-58deg);
-  background-position: center -15px;
-  background-repeat: repeat-x;
   mask-image: none;
   pointer-events: none;
+  background-repeat: repeat-x;
+  height: 250px;
+  top: calc(var(--throne-edge) - 1px);
+  transform-origin: center top;
+  transform: translateX(-40%) rotateX(-66deg);
 }
-
+.deepBackground.throne {
+  background-size: 66% auto;
+  background-position: center bottom;
+}
 .ground.magma.large{top:65px;}
 .ground.magma{top:30px;}
 /* BORDER GROUND */
@@ -602,16 +604,18 @@ top: -180%;}
   background-position: center top;
   transform: var(--board-surface) translate3d(-2070px, var(--ledge), 0) rotateX(-90deg);
 }
-.board-global[data-camera="2"] #hexGrid > .borderGround.ruines {
+.board-global[data-camera="2"] #hexGrid > .borderGround.throne {
+  height: 240px;
   background-size: 25% 100%;
 }
-.board-global[data-camera="2"] #hexGrid > .borderGround.ruines::before {
+.board-global[data-camera="2"] #hexGrid > .borderGround.throne::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 46px;
+  height: 44px;
   background: #35171a center top / 25% 147px repeat-x;
   background-image: inherit;
+  mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
 }
 .board-global[data-camera="2"] #hexGrid > .underground {
   height: 1400px;

@@ -334,7 +334,8 @@ export function determineAndGenerateButtons() {
         { biome: "prison", totalpoints: 15, moyennepower: 3, maxutilisation: 3, variation: 10, difficulte: 1, lord: 0, levelName: "La Prison", position: { top: "50%", left: "26%" }, type: "randomized" },
         { biome: "prison", totalpoints: 5, moyennepower: 5, maxutilisation: 3, variation: 1, difficulte: 0, lord: 0, levelName: "Admin", position: { top: "20%", left: "56%" }, type: "randomized" },
         { biome: "desert", totalpoints: 40, moyennepower: 7, maxutilisation: 2, variation: 20, difficulte: 0, lord: 2, levelName: "Le Désert", position: { top: "80%", left: "61%" }, type: "randomized", surpriseAttack: "sideA" },
-        { biome: "glacier", totalpoints: 60, moyennepower: 15, maxutilisation: 1, variation: 25, difficulte: 5, lord: 1, levelName: "Le Glacier", position: { top: "14%", right: "73%" }, type: "randomized", reward: "chest", surpriseAttack: "sideB" }
+        { biome: "glacier", totalpoints: 60, moyennepower: 15, maxutilisation: 1, variation: 25, difficulte: 5, lord: 1, levelName: "Le Glacier", position: { top: "14%", right: "73%" }, type: "randomized", reward: "chest", surpriseAttack: "sideB" },
+		{ biome: "throne", totalpoints: 30, moyennepower: 2, maxutilisation: 8, variation: 2, difficulte: 5, lord: 0, levelName: "Le Trône", position: { top: "5%", left: "44%"  }, type: "randomized", permanentReward: true },
     ];
 
     const AdminStagesData = [

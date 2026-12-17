@@ -4,7 +4,7 @@ import { resolve, relative } from 'node:path';
 import { chromium } from 'playwright';
 
 const root = resolve('docs');
-const output = resolve('outputs/ruins-perspective');
+const output = resolve('outputs/throne-perspective');
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ channel: process.env.VERIFY_BROWSER || 'chrome', headless: true });
 try {
@@ -34,7 +34,7 @@ try {
       game.innerHTML = '<div id="game-container"><div class="Game-UI"></div><div class="Game-helper"></div></div>';
       game.style.opacity = '1';
       V.layoutGameShell();
-      document.dispatchEvent(new CustomEvent('biomeUpdated', { detail: 'ruines' }));
+      document.dispatchEvent(new CustomEvent('biomeUpdated', { detail: 'throne' }));
       B.StageLoading();
       U.restoreParallaxViewAndControls();
       await new Promise(done => setTimeout(done, 0));
@@ -44,13 +44,13 @@ try {
       const nextFrame = () => new Promise(requestAnimationFrame);
       const wheel = deltaY => grid.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true }));
       const check = (condition, label) => { if (!condition) throw Error(label); };
-      const ruins = levelBiome.find(biome => biome.classe === 'ruines');
+      const throne = levelBiome.find(biome => biome.classe === 'throne');
       // L'option explicite garde le comportement historique, même avec panorama.
-      ruins.camera = 1;
-      B.applyBiomeRealtime('ruines', { size: 'medium' });
-      const cityImage = resourceKey(ruins.deepBackground);
-      const rockImage = resourceKey(ruins.decors['element-1']);
-      check(rockImage === resourceKey(ruins.decors['element-2']), 'Ruins should share the same PNG');
+      throne.camera = 1;
+      B.applyBiomeRealtime('throne', { size: 'medium' });
+      const cityImage = resourceKey(throne.deepBackground);
+      const rockImage = resourceKey(throne.decors['element-1']);
+      check(rockImage === resourceKey(throne.decors['element-2']), 'Throne should share the same PNG');
       const assertFixedView = nodes => {
         const initial = nodes.map(rect);
         return label => nodes.forEach((node, i) => {
@@ -78,17 +78,17 @@ try {
             'Expected rocks to follow 10% of ground travel at ' + label + ' (ground ' + travel + ', rocks ' + a + ', ' + b + ')');
         };
       };
-      check(collectLevelResources({ biome: 'ruines' }).has(cityImage), 'Missing deepBackground preload');
+      check(collectLevelResources({ biome: 'throne' }).has(cityImage), 'Missing deepBackground preload');
       check(!collectLevelResources({ biome: 'prison' }).has(cityImage), 'Unexpected deepBackground preload');
-      check(collectLevelResources({ biome: 'ruines' }).has(rockImage), 'Missing mountain preload');
+      check(collectLevelResources({ biome: 'throne' }).has(rockImage), 'Missing mountain preload');
       check(!collectLevelResources({ biome: 'prison' }).has(rockImage), 'Unexpected mountain preload');
       for (const count of [10, 20, 40, 80]) {
         B.setupBoard(count);
-        const floor = grid.querySelector('.ground.ruines');
-        const edge = grid.querySelector('.borderGround.ruines');
-        const city = game.querySelector('.board-global > .deepBackground');
+        const floor = grid.querySelector('.ground.throne');
+        const edge = grid.querySelector('.borderGround.throne');
+        const city = game.querySelector('.board-global > .deepBackground.throne');
         const last = [...grid.querySelectorAll('.hex')].at(-1);
-        check(floor && edge && city && last, 'Missing Ruins layers or cells');
+        check(floor && edge && city && last, 'Missing Throne layers or cells');
         const right = city.querySelector(':scope > .deep-horizontal-1');
         const left = city.querySelector(':scope > .deep-horizontal-2');
         check(left && right && game.querySelectorAll('.deep-horizontal').length === 2, 'Expected two mountains');
@@ -101,7 +101,7 @@ try {
           check(rock.naturalWidth > rock.naturalHeight && getComputedStyle(rock).pointerEvents === 'none',
             'Mountains should be horizontal and leave the board interactive');
         }
-        check(!grid.querySelector('.underground.ruines'), 'Duplicate city on the tilted grid');
+        check(!grid.querySelector('.underground.throne'), 'Duplicate city on the tilted grid');
         check(edge.offsetTop >= last.offsetTop + last.offsetHeight, 'Last row extends past the cliff');
         U.resetParallaxView({ force: true });
         await nextFrame();
@@ -133,28 +133,28 @@ try {
         checkView('reset');
       }
       B.applyBiomeRealtime('prison', { size: 'medium' });
-      check(!game.querySelector('.ruines, .deepBackground, .deep-horizontal'), 'Stale Ruins after resize');
-      B.applyBiomeRealtime('ruines');
+      check(!game.querySelector('.throne, .deepBackground, .deep-horizontal'), 'Stale Throne after resize');
+      B.applyBiomeRealtime('throne');
       B.applyBiomeRealtime('prison');
-      check(!game.querySelector('.ruines, .deepBackground, .deep-horizontal'), 'Stale Ruins without resize');
+      check(!game.querySelector('.throne, .deepBackground, .deep-horizontal'), 'Stale Throne without resize');
       const prison = levelBiome.find(biome => biome.classe === 'prison');
       try {
         prison.camera = 1;
-        prison.deepBackground = ruins.deepBackground;
-        prison.decors = { 'element-2': ruins.decors['element-2'] };
+        prison.deepBackground = throne.deepBackground;
+        prison.decors = { 'element-2': throne.decors['element-2'] };
         B.applyBiomeRealtime('prison');
         check(game.querySelector('.deepBackground > .deep-horizontal-2') && !game.querySelector('.deep-horizontal-1'),
           'Second slot should work independently');
-        check(game.querySelector('.board-global > .deepBackground')?.offsetWidth > 0,
-          'The optional layer must work outside the Ruins');
+        check(game.querySelector('.board-global > .deepBackground.prison')?.offsetWidth > 0,
+          'The optional layer must work outside the Throne');
         const fixed = assertFixedView([game.querySelector('.deepBackground > .deep-horizontal-2')]);
         wheel(1);
         await nextFrame();
-        fixed('change of incline outside the Ruins');
+        fixed('change of incline outside the Throne');
         U.resetParallaxView({ force: true });
         for (const empty of ['', '   ', null, undefined]) {
-          prison.decors = { 'element-1': ruins.decors['element-1'], 'element-2': empty };
-          prison.deepBackground = ruins.deepBackground;
+          prison.decors = { 'element-1': throne.decors['element-1'], 'element-2': empty };
+          prison.deepBackground = throne.deepBackground;
           B.applyBiomeRealtime('prison');
           check(game.querySelector('.deepBackground > .deep-horizontal-1') && !game.querySelector('.deep-horizontal-2'),
             'Empty second slot should leave only the first rock');
@@ -168,14 +168,14 @@ try {
         delete prison.decors;
         delete prison.deepBackground;
       }
-      B.applyBiomeRealtime('ruines', { size: 'large' });
+      B.applyBiomeRealtime('throne', { size: 'large' });
       check(game.querySelectorAll('.deepBackground').length === 1, 'Duplicate panorama');
-      const pair = [...game.querySelectorAll('.deepBackground.large > .deep-horizontal')];
+      const pair = [...game.querySelectorAll('.deepBackground.throne.large > .deep-horizontal')];
       check(pair.length === 2, 'Missing or duplicate mountain after returning');
       await Promise.all(pair.map(rock => rock.decode()));
       await nextFrame();
-      const checkCinematic = trackRocks(pair[0].parentElement, pair, grid.querySelector('.ground.ruines'));
-      const layers = game.querySelectorAll('.background.ruines, .deepBackground, .ground.ruines, .borderGround.ruines');
+      const checkCinematic = trackRocks(pair[0].parentElement, pair, grid.querySelector('.ground.throne'));
+      const layers = game.querySelectorAll('.background.throne, .deepBackground, .ground.throne, .borderGround.throne');
       await Promise.all([...layers].map(layer => {
         const image = new Image();
         image.src = getComputedStyle(layer).backgroundImage.match(/url\("([^"]+)"\)/)[1];
@@ -192,7 +192,7 @@ try {
     await page.screenshot({ path: resolve(output, mobile ? 'portrait.png' : 'desktop.png') });
     await page.close();
   }
-  console.log('Ruins: both rocks follow 10% of ground travel, fixed city, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
+  console.log('Throne: both rocks follow 10% of ground travel, fixed city, 10°–75°, four board sizes, camera reset and biome changes on desktop and portrait.');
 } finally {
   await browser.close();
 }

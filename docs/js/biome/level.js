@@ -64,17 +64,17 @@ export const levelBiome = [
 	meteo: "magma-smoke",
 	sound:"./media/sound/ambiant/artic.mp3"
    },{
-    name: 'Ruines',
-    classe: 'ruines',
+    name: 'Trône',
+    classe: 'throne',
     serial: 12,
-    ground: "./media/decors/ruines/ground.jpg",
-    background: "./media/decors/ruines/background.jpg",
-    deepBackground: "./media/decors/ruines/underground.jpg",
+    ground: "./media/decors/throne/ground.jpg",
+    background: "./media/decors/throne/background.jpg",
+    deepBackground: "./media/decors/throne/underground.jpg",
     decors: {
-      "element-1": "./media/decors/ruines/socle.png",
-      "element-2": "./media/decors/ruines/socle.png"
+      "element-1": "./media/decors/throne/socle.png",
+      "element-2": "./media/decors/throne/socle.png"
     },
-    borderGround: "./media/decors/ruines/borderGround.png",
+    borderGround: "./media/decors/throne/borderGround.png",
     sound: "./media/sound/ambiant/artic.mp3"
   }
 ];

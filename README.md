@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.9-dev — 17 décembre 2026
+## Version actuelle : 0.100.9.2-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,17 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Caméra classique et décor du Trône — 0.100.9.2-dev — 17 décembre 2026
+
+Au retour en caméra 1, la molette retrouve sa transition progressive de quatre
+secondes et son pas d’un degré. Le premier plan suit le mouvement du plateau
+après un changement de décor.
+
+Le Trône remplace les Ruines. Le fond, le tapis, la corniche et le panorama
+utilisent la classe `throne` et les images de `docs/media/decors/throne/`.
+La caméra 2 affiche les deux piliers sous la corniche. La caméra classique
+conserve la parallaxe des deux appuis.
 
 ### Camp d’entraînement Homecamp — 0.100.9-dev — 17 décembre 2026
 
@@ -127,7 +138,7 @@ du combat pour retrouver leur pose à la reprise.
 ### Classe du décor sur le panorama — 0.100.2.1-dev — 17 décembre 2026
 
 Le panorama `deepBackground` reçoit la classe du biome en plus de celle de la
-taille du plateau. Dans les Ruines, le petit plateau utilise `.deepBackground.ruines.small`.
+taille du plateau. Le petit plateau du Trône utilise `.deepBackground.throne.small`.
 
 ### Mannequins d’entraînement — 0.100.2-dev — 17 décembre 2026
 
@@ -235,7 +246,7 @@ aux classes `deep-horizontal-1` et `deep-horizontal-2` dans `deepBackground`.
 Sous la corniche des Ruines, la montagne suit le bord du plateau et laisse
 apparaître la ville lointaine entre les piliers. Son cadrage s’adapte à la taille
 du terrain et à l’inclinaison de la caméra. Dans `levelBiome`, le champ facultatif
-`decors.element` indique l’image du socle (`./media/decors/ruines/socle.png`).
+`decors.element` indique l’image du socle (aujourd’hui `./media/decors/throne/socle.png`).
 Si ce champ est vide ou absent, le jeu ne crée aucun socle.
 
 ### Formations et commandant — 0.99.0-dev — 15 décembre 2026
@@ -296,7 +307,7 @@ les indicateurs de combat. Le combat continue. Le bouton OFF reste visible
 
 Dans les Ruines, la ville souterraine reste droite quand la caméra s’incline.
 La corniche suit le bord du tapis après la dernière rangée de cases. Les quatre
-images du décor sont regroupées dans `docs/media/decors/ruines/`.
+images du décor sont aujourd’hui regroupées dans `docs/media/decors/throne/`.
 
 ### Orientation en combat — 0.97.5-dev — 14 décembre 2026
 
