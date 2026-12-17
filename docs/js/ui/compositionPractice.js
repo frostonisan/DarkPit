@@ -4,6 +4,7 @@ import { beginAdminSession } from '../storage/sessionStorage.js';
 import { createFormation, dummyLimit, trainingSlot } from '../board/composition.js';
 import { formatStatNumber } from '../data/helpers.js';
 import { setDisplayText } from '../rendering/displayBatch.js';
+import { getBoardGeometry } from '../rendering/boardAdapter.js';
 
 document.addEventListener('beginPractice', async event => {
     try {
@@ -103,6 +104,26 @@ function separateDamageTotals(counters) {
         placed.push({ x, y, halfWidth });
         if (y < rect.top) node.style.translate = `0 ${100 * (y - rect.top) / rect.height}%`;
     }
+    return Math.min(...placed.map(counter => counter.y));
+}
+
+// Rapprocher les deux territoires dans la vue uniquement. Les cellules de
+// rôle libres et toutes les parties d'une grande unité délimitent le front.
+function closePracticeGap(grid) {
+    const { cells, points } = getBoardGeometry(grid);
+    const step = points.get(cells[1]).x - points.get(cells[0]).x;
+    let allies = -Infinity, enemies = Infinity;
+    for (const cell of cells) {
+        if (!cell.classList.contains('occupied') && cell.dataset.role === 'neutre') continue;
+        const { x } = points.get(cell);
+        if (cell.classList.contains('SideA')) allies = Math.max(allies, x);
+        if (cell.classList.contains('SideB')) enemies = Math.min(enemies, x);
+    }
+    // Garder au moins une colonne libre entre les fronts, sans écarter un duel déjà rapproché.
+    const advance = Math.floor((enemies - allies) / step) - 2;
+    if (advance > 0 && Number.isFinite(advance)) {
+        grid.style.setProperty('--practice-advance', (advance * step / 2) + 'px');
+    }
 }
 
 // Une seule mesure au lancement, après la projection normale du niveau.
@@ -110,6 +131,8 @@ function separateDamageTotals(counters) {
 function framePractice(viewport) {
     const grid = document.getElementById('hexGrid');
     const scene = grid.closest('.board-global');
+    const small = scene.querySelector('.background.small');
+    if (small) closePracticeGap(grid);
     const counters = [];
     const bounds = [];
     for (const node of grid.querySelectorAll(':scope > .hex.occupied, .sprite-canvas, .hud-ingame, .practice-damage')) {
@@ -123,22 +146,25 @@ function framePractice(viewport) {
     const gridWidth = grid.offsetWidth;
     if (!gridWidth || !gridRect.width) return;
     const left = Math.min(...bounds.map(rect => rect.left));
-    const top = Math.min(...bounds.map(rect => rect.top));
+    const top = Math.min(...bounds.map(rect => rect.top), separateDamageTotals(counters));
     const right = Math.max(...bounds.map(rect => rect.right));
     const bottom = Math.max(...bounds.map(rect => rect.bottom));
     const { width, height } = viewport.effectViewport();
     const frame = viewport.screenEffectRect(gridRect);
     const units = viewport.screenEffectRect(new DOMRect(left, top, right - left, bottom - top));
     const margin = 52;
-    const minHorizon = height * 0.18;
+    // L'iframe peut montrer du décor au-dessus du cadre logique du jeu.
+    const visibleTop = small ? viewport.screenEffectRect(new DOMRect(0, 0, innerWidth, innerHeight)).top : 0;
+    const minHorizon = height * (small ? 0.17 : 0.18);
     const depth = units.bottom - frame.top;
-    // Garder le zoom du niveau, sauf si l'écartement ou le dernier rang impose du recul.
-    const zoom = Math.min(1, (width - 2 * margin) / units.width, (height - margin - minHorizon) / depth);
+    // Au premier rang, une grande créature et son compteur peuvent dépasser l’horizon.
+    const zoom = Math.min(1, (width - 2 * margin) / units.width, (height - margin - minHorizon) / depth,
+        small ? (height - visibleTop - 2 * margin) / units.height : 1);
     // La grille se projette autour de son centre horizontal, à la jonction du mur et du sol.
     const pivot = frame.left + frame.width / 2;
     const center = pivot + zoom * ((units.left + units.right) / 2 - pivot);
-    const lift = Math.min(0, height - margin - frame.top - zoom * depth);
-    separateDamageTotals(counters);
+    const headroom = small ? margin - frame.top - zoom * (units.top - frame.top) : 0;
+    const lift = Math.min(Math.max(0, headroom), height - margin - frame.top - zoom * depth);
     grid.style.scale = String(zoom);
     grid.style.translate = `${(width / 2 - center) * gridWidth / frame.width}px 0px`;
     if (lift) scene.style.translate = `0px ${lift}px`;

@@ -71,8 +71,15 @@ async function checkPracticeDecor(page, count, size) {
     };
     const sprites = [...grid.querySelectorAll('.sprite-canvas')];
     const dummy = grid.querySelector('.training-dummy.sprite-canvas');
+    const shifts = side => [...new Set([...grid.querySelectorAll('.' + side)]
+      .map(hex => parseFloat(getComputedStyle(hex).translate) || 0))];
+    const step = parseFloat(cells[1].style.left) - parseFloat(cells[0].style.left);
+    const a = shifts('SideA'), b = shifts('SideB');
     return {
       count: entites.length,
+      rigid: a.length === 1 && b.length === 1 && a[0] >= 0 && a[0] === -b[0],
+      closerBy: (a[0] - b[0]) / step,
+      sceneScale: getComputedStyle(grid.closest('.board-global')).scale,
       instant: [...document.querySelectorAll('.board-global, .board, .background, .ground, .foreground, #hexGrid')]
         .every(node => getComputedStyle(node).transitionDuration === '0s' && !node.getAnimations().length),
       sizes: layers.map(selector => [...document.querySelector(selector).classList]
@@ -81,14 +88,17 @@ async function checkPracticeDecor(page, count, size) {
         && scene.top === scenario.boardGlobalTop && background.backgroundSize.replace(/ auto$/, '') === scenario.backgroundSize
         && background.top === scenario.backgroundTop,
       cells: cells.length, sprites: sprites.length,
-      visible: [...grid.querySelectorAll('.hex.occupied, .sprite-canvas, .hud-ingame')].every(visible),
+      visible: [...grid.querySelectorAll('.hex.occupied, .sprite-canvas, .hud-ingame, .practice-damage')].every(visible),
       zoom: Number(getComputedStyle(grid).scale),
       dummyHeight: dummy.getBoundingClientRect().height / innerWidth
     };
   });
-  const { zoom, dummyHeight, ...board } = result;
+  const { zoom, dummyHeight, closerBy, rigid, sceneScale, ...board } = result;
+  assert.ok(rigid, 'Chaque camp conserve tous ses écarts et ses diagonales');
+  assert.equal(sceneScale, size === 'small' ? '1.5' : 'none');
+  if (size !== 'small') assert.equal(closerBy, 0);
   assert.deepEqual(board, { count, instant:true, sizes: Array(4).fill(size), layout:true, cells:78, sprites:count, visible:true });
-  return { zoom, dummyHeight };
+  return { zoom, dummyHeight, closerBy };
 }
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
@@ -336,7 +346,7 @@ try {
   await page.screenshot({path:resolve(output, 'trial.png')});
   const practice = page.frames().find(f => f.url() === 'about:srcdoc');
   assert.ok(practice);
-  await checkPracticeDecor(page, 9, 'small');
+  assert.equal((await checkPracticeDecor(page, 9, 'small')).closerBy, 0, 'Les fronts en J et K se touchent déjà');
   assert.ok(await practice.locator('.background.prison').isVisible());
   assert.ok(await practice.locator('.foreground.prison').isVisible());
   assert.equal(await practice.locator('#hexGrid .SideA').count(), 60);
@@ -550,10 +560,22 @@ try {
     return framing;
   }
   const closeUp = await checkDuel('duel');
-  assert.equal(closeUp.zoom, 1, 'Une grille presque vide doit conserver le zoom naturel du niveau.');
+  assert.equal(closeUp.zoom, 1, 'Le duel doit bénéficier du plein zoom du petit terrain.');
+  assert.ok(closeUp.closerBy > 0);
+  // An empty role at H3 limits the advance even with no fighter on the front line.
+  await duel.locator('[data-cell="2:7"]').click();
+  await duel.locator('.composition-choices [data-role="tank"]').click();
+  const guarded = await checkDuel('duel-h3');
+  assert.equal(guarded.closerBy, 1);
+  assert.equal(await duel.locator('[data-cell="2:7"]').getAttribute('data-role'), 'tank');
+  await duel.locator('.composition-clear').click();
+  await duel.locator('.composition-hex[data-unit]').dragTo(duel.locator('[data-cell="0:0"]'));
+  await duel.locator('[data-enemy="L3"]').dragTo(duel.locator('[data-enemy="M1"]'));
+  await checkDuel('duel-a1-m1');
   await duel.locator('.composition-hex[data-unit]').dragTo(duel.locator('[data-cell="5:0"]'));
-  await duel.locator('[data-enemy="L3"]').dragTo(duel.locator('[data-enemy="M6"]'));
+  await duel.locator('[data-enemy="M1"]').dragTo(duel.locator('[data-enemy="M6"]'));
   const wide = await checkDuel('duel-a6-m6');
+  assert.ok(wide.closerBy > closeUp.closerBy);
   assert.ok(wide.zoom < closeUp.zoom, 'Le cadrage doit reculer pour deux entités en A6 et M6.');
   await duel.keyboard.press('Escape');
   const drawings = await duel.evaluate(async () => {
