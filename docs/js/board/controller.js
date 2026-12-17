@@ -298,7 +298,7 @@ export function addBackground(board) {
     const deepBackgroundUrl = matchingBiome.deepBackground;
     if (typeof deepBackgroundUrl === 'string' && deepBackgroundUrl.trim()) {
         const deepBackground = document.createElement('div');
-        deepBackground.className = 'deepBackground';
+        deepBackground.className = `deepBackground ${matchingBiome.classe}`;
         deepBackground.style.backgroundImage = `url('${cachedResourceUrl(deepBackgroundUrl.trim())}')`;
         for (const index of [1, 2]) {
             const url = matchingBiome.decors?.[`element-${index}`];
