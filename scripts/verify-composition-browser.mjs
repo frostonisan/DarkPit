@@ -323,9 +323,29 @@ try {
   await enemy('K3').hover();
   await page.screenshot({path:resolve(output, 'armee.png')});
   const projectiles = page.getByRole('button', { name: 'Voir les 8 projectiles' });
+  // Hold back one sheet while the units and other seven textures load.
+  const slowSheet = '**/projectiles/nature-red.webp';
+  const gate = Promise.withResolvers();
+  await page.route(slowSheet, async route => {
+    await gate.promise;
+    await route.continue();
+  }, { times: 1 });
+  const requested = page.waitForRequest(slowSheet);
   await projectiles.click();
-  await menu.locator('iframe.ready').waitFor();
+  await requested;
   const demonstration = page.frames().find(frame => frame.url() === 'about:srcdoc');
+  try {
+    await demonstration.waitForFunction(() =>
+      performance.getEntriesByType('resource').filter(entry => entry.name.includes('/projectiles/nature-')).length === 7
+      && document.querySelectorAll('.sprite-canvas').length >= 9);
+    assert.equal(await menu.locator('iframe.ready').count(), 0);
+    assert.match(await notice.textContent(), /Chargement des 8 projectiles/);
+    assert.equal(await demonstration.locator('.projectile-parent').count(), 0);
+  } finally { gate.resolve(); }
+  await menu.locator('iframe.ready').waitFor();
+  assert.equal(await demonstration.evaluate(() =>
+    performance.getEntriesByType('resource').filter(entry => entry.name.includes('/projectiles/nature-')).length), 8);
+  assert.equal(await notice.locator('small').textContent(), '');
   await demonstration.waitForFunction(() => {
     const sheets = new Set();
     for (const shot of document.querySelectorAll('.projectile-parent .nature-flight')) {
@@ -722,6 +742,8 @@ try {
       return style.backgroundImage !== 'none' && Number(style.opacity) > 0 && trail.getBoundingClientRect().width > 0;
     })), null, { timeout: 15000 });
   assert.equal(await offline.locator('.nature-flight').count(), 0);
+  assert.match(await mobile.locator('#composition-menu footer [role=status]').textContent(),
+    /8 images indisponibles · Tirs simplifiés/);
   assert.ok(await offline.locator('.projectile-parent > .projectile').evaluateAll(heads =>
     heads.length > 0 && heads.every(head => getComputedStyle(head).backgroundImage.startsWith('url("data:image/png'))),
   'Every missing sheet has a visible cached core, including physical shots');

@@ -74,9 +74,9 @@ function practiceFrame(trial, ready, failed) {
         <div id="game-container"><div class="Game-UI"></div><div class="Game-helper"></div></div>
         </div></div></body></html>`;
     // Reveal the scene only once the final camera and entity positions are set.
-    frame.addEventListener('practiceReady', () => {
+    frame.addEventListener('practiceReady', ({ detail }) => {
         frame.classList.add('ready');
-        ready();
+        ready(detail.missingSheets);
     }, { once: true });
     frame.addEventListener('practiceError', failed, { once: true });
     frame.addEventListener('load', () => {
@@ -619,14 +619,19 @@ function openComposition() {
         if (!showProjectiles && !trial.army.length) return;
         command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = projectiles.disabled = true;
         root.classList.add('testing');
-        status('Préparation du combat…');
+        status(showProjectiles ? 'Chargement des 8 projectiles…' : 'Préparation du combat…');
         play.disabled = false;
         setDOMText(play, 'Arrêter le combat');
         const { targets } = trial;
         const frame = practiceFrame(trial,
-            () => status(showProjectiles ? 'Les 8 natures · Tireurs d’essai'
-                : targets.length === 1 ? 'Entraînement · Mannequin invincible'
-                : 'Entraînement · ' + targets.length + ' mannequins invincibles'),
+            missing => {
+                const title = showProjectiles ? 'Les 8 natures · Tireurs d’essai'
+                    : targets.length === 1 ? 'Entraînement · Mannequin invincible'
+                    : 'Entraînement · ' + targets.length + ' mannequins invincibles';
+                const warning = missing === 1 ? '1 image indisponible · Tir simplifié'
+                    : missing ? missing + ' images indisponibles · Tirs simplifiés' : '';
+                status(title, '', '', warning);
+            },
             () => finishTrial('Impossible de lancer l’entraînement.'));
         if (!showProjectiles) frame.addEventListener('practiceDamage', ({ detail }) => {
             const summary = targets.length > 1 ? targets.map((cell, index) =>

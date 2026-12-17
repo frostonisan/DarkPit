@@ -308,8 +308,9 @@ export async function preloadPracticeProjectiles(army) {
   }
   // At most eight sheets, owned by this practice frame until its removal.
   for (const source of sources) levelResources.add(source);
-  const failures = await preloadResources(sources, { allowFailures: true });
+  const failures = await preloadResources(sources, { allowFailures: true, concurrency: 8 });
   if (failures.length) console.warn('[Prison] Projectiles en affichage de secours', failures);
+  return failures.length;
 }
 
 export function collectEntityResources(entity, sources = new Set()) {

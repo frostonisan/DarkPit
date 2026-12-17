@@ -8,8 +8,8 @@ import { getBoardGeometry } from '../rendering/boardAdapter.js';
 
 document.addEventListener('beginPractice', async event => {
     try {
-        await startPractice(structuredClone(event.detail));
-        window.frameElement?.dispatchEvent(new Event('practiceReady'));
+        const missingSheets = await startPractice(structuredClone(event.detail));
+        window.frameElement?.dispatchEvent(new CustomEvent('practiceReady', { detail: { missingSheets } }));
     } catch (error) {
         console.error('Entraînement', error);
         window.frameElement?.dispatchEvent(new Event('practiceError'));
@@ -236,9 +236,12 @@ async function startPractice({ army, draft, targets, showProjectiles }) {
     prison.hLimit = 0;
     document.dispatchEvent(new CustomEvent('biomeUpdated', { detail: prison.classe }));
     board.StageLoading();
-    // Load only the equipped shots alongside sprites. A slow texture must never delay combat.
-    void loader.preloadPracticeProjectiles(army);
-    const draws = await Promise.all(entites.map(unit => renderer.createEntiteInDOM(unit).spriteReady));
+    // Each shot keeps the artwork selected at launch. Finish decoding alongside
+    // the units before starting the clock, even on a cold connection.
+    const [missingSheets, draws] = await Promise.all([
+        loader.preloadPracticeProjectiles(army),
+        Promise.all(entites.map(unit => renderer.createEntiteInDOM(unit).spriteReady))
+    ]);
     if (!window.frameElement) return;
     if (draws.some(result => !result?.loaded)) throw new Error('Sprite indisponible');
     board.getStyleProperties();
@@ -255,4 +258,5 @@ async function startPractice({ army, draft, targets, showProjectiles }) {
     framePractice(viewport);
     window.addEventListener('stopPractice', () => game.StopGame(), { once: true });
     game.startGame();
+    return missingSheets;
 }
