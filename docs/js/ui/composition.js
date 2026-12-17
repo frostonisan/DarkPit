@@ -7,7 +7,6 @@ import { setDOMText } from '../rendering/displayBatch.js';
 import { loadFromLocalStorage } from '../storage/valueStorage.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { formationArmy } from '../entities/armies.js';
-import { showGamePopupMessage } from './popups.js';
 import { mountFormationPicker } from './formationPicker.js';
 import { createEntityCodex } from './codex/index.js';
 import { ensureGameShell } from './viewport.js';
@@ -18,9 +17,17 @@ const icons = {
     gueux: './media/assets/ui/picto-gueux.svg',
     tank: './media/assets/ui/picto-tank.svg',
     mage: './media/assets/ui/picto-mage.svg',
-    fantassin: './media/assets/ui/picto-fantassin.svg'
+    fantassin: './media/assets/ui/picto-fantassin.svg',
+    commander: './media/assets/ui/picto-commandant.svg'
 };
-const commanderMessage = "Votre commandant doit rester dans l'armée.";
+const explanations = {
+    gueux: 'Les sbires adverses ciblent le Gueux en priorité.',
+    tank: 'En première ligne, le Tank attire les attaques des sbires adverses.',
+    mage: 'Protégé par la première ligne, le Mage cible les Fantassins.',
+    fantassin: 'Le Fantassin cible d’abord les premières lignes, puis les lignes arrière.'
+};
+const commanderMessage = 'Le commandant doit rester dans l’armée.';
+const hint = 'Glissez une entité sur le terrain ou cliquez sur une case pour changer son rôle.';
 const coordinate = key => String.fromCharCode(65 + Number(key.split(':')[1])) + (Number(key.split(':')[0]) + 1);
 const crest = `<svg viewBox="0 0 54 54" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true">
     <path d="M27 2 39 9v14l-12 7-12-7V9Z M15 23 3 30v14l12 7 12-7V30 M39 23l12 7v14l-12 7-12-7"/>
@@ -91,21 +98,42 @@ function openComposition() {
     root.setAttribute('aria-label', 'Composition');
     root.tabIndex = -1;
     root.innerHTML = `
-        <header><h1>${crest}Composition</h1>
+        <aside>
+            <h2>Vos Entités <span></span></h2>
+            <div class="composition-filters" role="group" aria-label="Afficher les entités">
+                <button data-filter="all" aria-pressed="true">Tout voir</button>
+                <button data-filter="deployed" aria-pressed="false">Déployées</button>
+                <button data-filter="reserve" aria-pressed="false">Réserve</button>
+            </div>
+            <div class="composition-army"><p hidden></p></div>
+            <nav aria-label="Menus de l’armée">
+                <button data-menu="army-codex-icon"><img alt="Codex de l’armée" src="./media/assets/ui/picto-banner.svg"></button>
+                <button aria-current="page" aria-label="Fermer la composition">${crest}</button>
+                <button data-menu="battle-book-icon"><img alt="Journal des combats" src="./media/assets/ui/picto-battle-book.svg"></button>
+            </nav>
+        </aside>
+        <main>
+            <div class="composition-field">
+                <div class="composition-camps"><span>Camp A</span><span>Camp B</span></div>
+                <div class="composition-grid">
+                    <div class="composition-choices" hidden></div>
+                </div>
+            </div>
+        </main>
+        <footer>
+            <img class="composition-role" alt="" hidden>
+            <div role="status" aria-atomic="true"><span></span><b></b><span></span><small></small></div>
+        </footer>
+        <section class="composition-settings">
+            <header><h1>${crest}Composition</h1>
+                <button class="composition-close" aria-label="Fermer" title="Fermer">×</button>
+            </header>
             <div class="formation-picker">
                 <input aria-label="Nom de la formation" placeholder="Nom de la formation" maxlength="40"
                     role="combobox" aria-controls="formation-list" aria-expanded="false" autocomplete="off">
                 <button aria-label="Choisir une formation" aria-controls="formation-list" aria-expanded="false">⌄</button>
                 <div id="formation-list" role="listbox" aria-label="Formations enregistrées" hidden></div>
             </div>
-            <div class="composition-counts">
-                <div class="composition-terrain">${crest}Terrain moyen</div>
-                ${specialRoles.map(role => `
-                <div data-count="${role}" title="Cases disponibles"><img alt="" src="${icons[role]}">${labels[role]} <b></b></div>`).join('')}
-            </div>
-            <button class="composition-close" aria-label="Fermer" title="Fermer">×</button>
-        </header>
-        <aside>
             <div class="composition-command">
                 <div class="codex-portrait-frame" aria-hidden="true">
                     ${['top-left', 'top-right', 'bottom-left', 'bottom-right'].map(corner =>
@@ -119,33 +147,36 @@ function openComposition() {
                 </div>
                 <div><strong>Commandant</strong><span class="composition-commander-name"></span><small>Glissez la couronne sur une entité.</small></div>
             </div>
-            <h2>Mon armée <span></span></h2>
-            <div class="composition-army"></div>
-            <p>Glissez vos unités sur le terrain. Les autres restent en réserve.</p>
-            <button class="composition-clear">Vider les troupes</button>
-        </aside>
-        <main>
-            <div class="composition-field">
-                <div class="composition-camps"><span>Votre armée</span><span>Armée ennemie</span></div>
-                <div class="composition-grid">
-                    <div class="composition-choices" hidden></div>
-                    <span class="composition-target">Mannequin de frappe<small>Invincible</small></span>
-                </div>
+            <div class="composition-counts">
+                <div class="composition-terrain">${crest}Terrain moyen</div>
+                ${specialRoles.map(role => `
+                <div data-count="${role}" title="Cases disponibles"><img alt="" src="${icons[role]}">${labels[role]} <b></b></div>`).join('')}
             </div>
-        </main>
-        <footer>
-            <span role="status"></span>
-            <button class="composition-save">Enregistrer</button>
-            <button class="composition-play">Lancer le combat</button>
-        </footer>`;
+            <div class="composition-actions">
+                <button class="composition-clear">Vider l’armée</button>
+                <button class="composition-save">Enregistrer</button>
+                <button class="composition-play">Tester la formation</button>
+            </div>
+        </section>`;
     const get = selector => root.querySelector(selector);
     const list = get('.composition-army'), grid = get('.composition-grid'), choices = get('.composition-choices');
     const play = get('.composition-play'), save = get('.composition-save'), clear = get('.composition-clear');
-    const feedback = get('footer [role="status"]');
-    const status = message => setDOMText(feedback, message);
-    const remindCommander = () => showGamePopupMessage({
-        host: root, key: 'composition-commander', message: commanderMessage, duration: 2100, fadeMs: 300
-    });
+    const sidebar = get('aside'), empty = list.querySelector('p');
+    const filters = get('.composition-filters');
+    const footer = get('footer'), icon = footer.querySelector('img');
+    const [title, accent, details, description] = footer.querySelector('[role=status]').children;
+    function status(message, role = '', info = '', help = '') {
+        if (footer.dataset.role !== role) {
+            footer.dataset.role = role;
+            icon.hidden = !role;
+            if (role) icon.src = icons[role];
+        }
+        setDOMText(title, message);
+        setDOMText(accent, labels[role] || '');
+        setDOMText(details, info);
+        setDOMText(description, help);
+    }
+    const remindCommander = () => status(commanderMessage, 'commander');
     const picker = get('.formation-picker'), command = get('.composition-command');
     const crown = command.querySelector('.composition-crown');
     const portrait = command.querySelector('.composition-commander');
@@ -153,6 +184,7 @@ function openComposition() {
     command.querySelector('.codex-portrait-pedestal').src = cachedResourceUrl('./media/assets/misc/entity-socle.png');
     const battlefield = get('.composition-field');
     battlefield.style.setProperty('--columns', medium.cols);
+    battlefield.style.setProperty('--rows', medium.rows);
     battlefield.style.setProperty('--allies', campWidth);
     const { draft, sync, close: closeList } = mountFormationPicker(picker, army, save, status, () => {
         dismissPicker();
@@ -162,7 +194,7 @@ function openComposition() {
     const entries = new Map(), tiles = new Map();
     const byId = new Map(army.map(unit => [String(unit.id), unit]));
     let selected = null, activeCell = null, dragging = null, hover = null;
-    const hint = 'Cliquez sur une case de votre armée pour changer son rôle.';
+    let filter = 'all';
     const name = unit => unit.nickname || unit.name;
     for (const unit of army) {
         const entry = createEntityCodex(unit, list, { composition: true });
@@ -179,7 +211,6 @@ function openComposition() {
         entry.append(remove);
         entries.set(unit, { entry, remove });
     }
-    if (!army.length) list.textContent = 'Aucune entité dans votre armée.';
     for (let row = 0; row < medium.rows; row++) {
         for (let col = 0; col < medium.cols; col++) {
             const cell = row + ':' + col;
@@ -195,11 +226,11 @@ function openComposition() {
                 tiles.set(cell, tile);
             } else {
                 tile.classList.add('enemy');
+                tile.dataset.enemy = coordinate(cell);
                 if (row === dummyCell.row && col === dummyCell.col) {
                     tile.classList.add('dummy');
-                    const target = get('.composition-target');
-                    target.style.left = tile.style.left;
-                    target.style.top = tile.style.top;
+                    tile.tabIndex = 0;
+                    tile.setAttribute('aria-label', 'Mannequin de frappe invincible');
                     const sprite = document.createElement('img');
                     sprite.alt = 'Mannequin de frappe';
                     sprite.draggable = false;
@@ -215,6 +246,74 @@ function openComposition() {
         if (role === 'gueux') return Infinity;
         return roleLimit - Object.values(draft.roles).filter(value => value === role).length;
     }
+
+    function showCell(tile) {
+        if (tile.dataset.enemy) {
+            const prefix = 'Case ' + tile.dataset.enemy + ' · ';
+            if (tile.classList.contains('dummy')) {
+                status(prefix + 'Mannequin de frappe · Invincible', '', '', 'Le cochon reçoit les attaques sans riposter.');
+            } else status(prefix + 'Camp B', '', '', 'Cette case est réservée à l’armée adverse.');
+            return;
+        }
+        const { cell, role } = tile.dataset;
+        const unit = byId.get(tile.dataset.unit);
+        const prefix = 'Case ' + coordinate(cell) + ' · ';
+        if (!unit) {
+            status(prefix, role, ' · Libre', 'Placez un sbire sur cette case pour lui donner le rôle de ' + labels[role] + '.');
+            return;
+        }
+        const type = unit.id === draft.lordId ? 'Commandant' : 'Sbire';
+        const hp = unit.stats?.HP;
+        const health = hp ? ' · ' + hp.current + ' / ' + hp.max + ' PV' : '';
+        status(prefix, role, ' · ' + name(unit) + ' · ' + type + health, explanations[role]);
+    }
+
+    function filterEntries() {
+        let visible = 0;
+        for (const [unit, { entry }] of entries) {
+            const placed = !!draft.positions[unit.id];
+            entry.hidden = filter === 'reserve' ? placed : filter === 'deployed' && !placed;
+            if (!entry.hidden) visible++;
+        }
+        empty.hidden = visible > 0;
+        if (!visible) setDOMText(empty, army.length ? 'Aucune entité en réserve.' : 'Aucune entité dans votre armée.');
+    }
+
+    filters.addEventListener('click', event => {
+        const button = event.target.closest('[data-filter]');
+        if (!button || filter === button.dataset.filter) return;
+        filter = button.dataset.filter;
+        for (const option of filters.children) option.setAttribute('aria-pressed', String(option === button));
+        filterEntries();
+        list.scrollTop = 0;
+        const selectedEntry = entries.get(selected)?.entry;
+        if (selectedEntry?.hidden) {
+            selectedEntry.setAttribute('aria-pressed', 'false');
+            selected = null;
+        }
+        if (!selected) status(hint);
+    });
+    sidebar.querySelector('nav').addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        const menu = button.dataset.menu;
+        closeComposition();
+        if (menu) document.querySelector('.menu-player-icons .' + menu)?.click();
+    });
+    // La fermeture du sélecteur révèle une autre case sous le pointeur immobile.
+    // Garder l’aide de la case modifiée jusqu’au prochain mouvement ou changement de focus.
+    let inspected = null;
+    function inspect(event) {
+        if (dragging) return;
+        const tile = event.target.closest('.composition-hex');
+        if (tile === inspected && event.type === 'pointermove') return;
+        inspected = tile;
+        if (tile) showCell(tile);
+    }
+    grid.addEventListener('pointermove', inspect);
+    grid.addEventListener('pointerleave', () => { inspected = null; });
+    grid.addEventListener('pointerdown', inspect);
+    grid.addEventListener('focusin', inspect);
 
     function refresh() {
         const occupants = compositionOccupants(draft, army);
@@ -241,8 +340,10 @@ function openComposition() {
             remove.hidden = !anchor;
             remove.disabled = unit === commander;
             remove.title = unit === commander ? commanderMessage : 'Retirer ' + name(unit) + ' du terrain';
-            if (anchor) setDOMText(remove, coordinate(anchor) + (unit === commander ? '' : ' ×'));
+            remove.setAttribute('aria-label', remove.title);
+            if (anchor) setDOMText(remove, coordinate(anchor));
         }
+        filterEntries();
         for (const [cell, tile] of tiles) {
             const role = draft.roles[cell] || 'gueux', unit = occupants.get(cell);
             const anchor = unit && draft.positions[unit.id] === cell;
@@ -251,9 +352,8 @@ function openComposition() {
                 tile.firstElementChild.src = icons[role];
             }
             tile.classList.toggle('occupied', !!unit);
-            tile.title = coordinate(cell) + ' · ' + labels[role] + (unit ? ' · ' + name(unit) : '')
-                + (unit && unit === commander ? ' · Commandant' : '');
-            tile.setAttribute('aria-label', tile.title);
+            tile.setAttribute('aria-label', coordinate(cell) + ' · ' + labels[role] + (unit ? ' · ' + name(unit) : '')
+                + (unit && unit === commander ? ' · Commandant' : ''));
             if (unit) tile.dataset.unit = unit.id;
             else delete tile.dataset.unit;
             tile.draggable = !!unit;
@@ -285,7 +385,7 @@ function openComposition() {
         const tile = tiles.get(cell);
         tile.classList.add('editing');
         choices.classList.toggle('above', cell.startsWith((medium.rows - 1) + ':'));
-        choices.style.left = tile.style.left;
+        choices.style.left = 'max(0px, ' + tile.style.left + ' + var(--step-x) / 2 - 76px)';
         choices.style.top = tile.style.top;
         choices.replaceChildren();
         choices.hidden = false;
@@ -301,25 +401,26 @@ function openComposition() {
                 if (setCellRole(draft, cell, role)) {
                     dismissPicker();
                     refresh();
-                    status(coordinate(cell) + ' · ' + labels[role]);
+                    showCell(tile);
                     tile.focus({ preventScroll: true });
                 }
             });
             choices.append(button);
         }
-        status('Choisissez le rôle de la case ' + coordinate(cell) + '.');
+        showCell(tile);
     }
 
     function place(unit, cell) {
         dismissPicker();
         selected = null;
-        if (unit.id === draft.lordId && cell == null
-            || !draft.positions[unit.id] && tiles.get(cell)?.dataset.unit === String(draft.lordId)) {
-            remindCommander();
-            status('Glissez la couronne sur une autre unité pour changer de commandant.');
-        } else if (!moveUnit(draft, army, unit, cell)) status('Espace insuffisant pour cette entité.');
-        else status(name(unit) + (cell ? ' · ' + coordinate(cell) : ' a quitté le terrain.'));
+        const removesCommander = unit.id === draft.lordId && cell == null
+            || !draft.positions[unit.id] && tiles.get(cell)?.dataset.unit === String(draft.lordId);
+        const moved = !removesCommander && moveUnit(draft, army, unit, cell);
         refresh();
+        if (removesCommander) remindCommander();
+        else if (!moved) status('Espace insuffisant pour cette entité.');
+        else if (cell) showCell(tiles.get(cell));
+        else status(name(unit) + ' a quitté le terrain.');
     }
     function promote(unit) {
         dismissPicker();
@@ -383,6 +484,7 @@ function openComposition() {
         hover?.classList.remove('over');
         hover = tile;
         hover?.classList.add('over');
+        if (hover?.classList.contains('composition-hex')) showCell(hover);
     }
     root.addEventListener('dragstart', event => {
         event.stopPropagation();
@@ -397,7 +499,7 @@ function openComposition() {
         event.stopPropagation();
         const tile = event.target.closest('[data-cell]');
         const target = dragging === crown ? event.target.closest('[data-unit]') : tile;
-        highlight(target);
+        highlight(target || event.target.closest('[data-enemy]'));
         if (target || dragging !== crown && list.contains(event.target)) {
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
@@ -422,14 +524,13 @@ function openComposition() {
         draft.positions = { [draft.lordId]: draft.positions[draft.lordId] };
         selected = null;
         refresh();
-        status('Les autres unités sont en réserve. Les cases ont retrouvé le rôle Gueux.');
         remindCommander();
     };
     function finishTrial(message) {
         stopPractice(root);
         root.classList.remove('testing');
-        command.inert = picker.inert = list.inert = grid.inert = clear.disabled = false;
-        setDOMText(play, 'Lancer le combat');
+        command.inert = picker.inert = sidebar.inert = grid.inert = clear.disabled = false;
+        setDOMText(play, 'Tester la formation');
         status(message);
     }
     play.onclick = () => {
@@ -439,7 +540,7 @@ function openComposition() {
         refresh();
         const squad = formationArmy(army, { ...draft, automatic: false });
         if (!squad.length) return;
-        command.inert = picker.inert = list.inert = grid.inert = clear.disabled = true;
+        command.inert = picker.inert = sidebar.inert = grid.inert = clear.disabled = true;
         root.classList.add('testing');
         status('Préparation du combat…');
         setDOMText(play, 'Arrêter le combat');

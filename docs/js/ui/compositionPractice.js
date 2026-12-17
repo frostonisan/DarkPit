@@ -49,10 +49,10 @@ async function startPractice({ army, draft }) {
     hud.resetLevelBattleStats(entites);
     viewport.layoutGameShell();
     // In this frame the decor has no second ambient soundtrack.
-    const ruins = biome.levelBiome.find(entry => entry.classe === 'ruines');
-    ruins.sound = '';
-    ruins.hLimit = 0;
-    document.dispatchEvent(new CustomEvent('biomeUpdated', { detail: 'ruines' }));
+    const prison = biome.levelBiome.find(entry => entry.classe === 'prison');
+    prison.sound = '';
+    prison.hLimit = 0;
+    document.dispatchEvent(new CustomEvent('biomeUpdated', { detail: prison.classe }));
     board.StageLoading();
     const draws = await Promise.all(entites.map(unit => renderer.createEntiteInDOM(unit).spriteReady));
     if (!window.frameElement) return;
@@ -61,7 +61,8 @@ async function startPractice({ army, draft }) {
     board.calculerPointsHexagone();
     board.genererSvgHexagone();
     board.setupBoard(medium.minEntities);
-    display.parallaxEffect();
+    // Dans cette vue sans interaction, cadrer le plateau dès la première image.
+    display.resetParallaxView({ force: true });
     document.addEventListener('entityTurnCompleted', () => {
         const damage = army.reduce((sum, unit) => sum + hud.getLevelBattleStats(unit).totalDamage, 0);
         window.frameElement?.dispatchEvent(new CustomEvent('practiceDamage', { detail: damage }));
