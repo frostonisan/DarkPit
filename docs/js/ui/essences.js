@@ -1,5 +1,5 @@
 // Essence menu and attack-card editing connected to the existing transactions.
-import { cachedResourceUrl } from '../data/loaderList.js';
+import { createPlayerMenuButton } from './playerMenu.js';
 import { attackDetails } from '../data/attackList.js';
 import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { isAdminMode } from '../storage/playerState.js';
@@ -45,17 +45,9 @@ function PlayerEssenceur(menuIcons) {
 
     if (menuIcons.querySelector('.essenceur-icon')) return;
 
-    const essenceurIconImg = document.createElement('img');
-    essenceurIconImg.className = 'essenceur-icon';
-    essenceurIconImg.src = cachedResourceUrl('./media/assets/ui/picto-essence.svg');
-    essenceurIconImg.alt = 'Encensseur';
-    essenceurIconImg.addEventListener('click', () => {
-        toggleWindowInMenuMap('essenceur-interface', (MenuMapContainer) => {
-            openEssenceurInterface(MenuMapContainer);
-        });
-    });
-
-    menuIcons.appendChild(essenceurIconImg);
+    const button = createPlayerMenuButton('essenceur-icon', 'Essences', './media/assets/ui/picto-essence.svg');
+    button.addEventListener('click', () => toggleWindowInMenuMap('essenceur-interface', openEssenceurInterface));
+    menuIcons.append(button);
 }
 
 function loadEssenceurArmyA() {

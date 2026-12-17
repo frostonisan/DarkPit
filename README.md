@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.9.3-dev — 17 décembre 2026
+## Version actuelle : 0.100.9.4-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Barre de menu de la carte — 0.100.9.4-dev — 17 décembre 2026
+
+Les six raccourcis de la carte restent alignés en bas à droite dans un cadre
+noir et or. Au survol ou à la sélection au clavier, le pictogramme se colore
+en doré et son nom apparaît au-dessus de la barre. Les boutons gardent leur
+position et leur taille. Sur écran tactile, les zones d’appui sont plus grandes.
 
 ### Projectiles des huit natures — 0.100.9.3-dev — 17 décembre 2026
 

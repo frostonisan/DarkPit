@@ -1,4 +1,5 @@
 // Player inventory, search, sorting, shop and battle satchel.
+import { createPlayerMenuButton } from './playerMenu.js';
 import { buildEssenceInventoryHelperHTML, createItemCategoryIcon } from '../data/helpers.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
@@ -147,16 +148,10 @@ function PlayerInventory(menuIcons) {
     }
 
     if (!menuIcons.querySelector('.player-inventory-icon')) {
-        const inventoryIconImg = document.createElement('img');
-        inventoryIconImg.className = 'player-inventory-icon';
-        inventoryIconImg.src = cachedResourceUrl('./media/assets/ui/picto-inventory.svg');
-        inventoryIconImg.alt = 'Inventaire';
-       inventoryIconImg.addEventListener('click', () => {
-    toggleWindowInMenuMap('inventory-interface', (MenuMapContainer) => {
-        createInventory(MenuMapContainer);
-    });
-});
-        menuIcons.appendChild(inventoryIconImg);
+        const button = createPlayerMenuButton('player-inventory-icon', 'Inventaire',
+            './media/assets/ui/picto-inventory.svg');
+        button.addEventListener('click', () => toggleWindowInMenuMap('inventory-interface', createInventory));
+        menuIcons.append(button);
     }
 }
 
@@ -1365,18 +1360,9 @@ function MapShop(menuIcons) {
     }
 
     if (!menuIcons.querySelector('.shop-icon')) {
-        const shopIconImg = document.createElement('img');
-        shopIconImg.className = 'shop-icon';
-        shopIconImg.src = cachedResourceUrl('./media/assets/ui/picto-shop.svg');
-        shopIconImg.alt = 'Boutique';
-
-      shopIconImg.addEventListener('click', () => {
-    toggleWindowInMenuMap('shop-interface', (MenuMapContainer) => {
-        openShopInterface(MenuMapContainer);
-    });
-});
-
-        menuIcons.appendChild(shopIconImg);
+        const button = createPlayerMenuButton('shop-icon', 'Boutique', './media/assets/ui/picto-shop.svg');
+        button.addEventListener('click', () => toggleWindowInMenuMap('shop-interface', openShopInterface));
+        menuIcons.append(button);
     }
 }
 

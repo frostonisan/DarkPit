@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="352" height="56" viewBox="0 0 352 56">
+  <defs>
+    <linearGradient id="ebony" x2="0" y2="1">
+      <stop stop-color="#27241f" stop-opacity=".98"/>
+      <stop offset=".48" stop-color="#12100e" stop-opacity=".964"/>
+      <stop offset="1" stop-color="#080706" stop-opacity=".986"/>
+    </linearGradient>
+    <linearGradient id="gilt" x2="0" y2="1">
+      <stop stop-color="#d7be84"/>
+      <stop offset=".48" stop-color="#8d7043"/>
+      <stop offset="1" stop-color="#ad8a52"/>
+    </linearGradient>
+    <linearGradient id="divider" gradientUnits="userSpaceOnUse" x2="0" y1="7" y2="49">
+      <stop stop-color="#9d8257" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#9d8257" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#9d8257" stop-opacity="0"/>
+    </linearGradient>
+    <g id="corner">
+      <path d="M4 19V9L9 4H24 M6 12V10L10 6H14" fill="none" stroke="#bea06a" stroke-width=".75"/>
+      <path d="M6.4 8.8l1.8 2.4-1.8 2.4-1.8-2.4z" fill="#ad8c52"/>
+    </g>
+  </defs>
+  <path d="M8 0H344L352 8V48L344 56H8L0 48V8Z" fill="url(#ebony)" stroke="#050404" stroke-width="2.8"/>
+  <path d="M8.6 .6H343.4L351.4 8.6V47.4L343.4 55.4H8.6L.6 47.4V8.6Z" fill="none" stroke="url(#gilt)"/>
+  <path d="M9 3H343L349 9V47L343 53H9L3 47V9Z" fill="none" stroke="#786043" stroke-opacity=".63" stroke-width=".65"/>
+  <use href="#corner"/>
+  <use href="#corner" transform="translate(352 0) scale(-1 1)"/>
+  <use href="#corner" transform="translate(0 56) scale(1 -1)"/>
+  <use href="#corner" transform="translate(352 56) scale(-1 -1)"/>
+  <path d="M65 8V48M117 8V48M235 8V48M287 8V48" stroke="url(#divider)" stroke-width=".75"/>
+  <path d="M176 6V22M176 34V50M176 23l3.7 5-3.7 5-3.7-5Z" fill="none" stroke="#ad8c54" stroke-width=".85"/>
+  <path d="M176 26l1.5 2-1.5 2-1.5-2Z" fill="#dcbd79"/>
+</svg>

@@ -10,6 +10,7 @@ import { isAdminMode } from '../storage/playerState.js';
 import { formationArmy } from '../entities/armies.js';
 import { isLord } from '../entities/identity.js';
 import { mountFormationPicker } from './formationPicker.js';
+import { createPlayerMenuButton } from './playerMenu.js';
 import { createEntityCodex } from './codex/index.js';
 import { ensureGameShell } from './viewport.js';
 import { bindTouchDrag, cancelTouchDrag } from './touchDrag.js';
@@ -37,10 +38,7 @@ const crest = `<svg viewBox="0 0 54 54" fill="none" stroke="currentColor" stroke
 </svg>`;
 
 export function mountCompositionButton(host) {
-    const button = document.createElement('button');
-    button.className = 'composition-icon';
-    button.title = 'Composition';
-    button.setAttribute('aria-label', button.title);
+    const button = createPlayerMenuButton('composition-icon', 'Formation', null, 'Formation militaire');
     button.innerHTML = crest;
     button.addEventListener('click', () => {
         if (requireSafeMenuAccess() && !document.getElementById('composition-menu')) openComposition();

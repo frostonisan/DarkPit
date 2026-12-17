@@ -93,6 +93,46 @@ try {
     await activate(page.locator('.entity-loot').first());
     await activate(page.locator('.starter-select-button:not([hidden])'));
     await page.locator('.entitylootContainer').waitFor({ state: 'detached' });
+    const menu = page.locator('.menu-player-icons');
+    const shortcuts = menu.locator(':scope > button');
+    const positions = () => menu.evaluate(bar => [bar, ...bar.querySelectorAll('button, img, svg')].map(node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x, y, width, height];
+    }));
+    await assertFitsGame('.menu-player-icons');
+    assert.deepEqual(await shortcuts.evaluateAll(nodes => nodes.map(node => node.dataset.label)),
+      ['Boutique', 'Inventaire', 'Essences', 'Codex', 'Formation', 'Journal']);
+    const initialMenu = await positions();
+    assert.equal(initialMenu.length, 13);
+    if (!mobile) {
+      for (const button of await shortcuts.all()) {
+        await button.hover();
+        await paint();
+        assert.deepEqual(await positions(), initialMenu, 'Hover keeps every icon and hit area still');
+        assert.equal(await button.evaluate(el => getComputedStyle(el, '::before').display), 'block');
+      }
+      await page.mouse.move(0, 0);
+      await shortcuts.first().focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await page.locator('.player-inventory-icon').evaluate(el =>
+        el.matches(':focus-visible') && getComputedStyle(el, '::before').display === 'block'), true);
+      await page.keyboard.press('Enter');
+      await assertFitsGame('.inventory-interface');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.locator('.inventory-interface').count(), 0);
+    }
+    if (!mobile || name === 'portrait') {
+      for (const [shortcut, panel] of [['.shop-icon', '.shop-interface'], ['.essenceur-icon', '.essenceur-interface']]) {
+        await activate(menu.locator(shortcut));
+        await page.locator(panel).waitFor();
+        assert.deepEqual(await positions(), initialMenu);
+        await activate(menu.locator(shortcut));
+        await page.locator(panel).waitFor({ state: 'detached' });
+      }
+      await activate(menu.locator('.composition-icon'));
+      await activate(page.locator('.composition-close'));
+      assert.deepEqual(await positions(), initialMenu);
+    }
     await activate(page.locator('.settings-icon'));
     await assertFitsGame('.settings-menu');
     await activate(page.locator('.settings-menu-close'));
@@ -102,9 +142,11 @@ try {
     await activate(page.locator('.battle-book-icon'));
     await assertFitsGame('.battle-book-window');
     await activate(page.locator('#close-battle-book-button'));
+    assert.deepEqual(await positions(), initialMenu, 'Opening and closing the menus keeps the shortcuts in place');
     await activate(page.locator('.army-codex-icon'));
     await activate(page.locator('.codex-entity-list').first());
     await assertFitsGame('.codex-entity-scan');
+    assert.ok(await menu.isHidden(), 'The player menu leaves the full Codex profile unobstructed');
     // Compare the real profile's logical columns across device sizes, not only its outer bounds.
     const profile = await page.evaluate(() => {
       const node = document.querySelector('.codex-profile-main-grid');

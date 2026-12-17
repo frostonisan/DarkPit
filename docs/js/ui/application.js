@@ -2,6 +2,7 @@ import { EntityNewGameStarter, initializeArmyConfig, ResetGameStages, ResetEntit
 import { detectPageReload, markPageLoaded, getOrCreateWorldMapID } from '../storage/gameSession.js';
 import { ensureGameShell, layoutGameShell, scheduleGameLayout } from './viewport.js';
 import { mountCompositionButton, closeComposition } from './composition.js';
+import { createPlayerMenuButton } from './playerMenu.js';
 
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { cachedResourceUrl } from '../data/loaderList.js';
@@ -196,14 +197,6 @@ function GameUi() {
         viewControls.appendChild(resetViewControl);
     }
 
-    // ✅ Créer menu-player-icons si absent
-    let menuIcons = GameUI.querySelector('.menu-player-icons');
-    if (!menuIcons) {
-        menuIcons = document.createElement('div');
-        menuIcons.className = 'menu-player-icons';
-        GameUI.appendChild(menuIcons);
-    }
-
     // Settings share the responsive shell and survive combat UI reconstruction.
 if (
     !document.querySelector('#game-shell > .master-menu > .settings-icon') ||
@@ -247,8 +240,9 @@ function syncStagePlayerInterface() {
         closeStagePlayerMenus();
     } else {
         if (!icons) {
-            icons = document.createElement('div');
+            icons = document.createElement('nav');
             icons.className = 'menu-player-icons';
+            icons.setAttribute('aria-label', 'Menu du joueur');
             host.appendChild(icons);
         }
         if (!icons.querySelector('.shop-icon')) MapShop(icons);
@@ -281,17 +275,11 @@ function createResetViewButton(parent) {
 
 function createBattleBook(menuIcons) {
     if (!getStageAccess().menusAllowed) return;
-      const battleBookIcon = document.createElement('img');
-    battleBookIcon.className = 'battle-book-icon';
+    const battleBookIcon = createPlayerMenuButton('battle-book-icon', 'Journal',
+        './media/assets/ui/picto-battle-book.svg', 'Journal des combats');
     battleBookIcon.id = 'battle-book-display';
-    battleBookIcon.src = cachedResourceUrl('./media/assets/ui/picto-battle-book.svg');
-    battleBookIcon.alt = 'journal des combats';
-
-    menuIcons.appendChild(battleBookIcon);
-
-    battleBookIcon.addEventListener('click', () => {
-        toggleBattleBookWindow();
-    });
+    battleBookIcon.addEventListener('click', toggleBattleBookWindow);
+    menuIcons.append(battleBookIcon);
 }
 
 function toggleBattleBookWindow() {

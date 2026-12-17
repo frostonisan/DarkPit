@@ -6,6 +6,7 @@ import { createEntityResourceSummary } from '../entityResources.js';
 import { getStatSystemResult } from '../../entities/statRead.js';
 import { HELPER_TEXT } from "../../data/helpers.js";
 import { cachedResourceUrl } from "../../data/loaderList.js";
+import { createPlayerMenuButton } from '../playerMenu.js';
 import { attackDetails } from "../../data/attackList.js";
 import { balanceData } from "../../data/balanceData.js";
 import { isAdminEntity, isEntityAvailableInMode } from '../../data/entityNest.js';
@@ -1532,22 +1533,15 @@ function PlayerArmyCodex(menuIcons) {
         return;
     }
 
-    // Création de l'icône
-    const pictogram = document.createElement('img');
-    pictogram.src = cachedResourceUrl('./media/assets/ui/picto-banner.svg');
-    pictogram.alt = 'Codex de l’armée';
-    pictogram.classList.add('army-codex-icon');
-
-    // Ajout à menuIcons
-    menuIcons.appendChild(pictogram);
-
-    // Gestion du clic
-pictogram.addEventListener('click', () => {
-    toggleWindowInMenuMap('army-codex-list', (MenuMapContainer) => {
-        window.dispatchEvent(new Event('armyCodexOpening'));
-        createCodex(MenuMapContainer);
+    const button = createPlayerMenuButton('army-codex-icon', 'Codex',
+        './media/assets/ui/picto-banner.svg', 'Codex de l’armée');
+    button.addEventListener('click', () => {
+        toggleWindowInMenuMap('army-codex-list', (MenuMapContainer) => {
+            window.dispatchEvent(new Event('armyCodexOpening'));
+            createCodex(MenuMapContainer);
+        });
     });
-});
+    menuIcons.append(button);
     function createCodex(MenuMapContainer) {
 
   let codexDiv = MenuMapContainer.querySelector('.army-codex-list');
