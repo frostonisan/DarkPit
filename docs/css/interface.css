@@ -11090,6 +11090,8 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .composition-training #game-windows { opacity: 1; overflow: visible; }
 .composition-training :is(.board-global, .board, .background, .ground, .foreground, #hexGrid, .hud-ingame, .drag-box) { transition: none; }
 .composition-training .board-global { margin-top: 12px; }
+/* Le cadrage automatique mesure la scène agrandie avant de limiter le zoom. */
+.composition-training .board-global:has(> .board > .background.small) { scale: 1.2; }
 .composition-training .background.prison.large { transform: translate(-50%, -58%) scale(1.2); }
 .composition-training .foreground { margin-top: 170px; }
 #hexGrid .training-dummy { height: 165px; }
