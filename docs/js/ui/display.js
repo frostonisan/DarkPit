@@ -1,4 +1,5 @@
 import { showStatGainFeedback } from '../rendering/statFeedback.js';
+import { hasBoardCamera, isBoardCameraOffset, moveBoardCamera, releaseBoardCamera, stepBoardCamera } from '../rendering/boardCamera.js';
 import { showGamePopupMessage } from './popups.js';
 
 import { effectViewport, overlayRect } from './viewport.js';
@@ -52,13 +53,16 @@ function resetBattlefieldFocusStyles() {
         element.style.filter = '';
         element.style.opacity = '';
     });
-    document.querySelectorAll('.background, .deepBackground, .foreground, .ground').forEach((element) => {
+
+    document.querySelectorAll('.background, .deepBackground, .foreground, .ground, .underground').forEach((element) => {
         element.style.filter = '';
     });
+
     document.querySelectorAll('#hexGrid .hex').forEach((hex) => {
         hex.classList.remove('targetable', 'supportable', 'summonable');
         hex.querySelector('.sprite-container')?.classList.remove('targetable', 'supportable', 'summonable');
     });
+
     applySoclesVisibility(soclesVisible);
 }
 
@@ -533,8 +537,6 @@ export function checkFocused() {
     const focusedSprite = document.querySelector('.sprite-container.focused');
 
     if (focusedSprite) {
-        // console.log('Sprite avec la classe .focused trouvé :', focusedSprite);
-
         const parent = focusedSprite.parentElement;
         const targetZone = parent.getAttribute('data-targetzone');
         const side = parent.classList.contains('A') ? 'A' : parent.classList.contains('B') ? 'B' : 'Unknown';
@@ -542,8 +544,9 @@ export function checkFocused() {
             : parent.dataset.attackFunction || 'Unknown';
 
         const elementsToFilter = document.querySelectorAll(
-            '.hex .hud-ingame, .hex .drag-box, .foreground, .ground, .background, .deepBackground, .socle'
+            '.hex .hud-ingame, .hex .drag-box, .foreground, .ground, .underground, .background, .deepBackground, .socle'
         );
+
         elementsToFilter.forEach((el) => {
             el.style.filter = 'brightness(0.5)';
         });
@@ -551,38 +554,52 @@ export function checkFocused() {
         const elementsToSetOpacity = document.querySelectorAll(
             '.hex .hud-ingame, .hex .drag-box, .hex .socle'
         );
+
         elementsToSetOpacity.forEach((el) => {
             el.style.opacity = '0.2';
         });
 
-        const elementsToReset = document.querySelectorAll('.hex.focused .hud-ingame, .hex.focused .drag-box, .hex.focused .socle');
+        const elementsToReset = document.querySelectorAll(
+            '.hex.focused .hud-ingame, .hex.focused .drag-box, .hex.focused .socle'
+        );
+
         elementsToReset.forEach((el) => {
             el.style.filter = 'none';
             el.style.opacity = '1';
         });
 
         const allHexElements = document.querySelectorAll('#hexGrid .hex');
+
         allHexElements.forEach(element => {
             element.classList.remove('targetable', 'supportable', 'summonable');
+
             const sprite = element.querySelector('.sprite-container');
+
             if (sprite) {
                 sprite.classList.remove('targetable', 'supportable', 'summonable');
             }
         });
 
         let TargetSide;
+
         if (classe === 'Attaquant') {
             TargetSide = side === 'A' ? 'B' : 'A';
+
             const hexElements = document.querySelectorAll('#hexGrid .hex.occupied');
+
             hexElements.forEach(element => {
                 if (element.classList.contains(`Side${TargetSide}`)) {
                     const role = element.dataset.footprintRole || element.dataset.role;
+
                     if (role === targetZone || (role === 'neutre' && targetZone === 'gueux')) {
                         element.classList.add('targetable');
+
                         const sprite = element.querySelector('.sprite-container');
+
                         if (sprite) {
                             sprite.classList.add('targetable');
                         }
+
                         element.querySelectorAll('.drag-box, .hud-ingame, .socle').forEach(node => {
                             node.style.filter = 'none';
                             node.style.opacity = '1';
@@ -590,18 +607,25 @@ export function checkFocused() {
                     }
                 }
             });
+
         } else if (classe === 'Support') {
             TargetSide = side;
+
             const hexElements = document.querySelectorAll('#hexGrid .hex.occupied');
+
             hexElements.forEach(element => {
                 if (element.classList.contains(`Side${TargetSide}`) && element !== parent) {
                     const role = element.dataset.footprintRole || element.dataset.role;
+
                     if (role === targetZone || (role === 'neutre' && targetZone === 'gueux')) {
                         element.classList.add('supportable');
+
                         const sprite = element.querySelector('.sprite-container');
+
                         if (sprite) {
                             sprite.classList.add('supportable');
                         }
+
                         element.querySelectorAll('.drag-box, .hud-ingame, .socle').forEach(node => {
                             node.style.filter = 'none';
                             node.style.opacity = '1';
@@ -609,15 +633,21 @@ export function checkFocused() {
                     }
                 }
             });
+
         } else if (classe === 'Invocateur') {
             TargetSide = side;
+
             const hexElements = document.querySelectorAll('#hexGrid .hex');
+
             hexElements.forEach(element => {
                 const isOccupied = element.classList.contains('occupied');
                 const isSideMatch = element.classList.contains(`Side${TargetSide}`) || element.classList.contains('Neutral');
+
                 if (!isOccupied && isSideMatch) {
                     element.classList.add('summonable');
+
                     const socle = element.querySelector('.socle');
+
                     if (socle) {
                         socle.style.filter = 'none';
                         socle.style.opacity = '1';
@@ -899,7 +929,7 @@ export function LevelUi(){
     // Une interface reconstruite doit retrouver exactement l'état normal
     // persisté des socles et de ses contrôles de vue.
     HexButtonVisibility(getVisibleHexes());
-    setResetViewButtonVisible(false);
+    setResetViewButtonVisible(isBoardCameraOffset(document.getElementById('hexGrid')));
 }
 
 // Une seule mise à jour pour les deux rochers, uniquement pendant les mouvements de caméra.
@@ -909,6 +939,10 @@ export function syncDeepParallax(hexGrid) {
     if (deepParallaxFrame !== null) {
         cancelAnimationFrame(deepParallaxFrame);
         deepParallaxFrame = null;
+    }
+    if (hasBoardCamera(hexGrid)) {
+        setResetViewButtonVisible(isBoardCameraOffset(hexGrid));
+        return;
     }
     const board = hexGrid.parentElement;
     const rocks = board?.parentElement?.querySelectorAll(':scope > .deepBackground > .deep-vertical');
@@ -945,6 +979,13 @@ function setBoardIncline(hexGrid, angle) {
 }
 
 export function setInitialParallaxValues() {
+    if (moveBoardCamera(document.getElementById('hexGrid'), 'intro')) {
+        document.querySelectorAll('.hud-ingame, .hex.occupied .socle').forEach(element => {
+            element.style.opacity = '0';
+            element.style.transition = 'none';
+        });
+        return;
+    }
     // console.log("Définition des valeurs de base dans setInitialParallaxValues");
 
     document.querySelectorAll('.hud-ingame').forEach(element => {
@@ -1013,92 +1054,82 @@ export function loadStageAnimation() {
     // La cinématique de chargement possède la priorité jusqu'à sa fin complète.
     stageLoadingAnimationActive = true;
 
-    // console.log("Déclenchement de l'animation vers les valeurs normales dans loadStageAnimation");
-
-    const observer = new MutationObserver(() => {});
-    observer.disconnect();
-
+    const loadingGrid = document.getElementById('hexGrid');
     setTimeout(() => {
-        document.querySelectorAll('.hud-ingame').forEach(element => {
-            element.style.transition = 'transform 4s ease';
-            element.style.transform = 'rotateX(-50deg) scale(0.8)';
-            // console.log("hud-ingame : transform = rotateX(-50deg) scale(0.8)");
-        });
-        document.querySelectorAll('.drag-box').forEach(box => {
-            box.style.transition = 'transform 4s ease';
-            box.style.transform = 'rotateX(-50deg)';
-            // console.log("drag-box : transform = rotateX(-50deg)");
-        });
-        document.querySelectorAll('.consommable-container').forEach(box => {
-            box.style.transition = 'transform 4s ease';
-            box.style.transform = 'rotateX(-50deg)';
-            // console.log("consommable-container : transform = rotateX(-50deg)");
-        });
-
-        const hexGrid = document.querySelector('#hexGrid');
-        if (hexGrid) {
-            hexGrid.style.transition = 'transform 4s ease';
-            setBoardIncline(hexGrid, 50);
-            // console.log("hexGrid : transform = perspective(2000px) rotateX(50deg)");
-        }
-
-        const backgroundBas = document.querySelector('.foreground');
-        if (backgroundBas) {
-            backgroundBas.style.transition = 'top 4s ease, transform 4s ease';
-            backgroundBas.style.top = '75%';
-            backgroundBas.style.transform = 'scale(1)';
-            // console.log("foreground : top = 75%, transform = scale(1)");
-        }
-
-        const board = document.querySelector('.board');
-        if (board) {
-            board.style.transition = 'top 4s ease, transform 4s ease';
-            board.style.transform = 'scale(0.7)';
-            board.style.top = '-8%';
-            // console.log("board : top = -8%, transform = scale(0.7)");
-        }
-
-        const gameContainer = document.querySelector('#game-container');
-        if (gameContainer) {
-            gameContainer.style.transition = 'transform 4s ease';
-            gameContainer.style.transform = 'scale(1)';
-            gameContainer.style.transformOrigin = 'initial';
-            // console.log("#game-container : transform = scale(1), transform-origin = initial");
-        }
-
-        // Délai de 4 secondes pour commencer la transition d'opacité de 3 secondes
-setTimeout(() => {
-    document.querySelectorAll('.hud-ingame').forEach(element => {
-        element.style.transition = 'opacity 2s ease';
-        element.style.opacity = '1';
-        // console.log("hud-ingame : opacity = 1");
-    });
-
-    document.querySelectorAll('.hex.occupied .socle, .board-ui').forEach(element => {
-        element.style.transition = 'opacity 3s ease';
-        element.style.opacity = '1';
-        // console.log(`${element.className} : opacity = 1`);
-    });
-
-    // Supprimer l'effet de transition après 3 secondes
-    setTimeout(() => {
-        document.querySelectorAll('.hud-ingame, .hex.occupied .socle, .board-ui').forEach(element => {
-            element.style.transition = ''; // Supprime la transition
-            // console.log(`${element.className} : transition removed`);
-        });
-
-        // La cinématique de chargement du niveau est maintenant totalement terminée.
-        stageLoadingAnimationActive = false;
-
-        // Si un event a démarré pendant le chargement, sa vue cinématique
-        // n'est appliquée que maintenant, jamais avant.
-        if (pendingCinematicViewAfterStageLoad) {
-            pendingCinematicViewAfterStageLoad = false;
-            requestAnimationFrame(() => cinematicView());
-        }
-    }, 3000);  // Supprimer l'effet de transition après 3 secondes
-}, 2000); // Délai avant de commencer la transition d'opacité
+        if (!loadingGrid || loadingGrid !== document.getElementById('hexGrid')) return;
+        if (!moveBoardCamera(loadingGrid, 'normal', 4000)) animateClassicStage();
+        revealStageInterface(loadingGrid);
     }, 1000);
+}
+
+function animateClassicStage() {
+    document.querySelectorAll('.hud-ingame').forEach(element => {
+        element.style.transition = 'transform 4s ease';
+        element.style.transform = 'rotateX(-50deg) scale(0.8)';
+    });
+    document.querySelectorAll('.drag-box').forEach(box => {
+        box.style.transition = 'transform 4s ease';
+        box.style.transform = 'rotateX(-50deg)';
+    });
+    document.querySelectorAll('.consommable-container').forEach(box => {
+        box.style.transition = 'transform 4s ease';
+        box.style.transform = 'rotateX(-50deg)';
+    });
+
+    const hexGrid = document.querySelector('#hexGrid');
+    if (hexGrid) {
+        hexGrid.style.transition = 'transform 4s ease';
+        setBoardIncline(hexGrid, 50);
+    }
+
+    const backgroundBas = document.querySelector('.foreground');
+    if (backgroundBas) {
+        backgroundBas.style.transition = 'top 4s ease, transform 4s ease';
+        backgroundBas.style.top = '75%';
+        backgroundBas.style.transform = 'scale(1)';
+    }
+
+    const board = document.querySelector('.board');
+    if (board) {
+        board.style.transition = 'top 4s ease, transform 4s ease';
+        board.style.transform = 'scale(0.7)';
+        board.style.top = '-8%';
+    }
+
+    const gameContainer = document.querySelector('#game-container');
+    if (gameContainer) {
+        gameContainer.style.transition = 'transform 4s ease';
+        gameContainer.style.transform = 'scale(1)';
+        gameContainer.style.transformOrigin = 'initial';
+    }
+}
+
+function revealStageInterface(grid) {
+    setTimeout(() => {
+        if (grid !== document.getElementById('hexGrid')) return;
+        document.querySelectorAll('.hud-ingame').forEach(element => {
+            element.style.transition = 'opacity 2s ease';
+            element.style.opacity = '1';
+        });
+        document.querySelectorAll('.hex.occupied .socle, .board-ui').forEach(element => {
+            element.style.transition = 'opacity 3s ease';
+            element.style.opacity = '1';
+        });
+
+        setTimeout(() => {
+            if (grid !== document.getElementById('hexGrid')) return;
+            document.querySelectorAll('.hud-ingame, .hex.occupied .socle, .board-ui').forEach(element => {
+                element.style.transition = '';
+            });
+            stageLoadingAnimationActive = false;
+            if (pendingCinematicViewAfterStageLoad) {
+                pendingCinematicViewAfterStageLoad = false;
+                requestAnimationFrame(() => {
+                    if (grid.isConnected) cinematicView();
+                });
+            }
+        }, 3000);
+    }, 2000);
 }
 
 let parallaxResetHandler = null;
@@ -1143,6 +1174,11 @@ export function cinematicView() {
 
     pendingCinematicViewAfterStageLoad = false;
 
+    if (moveBoardCamera(document.getElementById('hexGrid'), 'cinematic', 2000)) {
+        setResetViewButtonVisible(true);
+        return true;
+    }
+
     document.querySelectorAll('.hud-ingame').forEach(element => {
         element.style.transition = 'transform 2s ease';
     });
@@ -1160,7 +1196,10 @@ export function cinematicView() {
     const board = document.querySelector('.board');
 
     if (hexGrid) hexGrid.style.transition = 'transform 2s ease';
-    if (backgroundBas) backgroundBas.style.transition = 'top 2s ease, transform 2s ease';
+    if (backgroundBas) {
+    backgroundBas.style.transition =
+        'top 2s ease, transform 2s ease';
+}
     if (board) board.style.transition = 'top 2s ease, transform 2s ease';
 
     if (typeof parallaxIntermediateHandler === 'function') {
@@ -1230,6 +1269,11 @@ export function resetParallaxView({ force = false } = {}) {
 
     pendingCinematicViewAfterStageLoad = false;
 
+    if (moveBoardCamera(document.getElementById('hexGrid'), 'normal', force ? 0 : 500)) {
+        setResetViewButtonVisible(false);
+        return true;
+    }
+
     if (typeof parallaxResetHandler === 'function') {
         return parallaxResetHandler();
     }
@@ -1281,8 +1325,10 @@ export function resetParallaxView({ force = false } = {}) {
 }
 
 export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } = {}) {
+
     const hexGrid = document.querySelector('#hexGrid');
     const board = document.querySelector('.board');
+
     // Le premier plan peut être remplacé ou absent après un changement de biome.
     const setForegroundStyles = styles => {
         const foreground = board.closest('#game-container')?.querySelector(':scope > .foreground');
@@ -1291,11 +1337,8 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
 
     if (hexGrid && board) {
 
-        if (parallaxWheelTarget && parallaxWheelHandler) {
-            parallaxWheelTarget.removeEventListener('wheel', parallaxWheelHandler);
-        }
-        clearTimeout(parallaxEnableTimer);
-        parallaxEnableTimer = null;
+        detachParallaxControls();
+
         if (applyInitialState) setInitialParallaxValues();
 
         const BASE_HUD_ROTATION = -50;
@@ -1317,6 +1360,7 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
         let backgroundBasTop = BASE_BACKGROUND_TOP;
 
         const applyTransformations = () => {
+
             document.querySelectorAll('.hud-ingame').forEach(element => {
                 element.style.transform =
                     `rotateX(${hudIngameRotation}deg) scale(0.8)`;
@@ -1355,9 +1399,9 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
             }
         };
 
-        // Palier léger : 55°. Les variables internes de la molette
-        // sont synchronisées avec la vue affichée.
+        // Palier intermédiaire.
         parallaxIntermediateHandler = () => {
+
             hudIngameRotation = INTERMEDIATE_PARALLAX.hudRotation;
             dragBoxRotation = INTERMEDIATE_PARALLAX.dragRotation;
             hexGridRotation = INTERMEDIATE_PARALLAX.hexRotation;
@@ -1392,22 +1436,25 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
             });
 
             board.style.top = INTERMEDIATE_PARALLAX.boardTop;
+
             board.style.transform =
                 `scale(${INTERMEDIATE_PARALLAX.boardScale})`;
 
             const gameContainer = document.querySelector('#game-container');
+
             if (gameContainer) {
                 gameContainer.style.transform = 'scale(1)';
                 gameContainer.style.transformOrigin = 'initial';
             }
 
             setResetViewButtonVisible(true);
+
             return true;
         };
 
-        // Reset réel du palier : on remet à la fois le DOM et les variables
-        // utilisées ensuite par la molette.
+        // Reset du palier normal.
         parallaxResetHandler = () => {
+
             hudIngameRotation = BASE_HUD_ROTATION;
             dragBoxRotation = BASE_DRAG_ROTATION;
             hexGridRotation = BASE_HEX_ROTATION;
@@ -1417,37 +1464,46 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
             applyTransformations();
 
             const gameContainer = document.querySelector('#game-container');
+
             if (gameContainer) {
                 gameContainer.style.transform = 'scale(1)';
                 gameContainer.style.transformOrigin = 'initial';
             }
 
             setResetViewButtonVisible(false);
+
             return true;
         };
 
-        board.style.transition =
-            'top 2s ease, transform 2s ease';
-
-        setForegroundStyles({
-            transition: 'top 2s ease, transform 2s ease'
-        });
+        if (!hasBoardCamera(hexGrid)) {
+            board.style.transition = 'top 2s ease, transform 2s ease';
+            setForegroundStyles({ transition: 'top 2s ease, transform 2s ease' });
+        }
 
         let parallaxEnabled = false;
 
         const handleWheelEvent = event => {
+
             if (!parallaxEnabled) return;
 
-            // La perspective ne réagit que lorsque la molette est utilisée
-            // directement sur la zone #hexGrid (ou l'un de ses enfants).
+            if (hasBoardCamera(hexGrid)) {
+                if (!event.deltaY || event.ctrlKey) return;
+                event.preventDefault();
+                stepBoardCamera(hexGrid, event.deltaY, event.deltaMode);
+                setResetViewButtonVisible(isBoardCameraOffset(hexGrid));
+                return;
+            }
+            if (!hexGrid.contains(event.target)) return;
             event.preventDefault();
 
             if (event.deltaY > 0) {
+
                 if (
                     hudIngameRotation > minRotation &&
                     dragBoxRotation > minRotation &&
                     hexGridRotation < maxHexGridRotation
                 ) {
+
                     hudIngameRotation = Math.max(
                         hudIngameRotation - 1,
                         minRotation
@@ -1473,12 +1529,15 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
                         45
                     );
                 }
+
             } else if (event.deltaY < 0) {
+
                 if (
                     hudIngameRotation < maxRotation &&
                     dragBoxRotation < maxRotation &&
                     hexGridRotation > minHexGridRotation
                 ) {
+
                     hudIngameRotation = Math.min(
                         hudIngameRotation + 1,
                         maxRotation
@@ -1506,9 +1565,8 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
                 }
             }
 
-            // 50° définit le palier de base. Quand on y revient à la molette,
-            // on resynchronise toutes les autres valeurs du palier normal.
             if (hexGridRotation === BASE_HEX_ROTATION) {
+
                 hudIngameRotation = BASE_HUD_ROTATION;
                 dragBoxRotation = BASE_DRAG_ROTATION;
                 consommablesRotation = BASE_CONSUMMABLE_ROTATION;
@@ -1516,14 +1574,23 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
             }
 
             applyTransformations();
-            setResetViewButtonVisible(hexGridRotation !== BASE_HEX_ROTATION);
+
+            setResetViewButtonVisible(
+                hexGridRotation !== BASE_HEX_ROTATION
+            );
         };
 
-        parallaxWheelTarget = hexGrid;
+        parallaxWheelTarget = board.closest('.board-global') || hexGrid;
         parallaxWheelHandler = handleWheelEvent;
-        hexGrid.addEventListener('wheel', parallaxWheelHandler, { passive: false });
 
-        parallaxEnableTimer = setTimeout(() => {
+        parallaxWheelTarget.addEventListener(
+            'wheel',
+            parallaxWheelHandler,
+            { passive: false, capture: true }
+        );
+
+        const enableControls = () => {
+
             document
                 .querySelectorAll('.drag-box, .chest-container')
                 .forEach(element => {
@@ -1531,15 +1598,38 @@ export function parallaxEffect({ applyInitialState = true, enableDelay = 6000 } 
                 });
 
             parallaxEnabled = true;
-            setResetViewButtonVisible(false);
+
+            setResetViewButtonVisible(isBoardCameraOffset(hexGrid));
+
             parallaxEnableTimer = null;
-        }, Math.max(0, Number(enableDelay) || 0));
+
+        };
+        if (enableDelay > 0) parallaxEnableTimer = setTimeout(enableControls, enableDelay);
+        else enableControls();
+
     } else {
+
         console.error(
             'One or more elements could not be found in the DOM.'
         );
     }
 }
+
+function detachParallaxControls() {
+    parallaxWheelTarget?.removeEventListener('wheel', parallaxWheelHandler, true);
+    parallaxWheelTarget = parallaxWheelHandler = null;
+    parallaxResetHandler = parallaxIntermediateHandler = null;
+    clearTimeout(parallaxEnableTimer);
+    parallaxEnableTimer = null;
+}
+
+window.addEventListener('stageInterfaceClosing', () => {
+    releaseBoardCamera(document.getElementById('hexGrid'));
+    detachParallaxControls();
+    if (deepParallaxFrame !== null) cancelAnimationFrame(deepParallaxFrame);
+    deepParallaxFrame = null;
+    stageLoadingAnimationActive = pendingCinematicViewAfterStageLoad = false;
+});
 
 /**
  * Réinstalle la molette sur la grille actuellement présente dans le DOM et

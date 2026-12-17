@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.1-dev — 17 décembre 2026
+## Version actuelle : 0.100.1.1-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,11 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Vue basse de la caméra 2 — 0.100.1.1-dev — 17 décembre 2026
+
+La caméra 2 descend désormais à 8° au-dessus du sol. Seuls les dix derniers
+crans de descente changent. La vue à 90° reste centrée sur le plateau.
 
 ### Composition des armées — 0.100.1-dev — 17 décembre 2026
 
@@ -22,6 +27,33 @@ et trois colonnes ennemies. Le bandeau sous le plateau indique le rôle de la ca
 et les PV de son occupant. À droite, « Vider l’armée » conserve le commandant
 et remet les autres unités en réserve. « Tester la formation » lance l’entraînement
 dans la Prison face au cochon invincible.
+
+### Vue basse de la caméra 2 — 0.100.0.3-dev — 17 décembre 2026
+
+La caméra 2 descend jusqu’à 10° au-dessus du sol. Les deux degrés supplémentaires
+se répartissent sur les dix derniers crans. La vue verticale à 90° reste inchangée.
+
+### Mouvement de la caméra 2 — 0.100.0.2-dev — 16 décembre 2026
+
+La caméra 2 reprend la courbe de mouvement et les changements de cadrage
+de la caméra classique. Chaque cran modifie la destination du mouvement en cours.
+Depuis la vue normale, la molette permet de descendre de 25 crans ou de monter
+de 40 crans jusqu’à la vue à 90° centrée sur les cases. La caméra 1 reste inchangée.
+
+### Molette de la caméra 2 — 0.100.0.1-dev — 16 décembre 2026
+
+Chaque cran rejoint un palier fixe avec un départ et un arrêt progressifs.
+Les crans rapprochés s’enchaînent plus vite. Inverser le sens de défilement
+annule les paliers en attente. La verticale reste centrée sur toutes les cases.
+
+### Caméra de plateau par biome — 0.100.0-dev — 16 décembre 2026
+
+La molette permet de monter jusqu’à la verticale et de cadrer toutes les cases
+sur Magma et les Ruines. Les appuis suivent la corniche, la ville reste fixe
+et la lave de Magma affleure la roche. Les entités et leurs jauges restent visibles.
+Dans `levelBiome`, `camera: 1` force la vue classique et `camera: 2` la vue
+en perspective. Sans ce réglage, une image `underground` ou `deepBackground`
+active la caméra 2. Les autres biomes conservent la caméra 1.
 
 ### Composition des armées — 0.99.3-dev — 16 décembre 2026
 

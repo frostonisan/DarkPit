@@ -45,6 +45,9 @@ try {
       const wheel = deltaY => grid.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true }));
       const check = (condition, label) => { if (!condition) throw Error(label); };
       const ruins = levelBiome.find(biome => biome.classe === 'ruines');
+      // L'option explicite garde le comportement historique, même avec panorama.
+      ruins.camera = 1;
+      B.applyBiomeRealtime('ruines', { size: 'medium' });
       const cityImage = resourceKey(ruins.deepBackground);
       const rockImage = resourceKey(ruins.decors['element-1']);
       check(rockImage === resourceKey(ruins.decors['element-2']), 'Ruins should share the same PNG');
@@ -136,6 +139,7 @@ try {
       check(!game.querySelector('.ruines, .deepBackground, .deep-horizontal'), 'Stale Ruins without resize');
       const prison = levelBiome.find(biome => biome.classe === 'prison');
       try {
+        prison.camera = 1;
         prison.deepBackground = ruins.deepBackground;
         prison.decors = { 'element-2': ruins.decors['element-2'] };
         B.applyBiomeRealtime('prison');
@@ -160,6 +164,7 @@ try {
           check(!game.querySelector('.deepBackground'), 'Empty deepBackground should not create a layer');
         }
       } finally {
+        delete prison.camera;
         delete prison.decors;
         delete prison.deepBackground;
       }

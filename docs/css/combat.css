@@ -327,6 +327,16 @@ transform-origin: center 100px;
   display: block ruby;
 text-align: center;}
 
+.magma-smoke-fx{
+	position: absolute;
+  left: 0px;
+  right: 0px;
+  bottom: 0px;
+height: 40%;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient( to bottom, #0000 0px, black 40px );}
+
 .ground{
   top: 35px;
   z-index: -10;
@@ -421,6 +431,67 @@ background-position: center;
   pointer-events: none;
 }
 
+.ground.magma.large{top:65px;}
+.ground.magma{top:30px;}
+/* BORDER GROUND */
+.borderGround {
+  mask-image: linear-gradient(rgba(0, 0, 0, 0) 0px, black 20px);
+}
+.borderGround.magma {
+height: 147px;
+  transform: translateX(-47%) translateZ(1px);
+  position: absolute;
+  bottom: -870px;
+  width: 5000px;
+}
+.ground.magma {height:760px;transform: translateX(-50%) translateZ(0px);}
+.underground.magma {
+  --tile-width: 800px;
+  --wave-amplitude: 10px;
+  background-size: var(--tile-width) auto;
+  background-repeat: repeat;
+  background-position:
+    calc(50% + var(--tile-width) * var(--magma-progress))
+    calc(50% + var(--wave-amplitude) * sin(var(--magma-progress) * 1turn));
+  animation: undergroundMagmaFlow 100s linear infinite;
+}
+
+@property --magma-progress {
+  syntax: "<number>";
+  initial-value: 0;
+  inherits: false;
+}
+
+/* UNDERGROUND */
+.underground {
+  top: 35px;
+  z-index: -11;
+  margin: -50px;
+  background-repeat: inherit;
+  left: 50%;
+  pointer-events: none;
+}
+
+.underground {
+  position: absolute;
+  height: 5000px;
+  width: 5000px;
+  background-position: center;
+  transform: translateX(-50%);
+}
+
+/* Profondeur du sous-sol */
+.underground {
+z-index: -11;
+  margin: -50px;
+  background-repeat: repeat;
+  background-size: auto;
+  left: 50%;
+  pointer-events: none;
+  transform: translateX(-50%) translateZ(-50px);
+  top: -100px;
+}
+.underground.magma{top:80px;}
 .ground-fx.swampFog{
   opacity: 0.5;
   background-repeat: repeat;
@@ -448,6 +519,147 @@ top: -180%;}
 
 .background.glacier{top: -23%;
   background-size: 32%;}
+
+/* Caméra 2. Repère commun centré sur les cases, avant la mise à l'échelle
+   de game-shell. La dalle va du mur (−714) à la corniche (+676). */
+.board-global[data-camera="2"] {
+  --wall: -714px;
+  --ledge: 676px;
+  --backdrop-size: 1210px;
+  --floor-plane: var(--board-surface) translate3d(-2070px, var(--wall), 0);
+}
+.board-global[data-camera="2"] > .board {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* La caméra interpole déjà les sommets. Une transition sur transform
+   retarderait le mur pendant le mouvement ou le sol après un redimensionnement. */
+.board-global[data-camera="2"] :is(.ground, .underground, .background) {
+  transition-property: filter, opacity;
+}
+.board-global[data-camera="2"] > .board > #hexGrid {
+  transform-origin: 0 0;
+  transform: var(--board-projection) var(--board-layout);
+  scale: none;
+}
+.board-global[data-camera="2"] .board > .background {
+  inset: 0 auto auto 0;
+  width: 4140px;
+  height: 960px;
+  margin: 0;
+  background-size: 100% var(--backdrop-size);
+  background-position: top center;
+  pointer-events: none;
+  transform-origin: 0 0;
+  transform: var(--board-projection) translate3d(-2070px, var(--wall), 0)
+             rotateX(-90deg) translateY(-100%);
+}
+.board-global[data-camera="2"] #hexGrid > :is(.ground, .underground, .borderGround) {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 4140px;
+  margin: 0;
+  transform-origin: 0 0;
+  mask-image: none;
+  pointer-events: none;
+}
+.board-global[data-camera="2"] #hexGrid > .ground {
+  height: 2470px;
+  background-position: center top;
+  background-size: 1380px auto;
+  background-repeat: repeat;
+  transform: var(--floor-plane);
+}
+.board-global[data-camera="2"] #hexGrid > .ground::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 250px;
+  background: var(--wall-texture) center -960px / 100% var(--backdrop-size) no-repeat;
+  mask-image: linear-gradient(black, transparent);
+}
+.board-global[data-camera="2"] > .deepBackground + .board > #hexGrid > .ground,
+.board-global[data-camera="2"] #hexGrid > .underground ~ .ground {
+  height: calc(var(--ledge) - var(--wall));
+}
+.board-global[data-camera="2"] #hexGrid > .borderGround {
+  height: 147px;
+  background-size: 115% auto;
+  background-repeat: repeat-x;
+  background-position: center top;
+  transform: var(--board-surface) translate3d(-2070px, var(--ledge), 0) rotateX(-90deg);
+}
+.board-global[data-camera="2"] #hexGrid > .borderGround.ruines {
+  background-size: 25% 100%;
+}
+.board-global[data-camera="2"] #hexGrid > .borderGround.ruines::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 46px;
+  background: #35171a center top / 25% 147px repeat-x;
+  background-image: inherit;
+}
+.board-global[data-camera="2"] #hexGrid > .underground {
+  height: 1400px;
+  --tile-width: 1024px;
+  transform: var(--board-surface) translate3d(-2070px, 416px, -9px);
+}
+.board-global[data-camera="2"] #hexGrid > .borderGround.magma {
+  height: 214px;
+  background-size: 25% 100%;
+  transform: var(--board-surface) translate3d(-2070px, 608px, 1px);
+}
+.board-global[data-camera="2"] > .deepBackground {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+}
+/* Les trois pans de chaque pilier utilisent la même arête que la tranche.
+   Le biseau avance de 119 et recule de 125 jusqu'à la paroi interne. */
+.camera-pillar { --side: 1; }
+.camera-pillar.pillar-1 { --side: -1; }
+.camera-pillar > div {
+  position: absolute;
+  inset: 0 auto auto 0;
+  height: 1024px;
+  background: #10161b var(--crop) -10px / 2544px 1110px no-repeat;
+  transform-origin: 0 0;
+  transform: var(--board-projection) scaleX(var(--side))
+             translate3d(var(--x), var(--y), -46px) rotateZ(var(--angle)) rotateX(-90deg);
+}
+.pillar-front {
+  --x: -1440px; --y: var(--ledge); --angle: 0deg;
+  width: 886px; --crop: -650px;
+}
+.pillar-corner {
+  --x: -555px; --y: var(--ledge); --angle: -46.41deg;
+  width: 174px; --crop: -1535px; filter: brightness(.81);
+}
+.pillar-inner {
+  --x: -436px; --y: calc(var(--ledge) - 125px); --angle: -90deg;
+  width: 331px; --crop: -1210px; filter: brightness(.52);
+}
+.board-global[data-camera="2"] #hexGrid :is(.drag-box, .chest-container, .consommable-container) {
+  transform: translateZ(1px) rotateX(var(--board-facing));
+  transition: none;
+}
+.board-global[data-camera="2"] #hexGrid .hud-ingame {
+  transform: translateZ(2px) rotateX(var(--board-facing)) scale(.8);
+  transition-property: opacity;
+}
+#game-container:has(> .board-global[data-camera="2"]) > .foreground {
+  bottom: 0;
+  height: auto;
+}
+#game-container:has(> .board-global[data-camera="2"]) > .foreground .foreground-img {
+  display: block;
+  top: auto;
+  transform: translateY(36%);
+}
+#game-container:has(> .board-global[data-camera="2"]) > .foreground .foreground-color { display: none; }
 
 .meteo-fx{z-index: 99999999999999;
   top: -35px;

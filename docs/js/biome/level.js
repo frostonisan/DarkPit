@@ -44,6 +44,18 @@ export const levelBiome = [
 	meteo: "snowstorm, sunray ",
 	sound:"./media/sound/ambiant/artic.mp3"
   },{
+    name: 'Magma',
+    classe: 'magma',
+    serial: 9,
+	hLimit: 1,
+    foreground_color: "#45555",
+    ground: "./media/decors/magma/ground.jpg",
+	background: "./media/decors/magma/background.jpg",
+	borderGround: "./media/decors/magma/borderGround.png",
+	underground: "./media/decors/magma/underground.jpg",
+	meteo: "magma-smoke",
+	sound:"./media/sound/ambiant/artic.mp3"
+   },{
     name: 'Ruines',
     classe: 'ruines',
     serial: 12,

@@ -280,8 +280,8 @@
   100% { transform: translate3d(var(--move-x), calc(var(--move-y) * -1), 0) rotate(var(--rotation)) scale(1.2); opacity: 0; }
 }
 
-.hex .drag-box, .foreground, .ground, .background, .socle {
-transition: all 0.5s ease-in-out;
+.hex .drag-box, .foreground, .ground, .underground, .background, .socle {
+  transition: all 0.5s ease-in-out;
 }
 
 /* .hex .hud-ingame,  */
@@ -2492,3 +2492,11 @@ opacity:1;
   .attack-image-frame--active > .attack-image { animation: none; filter: drop-shadow(0 0 4px var(--glow-slow-color, #ffd8007d)); }
 }
 
+@keyframes undergroundMagmaFlow {
+  from {
+    --magma-progress: 0;
+  }
+  to {
+    --magma-progress: 1;
+  }
+}

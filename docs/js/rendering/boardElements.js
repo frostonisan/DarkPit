@@ -473,60 +473,115 @@ export function getRoleFromHex(hexElement) {
     }
 }
 
-export function hexRoles(row, col, rows, cols, hexIdCounter, hexElement) {
+export function hexRoles(row, col, rows, cols, hexIdCounter, hexElement, limitedLayout = null) {
+
     const middleRow = Math.floor(rows / 2);
-    const sideAWidth = Math.floor(cols / 3);
-    const sideBStartCol = Math.floor(cols * 2 / 3);
+    let role = 'neutre';
 
-    const tankPositions = [
-        [middleRow - 2, sideAWidth - 1],
-        [middleRow - 1, sideAWidth - 1],
-        [middleRow, sideAWidth - 1],
-        [middleRow + 1, sideAWidth - 1],
-        [middleRow + 2, sideAWidth - 1],
-        [middleRow - 2, sideBStartCol],
-        [middleRow - 1, sideBStartCol],
-        [middleRow, sideBStartCol],
-        [middleRow + 1, sideBStartCol],
-        [middleRow + 2, sideBStartCol]
-    ];
+    if (limitedLayout) {
 
-    const fantassinPositions = [
-        [middleRow - 2, sideAWidth - 2],
-        [middleRow - 1, sideAWidth - 2],
-        [middleRow, sideAWidth - 2],
-        [middleRow + 1, sideAWidth - 2],
-        [middleRow + 2, sideAWidth - 2],
-        [middleRow - 2, sideBStartCol + 1],
-        [middleRow - 1, sideBStartCol + 1],
-        [middleRow, sideBStartCol + 1],
-        [middleRow + 1, sideBStartCol + 1],
-        [middleRow + 2, sideBStartCol + 1]
-    ];
+        const { baseRows, baseCols, rowCols, sideWidth } = limitedLayout;
+        const sideBStart = rowCols - sideWidth;
 
-    const magePositions = [
-        [middleRow - 1, sideAWidth - 3],
-        [middleRow, sideAWidth - 3],
-        [middleRow + 1, sideAWidth - 3],
-        [middleRow - 1, sideBStartCol + 2],
-        [middleRow, sideBStartCol + 2],
-        [middleRow + 1, sideBStartCol + 2]
-    ];
+        // Distance en colonnes depuis la zone neutre.
+        const depth = col < sideWidth
+            ? sideWidth - 1 - col
+            : col >= sideBStart
+                ? col - sideBStart
+                : -1;
 
-    const isInPosition = (positions) => {
-        return positions.some(([r, c]) => r === row && c === col);
-    };
+        if (depth >= 0) {
 
-    if (isInPosition(tankPositions)) {
-        hexElement.classList.add('tank-role');
-        return { role: 'tank', span: '<span class="hex-role-detail">TANK</span>' };
-    } else if (isInPosition(fantassinPositions)) {
-        hexElement.classList.add('fantassin-role');
-        return { role: 'fantassin', span: '<span class="hex-role-detail">FANTASSIN</span>' };
-    } else if (isInPosition(magePositions)) {
-        hexElement.classList.add('mage-role');
-        return { role: 'mage', span: '<span class="hex-role-detail">MAGE</span>' };
+            const roles = [
+                { name: 'tank', count: Math.min(5, baseRows) },
+                { name: 'fantassin', count: Math.min(5, baseRows) },
+                { name: 'mage', count: Math.min(3, baseRows) }
+            ];
+
+            // Les rangées centrales sont prioritaires.
+            const orderedRows = Array.from(
+                { length: rows },
+                (_, index) => index
+            ).sort((a, b) =>
+                Math.abs(a - middleRow) -
+                Math.abs(b - middleRow) || a - b
+            );
+
+            const rowRank = orderedRows.indexOf(row);
+
+            const neededColumns = roles.reduce(
+                (total, entry) => total + Math.ceil(entry.count / rows),
+                0
+            );
+
+            // Conserver si possible le retrait des tanks
+            // par rapport au front.
+            const baseSideA = Math.floor(baseCols * 0.4);
+            const baseNeutral = Math.floor(baseCols * 0.2);
+
+            const baseGap = Math.max(0, Math.min(
+                baseSideA - Math.floor(baseCols / 3),
+                Math.floor(baseCols * 2 / 3) - baseSideA - baseNeutral
+            ));
+
+            let offset = Math.min(
+                baseGap,
+                Math.max(0, sideWidth - neededColumns)
+            );
+
+            for (const entry of roles) {
+
+                const bandWidth = Math.ceil(entry.count / rows);
+                const bandCol = depth - offset;
+
+                if (
+                    bandCol >= 0 &&
+                    bandCol < bandWidth &&
+                    bandCol * rows + rowRank < entry.count
+                ) {
+                    role = entry.name;
+                    break;
+                }
+
+                offset += bandWidth;
+            }
+        }
+
+    } else {
+
+        // Répartition d'origine pour les biomes classiques.
+        const sideAWidth = Math.floor(cols / 3);
+        const sideBStartCol = Math.floor(cols * 2 / 3);
+        const distance = Math.abs(row - middleRow);
+
+        if (
+            distance <= 2 &&
+            (col === sideAWidth - 1 || col === sideBStartCol)
+        ) {
+            role = 'tank';
+
+        } else if (
+            distance <= 2 &&
+            (col === sideAWidth - 2 || col === sideBStartCol + 1)
+        ) {
+            role = 'fantassin';
+
+        } else if (
+            distance <= 1 &&
+            (col === sideAWidth - 3 || col === sideBStartCol + 2)
+        ) {
+            role = 'mage';
+        }
     }
 
-    return { role: 'neutre', span: '' };
+    if (role === 'neutre') {
+        return { role: 'neutre', span: '' };
+    }
+
+    hexElement.classList.add(`${role}-role`);
+
+    return {
+        role,
+        span: `<span class="hex-role-detail">${role.toUpperCase()}</span>`
+    };
 }

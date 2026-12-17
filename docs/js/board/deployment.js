@@ -74,49 +74,296 @@ function packInitialFormation(entries, hexes, occupied, allowed) {
 }
 
 // POSITION DANS LE DOM
-export function positionnerEntites(newEntite = null, { previousCoordinates = new Map(), preferredPositions = null, compact = false } = {}) {
-    const hexes = [...document.querySelectorAll('#hexGrid .hex[data-position]')];
+
+export function positionnerEntites(
+    newEntite = null,
+    {
+        previousCoordinates = new Map(),
+        preferredPositions = null,
+        preserveCoordinates = false,
+        compact = false
+    } = {}
+) {
+    const hexes = [
+        ...document.querySelectorAll('#hexGrid .hex[data-position]')
+    ];
+
     if (!hexes.length) return [];
-    const byPosition = new Map(hexes.map(hex => [hex.dataset.position, hex]));
+
+    const byPosition = new Map(
+        hexes.map(hex => [hex.dataset.position, hex])
+    );
+
+    const byCoordinates = new Map(
+        hexes.map(hex => [
+            `${hex.dataset.row}:${hex.dataset.col}`,
+            hex
+        ])
+    );
+
     const entries = (newEntite ? [newEntite] : entites)
-        .map(entity => ({ entity, element: document.getElementById(`Box_Entite_${entity.id}`) })).filter(e => e.element);
-    const movingIds = new Set(entries.map(({entity}) => String(entity.id))), occupied = new Set(), assignments = new Map();
-    const sideClass = entity => entity.side === 'A' ? 'SideA' : entity.side === 'B' ? 'SideB' : 'Neutral';
-    const allowed = (entity, hex) => hex.classList.contains(sideClass(entity)) || hex.classList.contains('Neutral');
+        .map(entity => ({
+            entity,
+            element: document.getElementById(`Box_Entite_${entity.id}`)
+        }))
+        .filter(e => e.element);
+
+    const movingIds = new Set(
+        entries.map(({ entity }) => String(entity.id))
+    );
+
+    const occupied = new Set();
+    const assignments = new Map();
+
+    const sideClass = entity =>
+        entity.side === 'A' ? 'SideA'
+        : entity.side === 'B' ? 'SideB'
+        : 'Neutral';
+
+    const allowed = (entity, hex) =>
+        hex.classList.contains(sideClass(entity)) ||
+        hex.classList.contains('Neutral');
+
+    // Conservation des occupations existantes.
     for (const other of entites) {
+
         if (movingIds.has(String(other.id))) continue;
-        entityFootprint(other).forEach(hex => occupied.add(hex));
+
+        entityFootprint(other).forEach(
+            hex => occupied.add(hex)
+        );
     }
-    for (const hex of hexes) if (hex.classList.contains('consommable-summoned') || hex.querySelector(':scope > .battle-element, :scope > [data-occupies-hex="true"]')) occupied.add(hex);
+
+    for (const hex of hexes) {
+
+        if (
+            hex.classList.contains('consommable-summoned') ||
+            hex.querySelector(
+                ':scope > .battle-element, :scope > [data-occupies-hex="true"]'
+            )
+        ) {
+            occupied.add(hex);
+        }
+    }
+
     if (compact) return packInitialFormation(entries, hexes, occupied, allowed);
+
+    // Vérification complète de l'empreinte.
     const fits = (entity, hex) => {
+
         const cells = entityFootprint(entity, hex);
-        return cells.length && cells.every(cell => !occupied.has(cell) && allowed(entity, cell));
+
+        return cells.length &&
+            (
+                !preserveCoordinates ||
+                cells.length === entitySizeInCells(entity)
+            ) &&
+            cells.every(cell =>
+                cell &&
+                !occupied.has(cell) &&
+                allowed(entity, cell)
+            );
     };
-    const reserve = (entity, hex) => { assignments.set(entity, hex); entityFootprint(entity, hex).forEach(cell => occupied.add(cell)); };
-    for (const {entity} of entries) {
-        const hex = byPosition.get(preferredPositions && entity.side === 'A' ? preferredPositions.get(entity) : entity.position);
-        const canKeep = hex && (hex.classList.contains(sideClass(entity)) || (hex.classList.contains('Neutral') &&
-            (newEntite || previousCoordinates.get(entity.position)?.side === 'Neutral' || document.getElementById(`Box_Entite_${entity.id}`)?.parentElement === hex)));
-        if (canKeep && fits(entity, hex)) reserve(entity, hex);
+
+    const reserve = (entity, hex) => {
+
+        assignments.set(entity, hex);
+
+        entityFootprint(entity, hex).forEach(
+            cell => occupied.add(cell)
+        );
+    };
+
+    // Recherche par coordonnées lors d'un changement de hLimit.
+    const getCurrentHex = entity => {
+        if (preferredPositions && entity.side === 'A') {
+            return byPosition.get(preferredPositions.get(entity));
+        }
+
+        if (!preserveCoordinates) {
+            return byPosition.get(entity.position);
+        }
+
+        const previous = previousCoordinates.get(entity.position);
+
+        return previous
+            ? byCoordinates.get(`${previous.row}:${previous.col}`)
+            : undefined;
+    };
+
+    const canKeep = (entity, hex) =>
+
+        hex && (
+            hex.classList.contains(sideClass(entity)) ||
+            (
+                hex.classList.contains('Neutral') &&
+                (
+                    newEntite ||
+                    previousCoordinates.get(entity.position)?.side === 'Neutral' ||
+                    document.getElementById(
+                        `Box_Entite_${entity.id}`
+                    )?.parentElement === hex
+                )
+            )
+        );
+
+    const normalizeRole = role =>
+        role === 'gueux' ? 'neutre' : role;
+
+    const getRoles = entity =>
+        (Array.isArray(entity.role) ? entity.role : [entity.role])
+            .map(normalizeRole);
+
+    // Réutilisation du calcul de rôle des entités multicases.
+    const getHexRole = (entity, hex) =>
+
+        preserveCoordinates && entitySizeInCells(entity) > 1
+
+            ? normalizeRole(
+                footprintRole(
+                    entityFootprint(entity, hex),
+                    entity.role
+                )
+            )
+
+            : hex.dataset.role;
+
+    // Recherche d'une nouvelle position.
+    const findTarget = entity => {
+
+        const current = getCurrentHex(entity);
+
+        const own = hexes.filter(
+            hex => hex.classList.contains(sideClass(entity))
+        );
+
+        const origin =
+            previousCoordinates.get(entity.position) ||
+            (
+                current && {
+                    row: Number(current.dataset.row),
+                    col: Number(current.dataset.col)
+                }
+            ) ||
+            {
+                row: own.reduce(
+                    (n, h) => n + Number(h.dataset.row), 0
+                ) / (own.length || 1),
+
+                col: own.reduce(
+                    (n, h) => n + Number(h.dataset.col), 0
+                ) / (own.length || 1)
+            };
+
+        // Conservation du calcul spatial d'origine.
+        const distance = hex => (
+            Number(hex.dataset.col) +
+            (Number(hex.dataset.row) % 2) / 2 -
+            origin.col -
+            (origin.row % 2) / 2
+        ) ** 2 + .75 * (
+            Number(hex.dataset.row) - origin.row
+        ) ** 2;
+
+        const available = own
+            .filter(hex => fits(entity, hex))
+            .sort((a, b) => distance(a) - distance(b));
+
+        let target = getRoles(entity)
+            .map(role =>
+                available.find(
+                    hex => getHexRole(entity, hex) === role
+                )
+            )
+            .find(Boolean) || available[0];
+
+        // Zone neutre en dernier recours.
+        target ||= hexes
+            .filter(hex =>
+                hex.classList.contains('Neutral') &&
+                fits(entity, hex)
+            )
+            .sort((a, b) => distance(a) - distance(b))[0];
+
+        return target;
+    };
+
+    if (preserveCoordinates) {
+
+        // HLIMIT : priorité aux entités les plus volumineuses.
+        entries.sort((a, b) =>
+            entitySizeInCells(b.entity) -
+            entitySizeInCells(a.entity)
+        );
+
+        for (const { entity } of entries) {
+
+            const current = getCurrentHex(entity);
+
+            const target =
+                canKeep(entity, current) &&
+                fits(entity, current) &&
+                getRoles(entity).includes(
+                    getHexRole(entity, current)
+                )
+
+                    ? current
+                    : findTarget(entity);
+
+            if (!target) {
+                console.warn(
+                    'Aucun placement complet pour',
+                    entity.name || entity.id
+                );
+                return [];
+            }
+
+            reserve(entity, target);
+        }
+
+    } else {
+
+        // COMPORTEMENT ORIGINAL.
+        for (const { entity } of entries) {
+
+            const hex = getCurrentHex(entity);
+
+            if (canKeep(entity, hex) && fits(entity, hex)) {
+                reserve(entity, hex);
+            }
+        }
+
+        for (const { entity } of entries) {
+
+            if (assignments.has(entity)) continue;
+
+            const target = findTarget(entity);
+
+            if (!target) {
+                console.warn(
+                    'Aucun placement complet pour',
+                    entity.name || entity.id
+                );
+                return [];
+            }
+
+            reserve(entity, target);
+        }
     }
-    for (const {entity} of entries) {
-        if (assignments.has(entity)) continue;
-        const current = byPosition.get(entity.position), own = hexes.filter(hex => hex.classList.contains(sideClass(entity)));
-        const origin = previousCoordinates.get(entity.position) || (current && {row:Number(current.dataset.row), col:Number(current.dataset.col)}) || {
-            row:own.reduce((n,h)=>n+Number(h.dataset.row),0)/(own.length||1), col:own.reduce((n,h)=>n+Number(h.dataset.col),0)/(own.length||1)
-        };
-        const distance = hex => (Number(hex.dataset.col)+(Number(hex.dataset.row)%2)/2-origin.col-(origin.row%2)/2)**2 + .75*(Number(hex.dataset.row)-origin.row)**2;
-        const available = own.filter(hex => fits(entity,hex)).sort((a,b)=>distance(a)-distance(b));
-        const roles = (Array.isArray(entity.role)?entity.role:[entity.role]).map(role=>role==='gueux'?'neutre':role);
-        let target = roles.map(role=>available.find(hex=>hex.dataset.role===role)).find(Boolean) || available[0];
-        target ||= hexes.filter(hex=>hex.classList.contains('Neutral')&&fits(entity,hex)).sort((a,b)=>distance(a)-distance(b))[0];
-        if (!target) { console.warn('Aucun placement complet pour', entity.name || entity.id); return []; }
-        reserve(entity,target);
-    }
+
     if (!assignments.size) return [];
-    const plan = planEntityPlacements([...assignments].map(([entity,hex])=>({entity,hex})));
-    return commitEntityPlacements(plan) ? [...assignments.keys()] : [];
+
+    // Validation et application par le moteur existant.
+    const plan = planEntityPlacements(
+        [...assignments].map(([entity, hex]) => ({
+            entity,
+            hex
+        }))
+    );
+
+    return commitEntityPlacements(plan)
+        ? [...assignments.keys()]
+        : [];
 }
 
 // POSITIONNEMENT ET CALCUL

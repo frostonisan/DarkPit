@@ -8,13 +8,14 @@ import { prepareComposition } from './compositionDeployment.js';
 import { campWidth, medium } from './composition.js';
 
 import { invalidateBoardGeometry, projectBoardCell } from '../rendering/boardAdapter.js';
+import { boardCameraMode, configureBoardCamera, hasBoardCamera } from '../rendering/boardCamera.js';
 import { registerCombatState } from '../combat/clock.js';
 import { scenarios } from "../data/boardList.js";
 import { entites } from '../entities/battleRoster.js';
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { levelBiome } from "../biome/level.js";
 import {
-  LevelUi, getOrCreateGameContainer, syncDeepParallax,
+  LevelUi, getOrCreateGameContainer, syncDeepParallax, parallaxEffect, resetParallaxView,
 } from "../ui/display.js";
 import { clearBiomeEffects, handleMeteo, handleGroundFx } from '../biome/meteo.js';
 import { createSoundManager } from "../rendering/sound.js";
@@ -63,38 +64,103 @@ document.addEventListener('biomeUpdated', (event) => {
 });
 
 export function applyBiomeRealtime(biomeClass, options = {}) {
-    const selectedBiome = levelBiome.find(biome => biome.classe === biomeClass);
+
+    const selectedBiome = levelBiome.find(
+        biome => biome.classe === biomeClass
+    );
+
     if (!selectedBiome) {
         console.warn(`Biome admin introuvable : ${biomeClass}`);
         return false;
     }
 
-    matchingBiome = selectedBiome;
-    clearBiomeEffects();
-
-    document.querySelectorAll('.background, .deepBackground, .foreground').forEach(element => element.remove());
-    document.querySelectorAll('#hexGrid > :is(.ground, .underground, .borderGround)').forEach(element => element.remove());
+    const previousBiome = matchingBiome;
 
     const gameContainer = getOrCreateGameContainer();
     const board = document.querySelector('.board');
     const hexGrid = document.getElementById('hexGrid');
+
+    if (!board || !hexGrid) {
+        console.warn('Plateau introuvable.');
+        return false;
+    }
+
     const requestedScenario = getBoardSizeScenario(options.size);
 
-    addBackground(board);
-    if (requestedScenario) {
-        applyBoardDecorLayout(requestedScenario);
-        createHexGrid(getGridConfigForScenario(requestedScenario));
-        generateDecor(gameContainer, null, null, requestedScenario);
+    const scenario =
+        requestedScenario ||
+        getScenarioForCurrentBoard() ||
+        scenarios.find(s => s.hexagons === 150);
+
+    const previousHLimit = Number(
+        hexGrid.dataset.boardHLimit || 0
+    );
+
+    matchingBiome = selectedBiome;
+
+    const gridConfig = getGridConfigForScenario(scenario);
+
+    const shouldRebuild =
+        Boolean(requestedScenario) ||
+        previousHLimit !== gridConfig.hLimit;
+
+    const refreshBackdrop = () => {
+
+        clearBiomeEffects();
+
+        document.querySelectorAll(
+            '.background, .deepBackground, .foreground'
+        ).forEach(element => element.remove());
+
+        addBackground(board);
+
+        applyBoardDecorLayout(scenario);
+
+        generateDecor(gameContainer, null, null, scenario);
+    };
+
+    if (shouldRebuild) {
+
+        const success = createHexGrid(gridConfig, {
+            beforeDecor: refreshBackdrop
+        });
+
+        if (!success) {
+
+            matchingBiome = previousBiome;
+
+            console.warn(
+                'Changement de biome annulé : placement impossible.'
+            );
+
+            return false;
+        }
+
     } else {
-        applyCurrentBoardDecorLayout();
-        generateDecor(gameContainer, null, hexGrid);
+
+        refreshBackdrop();
+
+       document.querySelectorAll(
+    '#hexGrid > :is(.ground, .underground, .borderGround)'
+).forEach(element => element.remove());
+
+        generateDecor(null, null, hexGrid, scenario);
+
+        frameBoard(hexGrid);
     }
+
     playBiomeSound();
 
     document.dispatchEvent(new CustomEvent('adminBiomeChanged', {
         detail: {
             biome: selectedBiome,
-            ...(requestedScenario ? { size: options.size, scenario: requestedScenario } : {})
+
+            ...(requestedScenario
+                ? {
+                    size: options.size,
+                    scenario: requestedScenario
+                }
+                : {})
         }
     }));
 
@@ -111,7 +177,7 @@ function syncDecorSize(scenario) {
     const layers = scene.querySelectorAll(
         '.board > .background, .board-global > .deepBackground, #game-container > .foreground, .foreground > :is(.foreground-img, .foreground-color), ' +
         '#hexGrid > :is(.ground, .underground, .borderGround), #ground-fx, #ground-fx > .ground-fx, ' +
-        '#meteo-fx, #meteo-fx > .meteo'
+        '#meteo-fx, #meteo-fx > .meteo, :scope > .magma-smoke-fx'
     );
     for (const layer of layers) {
         for (const { key } of BOARD_SIZE_OPTIONS) {
@@ -130,25 +196,27 @@ export function generateDecor(gameContainer, board, hexGrid, scenario = getScena
     // FOREGROUND
     if (gameContainer && hasValue(matchingBiome.foreground)) {
 
-    const foreGround = document.createElement('div');
-    foreGround.className = `foreground ${matchingBiome.classe}`;
+        const foreGround = document.createElement('div');
+        foreGround.className = `foreground ${matchingBiome.classe}`;
 
-    const foreGroundImage = document.createElement('img');
-    foreGroundImage.className = `foreground-img ${matchingBiome.classe}`;  // Corriger la classe CSS dynamique
-    // Utiliser la valeur de matchingBiome.foreground
-    foreGroundImage.src = cachedResourceUrl(matchingBiome.foreground);
-    foreGround.appendChild(foreGroundImage);
+        const foreGroundImage = document.createElement('img');
+        foreGroundImage.className = `foreground-img ${matchingBiome.classe}`;
+        foreGroundImage.src = cachedResourceUrl(matchingBiome.foreground);
+        foreGround.appendChild(foreGroundImage);
 
-    const foreGroundColor = document.createElement('div');
-    foreGroundColor.className = `foreground-color ${matchingBiome.classe}`;  // Corriger la classe CSS dynamique
-    // Utiliser la couleur du foreground
-    foreGroundColor.style.backgroundColor = matchingBiome.foreground_color || 'defaultColor';
-    foreGround.appendChild(foreGroundColor);
+        if (hasValue(matchingBiome.foreground_color)) {
 
-    gameContainer.appendChild(foreGround);
-}
+            const foreGroundColor = document.createElement('div');
+            foreGroundColor.className = `foreground-color ${matchingBiome.classe}`;
+            foreGroundColor.style.backgroundColor = matchingBiome.foreground_color;
+            foreGround.appendChild(foreGroundColor);
+        }
+
+        gameContainer.appendChild(foreGround);
+    }
 
     if (hexGrid) {
+
         // UNDERGROUND
         if (hasValue(matchingBiome.underground)) {
 
@@ -159,14 +227,15 @@ export function generateDecor(gameContainer, board, hexGrid, scenario = getScena
             hexGrid.appendChild(UnderGround);
         }
 
-    // Création de l'élément ground
-    const Ground = document.createElement('div');
-    Ground.className = `ground ${matchingBiome.classe}`;
-    hexGrid.appendChild(Ground);
+        // GROUND
+        if (hasValue(matchingBiome.ground)) {
 
-    // Appliquer l'image de fond avec l'URL du biome
-    const imageUrl = matchingBiome.ground;
-    Ground.style.backgroundImage = `url('${cachedResourceUrl(imageUrl)}')`;
+            const Ground = document.createElement('div');
+            Ground.className = `ground ${matchingBiome.classe}`;
+            Ground.style.backgroundImage = `url('${cachedResourceUrl(matchingBiome.ground)}')`;
+
+            hexGrid.appendChild(Ground);
+        }
 
         // BORDER GROUND — COUCHE AUTONOME
         if (hasValue(matchingBiome.borderGround)) {
@@ -178,35 +247,53 @@ export function generateDecor(gameContainer, board, hexGrid, scenario = getScena
             hexGrid.appendChild(borderGround);
         }
 
-      // GROUND FX
-    if (matchingBiome.ground_fx) {
-        // Appliquer les effets "ground_fx" spécifiquement
-        handleGroundFx(matchingBiome.ground_fx, matchingBiome.classe);
-    }
+        // GROUND FX
+        if (matchingBiome.ground_fx) {
+            handleGroundFx(matchingBiome.ground_fx, matchingBiome.classe);
+        }
 
-    // METEO
-    if (matchingBiome.meteo) {
-        // Appliquer la météo spécifiquement
-        handleMeteo(matchingBiome.meteo, matchingBiome.classe);
+        // METEO
+        if (matchingBiome.meteo) {
+            handleMeteo(matchingBiome.meteo, matchingBiome.classe);
+        }
     }
-}
 
     syncDecorSize(scenario);
-    if (hexGrid) syncDeepParallax(hexGrid);
+}
+
+// Seule une grille acceptée par le placement peut remplacer la vue courante.
+function frameBoard(grid) {
+    const wasProjected = hasBoardCamera(grid);
+    configureBoardCamera(grid, matchingBiome);
+    if (!hasBoardCamera(grid)) {
+        if (wasProjected) {
+            resetParallaxView({ force: true });
+            grid.parentElement.style.transition = 'top 2s ease, transform 2s ease';
+        }
+        centerHexesOnGround(grid);
+        applyHLimitFraming(grid);
+        document.dispatchEvent(new Event('projectileTargetsMoved'));
+    }
+    syncDeepParallax(grid);
 }
 
 // Fonction pour ajouter le background dans .board
+
 export function addBackground(board) {
-    // DECORS BACKGROUND
-    if (matchingBiome && board) {
-   const backGround = document.createElement('div');
-backGround.className = `background ${matchingBiome.classe}`;
 
-// matchingBiome.background contient l'URL de l'image
-const backgroundUrl = matchingBiome.background;
+    const backgroundUrl = matchingBiome?.background;
 
-// Appliquer l'image de fond avec l'URL du biome
-backGround.style.backgroundImage = `url('${cachedResourceUrl(backgroundUrl)}')`;
+    if (
+        !board ||
+        typeof backgroundUrl !== 'string' ||
+        !backgroundUrl.trim()
+    ) return;
+
+    const backGround = document.createElement('div');
+
+    backGround.className = `background ${matchingBiome.classe}`;
+
+    backGround.style.backgroundImage = `url('${cachedResourceUrl(backgroundUrl)}')`;
 
     const deepBackgroundUrl = matchingBiome.deepBackground;
     if (typeof deepBackgroundUrl === 'string' && deepBackgroundUrl.trim()) {
@@ -216,6 +303,19 @@ backGround.style.backgroundImage = `url('${cachedResourceUrl(backgroundUrl)}')`;
         for (const index of [1, 2]) {
             const url = matchingBiome.decors?.[`element-${index}`];
             if (typeof url !== 'string' || !url.trim()) continue;
+            if (matchingBiome.classe === 'ruines' && boardCameraMode(matchingBiome) === 2) {
+                const pillar = document.createElement('div');
+                pillar.className = `camera-pillar pillar-${index}`;
+                const texture = cachedResourceUrl(url.trim());
+                for (const part of ['front', 'corner', 'inner']) {
+                    const face = document.createElement('div');
+                    face.className = `pillar-${part}`;
+                    face.style.backgroundImage = `url('${texture}')`;
+                    pillar.appendChild(face);
+                }
+                deepBackground.appendChild(pillar);
+                continue;
+            }
             const rock = document.createElement('img');
             rock.className = `deep-horizontal deep-horizontal-${index}`;
             if (matchingBiome.classe === 'ruines') rock.classList.add('deep-vertical');
@@ -227,9 +327,12 @@ backGround.style.backgroundImage = `url('${cachedResourceUrl(backgroundUrl)}')`;
         board.before(deepBackground);
     }
 
-        const hexGrid = board.querySelector(':scope > #hexGrid');
-        if (hexGrid) board.insertBefore(backGround, hexGrid);
-        else board.appendChild(backGround);
+    const hexGrid = board.querySelector(':scope > #hexGrid');
+
+    if (hexGrid) {
+        board.insertBefore(backGround, hexGrid);
+    } else {
+        board.appendChild(backGround);
     }
 }
 
@@ -261,70 +364,204 @@ export function StageLoading() {
 }
 
 // Fonction createHexGrid
-export function createHexGrid(forcedGridConfig = null, { initialDeployment = false } = {}) {
+
+export function createHexGrid(
+    forcedGridConfig = null,
+    { beforeDecor = null, initialDeployment = false } = {}
+) {
     const hexGrid = document.getElementById('hexGrid');
+
     if (!hexGrid) {
         console.error("L'élément #hexGrid est introuvable.");
-        return;
+        return false;
     }
+
     hexGrid.style.overflow = 'visible';
 
-    const { rows, cols, hexWidth, hexHeight, staggeredRowHeight, totalHexagons, scale } = forcedGridConfig || calculateRowsAndCols();
+    const {
+        rows,
+        cols,
+        hexWidth,
+        hexHeight,
+        staggeredRowHeight,
+        totalHexagons,
+        scale,
+        scenario,
+        baseRows = rows,
+        baseCols = cols,
+        hLimit = 0,
+        rowCounts = null
+    } = forcedGridConfig || calculateRowsAndCols();
 
     const effectiveHexWidth = hexWidth;
     const effectiveHexHeight = hexHeight;
 
-    const previousCoordinates = new Map([...hexGrid.querySelectorAll('.hex[data-position]')]
-        .map(hex => [hex.dataset.position, { row: Number(hex.dataset.row), col: Number(hex.dataset.col),
-            side: hex.classList.contains('Neutral') ? 'Neutral' : hex.classList.contains('SideA') ? 'SideA' : 'SideB' }]));
-    const previousBoxes = [...hexGrid.querySelectorAll('[id^="Box_Entite_"]')].map(box => ({box,parent:box.parentElement}));
+    const previousCoordinates = new Map(
+        [...hexGrid.querySelectorAll('.hex[data-position]')]
+            .map(hex => [
+                hex.dataset.position,
+                {
+                    row: Number(hex.dataset.row),
+                    col: Number(hex.dataset.col),
+                    side: hex.classList.contains('Neutral')
+                        ? 'Neutral'
+                        : hex.classList.contains('SideA')
+                            ? 'SideA'
+                            : 'SideB'
+                }
+            ])
+    );
+
+    const previousHLimit = Number(
+        hexGrid.dataset.boardHLimit || 0
+    );
+
+    const preserveCoordinates =
+        previousCoordinates.size > 0 &&
+        (previousHLimit > 0 || hLimit > 0);
+
+    const previousBoxes = [
+        ...hexGrid.querySelectorAll('[id^="Box_Entite_"]')
+    ].map(box => ({
+        box,
+        parent: box.parentElement
+    }));
+
     const previousNodes = [...hexGrid.childNodes];
+
     clearFootprintAnimations();
-    // Keep sprites, canvases and listeners alive while replacing their old hexes.
-    hexGrid.querySelectorAll('[id^="Box_Entite_"]').forEach(box => hexGrid.parentElement.appendChild(box));
+
+    // Conservation des sprites, canvas et listeners.
+    hexGrid.querySelectorAll('[id^="Box_Entite_"]')
+        .forEach(box => hexGrid.parentElement.appendChild(box));
+
     hexGrid.innerHTML = '';
 
     const practice = window.levelRunning === 'composition' && rows === medium.rows && cols === medium.cols;
-    let hexIdCounter = 1; // Commencer la numérotation à 1
+    let hexIdCounter = 1;
 
     replaceHexGroups({ hexesSideA: [] });
     replaceHexGroups({ hexesNeutral: [] });
     replaceHexGroups({ hexesSideB: [] });
 
     for (let row = 0; row < rows; row++) {
-        for (let col = 0; col < cols; col++) {
+
+        // Nombre réel de colonnes de cette rangée.
+        const rowCols = rowCounts
+            ? rowCounts[row]
+            : cols;
+
+        // Répartition symétrique lorsque hLimit est actif.
+        const sideAWidth = hLimit > 0
+            ? Math.round(rowCols * 0.4)
+            : Math.floor(cols * 0.4);
+
+        const neutralWidth = hLimit > 0
+            ? rowCols - sideAWidth * 2
+            : Math.floor(cols * 0.2);
+
+        const limitedLayout = hLimit > 0
+            ? {
+                baseRows,
+                baseCols,
+                rowCols,
+                sideWidth: sideAWidth
+            }
+            : null;
+
+        for (let col = 0; col < rowCols; col++) {
+
             if (hexIdCounter > totalHexagons) break;
 
-            const hexCoordinate = `${String.fromCharCode(65 + col)}${row + 1}`;
+            // Coordonnées alphabétiques.
+            let columnLabel = String.fromCharCode(65 + col);
+
+            // Gestion des colonnes AA, AB, AC...
+            // pour les plateaux élargis.
+            if (hLimit > 0) {
+                let index = col + 1;
+                columnLabel = '';
+
+                while (index > 0) {
+                    index--;
+
+                    columnLabel =
+                        String.fromCharCode(65 + index % 26)
+                        + columnLabel;
+
+                    index = Math.floor(index / 26);
+                }
+            }
+
+            const hexCoordinate = `${columnLabel}${row + 1}`;
+
             const hex = document.createElement('div');
+
             hex.classList.add('hex');
-            hex.setAttribute('data-position', `hex_${hexIdCounter}`);
-            // Coordonnées logiques conservées sur le DOM pour les sélections spatiales.
+
+            hex.setAttribute(
+                'data-position',
+                `hex_${hexIdCounter}`
+            );
+
             hex.dataset.coordinate = hexCoordinate;
             hex.dataset.row = String(row);
             hex.dataset.col = String(col);
 
-            const { role, span: roleSpan } = hexRoles(row, col, rows, cols, hexIdCounter, hex);
-            hex.innerHTML = `<div class="socle ${role}"><div class="image-role-hex-info" ></div><div class="hex-details">${roleSpan}<span class="hex-number">${hexIdCounter}</span> - <span class="hex-coordinate">${hexCoordinate}</span></div></div>`;
-            hex.setAttribute('data-role', `${role}`);
+            const { role, span: roleSpan } = hexRoles(
+                row,
+                col,
+                rows,
+                cols,
+                hexIdCounter,
+                hex,
+                limitedLayout
+            );
+
+            hex.innerHTML = `
+                <div class="socle ${role}">
+                    <div class="image-role-hex-info"></div>
+                    <div class="hex-details">
+                        ${roleSpan}
+                        <span class="hex-number">${hexIdCounter}</span>
+                        -
+                        <span class="hex-coordinate">${hexCoordinate}</span>
+                    </div>
+                </div>
+            `;
+
+            hex.setAttribute('data-role', role);
+
             hexIdCounter++;
 
-            const {x:hexLeft,y:hexTop}=projectBoardCell(row,col,effectiveHexWidth,staggeredRowHeight);
+            // GEOMETRIE ORIGINALE DU PLATEAU.
+            const {
+                x: hexLeft,
+                y: hexTop
+            } = projectBoardCell(
+                row,
+                col,
+                effectiveHexWidth,
+                staggeredRowHeight
+            );
 
             hex.style.position = 'absolute';
             hex.style.left = `${hexLeft}px`;
             hex.style.top = `${hexTop}px`;
 
-            const sideAWidth = Math.floor(cols * 0.4);
-            const neutralWidth = Math.floor(cols * 0.2);
-
+            // Répartition des camps.
             if (col < (practice ? campWidth : sideAWidth)) {
+
                 hex.classList.add('SideA');
                 hexesSideA.push(hex);
+
             } else if (!practice && col < sideAWidth + neutralWidth) {
+
                 hex.classList.add('Neutral');
                 hexesNeutral.push(hex);
+
             } else {
+
                 hex.classList.add('SideB');
                 hexesSideB.push(hex);
             }
@@ -336,15 +573,19 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
     // Avant l’ajout des décors, la dernière case donne la limite du tapis sans mesurer l’écran.
     const lastRowTop = hexGrid.lastElementChild?.style.top || '0px';
     invalidateFootprintGeometry(hexGrid);
+
     const placed = positionnerEntites(null, {
         preferredPositions: initialDeployment ? prepareComposition(hexGrid, entites) : null,
-        previousCoordinates
+        previousCoordinates,
+        preserveCoordinates
     });
     if (initialDeployment && placed.length !== entites.length) {
         if (positionnerEntites(null, { compact: true }).length !== entites.length) return false;
     }
+
+    // Restauration du plateau si les entités ne tiennent pas.
     if (previousBoxes.length && placed.length < previousBoxes.length) {
-        // A smaller terrain must not strand a large entity outside its cells.
+
         hexGrid.replaceChildren(...previousNodes);
 
         for (const { box, parent } of previousBoxes) {
@@ -372,15 +613,32 @@ export function createHexGrid(forcedGridConfig = null, { initialDeployment = fal
 
         return false;
     }
+
+    // Mémorisation de la configuration réellement appliquée.
     hexGrid.style.setProperty('--last-row-top', lastRowTop);
-    generateDecor(null, null, hexGrid, scenarios.find(s => s.rows === rows && s.cols === cols));
+    hexGrid.dataset.boardHLimit = String(hLimit);
+    hexGrid.dataset.boardRows = String(rows);
+    hexGrid.dataset.boardCols = String(cols);
 
-    // Une reconstruction peut déplacer plusieurs cibles d'un seul coup.
-    // Une notification unique recalcule seulement les projectiles encore actifs.
-    document.dispatchEvent(new Event('projectileTargetsMoved'));
+    const scenarioIndex = scenarios.indexOf(scenario);
 
-    const event = new Event('hexGridCreated');
-    document.dispatchEvent(event);
+    if (scenarioIndex >= 0) {
+        hexGrid.dataset.boardScenarioIndex =
+            String(scenarioIndex);
+    }
+
+    if (typeof beforeDecor === 'function') {
+        beforeDecor();
+    }
+
+    generateDecor(null, null, hexGrid, scenario ?? scenarios.find(s => s.rows === rows && s.cols === cols));
+
+    frameBoard(hexGrid);
+    document.dispatchEvent(
+        new Event('hexGridCreated')
+    );
+
+    return true;
 }
 
 // Fonction getStyleProperties
@@ -442,10 +700,53 @@ function getBoardSizeScenario(sizeKey) {
 
 function getGridConfigForScenario(scenario) {
     const { r, ow, oh, spacing } = getStyleProperties();
-    let { hexagons, rows, cols, scale } = scenario;
-    const totalNeededHexagons = rows * cols;
-    if (totalNeededHexagons > hexagons) {
-        hexagons = totalNeededHexagons;
+
+    const baseRows = scenario.rows;
+    const baseCols = scenario.cols;
+    const baseTotal = baseRows * baseCols;
+
+    let rows = baseRows;
+    let cols = baseCols;
+    let hexagons = Math.max(scenario.hexagons, baseTotal);
+
+    const scale = scenario.scale;
+
+    const requestedLimit = Number(matchingBiome?.hLimit ?? 0);
+
+    const hLimit = Number.isInteger(requestedLimit)
+        ? Math.max(0, Math.min(requestedLimit, baseRows - 2))
+        : 0;
+
+    let rowCounts = null;
+
+    // Redistribution horizontale uniquement si hLimit est actif.
+    if (hLimit > 0) {
+
+        rows = baseRows - hLimit;
+
+        const minCols = Math.floor(baseTotal / rows);
+        const remainingHexagons = baseTotal % rows;
+
+        rowCounts = Array(rows).fill(minCols);
+
+        // Priorité aux rangées paires pour conserver
+        // une disposition régulière en nid d'abeille.
+        const rowOrder = [];
+
+        for (let row = 0; row < rows; row += 2) {
+            rowOrder.push(row);
+        }
+
+        for (let row = 1; row < rows; row += 2) {
+            rowOrder.push(row);
+        }
+
+        for (let i = 0; i < remainingHexagons; i++) {
+            rowCounts[rowOrder[i]]++;
+        }
+
+        cols = Math.max(...rowCounts);
+        hexagons = baseTotal;
     }
 
     const hexWidth = ow * r + spacing;
@@ -459,33 +760,325 @@ function getGridConfigForScenario(scenario) {
         hexHeight,
         staggeredRowHeight,
         totalHexagons: hexagons,
-        scale
+        scale,
+
+        // Informations de configuration du plateau.
+        scenario,
+        baseRows,
+        baseCols,
+        hLimit,
+        rowCounts
     };
 }
 
 function getScenarioForCurrentBoard() {
-    const boardGlobal = document.getElementsByClassName('board-global')[0];
+
+    const hexGrid = document.getElementById('hexGrid');
+
+    const storedIndex = hexGrid?.dataset.boardScenarioIndex;
+
+    if (
+        storedIndex !== undefined &&
+        scenarios[Number(storedIndex)]
+    ) {
+        return scenarios[Number(storedIndex)];
+    }
+
+    const hexCount = document.querySelectorAll(
+        '#hexGrid > .hex'
+    ).length;
+
+    if (hexCount > 0) {
+
+        const countScenario = scenarios.find(scenario =>
+            Number(scenario.rows) *
+            Number(scenario.cols) === hexCount
+        );
+
+        if (countScenario) return countScenario;
+    }
+
+    const boardGlobal = document.getElementsByClassName(
+        'board-global'
+    )[0];
+
     if (boardGlobal) {
+
         const currentTransform = boardGlobal.style.transform;
         const currentLeft = boardGlobal.style.left;
         const currentTop = boardGlobal.style.top;
+
         const layoutScenario = scenarios.find(scenario => (
             scenario.boardGlobalTransform === currentTransform &&
             scenario.boardGlobalLeft === currentLeft &&
             scenario.boardGlobalTop === currentTop
         ));
+
         if (layoutScenario) return layoutScenario;
     }
 
-    const hexCount = document.querySelectorAll('#hexGrid > .hex').length;
-    if (hexCount > 0) {
-        return scenarios.find(scenario => (
-            Math.min(Number(scenario.hexagons) || 0, Number(scenario.rows) * Number(scenario.cols)) === hexCount
-        ));
+    const entityCount = document.querySelectorAll(
+        '[id^="Box_Entite_"]'
+    ).length;
+
+    return getScenario(entityCount);
+}
+
+function centerHexesOnGround(hexGrid) {
+
+    if (!hexGrid) return false;
+
+    const ground = hexGrid.querySelector(':scope > .ground.magma');
+    const hexes = [...hexGrid.querySelectorAll(':scope > .hex')];
+
+    if (!hexes.length) return false;
+
+    // Ne pas intervenir sur les autres biomes,
+    // sauf pour restaurer les positions originales.
+    if (!ground && !hexes.some(hex =>
+        hex.dataset.groundBaseX !== undefined
+    )) return false;
+
+    const cells = hexes.map(hex => ({
+        hex,
+        x: parseFloat(hex.dataset.groundBaseX ?? hex.style.left),
+        y: parseFloat(hex.dataset.groundBaseY ?? hex.style.top),
+        width: hex.offsetWidth,
+        height: hex.offsetHeight
+    }));
+
+    let offsetX = 0;
+    let offsetY = 0;
+
+    if (ground) {
+
+        // Dimensions réelles définies dans le CSS.
+        const groundWidth = ground.offsetWidth;
+        const groundHeight = ground.offsetHeight;
+
+        if (!groundWidth || !groundHeight) return false;
+
+        const css = getComputedStyle(ground);
+
+        const matrix = css.transform === 'none'
+            ? new DOMMatrixReadOnly()
+            : new DOMMatrixReadOnly(css.transform);
+
+        // Centre réel du ground, en tenant compte
+        // de son translateX(-50%).
+        const groundCenterX =
+            ground.offsetLeft + groundWidth / 2 + matrix.m41;
+
+        const groundCenterY =
+            ground.offsetTop + groundHeight / 2 + matrix.m42;
+
+        // Limites réelles de la grille hexagonale.
+        const minX = Math.min(...cells.map(cell => cell.x));
+        const maxX = Math.max(...cells.map(cell => cell.x + cell.width));
+
+        const minY = Math.min(...cells.map(cell => cell.y));
+        const maxY = Math.max(...cells.map(cell => cell.y + cell.height));
+
+        const gridCenterX = (minX + maxX) / 2;
+        const gridCenterY = (minY + maxY) / 2;
+
+        offsetX = groundCenterX - gridCenterX;
+        offsetY = groundCenterY - gridCenterY;
     }
 
-    const entityCount = document.querySelectorAll('[id^="Box_Entite_"]').length;
-    return getScenario(entityCount);
+    let changed = false;
+
+    // Translation uniforme de toutes les cases.
+    for (const { hex, x, y } of cells) {
+
+        if (ground) {
+            hex.dataset.groundBaseX = String(x);
+            hex.dataset.groundBaseY = String(y);
+        } else {
+            delete hex.dataset.groundBaseX;
+            delete hex.dataset.groundBaseY;
+        }
+
+        const left = `${x + offsetX}px`;
+        const top = `${y + offsetY}px`;
+
+        if (hex.style.left !== left || hex.style.top !== top) {
+
+            hex.style.left = left;
+            hex.style.top = top;
+
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        invalidateFootprintGeometry(hexGrid);
+        syncEntityFootprints(hexGrid);
+    }
+
+    return changed;
+}
+
+function applyHLimitFraming(hexGrid) {
+
+    if (!hexGrid) return;
+
+    // Restauration du cadrage normal.
+   hexGrid.style.removeProperty('scale');
+hexGrid.style.removeProperty('translate');
+hexGrid.style.removeProperty('transform-origin');
+
+    // Aucun changement pour les biomes classiques.
+    if (Number(hexGrid.dataset.boardHLimit || 0) <= 0) return;
+
+    const board = hexGrid.closest('.board');
+    const boardGlobal = board?.closest('.board-global');
+    const gameContainer = boardGlobal?.closest('#game-container');
+
+    if (!board || !boardGlobal || !gameContainer) return;
+
+    // Récupération de la géométrie réellement générée.
+    const cells = [...hexGrid.querySelectorAll(':scope > .hex')]
+        .map(hex => ({
+            x: parseFloat(hex.style.left),
+            y: parseFloat(hex.style.top),
+            width: hex.offsetWidth,
+            height: hex.offsetHeight
+        }));
+
+    if (!cells.length || !gameContainer.clientWidth) return;
+
+// Calcul du véritable centre horizontal du plateau.
+const minCellX = Math.min(
+    ...cells.map(cell => cell.x)
+);
+
+const maxCellX = Math.max(
+    ...cells.map(cell => cell.x + cell.width)
+);
+
+const gridCenterX = (minCellX + maxCellX) / 2;
+
+// Recentrage de l'origine horizontale de la perspective.
+// Conservation de l'origine verticale existante.
+hexGrid.style.transformOrigin = `${gridCenterX}px 50%`;
+
+const [originX, originY] = getComputedStyle(hexGrid)
+    .transformOrigin.split(' ').map(parseFloat);
+
+    // Calcul des limites horizontales après perspective.
+    const boundsAt = angle => {
+
+        const sin = Math.sin(angle * Math.PI / 180);
+
+        let minX = Infinity;
+        let maxX = -Infinity;
+
+        for (const cell of cells) {
+
+            for (const y of [cell.y, cell.y + cell.height]) {
+
+                const w = 1 - (y - originY) * sin / 2000;
+
+                if (w <= 0) return null;
+
+                for (const x of [cell.x, cell.x + cell.width]) {
+
+                    const projectedX = originX + (x - originX) / w;
+
+                    minX = Math.min(minX, projectedX);
+                    maxX = Math.max(maxX, projectedX);
+                }
+            }
+        }
+
+        return { minX, maxX };
+    };
+
+    // Les trois perspectives de référence.
+    const normal = boundsAt(50);
+    const shallow = boundsAt(10);
+    const steep = boundsAt(75);
+
+    if (!normal || !shallow || !steep) {
+        console.warn(
+            'hLimit : cadrage impossible avec la perspective actuelle.'
+        );
+        return;
+    }
+
+    const centerX = (normal.minX + normal.maxX) / 2;
+
+    const radius = Math.max(
+        centerX - Math.min(
+            normal.minX,
+            shallow.minX,
+            steep.minX
+        ),
+        Math.max(
+            normal.maxX,
+            shallow.maxX,
+            steep.maxX
+        ) - centerX
+    );
+
+    // Prise en compte du scénario existant.
+    const matrix = getComputedStyle(boardGlobal).transform;
+
+    const scenarioScale = matrix === 'none'
+        ? 1
+        : new DOMMatrixReadOnly(matrix).a;
+
+    const boardOriginX = board.offsetWidth / 2;
+    const globalOriginX = boardGlobal.offsetWidth / 2;
+
+    const pivotX =
+        boardGlobal.offsetLeft +
+        globalOriginX +
+        scenarioScale * (
+            board.offsetLeft +
+            boardOriginX -
+            globalOriginX
+        );
+
+    // Paramètres de la caméra existante.
+    const cameraScale = 0.7;
+    const viewportCenter = gameContainer.clientWidth / 2;
+
+    // Marge de sécurité latérale.
+    const margin = 40;
+
+    const drift =
+        Math.abs(viewportCenter - pivotX) *
+        (1 - 0.65 / cameraScale);
+
+    const available = viewportCenter - margin - drift;
+
+    if (!(scenarioScale > 0 && radius > 0 && available > 0)) {
+        return;
+    }
+
+    // Zoom uniforme : aucune déformation des hexagones.
+    const fitScale = Math.min(
+        1,
+        available / (scenarioScale * cameraScale * radius)
+    );
+
+    // Recentrage horizontal.
+    const targetX =
+        boardOriginX -
+        hexGrid.offsetLeft +
+        (viewportCenter - pivotX) /
+        (scenarioScale * cameraScale);
+
+    const offsetX =
+        targetX -
+        originX -
+        fitScale * (centerX - originX);
+
+    // Transformations indépendantes de la perspective.
+    hexGrid.style.scale = String(fitScale);
+    hexGrid.style.translate = `${offsetX}px 0px`;
 }
 
 function applyBoardDecorLayout(scenario) {
@@ -508,6 +1101,7 @@ function applyBoardDecorLayout(scenario) {
 }
 
 export function applyCurrentBoardDecorLayout() {
+    if (hasBoardCamera(document.getElementById('hexGrid'))) return true;
     let scenario = getScenarioForCurrentBoard();
 
     if (!scenario) {
@@ -519,39 +1113,26 @@ export function applyCurrentBoardDecorLayout() {
 }
 
 // Fonction calculateRowsAndCols
+
 export function calculateRowsAndCols() {
-    const { r, ow, oh, spacing, screenHeight, screenWidth } = getStyleProperties();
-    
-    const entityCount = document.querySelectorAll('[id^="Box_Entite_"]').length;
+
+    const entityCount = document.querySelectorAll(
+        '[id^="Box_Entite_"]'
+    ).length;
+
     console.log("Nombre total d'entités :", entityCount);
+
     let scenario = getScenario(entityCount);
 
     if (!scenario) {
-        console.warn("Aucun scénario trouvé pour le nombre d'entités donné. Application du scénario par défaut.");
+        console.warn(
+            "Aucun scénario trouvé pour le nombre d'entités donné. Application du scénario par défaut."
+        );
+
         scenario = scenarios.find(s => s.hexagons === 150);
     }
 
-    let { hexagons, rows, cols, scale } = scenario;
-
-    const totalNeededHexagons = rows * cols;
-    if (totalNeededHexagons > hexagons) {
-        hexagons = totalNeededHexagons;
-        console.log("Nombre total de hexagons :", hexagons); 
-    }
-
-    const hexWidth = ow * r + spacing;
-    const hexHeight = oh * r + spacing;
-    const staggeredRowHeight = hexHeight * 0.75;
-
-    return {
-        rows,
-        cols,
-        hexWidth,
-        hexHeight,
-        staggeredRowHeight,
-        totalHexagons: hexagons,
-        scale
-    };
+    return getGridConfigForScenario(scenario);
 }
 
 // Fonction getHexes
@@ -565,11 +1146,6 @@ export function setupBoard(entityCount) {
         scenario = scenarios.find(s => s.hexagons === 150);
     }
 
-    const backgroundTop = document.getElementsByClassName('background')[0];
-    if (!backgroundTop) {
-        console.error("L'élément .background est introuvable.");
-        return;
-    }
     const boardGlobal = document.getElementsByClassName('board-global')[0];
     if (!boardGlobal) {
         console.error("L'élément .board-global est introuvable.");
@@ -600,6 +1176,11 @@ export function setupBoard(entityCount) {
 
 registerCombatState('board', () => ({ matchingBiome }), saved => {
     matchingBiome = saved.matchingBiome;
+    const grid = document.getElementById('hexGrid');
+    if (grid && boardCameraMode(matchingBiome) === 2) {
+        configureBoardCamera(grid, matchingBiome);
+        parallaxEffect({ applyInitialState: false, enableDelay: 0 });
+    }
     replaceHexGroups({ hexesSideA: [...document.querySelectorAll('#hexGrid .hex.SideA')] });
     replaceHexGroups({ hexesSideB: [...document.querySelectorAll('#hexGrid .hex.SideB')] });
     replaceHexGroups({ hexesNeutral: [...document.querySelectorAll('#hexGrid .hex.Neutral')] });

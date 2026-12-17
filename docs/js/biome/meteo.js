@@ -46,12 +46,14 @@ export function initCanvas(parentElement, canvasId, initFunction) {
 
 function animate() {
     if (meteoPaused || document.hidden || animationFrameId !== null) return;
+    if (!Object.values(activeEffects).some(effect => !effect.cssOnly)) return;
 
     if (isCombatPaused()) {
         animationFrameId = requestAnimationFrame(() => { animationFrameId = null; animate(); });
         return;
     }
     Object.keys(activeEffects).forEach(effect => {
+        if (activeEffects[effect].cssOnly) return;
         const { ctx, elements, update, draw, render, dispose } = activeEffects[effect];
         if (!ctx.canvas.isConnected) {
             dispose?.();
@@ -71,7 +73,7 @@ function animate() {
         });
     });
 
-    if (Object.keys(activeEffects).length) {
+    if (Object.values(activeEffects).some(effect => !effect.cssOnly)) {
         animationFrameId = requestAnimationFrame(() => {
             animationFrameId = null;
             animate();
@@ -106,6 +108,9 @@ export function handleMeteo(meteoString, biomeClass) {
 
             // Appliquer les effets météo en fonction du type
             switch (meteoType) {
+                case 'magma-smoke':
+                    initMagmaSmoke(meteo.id);
+                    break;
                 case 'snowstorm':
                     initCanvas(meteo, 'snowCanvas', initSnowstorm);
                     break;
@@ -848,13 +853,486 @@ export function startArchup() {
   animate();
 }
 
+
+// FX MAGMA SMOKE
+export function initMagmaSmoke(elementId, saved = null) {
+
+    return groundSmoke(elementId, saved, {
+
+        kind: 'magma-smoke',
+
+        COUNT: 7,
+        BASE_INTENSITY: 1,
+
+        COLOR_COLD: [250, 135, 68],
+        COLOR_HOT: [255, 235, 183]
+
+    });
+}
+// Une seule paire de PNG pour la palette et les dimensions fixes de Zelen.
+// Une autre graine remplace la paire, le déchargement du module la libère.
+let swampMistTextures;
+
+// FX GROUND SMOKE - MOTEUR GENERIQUE
+function groundSmoke(elementId, saved, {
+
+    kind,
+    lowMist = false,
+    COUNT,
+    BASE_INTENSITY,
+    COLOR_COLD,
+    COLOR_HOT
+
+}) {
+
+    const host = document.getElementById(elementId);
+    const stage = lowMist ? host : document.getElementById('game-windows');
+
+    if (!host || !stage) return;
+
+    activeEffects[kind]?.dispose?.();
+
+    const TW = lowMist ? 256 : 128, TH = lowMist ? 96 : 192;
+
+    const clamp = (x, min = 0, max = 1) =>
+        Math.max(min, Math.min(max, x));
+
+    const smooth = t => t * t * (3 - 2 * t);
+
+    const seed = Number.isFinite(saved?.seed)
+        ? saved.seed >>> 0
+        : lowMist ? 0x5e1e11 : (Math.random() * 4294967296) >>> 0;
+
+    let state = seed;
+
+    let intensity = Number.isFinite(saved?.intensity)
+        ? clamp(saved.intensity, 0, 1.5)
+        : BASE_INTENSITY;
+
+    const random = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+    };
+
+    const range = (a, b) => a + random() * (b - a);
+
+
+    // GENERATION DU BRUIT PROCEDURAL
+
+    function noiseGrid(nx, ny) {
+
+        const values = Float32Array.from(
+            { length: (nx + 1) * (ny + 1) },
+            random
+        );
+
+        return (u, v) => {
+
+            const x = clamp(u) * nx;
+            const y = clamp(v) * ny;
+
+            const i = Math.min(nx - 1, Math.floor(x));
+            const j = Math.min(ny - 1, Math.floor(y));
+
+            const a = smooth(x - i);
+            const b = smooth(y - j);
+            const k = j * (nx + 1) + i;
+
+            const p = values[k];
+            const q = values[k + 1];
+            const r = values[k + nx + 1];
+            const s = values[k + nx + 2];
+
+            return (p + (q - p) * a) * (1 - b)
+                 + (r + (s - r) * a) * b;
+        };
+    }
+
+
+    // GENERATION DES TEXTURES
+
+    function makeTexture(variant, buffer, ctx) {
+
+        const broad = noiseGrid(lowMist ? 7 : 4, 5);
+        const medium = noiseGrid(9, 12);
+        const fine = noiseGrid(19, 25);
+        const bend = noiseGrid(2, 5);
+
+        const image = ctx.createImageData(TW, TH);
+
+        for (let y = 0; y < TH; y++) {
+
+            const v = y / (TH - 1);
+
+            const envelope = Math.pow(
+                Math.sin(Math.PI * v), 1.25
+            );
+
+            const center = .5
+                + .13 * Math.sin(v * 7.5 + variant * 2.4)
+                + (bend(.5, v) - .5) * .17;
+
+            const width = .12
+                + .23 * Math.pow(1 - v, .65);
+
+            for (let x = 0; x < TW; x++) {
+
+                const u = x / (TW - 1);
+
+                const n =
+                    .56 * broad(u, v)
+                    + .29 * medium(u, v)
+                    + .15 * fine(u, v);
+
+                const plume = lowMist ? Math.sin(Math.PI * u) ** .65 : Math.exp(
+                    -Math.pow((u - center) / width, 2) * 1.5
+                );
+
+                const edge =
+                    smooth(clamp(u * 8))
+                    * smooth(clamp((1 - u) * 8));
+
+                const cloud = Math.pow(
+                    clamp((n - .18) / .64), 1.35
+                );
+
+                const a = clamp(
+                    envelope * plume * cloud * edge * 2.3,
+                    0, .94
+                );
+
+                const hot = lowMist ? clamp(n * 1.35 - .14) : clamp(v * .65 + n * .35);
+
+                const i = (y * TW + x) * 4;
+
+                // COULEURS FOURNIES PAR LA CONFIGURATION
+
+                image.data[i] =
+                    COLOR_COLD[0]
+                    + (COLOR_HOT[0] - COLOR_COLD[0]) * hot;
+
+                image.data[i + 1] =
+                    COLOR_COLD[1]
+                    + (COLOR_HOT[1] - COLOR_COLD[1]) * hot;
+
+                image.data[i + 2] =
+                    COLOR_COLD[2]
+                    + (COLOR_HOT[2] - COLOR_COLD[2]) * hot;
+
+                image.data[i + 3] = Math.round(a * 255);
+            }
+        }
+
+        ctx.putImageData(image, 0, 0);
+
+        return buffer.toDataURL('image/png');
+    }
+
+
+    // DEUX TEXTURES REUTILISABLES
+
+    let textures;
+    if (lowMist && swampMistTextures?.seed === seed) {
+        // La génération du bruit précède les tirages des positions et des durées.
+        ({ textures, state } = swampMistTextures);
+    } else {
+        const buffer = document.createElement('canvas');
+        buffer.width = TW;
+        buffer.height = TH;
+        const ctx = buffer.getContext('2d');
+        if (!ctx) return;
+        textures = [makeTexture(0, buffer, ctx), makeTexture(1, buffer, ctx)];
+        buffer.width = buffer.height = 1;
+        if (lowMist) swampMistTextures = { seed, textures, state };
+    }
+
+
+    // CONTENEUR PRINCIPAL
+
+    const root = document.createElement('div');
+
+    root.className = `${kind}-fx`;
+    if (lowMist) host.querySelector(':scope > .swamp-mist-fx')?.remove();
+
+    // À la reprise, le plateau est déjà dimensionné et seule la fumée est recréée.
+    const size = [...host.classList].find(key => key === 'small' || key === 'medium' || key === 'large');
+    if (size && !lowMist) root.classList.add(size);
+
+    root.setAttribute('aria-hidden', 'true');
+
+    stage.appendChild(root);
+
+
+    // ANIMATION DES VOLUTES
+
+    const plumes = [];
+
+    function frames(p) {
+
+        const a = clamp(p.alpha * intensity);
+
+        if (lowMist) {
+            // Continuous banks drift across the floor, without rising or fading out.
+            const still = { opacity: a * .72, transform: 'translateX(0) scaleY(.88)' };
+            return [
+                still,
+                { opacity: a, transform: `translate(${p.drift}%, -6%) scale(1.09, 1.12)` },
+                still
+            ];
+        }
+
+        return [
+
+            {
+                offset: 0,
+                opacity: 0,
+                transform:
+                    'translate3d(0, 18%, 0) scale(.66, .72) rotate(-5deg)'
+            },
+
+            {
+                offset: .19,
+                opacity: a * .70,
+                transform:
+                    `translate3d(${p.drift * .12}%, 0%, 0) scale(.82, .91) rotate(-2deg)`
+            },
+
+            {
+                offset: .44,
+                opacity: a,
+                transform:
+                    `translate3d(${p.drift * .38}%, -24%, 0) scale(1, 1.04) rotate(3deg)`
+            },
+
+            {
+                offset: .72,
+                opacity: a * .52,
+                transform:
+                    `translate3d(${p.drift * .72}%, -49%, 0) scale(1.17, 1.11) rotate(7deg)`
+            },
+
+            {
+                offset: 1,
+                opacity: 0,
+                transform:
+                    `translate3d(${p.drift}%, -75%, 0) scale(1.36, 1.15) rotate(10deg)`
+            }
+
+        ];
+    }
+
+
+    // CREATION DES VOLUTES
+
+    // Tirage visuel indépendant du combat et de la graine des textures.
+    const mistOpacity = lowMist
+        ? saved?.mistOpacity?.length === COUNT
+            ? Uint8Array.from(saved.mistOpacity)
+            : crypto.getRandomValues(new Uint8Array(COUNT))
+        : null;
+
+    for (let i = 0; i < COUNT; i++) {
+
+        const p = lowMist ? {
+            x: (i % 4 + .5) * 25 + range(-4, 4),
+            width: range(51, 65), height: range(48, 62),
+            bottom: Math.floor(i / 4) * 28 + range(-10, -3),
+            drift: (i % 2 ? -1 : 1) * range(10, 20),
+            alpha: range(.59, .83) * (.5 + mistOpacity[i] / 510),
+            duration: range(29000, 49000)
+        } : {
+
+            x: (i + .5) * 100 / COUNT + range(-3.5, 3.5),
+
+            width: range(16, 23),
+            height: range(73, 94),
+
+            bottom: range(-22, -9),
+            drift: range(-22, 24),
+
+            alpha: range(.56, .78),
+            duration: range(8500, 14500)
+
+        };
+
+        const el = document.createElement('div');
+
+        Object.assign(el.style, {
+
+            position: 'absolute',
+
+            left: `${p.x - p.width / 2}%`,
+            bottom: `${p.bottom}%`,
+
+            width: `${p.width}%`,
+            height: `${p.height}%`,
+
+            backgroundImage: `url("${textures[i % 2]}")`,
+            backgroundSize: '100% 100%',
+            backgroundRepeat: 'no-repeat',
+
+            pointerEvents: 'none',
+            transformOrigin: '50% 80%'
+
+        });
+
+        root.appendChild(el);
+
+        const animation = el.animate(frames(p), {
+
+            duration: p.duration,
+            iterations: Infinity,
+            easing: lowMist ? 'ease-in-out' : 'linear'
+
+        });
+
+        animation.currentTime =
+            Number.isFinite(saved?.offsets?.[i])
+
+                ? ((saved.offsets[i] % p.duration)
+                    + p.duration) % p.duration
+
+                : ((i / COUNT + random() * .15) % 1)
+                    * p.duration;
+
+        if (Number.isFinite(saved?.offsets?.[i])) {
+            random();
+        }
+
+        plumes.push({ animation, p });
+    }
+
+
+    // GESTION DE LA PAUSE
+
+    let timer = null;
+    let disposed = false;
+    let paused = null;
+
+    function tick() {
+
+        if (disposed) return;
+
+        if (!host.isConnected || !root.isConnected) {
+
+            effect.dispose();
+
+            if (activeEffects[kind] === effect) {
+                delete activeEffects[kind];
+            }
+
+            return;
+        }
+
+        const stop = document.hidden || isCombatPaused();
+
+        if (paused === stop) return;
+
+        paused = stop;
+
+        for (const { animation } of plumes) {
+
+            if (stop) {
+                animation.pause();
+            } else {
+                animation.play();
+            }
+        }
+    }
+
+
+    // GESTION DE LA VISIBILITE
+
+    function onVisibilityChange() {
+
+        window.clearInterval(timer);
+
+        timer = null;
+
+        tick();
+
+        if (!disposed && !document.hidden) {
+            timer = window.setInterval(tick, 250);
+        }
+    }
+
+
+    // ENREGISTREMENT DANS LE MOTEUR METEO
+
+    const effect = {
+
+        kind,
+
+        canvasId: elementId,
+
+        cssOnly: true,
+
+        get intensity() {
+            return intensity;
+        },
+
+        setIntensity(value) {
+
+            if (!Number.isFinite(value) || disposed) return;
+
+            intensity = clamp(value, 0, 1.5);
+
+            for (const { animation, p } of plumes) {
+                animation.effect.setKeyframes(frames(p));
+            }
+        },
+
+        snapshot: () => ({
+
+            seed,
+
+            intensity,
+
+            ...(mistOpacity && { mistOpacity: Array.from(mistOpacity) }),
+            offsets: plumes.map(({ animation, p }) =>
+                (Number(animation.currentTime) || 0) % p.duration
+            )
+
+        }),
+
+        dispose() {
+
+            if (disposed) return;
+
+            disposed = true;
+
+            window.clearInterval(timer);
+
+            document.removeEventListener(
+                'visibilitychange',
+                onVisibilityChange
+            );
+
+            plumes.forEach(({ animation }) =>
+                animation.cancel()
+            );
+
+            root.remove();
+        }
+    };
+
+    activeEffects[kind] = effect;
+
+    document.addEventListener(
+        'visibilitychange',
+        onVisibilityChange
+    );
+
+    onVisibilityChange();
+}
+
 registerCombatState('weather', () => Object.values(activeEffects).map(effect => ({
-    kind: effect.kind, canvasId: effect.ctx.canvas.id,
+    kind: effect.kind, canvasId: effect.canvasId ?? effect.ctx.canvas.id,
     ...combatData(effect.snapshot ? effect.snapshot() : { elements: effect.elements }),
 })), saved => {
     for (const entry of saved) {
         if (!document.getElementById(entry.canvasId)) continue;
         if (entry.kind === 'waterDrop') initWaterDrop(entry.canvasId, entry.settings, entry);
-        else ({ snowstorm: initSnowstorm, sunray: initSunray, droplet: initDroplet })[entry.kind]?.(entry.canvasId, entry);
+        else ({ snowstorm: initSnowstorm, sunray: initSunray, droplet: initDroplet, 'magma-smoke': initMagmaSmoke })[entry.kind]?.(entry.canvasId, entry);
     }
 });
