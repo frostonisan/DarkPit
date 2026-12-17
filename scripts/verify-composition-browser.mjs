@@ -62,7 +62,14 @@ async function checkPracticeDecor(page, count, size) {
     const scene = document.querySelector('.board-global').style;
     const layers = ['.background.prison', '.ground.prison', '.foreground.prison', '.foreground-img.prison'];
     const background = document.querySelector(layers[0]).style;
-    const cells = [...document.querySelectorAll('#hexGrid > .hex')];
+    const grid = document.getElementById('hexGrid');
+    const cells = grid.querySelectorAll(':scope > .hex');
+    const visible = node => {
+      const r = node.getBoundingClientRect();
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+    };
+    const sprites = [...grid.querySelectorAll('.sprite-canvas')];
+    const dummy = grid.querySelector('.training-dummy.sprite-canvas');
     return {
       count: entites.length,
       sizes: layers.map(selector => [...document.querySelector(selector).classList]
@@ -70,13 +77,15 @@ async function checkPracticeDecor(page, count, size) {
       layout: scene.transform === scenario.boardGlobalTransform && scene.left === scenario.boardGlobalLeft
         && scene.top === scenario.boardGlobalTop && background.backgroundSize.replace(/ auto$/, '') === scenario.backgroundSize
         && background.top === scenario.backgroundTop,
-      visible: cells.filter(cell => {
-        const r = cell.getBoundingClientRect();
-        return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
-      }).length
+      cells: cells.length, sprites: sprites.length,
+      visible: [...grid.querySelectorAll('.hex.occupied, .sprite-canvas, .hud-ingame')].every(visible),
+      zoom: Number(getComputedStyle(grid).scale),
+      dummyHeight: dummy.getBoundingClientRect().height / innerWidth
     };
   });
-  assert.deepEqual(result, { count, sizes: Array(4).fill(size), layout: true, visible: 78 });
+  const { zoom, dummyHeight, ...board } = result;
+  assert.deepEqual(board, { count, sizes: Array(4).fill(size), layout:true, cells:78, sprites:count, visible:true });
+  return { zoom, dummyHeight };
 }
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
@@ -302,10 +311,10 @@ try {
   assert.equal(await practice.locator('.SideA[data-coordinate="J1"][data-role="mage"] #Box_Entite_501').count(), 1);
   assert.equal(await practice.locator('.SideB[data-coordinate="L3"] .sprite-canvas.training-dummy').count(), 1);
   assert.equal(await practice.locator('.SideB .sprite-container.B .sprite-canvas.training-dummy').count(), 6);
-  assert.ok(await practice.locator('.SideB').evaluateAll(cells => cells.every(cell => {
+  assert.ok(await practice.locator('.SideB.occupied').evaluateAll(cells => cells.every(cell => {
     const rect = cell.getBoundingClientRect();
     return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
-  })), 'Même la dernière colonne doit être visible dans la Prison.');
+  })), 'Toutes les cibles de la dernière colonne doivent être visibles dans la Prison.');
   assert.ok(await practice.locator('.SideB .sprite-container.B').evaluateAll(nodes =>
     nodes.every(node => new DOMMatrixReadOnly(getComputedStyle(node).transform).a < 0)));
   for (const role of ['tank', 'fantassin', 'mage']) {
@@ -489,6 +498,27 @@ try {
   assert.deepEqual(compact, { allies:8, cells:20, occupied:20, own:true, roles:['tank','mage'], lord:true });
   await crowded.close();
 
+  const duel = await browser.newPage({ viewport: { width:1536, height:676 } });
+  await setup(duel);
+  await duel.locator('.composition-clear').click();
+  const duelPlay = duel.locator('.composition-play');
+  async function checkDuel(file) {
+    await duelPlay.click();
+    await duel.waitForFunction(() => document.querySelector('#composition-menu [role=status]').textContent.includes('invincible'));
+    const framing = await checkPracticeDecor(duel, 2, 'small');
+    await duel.screenshot({path:resolve(output, file + '.png')});
+    await duelPlay.click();
+    return framing;
+  }
+  const closeUp = await checkDuel('duel');
+  assert.equal(closeUp.zoom, 1, 'Une grille presque vide doit conserver le zoom naturel du niveau.');
+  await duel.locator('.composition-hex[data-unit]').dragTo(duel.locator('[data-cell="5:0"]'));
+  await duel.locator('[data-enemy="L3"]').dragTo(duel.locator('[data-enemy="M6"]'));
+  const wide = await checkDuel('duel-a6-m6');
+  assert.ok(wide.zoom < closeUp.zoom, 'Le cadrage doit reculer pour deux entités en A6 et M6.');
+  await duel.close();
+
+  const heights = new Map();
   for (const [allies, before, after] of [[9, 'small', 'medium'], [24, 'medium', 'large']]) {
     const sizes = await browser.newPage({ viewport: { width: 1536, height: 676 } });
     await setup(sizes, allies);
@@ -499,7 +529,9 @@ try {
       assert.equal(await label.textContent(), terrain[size]);
       await sizes.locator('.composition-play').click();
       await sizes.waitForFunction(() => document.querySelector('#composition-menu [role=status]').textContent.includes('invincible'));
-      await checkPracticeDecor(sizes, allies + index + 1, size);
+      const total = allies + index + 1;
+      const view = await checkPracticeDecor(sizes, total, size);
+      heights.set(total, view.dummyHeight);
       await sizes.screenshot({path:resolve(output, 'prison-' + (allies + index + 1) + '.png')});
       await sizes.locator('.composition-play').click();
     }
@@ -509,6 +541,9 @@ try {
     await sizes.close();
   }
 
+  for (const limit of [10, 25]) {
+    assert.ok(heights.get(limit) > heights.get(limit + 1), 'Le même mannequin en L3 doit rétrécir au changement de taille.');
+  }
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await setup(mobile);
   assert.equal(await mobile.locator('#game-shell').getAttribute('data-rotated'), 'true');
@@ -520,7 +555,9 @@ try {
   await mobile.locator('.composition-play').tap();
   await mobile.waitForFunction(() => document.querySelector('#composition-menu [role=status]').textContent.includes('invincible'));
   const mobilePractice = mobile.frames().find(frame => frame.url() === 'about:srcdoc');
-  await checkPracticeDecor(mobile, 2, 'small');
+  const portrait = await checkPracticeDecor(mobile, 2, 'small');
+  assert.equal(portrait.zoom, closeUp.zoom);
+  assert.ok(Math.abs(portrait.dummyHeight - closeUp.dummyHeight) < 0.002);
   assert.ok(await mobilePractice.locator('#Box_Entite_training-dummy-1').evaluate(dummy => {
     const rect = dummy.getBoundingClientRect();
     return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;

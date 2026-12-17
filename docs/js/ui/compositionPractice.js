@@ -13,6 +13,39 @@ document.addEventListener('beginPractice', async event => {
     }
 }, { once: true });
 
+// Une seule mesure au lancement, après la projection normale du niveau.
+// Les 78 cases restent jouables mais seules les positions occupées contraignent la caméra.
+function framePractice(viewport) {
+    const grid = document.getElementById('hexGrid');
+    const scene = grid.closest('.board-global');
+    const bounds = [...grid.querySelectorAll(':scope > .hex.occupied, .sprite-canvas, .hud-ingame')]
+        .map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height);
+    if (!bounds.length) return;
+    const gridRect = grid.getBoundingClientRect();
+    const gridWidth = grid.offsetWidth;
+    if (!gridWidth || !gridRect.width) return;
+    const left = Math.min(...bounds.map(rect => rect.left));
+    const top = Math.min(...bounds.map(rect => rect.top));
+    const right = Math.max(...bounds.map(rect => rect.right));
+    const bottom = Math.max(...bounds.map(rect => rect.bottom));
+    const { width, height } = viewport.effectViewport();
+    const frame = viewport.screenEffectRect(gridRect);
+    const units = viewport.screenEffectRect(new DOMRect(left, top, right - left, bottom - top));
+    const margin = 52;
+    const minHorizon = height * 0.18;
+    const depth = units.bottom - frame.top;
+    // Garder le zoom du niveau, sauf si l'écartement ou le dernier rang impose du recul.
+    const zoom = Math.min(1, (width - 2 * margin) / units.width, (height - margin - minHorizon) / depth);
+    // La grille se projette autour de son centre horizontal, à la jonction du mur et du sol.
+    const pivot = frame.left + frame.width / 2;
+    const center = pivot + zoom * ((units.left + units.right) / 2 - pivot);
+    const lift = Math.min(0, height - margin - frame.top - zoom * depth);
+    grid.style.scale = String(zoom);
+    grid.style.translate = `${(width / 2 - center) * gridWidth / frame.width}px 0px`;
+    if (lift) scene.style.translate = `0px ${lift}px`;
+    document.dispatchEvent(new Event('projectileTargetsMoved'));
+}
+
 async function startPractice({ army, draft, targets }) {
     if (!targets.length || targets.length > dummyLimit || new Set(targets).size !== targets.length
         || !targets.every(trainingSlot)) throw new Error('Placement des mannequins invalide');
@@ -63,6 +96,7 @@ async function startPractice({ army, draft, targets }) {
     board.setupBoard(entites.length);
     // Dans cette vue sans interaction, cadrer le plateau dès la première image.
     display.resetParallaxView({ force: true });
+    framePractice(viewport);
     document.addEventListener('entityTurnCompleted', () => {
         const damage = army.reduce((sum, unit) => sum + hud.getLevelBattleStats(unit).totalDamage, 0);
         const received = dummies.map(unit => unit.combatDetails?.damageReceived || 0);
