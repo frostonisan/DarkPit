@@ -188,41 +188,37 @@ function fitGroups(groups, occupied) {
     return fit(0);
 }
 
-// On a smaller board, slide the whole formation before separating anyone.
-// Translating in axial coordinates preserves adjacency across staggered rows.
-function slideFormation(groups, geometry, lordId) {
-    const leader = groups.find(group => group.unit.id === lordId) || groups[0];
-    if (!leader) return;
-    const origin = source.byId.get(leader.from[0]);
-    for (const [anchor] of leader.options) {
-        const target = geometry.byId.get(anchor);
-        const dq = target.q - origin.q, dr = target.r - origin.r;
-        const choices = groups.map(group => {
-            const start = source.byId.get(group.from[0]);
-            return group.options.find(([id]) => {
-                const cell = geometry.byId.get(id);
-                return cell.q === start.q + dq && cell.r === start.r + dr;
-            });
-        });
-        if (choices.every(Boolean)) {
-            groups.forEach((group, i) => { group.choice = choices[i]; });
-            return true;
+// Treat the whole drawing as one footprint. Axial offsets preserve the gaps
+// and diagonals even when the anchor moves from an odd row to an even one.
+function slideFormation(origins, targets, geometry, camp, blocked) {
+    if (origins.size > camp.size) return null;
+    const cells = [...origins].map(id => source.byId.get(id));
+    const anchor = cells[0];
+    const offsets = cells.map(cell => [cell.q - anchor.q, cell.r - anchor.r]);
+    for (const target of targets) {
+        const ids = footprintCells(geometry, target.id, offsets.length, offsets);
+        if (ids.length && ids.every(id => camp.has(id) && !blocked.has(id))) {
+            return new Map(cells.map((cell, i) => [cell.id, ids[i]]));
         }
     }
-    return false;
+    return null;
 }
 
-// Scale depth separately for each row so clipped levels retain front and back lines.
 export function projectComposition(saved, army, geometry, camp, blocked = []) {
     const draft = createComposition(saved, army);
     const positions = new Map(), roles = new Map();
+    const deployed = army.filter(unit => draft.positions[unit.id]);
+    const roleCells = Object.keys(draft.roles);
+    const anchor = draft.positions[saved?.lordId] ?? draft.positions[deployed[0]?.id] ?? roleCells[0];
+    if (!anchor) return { positions, roles };
+    const unitCells = new Set([anchor, ...compositionOccupants(draft, deployed).keys()]);
+    const pattern = new Set([...unitCells, ...roleCells]);
     const available = geometry.cells.filter(cell => camp.has(cell.id));
     const maxRow = Math.max(...available.map(cell => cell.row));
     const lastCol = new Map();
     for (const { row, col } of available) lastCol.set(row, Math.max(lastCol.get(row) || 0, col));
-    // Keep an exact layout on a board of the same height when it already fits.
-    // Otherwise scale the depth of each row before trying a group translation.
-    const keepColumns = maxRow === medium.rows - 1 && Object.values(draft.positions).every(id => {
+    // Board proportions only guide the search for the anchor of the drawing.
+    const keepColumns = maxRow === medium.rows - 1 && [...pattern].every(id => {
         const { row, col } = source.byId.get(id);
         return col <= lastCol.get(row);
     });
@@ -234,36 +230,52 @@ export function projectComposition(saved, army, geometry, camp, blocked = []) {
         return [...available].sort((a, b) => Math.abs(a.row - targetRow) - Math.abs(b.row - targetRow)
             || depth(a) - depth(b));
     }
-    const occupied = new Set(blocked), mapped = new Map();
-    const groups = army.filter(unit => draft.positions[unit.id]).map(unit => {
+    const occupied = new Set(blocked);
+    const targets = nearest(anchor);
+    let mapped = slideFormation(pattern, targets, geometry, camp, occupied);
+    // A player's drawing is indivisible. Let the level try the next board size.
+    // Only the automatically generated initial squad may be packed to fit.
+    if (!mapped && !saved?.automatic) return null;
+    if (!mapped && pattern.size > unitCells.size) {
+        mapped = slideFormation(unitCells, targets, geometry, camp, occupied);
+    }
+    if (!mapped) mapped = packUnits(deployed, draft, saved?.lordId, geometry, camp, occupied, nearest);
+    for (const unit of deployed) {
+        const id = mapped.get(draft.positions[unit.id]);
+        if (id) positions.set(unit, id);
+    }
+    for (const [origin, id] of mapped) {
+        occupied.add(id);
+        if (draft.roles[origin]) roles.set(id, draft.roles[origin]);
+    }
+    for (const origin of roleCells) {
+        if (mapped.has(origin)) continue;
+        const options = nearest(origin).filter(cell => !roles.has(cell.id));
+        const cell = options.find(candidate => !occupied.has(candidate.id)) || options[0];
+        if (cell) roles.set(cell.id, draft.roles[origin]);
+    }
+    return { positions, roles };
+}
+
+// Last resort for a board too small for even the occupied part of the drawing.
+function packUnits(deployed, draft, lordId, geometry, camp, occupied, nearest) {
+    const mapped = new Map();
+    const groups = deployed.map(unit => {
         const origin = draft.positions[unit.id];
         const from = members(source, unit, origin);
         const options = nearest(origin).map(cell => members(geometry, unit, cell.id))
             .filter(cells => cells.length && cells.every(id => camp.has(id) && !occupied.has(id)));
         return { unit, from, size: from.length, options };
     }).sort((a, b) => b.size - a.size || a.options.length - b.options.length
-        || Number(b.unit.id === saved.lordId) - Number(a.unit.id === saved.lordId));
-    if (groups.reduce((sum, group) => sum + group.size, 0) <= camp.size) {
-        const smaller = available.length < source.cells.length;
-        if (!smaller || !slideFormation(groups, geometry, saved?.lordId)) fitGroups(groups, occupied);
-    }
-    for (const { unit, from, options, choice } of groups) {
+        || Number(b.unit.id === lordId) - Number(a.unit.id === lordId));
+    if (groups.reduce((sum, group) => sum + group.size, 0) <= camp.size) fitGroups(groups, occupied);
+    for (const { from, options, choice } of groups) {
         const to = choice || options.find(cells => cells.every(id => !occupied.has(id)));
         if (!to) continue; // The level's deployment can still use the neutral strip.
-        positions.set(unit, to[0]);
         to.forEach((id, i) => {
             occupied.add(id);
             mapped.set(from[i], id);
         });
     }
-    for (const [origin, id] of mapped) {
-        if (draft.roles[origin]) roles.set(id, draft.roles[origin]);
-    }
-    for (const [origin, role] of Object.entries(draft.roles)) {
-        if (mapped.has(origin)) continue;
-        const options = nearest(origin).filter(cell => !roles.has(cell.id));
-        const cell = options.find(candidate => !occupied.has(candidate.id)) || options[0];
-        if (cell) roles.set(cell.id, role);
-    }
-    return { positions, roles };
+    return mapped;
 }

@@ -10,15 +10,17 @@ export function prepareComposition(grid, entities) {
     if (window.levelRunning === 'admin') return null;
     const saved = loadArmyComposition();
     if (!saved) return null;
-    return applyTerrain(grid, entities, saved);
+    return { positions: applyTerrain(grid, entities, saved), required: !saved.automatic };
 }
 
 function applyTerrain(grid, entities, saved, blocked = []) {
     const { model, cells } = getBoardGeometry(grid);
     const camp = cells.filter(hex => hex.classList.contains('SideA'));
     const army = entities.filter(unit => unit.side === 'A');
-    const { positions, roles } = projectComposition(createFormation(saved, army), army,
+    const projection = projectComposition(createFormation(saved, army), army,
         model, new Set(camp.map(hex => hex.dataset.position)), blocked);
+    if (!projection) return null;
+    const { positions, roles } = projection;
     const training = window.levelRunning === 'composition';
     for (const hex of training ? cells : camp) {
         const enemy = training && hex.classList.contains('SideB');
@@ -56,6 +58,7 @@ export function redeployAfterVictory(grid, entities) {
         if (!assigned.has(occupant.id)) blocked.push(...occupant.members);
     }
     const positions = applyTerrain(grid, squad, saved, blocked);
+    if (!positions) return; // A fixed obstacle prevents redeployment on this live board.
     const moves = squad.map(entity => ({ entity, hex: registry.geometry.byPosition.get(positions.get(entity) || entity.position) }));
     if (moves.length) commitEntityPlacements(planEntityPlacements(moves));
 }

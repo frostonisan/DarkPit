@@ -70,7 +70,8 @@ for (const widths of [[10,10,10,10,10,10], [4,4,4,4,4], [5,5,5,5,5,5], [6,6,6,6,
     const cells = widths.flatMap((width,row) => Array.from({length:width}, (_,col) => ({id:row+':'+col,row,col})));
     const model = createBoardGeometry(cells);
     const camp = new Set(cells.map(cell => cell.id));
-    const { roles, positions } = projectComposition(draft, army, model, camp);
+    // The automatic army still supports packing on fixed, irregular boards.
+    const { roles, positions } = projectComposition({ ...draft, automatic:true }, army, model, camp);
     assert.equal(positions.size, 4);
     assert.equal(new Set(positions.values()).size, 4);
     assert.equal(roles.size, 9);
@@ -108,6 +109,37 @@ assert.ok(remaining.positions[remaining.lordId]);
 const small = createBoardGeometry(Array.from({ length: 20 }, (_, i) =>
     ({ id: Math.floor(i / 4) + ':' + i % 4, row: Math.floor(i / 4), col: i % 4 })));
 const camp = new Set(small.byId.keys());
+// Three adjacent roles above two staggered roles. Only the bottom-right tank
+// is occupied. Numbering, insertion order and row parity must not change this.
+const fly = { id:501 };
+const escort = { lordId:501, positions:{501:'3:4'},
+    roles:{'3:4':'tank', '3:3':'mage', '2:4':'mage', '2:5':'tank', '2:3':'fantassin'} };
+const original = structuredClone(escort);
+const expected = [[-3,-1,'fantassin'], [-1,-1,'mage'], [1,-1,'tank'], [-2,0,'mage'], [0,0,'tank']].sort();
+const renumbered = createBoardGeometry(small.cells.map((cell, i) => ({...cell, id:'hex_' + (83 - 3*i)})));
+for (const board of [small, renumbered]) {
+    const territory = new Set(board.byId.keys());
+    const tall = { id:502, footprint:[[0,1],[1,0],[0,0]] };
+    for (const blocked of [[], ...board.cells.map(cell => [cell.id])]) {
+        const squad = { ...escort, positions:{...escort.positions, 502:'2:3'},
+            roles:Object.fromEntries(Object.entries(escort.roles).reverse()) };
+        for (const [drawing, units] of [[escort,[fly]], [squad,[tall,fly]]]) {
+            const { positions, roles } = projectComposition(drawing, units, board, territory, blocked);
+            const leader = board.byId.get(positions.get(fly));
+            const x = cell => 2 * cell.col + cell.row % 2;
+            assert.deepEqual([...roles].map(([id, role]) => {
+                assert.ok(!blocked.includes(id));
+                const cell = board.byId.get(id);
+                return [x(cell)-x(leader), cell.row-leader.row, role];
+            }).sort(), expected);
+            if (drawing === squad) assert.equal(roles.get(positions.get(tall)), 'fantassin');
+        }
+    }
+}
+assert.deepEqual(escort, original);
+const spaced = { lordId:501, positions:{501:'2:4'}, roles:{'2:0':'mage','2:4':'tank'} };
+assert.equal(projectComposition(spaced, [fly], small, camp), null, 'An empty role can require a larger board');
+assert.equal(projectComposition(escort, [fly], small, camp, [...camp]), null);
 const rank = [1,2,3,4].map(id => ({ id }));
 const front = { lordId: 1, positions:{1:'1:1', 2:'1:2', 3:'1:3', 4:'1:4'}, roles:{'1:4':'mage'} };
 const shifted = projectComposition(front, rank, small, camp);
@@ -127,7 +159,8 @@ const packed = ['0:0', '0:3', '3:0', '3:2', '5:0', '5:1', '5:3', '5:4'];
 const large = packed.map((_, i) => ({ id: 101 + i, sizeInCells: i < 4 ? 4 : 1 }));
 const formation = { lordId: 101, positions: Object.fromEntries(large.map((unit, i) => [unit.id, packed[i]])),
     roles: { '3:2': 'mage', '0:3': 'tank', '5:3': 'fantassin' } };
-const compressed = projectComposition(formation, large, small, camp);
+assert.equal(projectComposition(formation, large, small, camp), null, 'Never compress a saved layout');
+const compressed = projectComposition({ ...formation, automatic:true }, large, small, camp);
 assert.equal(compressed.positions.size, large.length);
 const occupied = [...compressed.positions].flatMap(([unit, anchor]) => footprintCells(small, anchor, unit.sizeInCells));
 assert.equal(new Set(occupied).size, 20, 'All 20 cells used without overlaps');

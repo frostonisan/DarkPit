@@ -10795,26 +10795,30 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .composition-icon:hover { transform: scale(1.1); filter: drop-shadow(0 0 4px #fffa); }
 #composition-menu {
   position: absolute; inset: 0; z-index: 2147483645; display: grid;
-  grid-template: minmax(0, 1fr) 70px / 21% minmax(0, 1fr) 21%;
+  grid-template: 48px minmax(0, 1fr) 70px / 21% minmax(0, 1fr) 21%;
   background: #020202; color: var(--codex-ink); font: 18px/1.2 'EB Garamond', serif;
   outline: none; text-align: left; pointer-events: auto;
 }
 #composition-menu :is(h1, h2, p) { margin: 0; font-weight: normal; }
 #composition-menu aside, .composition-settings {
-  grid-row: 1 / -1; display: grid; min-height: 0; min-width: 0;
+  grid-row: 2 / -1; display: grid; min-height: 0; min-width: 0;
   border: 1px solid var(--codex-line);
 }
 #composition-menu aside {
   grid-column: 1; grid-template-rows: 53px 34px minmax(0, 1fr) 94px;
   padding: 0 7px 21px; gap: 4px;
-  background: linear-gradient(#0009, #000d 22%, #000c 73%, #0009), url('../media/worldmap.jpg') right center / cover;
+  background: linear-gradient(#000c, #000e 22%, #000f 75%, #000d), url('../media/worldmap.jpg') right center / cover;
 }
 .composition-settings {
-  grid-column: 3; grid-template-rows: 48px 40px 128px auto 1fr;
-  row-gap: 10px; padding: 0 13px 28px;
+  grid-column: 3; grid-template-rows: 40px 128px auto 1fr;
+  row-gap: 10px; padding: 10px 13px 28px;
   background: radial-gradient(ellipse at 48% 20%, #221b1745, transparent 70%);
 }
-#composition-menu header, #composition-menu h2 {
+#composition-menu > header {
+  grid-area: 1 / 1 / 2 / -1; padding: 0 14px 0 20px;
+  background: linear-gradient(#211e1b, #12100f); border-bottom: 1px solid var(--codex-line);
+}
+#composition-menu > header, #composition-menu h2 {
   display: flex; justify-content: space-between; align-items: center;
 }
 #composition-menu h1, #composition-menu h2 {
@@ -10851,11 +10855,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   display: flex; align-items: center; gap: 20px; padding: 0 16px; height: 43px;
   border-radius: 4px; background: #ffffff09; font-size: 22px;
 }
-.composition-counts .composition-terrain {
-  justify-content: center; height: 38px; gap: 12px; margin-bottom: 4px;
-  border-block: 1px solid var(--codex-line); background: transparent;
-}
-.composition-counts :is(svg, img) { width: 31px; height: 31px; }
+.composition-counts img { width: 31px; height: 31px; }
 #composition-menu :is([data-count=tank] img, [data-role=tank] .composition-role, button[data-role=tank] img) {
   filter: brightness(0) saturate(100%) invert(83%) sepia(22%) saturate(1365%) hue-rotate(174deg);
 }
@@ -10979,7 +10979,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   width: calc((var(--columns) + .5) * var(--step-x)); margin: auto;
 }
 .composition-camps {
-  height: 132px; display: grid; grid-template-columns: calc(var(--allies) * var(--step-x)) 1fr; gap: 12px;
+  height: 84px; display: grid; grid-template-columns: calc(var(--allies) * var(--step-x)) 1fr; gap: 12px;
 }
 .composition-camps span {
   display: flex; align-items: center; gap: 12px; justify-content: center;
@@ -10987,7 +10987,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 }
 .composition-camps span:last-child { white-space: nowrap; gap: 4px; color: #ffbaaa; font-size: 17px; letter-spacing: .9px; }
 .composition-targets {
-  position: absolute; inset: auto 0 34px; display: flex; align-items: center;
+  position: absolute; inset: auto 0 20px; display: flex; align-items: center;
   justify-content: flex-end; gap: 10px; font-size: 18px; color: #f9ded1;
 }
 .composition-targets b { margin-left: 4px; font-weight: normal; color: #ffcf82; }
@@ -11080,14 +11080,15 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 }
 #composition-menu .composition-play:hover:enabled { background: linear-gradient(#ad160b, #600800); }
 #composition-menu.testing .composition-play::before { content: ''; width: 17px; height: 17px; background: white; }
-#composition-menu.testing :is(aside, .composition-command, .composition-counts, .formation-picker, h1) { opacity: .45; }
+#composition-menu.testing :is(aside, .composition-command, .composition-counts, .formation-picker) { opacity: .45; }
 #composition-menu.testing footer { font-size: 28px; }
 #composition-menu.testing footer small { color: #ffdb91; word-spacing: 4px; }
-#composition-menu.testing main > :not(iframe) { visibility: hidden; }
+#composition-menu main:has(iframe.ready) .composition-field,
+#composition-menu iframe:not(.ready) { visibility: hidden; }
 #composition-menu iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
 /* L’iframe recadre le décor autour du plateau, qui garde les dimensions logiques du jeu. */
 .composition-training #game-windows { opacity: 1; overflow: visible; }
-.composition-training :is(.board, .foreground, #hexGrid, .hud-ingame, .drag-box) { transition: none; }
+.composition-training :is(.board-global, .board, .background, .ground, .foreground, #hexGrid, .hud-ingame, .drag-box) { transition: none; }
 .composition-training .board-global { margin-top: 12px; }
 .composition-training .background.prison.large { transform: translate(-50%, -58%) scale(1.2); }
 .composition-training .foreground { margin-top: 170px; }

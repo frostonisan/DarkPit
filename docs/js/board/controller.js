@@ -568,12 +568,15 @@ export function createHexGrid(
     const lastRowTop = hexGrid.lastElementChild?.style.top || '0px';
     invalidateFootprintGeometry(hexGrid);
 
+    const formation = initialDeployment ? prepareComposition(hexGrid, entites) : null;
+    if (formation?.required && !formation.positions) return false;
     const placed = positionnerEntites(null, {
-        preferredPositions: initialDeployment ? prepareComposition(hexGrid, entites) : null,
+        preferredPositions: formation?.positions,
         previousCoordinates,
-        preserveCoordinates
+        preserveCoordinates: preserveCoordinates && !formation?.required
     });
     if (initialDeployment && placed.length !== entites.length) {
+        if (formation?.required) return false;
         if (positionnerEntites(null, { compact: true }).length !== entites.length) return false;
     }
 
@@ -1140,8 +1143,7 @@ export function setupBoard(entityCount) {
         console.error("L'élément .board-global est introuvable.");
         return;
     }
-    // A failed initial formation has no old board to restore. Retry on the
-    // smallest larger preset only after both layouts on this board failed.
+    // Try the smallest preset that fits the saved drawing and both armies.
     const candidates = window.levelRunning === 'composition' ? [scenario] : scenarios.slice(scenarios.indexOf(scenario));
     for (const candidate of candidates) {
         applyBoardDecorLayout(candidate);

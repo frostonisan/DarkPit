@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.3.2-dev — 17 décembre 2026
+## Version actuelle : 0.100.4-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,17 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Déploiement des formations — 0.100.4-dev — 17 décembre 2026
+
+En niveau, le commandant, les autres unités et les cases de rôle, même vides,
+se déplacent d’un seul bloc. Les diagonales et les espaces libres sont conservés.
+Si le schéma enregistré dépasse le territoire allié, le niveau passe au premier
+format assez grand pour le déployer en entier.
+
+Le titre « Formation militaire » surplombe les trois panneaux. Le fond de
+« Vos Entités » est assombri. L’essai choisit automatiquement la taille du décor
+sans afficher de libellé et s’ouvre directement sur le cadrage de combat.
 
 ### Dégâts par entité dans la Prison — 0.100.3.2-dev — 17 décembre 2026
 

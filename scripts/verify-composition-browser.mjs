@@ -54,6 +54,7 @@ async function setup(page, allyCount = 6) {
 }
 
 async function checkPracticeDecor(page, count, size) {
+  assert.ok(await page.locator('#composition-menu iframe.ready').isVisible());
   const frame = page.frames().find(f => f.url() === 'about:srcdoc');
   const result = await frame.evaluate(async () => {
     const { entites } = await import('/js/entities/battleRoster.js');
@@ -72,6 +73,8 @@ async function checkPracticeDecor(page, count, size) {
     const dummy = grid.querySelector('.training-dummy.sprite-canvas');
     return {
       count: entites.length,
+      instant: [...document.querySelectorAll('.board-global, .board, .background, .ground, .foreground, #hexGrid')]
+        .every(node => getComputedStyle(node).transitionDuration === '0s' && !node.getAnimations().length),
       sizes: layers.map(selector => [...document.querySelector(selector).classList]
         .filter(key => ['small', 'medium', 'large'].includes(key)).join()),
       layout: scene.transform === scenario.boardGlobalTransform && scene.left === scenario.boardGlobalLeft
@@ -84,12 +87,20 @@ async function checkPracticeDecor(page, count, size) {
     };
   });
   const { zoom, dummyHeight, ...board } = result;
-  assert.deepEqual(board, { count, sizes: Array(4).fill(size), layout:true, cells:78, sprites:count, visible:true });
+  assert.deepEqual(board, { count, instant:true, sizes: Array(4).fill(size), layout:true, cells:78, sprites:count, visible:true });
   return { zoom, dummyHeight };
 }
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
   await setup(page);
+  const menu = page.getByRole('dialog', { name:'Formation militaire' });
+  assert.equal(await menu.locator(':scope > header h1').innerText(), 'Formation militaire');
+  assert.ok(await menu.evaluate(root => {
+    const header = root.querySelector('header').getBoundingClientRect();
+    return Math.abs(header.width - root.getBoundingClientRect().width) < 1 &&
+      [...root.querySelectorAll('aside, main, .composition-settings')].every(node => node.getBoundingClientRect().top >= header.bottom - 1);
+  }));
+  assert.equal(await menu.locator('.composition-terrain').count(), 0);
   const cell = key => page.locator(`[data-cell="${key}"]`);
   const unit = id => page.locator(`.composition-army [data-unit="${id}"]`);
   const choice = role => page.locator(`.composition-choices [data-role="${role}"]`);
@@ -470,7 +481,7 @@ try {
   const crowded = await browser.newPage({ viewport: { width: 1536, height: 676 } });
   crowded.on('pageerror', error => errors.push(error.message));
   await crowded.goto(url);
-  const compact = await crowded.evaluate(async () => {
+  const expanded = await crowded.evaluate(async () => {
     const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
     const { saveArmyComposition } = await import('/js/storage/gameSession.js');
     const { enrichEntityStats } = await import('/js/entities/model.js');
@@ -492,10 +503,15 @@ try {
     const allies = entites.filter(unit => unit.side === 'A');
     const members = allies.flatMap(unit => entityFootprint(unit));
     return { allies: allies.length, cells: document.querySelectorAll('#hexGrid .SideA').length,
+      anchors:allies.map(unit => {
+        const hex = document.getElementById('Box_Entite_' + unit.id).closest('.hex');
+        return hex.dataset.row + ':' + hex.dataset.col;
+      }),
       occupied:new Set(members).size, own:members.every(cell => cell.classList.contains('SideA')),
       roles:[allies[1].role, allies[3].role], lord:document.getElementById('lord_701')?.isConnected };
   });
-  assert.deepEqual(compact, { allies:8, cells:20, occupied:20, own:true, roles:['tank','mage'], lord:true });
+  assert.deepEqual(expanded, { allies:8, cells:30, occupied:20, own:true, roles:['tank','mage'], lord:true,
+    anchors:['0:0', '0:3', '3:0', '3:2', '5:0', '5:1', '5:3', '5:4'] });
   await crowded.close();
 
   const duel = await browser.newPage({ viewport: { width:1536, height:676 } });
@@ -516,17 +532,49 @@ try {
   await duel.locator('[data-enemy="L3"]').dragTo(duel.locator('[data-enemy="M6"]'));
   const wide = await checkDuel('duel-a6-m6');
   assert.ok(wide.zoom < closeUp.zoom, 'Le cadrage doit reculer pour deux entités en A6 et M6.');
+  await duel.keyboard.press('Escape');
+  const drawings = await duel.evaluate(async () => {
+    const { saveArmyComposition } = await import('/js/storage/gameSession.js');
+    const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
+    const { entitesNest } = await import('/js/data/entityNest.js');
+    const { enrichEntityStats } = await import('/js/entities/model.js');
+    const { launchLevel } = await import('/js/app/stages.js');
+    const { setupBoard } = await import('/js/board/controller.js');
+    const enemy = enrichEntityStats({ ...structuredClone(entitesNest.find(unit => unit.serial === 2)), id:901, side:'B', level:1 });
+    saveToLocalStorage('ArmyB', { armies:{ ArmyB_escort:{ entities:[enemy], ArmyB_id:'ArmyB_escort' } } });
+    saveToLocalStorage('GameStages', { stages:[{ id:'escort', biome_serial:'prison', difficulty:1, level_type:'scripted' }] });
+    const escort = { name:'Escorte', lordId:501, positions:{501:'3:4'},
+      roles:{'3:4':'tank','3:3':'mage','2:4':'mage','2:5':'tank','2:3':'fantassin'} };
+    saveArmyComposition(escort);
+    if (!await launchLevel({ biome:'prison', difficulty:1, levelId:'escort' })) throw Error('Escort level failed to load');
+    const inspect = () => {
+      const leader = document.querySelector('#Box_Entite_501').closest('.hex').dataset;
+      const x = cell => 2 * cell.col + cell.row % 2;
+      const roles = [...document.querySelectorAll('#hexGrid .SideA:is(.mage-role,.tank-role,.fantassin-role)')];
+      return { cells:document.querySelectorAll('#hexGrid .SideA').length,
+        offsets:roles.map(({dataset:d}) => [x(d)-x(leader), d.row-leader.row, d.role]) };
+    };
+    const result = [inspect()];
+    for (const gap of [4,5,9]) {
+      saveArmyComposition({ ...escort, positions:{501:'2:0'}, roles:{'2:0':'tank', ['2:'+gap]:'mage'} });
+      setupBoard(2);
+      result.push(inspect());
+    }
+    return result;
+  });
+  assert.deepEqual(drawings[0], { cells:20, offsets:[[-3,-1,'fantassin'],[-1,-1,'mage'],[1,-1,'tank'],[-2,0,'mage'],[0,0,'tank']] });
+  for (const [index, cells, gap] of [[1,30,4],[2,42,5],[3,210,9]]) {
+    assert.deepEqual(drawings[index], { cells, offsets:[[0,0,'tank'],[gap*2,0,'mage']] });
+  }
   await duel.close();
 
   const heights = new Map();
   for (const [allies, before, after] of [[9, 'small', 'medium'], [24, 'medium', 'large']]) {
     const sizes = await browser.newPage({ viewport: { width: 1536, height: 676 } });
     await setup(sizes, allies);
-    const label = sizes.locator('.composition-terrain span');
-    const terrain = { small: 'Petit terrain', medium: 'Terrain moyen', large: 'Grand terrain' };
     for (const [index, size] of [before, after].entries()) {
       if (index) await sizes.locator('[data-enemy="M6"]').click();
-      assert.equal(await label.textContent(), terrain[size]);
+      assert.doesNotMatch(await sizes.locator('#composition-menu').innerText(), /Petit terrain|Terrain moyen|Grand terrain/);
       await sizes.locator('.composition-play').click();
       await sizes.waitForFunction(() => document.querySelector('#composition-menu [role=status]').textContent.includes('invincible'));
       const total = allies + index + 1;
@@ -537,7 +585,7 @@ try {
     }
     await sizes.locator('[data-enemy="M6"]').click();
     await sizes.keyboard.press('Delete');
-    assert.equal(await label.textContent(), terrain[before]);
+    assert.equal(await sizes.locator('.composition-targets b').textContent(), '1 / 6');
     await sizes.close();
   }
 
