@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.4.1-dev — 17 décembre 2026
+## Version actuelle : 0.100.5-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Projectiles dans la Prison — 0.100.5-dev — 17 décembre 2026
+
+Dans **Formation militaire**, le bouton **Voir les 8 projectiles** lance un
+entraînement avec huit tireurs temporaires contre un mannequin. Il fonctionne
+aussi avec un personnage de départ au corps à corps. **Arrêter le combat**
+rétablit la formation en cours, y compris les placements non enregistrés.
+
+La Prison précharge les images des tirs équipés. En combat et à l’entraînement,
+un tir dont la planche prévue tarde à charger ou échoue garde une tête et une
+traînée de secours. Incinération affiche la nature du tir pendant son trajet
+et conserve la brûlure sur la cible.
 
 ### Zoom de la simulation en Small — 0.100.4.1-dev — 17 décembre 2026
 

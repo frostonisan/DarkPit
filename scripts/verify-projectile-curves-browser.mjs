@@ -98,15 +98,18 @@ try {
         const control=renderer.createSpeedTrail();colorMeleeTrail(control,['physicalDamage']);
         void renderer.animationProjectile(actors[0],actors[actors.length/2],null,{id:'illustrated',
           attacknature:['physicalDamage'],effectProjectile:'deadshot-fx',executionTime:2000});
+        void renderer.animationProjectile(actors[0],actors[actors.length/2],null,{id:'burn',
+          attacknature:['magicalDamage'],effectProjectile:'brulure-fx',executionTime:2000});
         const physical=document.querySelector('#illustrated .projectile-speed-trail');
         const parent=document.querySelector('#curve-0');
-        return {ribbon:physical.style.background===control.style.background,
+        return {burn:document.querySelector('#burn .brulure-fx .nature-flight')?.style.backgroundImage.includes('nature-blue.webp'),
+          ribbon:physical.style.background===control.style.background,
           filaments:physical.children.length===3&&[...physical.children].every((n,i)=>n.style.cssText===control.children[i].style.cssText),
           parentFilter:getComputedStyle(parent).filter,
           headFilter:getComputedStyle(parent.querySelector('.projectile')).filter,
           headShadow:getComputedStyle(parent.querySelector('.projectile')).boxShadow};
       });
-      assert.deepEqual(speed,{ribbon:true,filaments:true,parentFilter:'none',headFilter:'none',headShadow:'none'});
+      assert.deepEqual(speed,{burn:true,ribbon:true,filaments:true,parentFilter:'none',headFilter:'none',headShadow:'none'});
       const endpoints=await page.evaluate(async()=>{
         makePoses(0);const a=readPoses();makePoses(1);const b=readPoses();
         const V=await import('/js/ui/viewport.js');

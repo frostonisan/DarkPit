@@ -12,7 +12,7 @@ const server = createServer(async (req, res) => {
   const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
   if (!file.startsWith(root + sep)) return res.writeHead(403).end();
   try {
-    res.setHeader('Content-Type', ({ '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' })[extname(file)] || 'application/octet-stream');
+    res.setHeader('Content-Type', ({ '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' })[extname(file)] || 'application/octet-stream');
     res.end(await readFile(file));
   } catch { res.writeHead(404).end(); }
 });
@@ -304,6 +304,29 @@ try {
   assert.equal(await enemy('K3').getAttribute('draggable'), 'true');
   await enemy('K3').hover();
   await page.screenshot({path:resolve(output, 'armee.png')});
+  const projectiles = page.getByRole('button', { name: 'Voir les 8 projectiles' });
+  await projectiles.click();
+  await menu.locator('iframe.ready').waitFor();
+  const demonstration = page.frames().find(frame => frame.url() === 'about:srcdoc');
+  await demonstration.waitForFunction(() => {
+    const sheets = new Set();
+    for (const shot of document.querySelectorAll('.projectile-parent .nature-flight')) {
+      const { x, y, width, height } = shot.getBoundingClientRect();
+      const style = getComputedStyle(shot);
+      if (x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= innerWidth && y + height <= innerHeight
+        && style.visibility === 'visible' && style.backgroundImage.includes('blob:')) sheets.add(style.backgroundImage);
+    }
+    return sheets.size === 8;
+  }, null, { timeout: 15000 });
+  assert.equal(await demonstration.locator('.training-dummy.sprite-canvas').count(), 1);
+  assert.ok(await projectiles.isDisabled());
+  await page.screenshot({path:resolve(output, 'huit-projectiles.png')});
+  await play.click();
+  assert.equal(await menu.locator('iframe').count(), 0);
+  assert.ok(await projectiles.isEnabled());
+  assert.equal(await dummies.count(), 6);
+  assert.equal(await cell('0:9').getAttribute('data-unit'), '501');
+  assert.equal(await snapshot() === saved, true, 'The eight temporary shooters never enter the saved army');
   await play.click();
   await page.waitForFunction(() => {
     const bar = document.querySelector('#composition-menu [role=status]');
@@ -636,6 +659,26 @@ try {
   assert.deepEqual(await mobile.locator('.composition-choices button span').allTextContents(), ['3', '3', '3']);
   await mobile.locator('.composition-choices [data-role="mage"]').tap();
   assert.equal(await mobile.locator('[data-count="mage"] b').textContent(), '2 / 3');
+  let unavailable = 0;
+  await mobile.route('**/projectiles/nature-*.webp', route => {
+    unavailable++;
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await mobile.locator('.composition-projectiles').tap();
+  await mobile.locator('#composition-menu iframe.ready').waitFor();
+  const offline = mobile.frames().find(frame => frame.url() === 'about:srcdoc');
+  await offline.waitForFunction(() => ['.projectile-speed-trail', '.projectile-magic-trail'].every(selector =>
+    [...document.querySelectorAll(selector)].some(trail => {
+      const style = getComputedStyle(trail);
+      return style.backgroundImage !== 'none' && Number(style.opacity) > 0 && trail.getBoundingClientRect().width > 0;
+    })), null, { timeout: 15000 });
+  assert.equal(await offline.locator('.nature-flight').count(), 0);
+  assert.ok(await offline.locator('.projectile-parent > .projectile').evaluateAll(heads =>
+    heads.length > 0 && heads.every(head => getComputedStyle(head).backgroundImage.startsWith('url("data:image/png'))),
+  'Every missing sheet has a visible cached core, including physical shots');
+  assert.equal(unavailable, 8, 'One request per sheet even when the images fail');
+  await mobile.locator('.composition-play').tap();
+  assert.equal(await mobile.locator('.composition-hex.dummy').getAttribute('data-enemy'), 'L3');
   const finger = await mobile.context().newCDPSession(mobile);
   const start = await mobile.locator('.composition-army [data-unit="501"] .codex-entity-sprite-container').boundingBox();
   const end = await mobile.locator('[data-cell="5:0"]').boundingBox();

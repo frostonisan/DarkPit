@@ -1,5 +1,5 @@
 import { screenEffectHost, screenEffectRect, ensureGameShell } from '../ui/viewport.js';
-import { applyEnergyProjectile, colorMeleeTrail, attackTone, createMagicProjectileTrail } from './attackAppearance.js';
+import { applyEnergyProjectile, applyProjectileCore, colorMeleeTrail, attackTone, createMagicProjectileTrail } from './attackAppearance.js';
 import { createProjectileTrail, createNatureTrail, showNatureImpact, removeProjectileTrail, updateMagicTrail, updatePhysicalTrail,
     scheduleProjectileFrame, cancelProjectileFrames, clearProjectileTrails } from './projectileTrails.js';
 import { flushCombatDisplay } from "./displayBatch.js";
@@ -12,7 +12,7 @@ import {
   setIntervalFrom, remainingCombatTimer, registerCombatState, removeCombatVisualAfter, setTimeout,
   clearTimeout, setInterval, clearInterval, requestAnimationFrame, cancelAnimationFrame, clockNow,
 } from "../combat/clock.js";
-import { playCachedGif, cachedResourceUrl } from "../data/loaderList.js";
+import { playCachedGif, cachedResourceUrl, projectileSheetUrl } from "../data/loaderList.js";
 import { getSafe } from '../entities/statAccess.js';
 import { getBattleEntityDomPrefix, getBattleEntityElement } from '../entities/identity.js';
 import { getAttackResolutionFlags } from '../combat/attackNature.js';
@@ -2453,18 +2453,24 @@ if (projectileFilters.length > 0) {
 }
 
 projectileParent.appendChild(projectileChild);
-// Illustrated attacks and status-specific effects retain their own artwork.
-const useSheet = !projectileChild.matches('.deadshot-fx,.jarret-fx,.profanation-fx,.heal-fx,.rez-fx,.poison-fx,.brulure-fx');
-projectileChild.classList.toggle('nature-projectile', useSheet);
-const energyVisual = applyEnergyProjectile(projectileParent, projectileChild, natures, flightContext?.mode, useSheet);
+// Illustrated attacks and support retain their artwork. Offensive status
+// effects still play on the target, with the attack's nature visible in flight.
+const natureShot = !projectileChild.matches('.deadshot-fx,.jarret-fx,.profanation-fx,.heal-fx,.rez-fx');
+let sheet = natureShot && projectileSheetUrl(natures);
+projectileChild.classList.toggle('nature-projectile', Boolean(sheet));
+const energyVisual = applyEnergyProjectile(projectileParent, projectileChild, natures, flightContext?.mode, Boolean(sheet));
 const magicalFlight = energyVisual || ['magical', 'mixed', 'triple'].includes(flightContext?.mode)
     || ['magicalDamage', 'hybridalDamage', 'magicalPiercingDamage', 'hybridalPiercingDamage'].includes(attackTone(natures).nature);
 let trail = null;
 function usePhysicalSpeedTrail(trailNatures = natures) {
     projectileParent.classList.add('physical-projectile');
-    if (useSheet) {
+    if (natureShot && trailNatures !== natures) {
+        sheet = projectileSheetUrl(trailNatures);
+        projectileChild.classList.toggle('nature-projectile', Boolean(sheet));
+    }
+    if (sheet) {
         removeProjectileTrail(trail);
-        trail = createNatureTrail(projectileChild, trailNatures);
+        trail = createNatureTrail(projectileChild, sheet);
         return;
     }
     if (!trail?.visual.classList.contains('projectile-speed-trail')) {
@@ -2475,10 +2481,11 @@ function usePhysicalSpeedTrail(trailNatures = natures) {
         });
         trail = createProjectileTrail(projectileParent, visual);
     }
-    colorMeleeTrail(trail.visual, trailNatures);
+    const tone = colorMeleeTrail(trail.visual, trailNatures);
+    if (natureShot) applyProjectileCore(projectileParent, projectileChild, tone.color);
 }
 if (magicalFlight && !flightContext?.guidanceLost && !restoredVisual?.curve) {
-    trail = useSheet ? createNatureTrail(projectileChild, natures)
+    trail = sheet ? createNatureTrail(projectileChild, sheet)
         : createProjectileTrail(projectileParent, createMagicProjectileTrail(projectileChild, natures));
 } else {
     if (flightContext?.guidanceLost) convertMixedProjectileToRemnant(projectileParent, flightContext.remnantNature);
@@ -2650,7 +2657,7 @@ function orientProjectileHead(x, y) {
         }
 
         if (flight?.cancelled()) {
-            if (useSheet) trail.visual.classList.add('head-only');
+            if (sheet) trail.visual.classList.add('head-only');
             else removeProjectileTrail(trail);
             releaseGeometry();
             projectile.status = 'dispelled';
@@ -2696,7 +2703,7 @@ function orientProjectileHead(x, y) {
         const distanceRestante = Math.sqrt(dx * dx + dy * dy);
 
         if (impactPromise ? scheduledImpactSettled : distanceRestante < 5 || remainingTime <= 0) {
-            if (useSheet) trail.visual.classList.add('head-only');
+            if (sheet) trail.visual.classList.add('head-only');
             else removeProjectileTrail(trail);
             posXCurrent = posXEnd;
             posYCurrent = posYEnd;
@@ -2773,7 +2780,7 @@ function orientProjectileHead(x, y) {
                 removeProjectile(impactResult);
                 return;
             }
-            if (useSheet) {
+            if (sheet) {
                 removeProjectileTrail(trail);
                 if (impactResult === 'hit') showNatureImpact(trail, projectileParent);
             } else {

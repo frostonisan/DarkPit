@@ -63,7 +63,7 @@ export function closeComposition() {
     document.querySelector('.menu-player-icons .composition-icon')?.focus({ preventScroll: true });
 }
 
-function practiceFrame(army, draft, targets, ready, failed) {
+function practiceFrame(trial, ready, failed) {
     const frame = document.createElement('iframe');
     frame.title = 'Combat d’entraînement';
     frame.tabIndex = -1;
@@ -85,7 +85,7 @@ function practiceFrame(army, draft, targets, ready, failed) {
         script.src = new URL('./compositionPractice.js', import.meta.url).href;
         script.onerror = failed;
         script.onload = () => {
-            if (frame.isConnected) doc.dispatchEvent(new CustomEvent('beginPractice', { detail: { army, draft, targets } }));
+            if (frame.isConnected) doc.dispatchEvent(new CustomEvent('beginPractice', { detail: trial }));
         };
         doc.head.append(script);
     }, { once: true });
@@ -164,12 +164,14 @@ function openComposition() {
             <div class="composition-actions">
                 <button class="composition-clear">Vider l’armée</button>
                 <button class="composition-save">Enregistrer</button>
+                <button class="composition-projectiles" title="Essai avec huit tireurs temporaires dans la Prison">Voir les 8 projectiles</button>
                 <button class="composition-play">Tester la formation</button>
             </div>
         </section>`;
     const get = selector => root.querySelector(selector);
     const list = get('.composition-army'), grid = get('.composition-grid'), choices = get('.composition-choices');
     const play = get('.composition-play'), save = get('.composition-save'), clear = get('.composition-clear');
+    const projectiles = get('.composition-projectiles');
     const sidebar = get('aside'), empty = list.querySelector('p');
     const filters = get('.composition-filters');
     const footer = get('footer'), icon = footer.querySelector('img');
@@ -597,33 +599,41 @@ function openComposition() {
     function finishTrial(message) {
         stopPractice(root);
         root.classList.remove('testing');
-        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = false;
+        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = projectiles.disabled = false;
         setDOMText(play, 'Tester la formation');
+        syncTargets();
         status(message);
     }
-    play.onclick = () => {
+    function startTrial(showProjectiles) {
         if (root.querySelector('iframe')) return finishTrial('Essai terminé. Placement rétabli.');
         dismissPicker();
         selected = null;
         refresh();
-        const squad = formationArmy(army, { ...draft, automatic: false });
-        if (!squad.length) return;
-        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = true;
+        const trial = showProjectiles
+            ? { showProjectiles, targets: [dummyCell.row + ':' + dummyCell.col] }
+            : { army: formationArmy(army, { ...draft, automatic: false }), draft,
+                targets: [...dummyCells].sort((a, b) => coordinate(a).localeCompare(coordinate(b))) };
+        if (!showProjectiles && !trial.army.length) return;
+        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = projectiles.disabled = true;
         root.classList.add('testing');
         status('Préparation du combat…');
+        play.disabled = false;
         setDOMText(play, 'Arrêter le combat');
-        const targets = [...dummyCells].sort((a, b) => coordinate(a).localeCompare(coordinate(b)));
-        const frame = practiceFrame(squad, draft, targets,
-            () => status(targets.length === 1 ? 'Entraînement · Mannequin invincible'
+        const { targets } = trial;
+        const frame = practiceFrame(trial,
+            () => status(showProjectiles ? 'Les 8 natures · Tireurs d’essai'
+                : targets.length === 1 ? 'Entraînement · Mannequin invincible'
                 : 'Entraînement · ' + targets.length + ' mannequins invincibles'),
             () => finishTrial('Impossible de lancer l’entraînement.'));
-        frame.addEventListener('practiceDamage', ({ detail }) => {
+        if (!showProjectiles) frame.addEventListener('practiceDamage', ({ detail }) => {
             const summary = targets.length > 1 ? targets.map((cell, index) =>
                 coordinate(cell) + ' · ' + detail.received[index]).join('     |     ') : '';
             status('Dégâts infligés · ' + detail.damage, '', '', summary);
         });
         get('main').append(frame);
-    };
+    }
+    play.onclick = () => startTrial(false);
+    projectiles.onclick = () => startTrial(true);
     ensureGameShell().append(root);
     refresh();
     status(hint);

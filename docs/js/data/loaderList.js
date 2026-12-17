@@ -281,9 +281,35 @@ function collectValues(value, sources, seen = new WeakSet()) {
   }
 }
 
-export function projectileSheet(natures) {
+function projectileSheet(natures) {
   const { key } = getAttackNatureRules({ attacknature: natures });
   return `./media/assets/projectiles/nature-${key}.webp`;
+}
+
+// A manifest entry without a decoded image is pending or unavailable. Use
+// the built-in trail in that case, without retrying the same URL on every shot.
+export function projectileSheetUrl(natures) {
+  const source = projectileSheet(natures);
+  return touchResource(source)?.value?.url ?? (levelResources.has(resourceKey(source)) ? null : source);
+}
+
+function collectProjectileResources(attack, sources) {
+  const flags = getAttackResolutionFlags(attack);
+  if (!flags.isRange || attack.combatFunction === 'Support') return;
+  sources.add(resourceKey(projectileSheet(flags.natures)));
+  const remnant = flightRemnantFromFlags(flightModeFromFlags(flags), flags);
+  if (remnant) sources.add(resourceKey(projectileSheet([remnant === 'piercing' ? 'piercingDamage' : 'physicalDamage'])));
+}
+
+export async function preloadPracticeProjectiles(army) {
+  const sources = new Set();
+  for (const unit of army) {
+    for (const attack of readAttackDefinitionsForEntity(unit, attackDetails)) collectProjectileResources(attack, sources);
+  }
+  // At most eight sheets, owned by this practice frame until its removal.
+  for (const source of sources) levelResources.add(source);
+  const failures = await preloadResources(sources, { allowFailures: true });
+  if (failures.length) console.warn('[Prison] Projectiles en affichage de secours', failures);
 }
 
 export function collectEntityResources(entity, sources = new Set()) {
@@ -292,12 +318,7 @@ export function collectEntityResources(entity, sources = new Set()) {
   const attacks = readAttackDefinitionsForEntity(entity, attackDetails);
   for (const attack of attacks) {
     collectValues(attack, sources);
-    const flags = getAttackResolutionFlags(attack);
-    if (flags.isRange && attack.combatFunction !== 'Support') {
-      sources.add(resourceKey(projectileSheet(flags.natures)));
-      const remnant = flightRemnantFromFlags(flightModeFromFlags(flags), flags);
-      if (remnant) sources.add(resourceKey(projectileSheet([remnant === 'piercing' ? 'piercingDamage' : 'physicalDamage'])));
-    }
+    collectProjectileResources(attack, sources);
     if (attack.attackAsset) {
       sources.add(resourceKey(`${attack.attackAsset}-ld.jpg`));
       sources.add(resourceKey(attack.attackAssetHD || `${attack.attackAsset}-hd.jpg`));

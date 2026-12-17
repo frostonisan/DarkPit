@@ -84,7 +84,10 @@ async function fixture(config = {}) {
 try {
   if (!process.env.PAUSE_EXTRA_ONLY) {
   for (const mode of (process.env.PAUSE_TEST_MODE ? [process.env.PAUSE_TEST_MODE] : ['range', 'melee'])) {
-  const page = await fixture({ A: { range: mode }, B: { range: mode } });
+  // Ranged recovery starts at launch. Keep the next volley outside the 2.4 s
+  // observation window so only the two saved shots can land during the check.
+  const attack = { range: mode, recovery: mode === 'range' ? 4000 : 300 };
+  const page = await fixture({ A: attack, B: attack });
   await page.evaluate(async () => {
     G.startGame();
     const { poison } = await import("/js/combat/effects.js");
@@ -141,10 +144,20 @@ try {
   await page.waitForTimeout(1800);
   compare(await read(),before,'reload does not restart timers');
   await page.screenshot({path:resolve(output,'restored-paused.png')});
+  if (mode === 'range') await page.evaluate(() => {
+    window.resumedHits = [];
+    window.addEventListener('combatLogEntry', ({ detail: { type, data } }) => {
+      if (type === 'damage_resolution' && data.attack?.functionName === 'simultaneous-test') {
+        window.resumedHits.push(data.attacker.id);
+      }
+    });
+  });
   await page.keyboard.press('Space');
   await page.waitForFunction(async () => !(await import("/js/combat/clock.js")).isCombatPaused());
   await page.waitForTimeout(2400);
   const after = await read();
+  if (mode === 'range') assert.deepEqual(await page.evaluate(() => window.resumedHits.sort()),
+    before.e.map(e => e.id).sort(), 'Each saved shooter lands exactly one hit after reload');
   assert.ok(after.e.every((e,i)=>e.hp<before.e[i].hp),'both saved impacts apply after resume');
   const burnRemaining = (snapshot,id) => snapshot.spectralBurns.filter(state=>String(state.target)===String(id))
     .reduce((total,state)=>total+Object.values(state.sources).reduce((sum,source)=>sum+source.remaining,0),0);

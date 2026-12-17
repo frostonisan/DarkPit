@@ -1,5 +1,4 @@
 import { requestAnimationFrame, cancelAnimationFrame, registerCombatState, clockNow, removeCombatVisualAfter } from '../combat/clock.js';
-import { cachedResourceUrl, projectileSheet } from '../data/loaderList.js';
 
 const trails = new Set();
 let pending = new Set(), frame = null;
@@ -29,12 +28,12 @@ export function removeProjectileTrail(trail) {
 
 // Twelve 304 x 128 poses followed by eight 152 x 152 impacts, all at 2x.
 // The level loader owns the shared image. A flight owns just its current pose.
-export function createNatureTrail(child, natures) {
+export function createNatureTrail(child, sheetUrl) {
   const visual = document.createElement('div');
   visual.className = 'nature-flight';
   visual.setAttribute('aria-hidden', 'true');
   const trail = createProjectileTrail(child, visual);
-  trail.sheet = `url("${cachedResourceUrl(projectileSheet(natures))}")`;
+  trail.sheet = `url("${sheetUrl}")`;
   visual.style.backgroundImage = trail.sheet;
   return trail;
 }
