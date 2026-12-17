@@ -52,3 +52,19 @@ export const scenarios = [
         boardGlobalTop: '-3%',
     }
 ];
+
+export const BOARD_SIZE_OPTIONS = Object.freeze([
+    Object.freeze({ key: 'small', label: 'Small', scenarioIndex: 0 }),
+    Object.freeze({ key: 'medium', label: 'Medium', scenarioIndex: 1 }),
+    Object.freeze({ key: 'large', label: 'Large', scenarioIndex: 2 })
+]);
+
+export function getScenario(entityCount) {
+    return scenarios.find(scenario => entityCount >= scenario.minEntities && entityCount <= scenario.maxEntities);
+}
+
+// Le quatrième scénario automatique partage le décor du plus grand plateau.
+export function getDecorSize(scenario) {
+    return BOARD_SIZE_OPTIONS.find(option => scenarios[option.scenarioIndex] === scenario)
+        ?? BOARD_SIZE_OPTIONS.at(-1);
+}

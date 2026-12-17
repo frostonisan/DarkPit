@@ -1,8 +1,9 @@
-import { campWidth, medium, dummyCell, dummyLimit, dummySprite, trainingSlot, placeDummy,
+import { campWidth, medium, dummyCell, dummyLimit, trainingSlot, placeDummy,
     specialRoles, roleLimit, setCellRole, moveUnit,
     appointLord, compositionOccupants } from '../board/composition.js';
 import { requireSafeMenuAccess } from '../app/stageAccess.js';
-import { isEntityAvailableInMode } from '../data/entityNest.js';
+import { isEntityAvailableInMode, trainingDummy } from '../data/entityNest.js';
+import { getScenario, getDecorSize } from '../data/boardList.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { setDOMText } from '../rendering/displayBatch.js';
 import { loadFromLocalStorage } from '../storage/valueStorage.js';
@@ -14,6 +15,7 @@ import { ensureGameShell } from './viewport.js';
 import { bindTouchDrag, cancelTouchDrag } from './touchDrag.js';
 
 const labels = { gueux: 'Gueux', tank: 'Tank', mage: 'Mage', fantassin: 'Fantassin' };
+const terrainLabels = { small: 'Petit terrain', medium: 'Terrain moyen', large: 'Grand terrain' };
 const icons = {
     gueux: './media/assets/ui/picto-gueux.svg',
     tank: './media/assets/ui/picto-tank.svg',
@@ -153,7 +155,7 @@ function openComposition() {
                 <div><strong>Commandant</strong><span class="composition-commander-name"></span><small>Glissez la couronne sur une entité.</small></div>
             </div>
             <div class="composition-counts">
-                <div class="composition-terrain">${crest}Terrain moyen</div>
+                <div class="composition-terrain">${crest}<span></span></div>
                 ${specialRoles.map(role => `
                 <div data-count="${role}" title="Cases disponibles"><img alt="" src="${icons[role]}">${labels[role]} <b></b></div>`).join('')}
             </div>
@@ -199,6 +201,7 @@ function openComposition() {
     const entries = new Map(), tiles = new Map(), enemyTiles = new Map();
     const dummyCells = new Set([dummyCell.row + ':' + dummyCell.col]);
     const dummyCount = get('.composition-targets b'), removeDummy = get('.composition-targets button');
+    const terrainLabel = get('.composition-terrain span');
     const byId = new Map(army.map(unit => [String(unit.id), unit]));
     let selected = null, activeCell = null, dragging = null, hover = null;
     let filter = 'all';
@@ -248,7 +251,9 @@ function openComposition() {
         return roleLimit - Object.values(draft.roles).filter(value => value === role).length;
     }
 
-    function syncTargets() {
+    function syncTargets(deployed = Object.keys(draft.positions).length) {
+        const scenario = getScenario(deployed + dummyCells.size);
+        setDOMText(terrainLabel, dummyCells.size && scenario ? terrainLabels[getDecorSize(scenario).key] : 'Essai indisponible');
         setDOMText(dummyCount, dummyCells.size + ' / ' + dummyLimit);
         removeDummy.disabled = !selected?.dataset?.slot;
         play.disabled = !dummyCells.size || !byId.has(String(draft.lordId));
@@ -262,7 +267,7 @@ function openComposition() {
             tile.draggable = occupied;
             const sprite = tile.lastElementChild;
             sprite.hidden = !occupied;
-            if (occupied && !sprite.src) sprite.src = cachedResourceUrl(dummySprite);
+            if (occupied && !sprite.src) sprite.src = cachedResourceUrl(trainingDummy.sprite);
             tile.setAttribute('aria-label', enemy + ' · ' + labels[role] + (occupied
                 ? ' · Mannequin de frappe' : ' · Ajouter un mannequin'));
         }
@@ -359,7 +364,7 @@ function openComposition() {
         setDOMText(get('aside h2 span'), count + ' / ' + army.length);
         const commander = byId.get(String(draft.lordId));
         clear.disabled = !commander;
-        syncTargets();
+        syncTargets(count);
         crown.setAttribute('aria-pressed', String(selected === crown));
         setDOMText(commanderName, commander ? name(commander) : 'Aucun commandant');
         if (commander && portrait.dataset.unit !== String(commander.id)) {

@@ -21,20 +21,22 @@ const browser = await chromium.launch({ channel: process.env.VERIFY_BROWSER || '
 
 const url = `http://127.0.0.1:${server.address().port}/index.html`;
 const errors = [];
-async function setup(page) {
+async function setup(page, allyCount = 6) {
   page.on('pageerror', error => { console.log(error); errors.push(error.message); });
   page.on('console', message => {
     if (message.type() === 'error') console.log(message.text());
   });
   page.setDefaultTimeout(7500);
   await page.goto(url);
-  await page.evaluate(async () => {
+  await page.evaluate(async count => {
     const S = await import('/js/storage/gameStorage.js');
     const E = await import('/js/entities/runtime.js');
     const UI = await import('/js/ui/application.js');
     const { entitesNest } = await import('/js/data/entityNest.js');
     window.levelRunning = 'worldmap';
-    const army = [11, 9, 10, 12, 4, 8].map((serial, i) => {
+    const serials = [11, 9, 10, 12, 4, 8];
+    const army = Array.from({ length: count }, (_, i) => {
+      const serial = serials[i] ?? 9;
       const template = entitesNest.find(unit => unit.serial === serial);
       return E.enrichEntityStats({ ...structuredClone(template), id: 501 + i, side: 'A', level: i + 1,
         attacks: ['shot-p-r'], stats: {}, baseStats: { ...template.baseStats, HP: 100, physicalDamage: 55, shift: 10, speed: 500 },
@@ -47,8 +49,34 @@ async function setup(page) {
     UI.GameUi();
     document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove());
     document.getElementById('game-windows').style.opacity = '1';
-  });
+  }, allyCount);
   await page.locator('.composition-icon').click();
+}
+
+async function checkPracticeDecor(page, count, size) {
+  const frame = page.frames().find(f => f.url() === 'about:srcdoc');
+  const result = await frame.evaluate(async () => {
+    const { entites } = await import('/js/entities/battleRoster.js');
+    const { getScenario } = await import('/js/data/boardList.js');
+    const scenario = getScenario(entites.length);
+    const scene = document.querySelector('.board-global').style;
+    const layers = ['.background.prison', '.ground.prison', '.foreground.prison', '.foreground-img.prison'];
+    const background = document.querySelector(layers[0]).style;
+    const cells = [...document.querySelectorAll('#hexGrid > .hex')];
+    return {
+      count: entites.length,
+      sizes: layers.map(selector => [...document.querySelector(selector).classList]
+        .filter(key => ['small', 'medium', 'large'].includes(key)).join()),
+      layout: scene.transform === scenario.boardGlobalTransform && scene.left === scenario.boardGlobalLeft
+        && scene.top === scenario.boardGlobalTop && background.backgroundSize.replace(/ auto$/, '') === scenario.backgroundSize
+        && background.top === scenario.backgroundTop,
+      visible: cells.filter(cell => {
+        const r = cell.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+      }).length
+    };
+  });
+  assert.deepEqual(result, { count, sizes: Array(4).fill(size), layout: true, visible: 78 });
 }
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
@@ -265,6 +293,7 @@ try {
   await page.screenshot({path:resolve(output, 'trial.png')});
   const practice = page.frames().find(f => f.url() === 'about:srcdoc');
   assert.ok(practice);
+  await checkPracticeDecor(page, 9, 'small');
   assert.ok(await practice.locator('.background.prison').isVisible());
   assert.ok(await practice.locator('.foreground.prison').isVisible());
   assert.equal(await practice.locator('#hexGrid .SideA').count(), 60);
@@ -460,6 +489,26 @@ try {
   assert.deepEqual(compact, { allies:8, cells:20, occupied:20, own:true, roles:['tank','mage'], lord:true });
   await crowded.close();
 
+  for (const [allies, before, after] of [[9, 'small', 'medium'], [24, 'medium', 'large']]) {
+    const sizes = await browser.newPage({ viewport: { width: 1536, height: 676 } });
+    await setup(sizes, allies);
+    const label = sizes.locator('.composition-terrain span');
+    const terrain = { small: 'Petit terrain', medium: 'Terrain moyen', large: 'Grand terrain' };
+    for (const [index, size] of [before, after].entries()) {
+      if (index) await sizes.locator('[data-enemy="M6"]').click();
+      assert.equal(await label.textContent(), terrain[size]);
+      await sizes.locator('.composition-play').click();
+      await sizes.waitForFunction(() => document.querySelector('#composition-menu [role=status]').textContent.includes('invincible'));
+      await checkPracticeDecor(sizes, allies + index + 1, size);
+      await sizes.screenshot({path:resolve(output, 'prison-' + (allies + index + 1) + '.png')});
+      await sizes.locator('.composition-play').click();
+    }
+    await sizes.locator('[data-enemy="M6"]').click();
+    await sizes.keyboard.press('Delete');
+    assert.equal(await label.textContent(), terrain[before]);
+    await sizes.close();
+  }
+
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await setup(mobile);
   assert.equal(await mobile.locator('#game-shell').getAttribute('data-rotated'), 'true');
@@ -471,6 +520,7 @@ try {
   await mobile.locator('.composition-play').tap();
   await mobile.waitForFunction(() => document.querySelector('#composition-menu [role=status]').textContent.includes('invincible'));
   const mobilePractice = mobile.frames().find(frame => frame.url() === 'about:srcdoc');
+  await checkPracticeDecor(mobile, 2, 'small');
   assert.ok(await mobilePractice.locator('#Box_Entite_training-dummy-1').evaluate(dummy => {
     const rect = dummy.getBoundingClientRect();
     return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;

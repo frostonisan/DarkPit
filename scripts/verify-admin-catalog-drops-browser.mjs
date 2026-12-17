@@ -212,6 +212,25 @@ try {
     checks.push(`Native entity drop: side ${side}, exact hex, one entity`);
     await reset();
   }
+  await tab('B');
+  await drag(rowNamed('Mannequin de frappe'));
+  await page.locator('#hex_8 .sprite-canvas.training-dummy').waitFor({ state: 'visible' });
+  const dummy = await page.evaluate(async () => {
+    const { entites } = await import('/js/entities/battleRoster.js');
+    const { isEntityAvailableInMode } = await import('/js/data/entityNest.js');
+    const { LifeandDeath } = await import('/js/combat/vitals.js');
+    const { entiteTurn } = await import('/js/combat/loop.js');
+    const [target] = entites;
+    target.stats.HP.current = 0;
+    LifeandDeath(target);
+    return { side: target.side, training: target.isTrainingDummy, sprite: target.sprite,
+      campaign: isEntityAvailableInMode({ serial:target.serial }), alive: !target.isDEAD && target.stats.HP.current > 0,
+      acted: await entiteTurn(target, []) };
+  });
+  assert.deepEqual(dummy, { side:'B', training:true, sprite:'./media/sprites/dummy.png',
+    campaign:false, alive:true, acted:false });
+  checks.push('Mannequin de frappe disponible en admin, passif et invincible, exclu de la campagne');
+  await reset();
   await page.evaluate(async () => {
     const E = await import('/js/entities/runtime.js');
     const dataTransfer = new DataTransfer();

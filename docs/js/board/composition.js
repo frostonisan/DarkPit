@@ -9,7 +9,6 @@ const enemyWidth = enemyLines.length;
 export const campWidth = medium.cols - enemyWidth;
 export const dummyCell = { row: Math.floor((medium.rows - 1) / 2), col: campWidth + Math.floor(enemyWidth / 2) };
 export const dummyLimit = 6;
-export const dummySprite = './media/sprites/dummy.png';
 const key = (row, col) => row + ':' + col;
 
 // The editor and the disposable fight share the same 18 enemy cells.

@@ -1,7 +1,7 @@
 // This entry point runs in the disposable practice frame only. Establish a private
 // storage session before importing any module that can write during initialization.
 import { beginAdminSession } from '../storage/sessionStorage.js';
-import { dummyLimit, dummySprite, medium, trainingSlot } from '../board/composition.js';
+import { dummyLimit, trainingSlot } from '../board/composition.js';
 
 document.addEventListener('beginPractice', async event => {
     try {
@@ -30,12 +30,9 @@ async function startPractice({ army, draft, targets }) {
     stages.configureBattleSystemsOnce();
     session.setCurrentLevel('composition');
     session.saveArmyComposition(draft);
-    // Keep a valid minion profile for targeting. The combat loop skips training dummies.
-    const template = catalog.entitesNest.find(unit => unit.serial === 2);
     const dummies = targets.map((cell, index) => model.enrichEntityStats({
-        ...structuredClone(template), ...trainingSlot(cell), id: 'training-dummy-' + (index + 1),
-        name: 'Mannequin ' + (index + 1), side: 'B', class: 'training-dummy', sprite: dummySprite,
-        portrait: dummySprite, isTrainingDummy: true, level: 1, statut: ['alive'],
+        ...structuredClone(catalog.trainingDummy), ...trainingSlot(cell), id: 'training-dummy-' + (index + 1),
+        name: 'Mannequin ' + (index + 1), side: 'B', statut: ['alive'],
         stats: {}, stuff: {}, resourceStocks: {}
     }));
     for (const unit of army) {
@@ -63,7 +60,7 @@ async function startPractice({ army, draft, targets }) {
     board.getStyleProperties();
     board.calculerPointsHexagone();
     board.genererSvgHexagone();
-    board.setupBoard(medium.minEntities);
+    board.setupBoard(entites.length);
     // Dans cette vue sans interaction, cadrer le plateau dès la première image.
     display.resetParallaxView({ force: true });
     document.addEventListener('entityTurnCompleted', () => {

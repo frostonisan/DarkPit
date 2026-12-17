@@ -1137,6 +1137,18 @@ level: 35,
 
 
 
+// Même profil de ciblage qu'en entraînement. Le moteur ignore les tours du mannequin
+// mais le calcul de cible a besoin d'un profil de sbire complet, attaque comprise.
+const dummySprite = './media/sprites/dummy.png';
+export const trainingDummy = {
+    ...structuredClone(entitesNest.find(entity => entity.serial === 2)),
+    serial: 900015, id: 900015, adminOnly: true, isTrainingDummy: true, level: 1,
+    name: 'Mannequin de frappe', class: 'training-dummy', sprite: dummySprite, portrait: dummySprite,
+    lore: 'Cible d’entraînement de la Prison.',
+    description: 'Invincible et passif. Permet de tester les dégâts et le ciblage.'
+};
+entitesNest.push(trainingDummy);
+
 // Catalogue identities remain stable when an instance receives its own ID.
 // This also rejects a reference carrying only the serial, without its metadata.
 const adminEntitySerials = new Set(entitesNest.filter(entity => entity.adminOnly).map(entity => Number(entity.serial)));

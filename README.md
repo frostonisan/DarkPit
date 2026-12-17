@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.2.2-dev — 17 décembre 2026
+## Version actuelle : 0.100.3-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Décor de la Prison et mannequin en admin — 0.100.3-dev — 17 décembre 2026
+
+Le combat d’essai reprend la taille de décor des niveaux selon le total des
+alliés déployés et des mannequins. Le terrain est petit jusqu’à 10 entités,
+moyen de 11 à 25 et grand à partir de 26. Le libellé suit la composition et
+les cases choisies restent identiques pendant l’essai.
+
+Le catalogue admin propose le même mannequin de frappe passif et invincible
+que la Prison. Il est exclu des recrutements et des armées de la campagne.
 
 ### Projectiles des huit natures — 0.100.2.2-dev — 17 décembre 2026
 

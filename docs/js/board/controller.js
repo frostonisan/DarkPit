@@ -10,7 +10,7 @@ import { campWidth, medium } from './composition.js';
 import { invalidateBoardGeometry, projectBoardCell } from '../rendering/boardAdapter.js';
 import { boardCameraMode, configureBoardCamera, hasBoardCamera } from '../rendering/boardCamera.js';
 import { registerCombatState } from '../combat/clock.js';
-import { scenarios } from "../data/boardList.js";
+import { scenarios, BOARD_SIZE_OPTIONS, getScenario, getDecorSize } from "../data/boardList.js";
 import { entites } from '../entities/battleRoster.js';
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { levelBiome } from "../biome/level.js";
@@ -25,11 +25,7 @@ import { hexRoles } from '../rendering/boardElements.js';
 let matchingBiome = null;  
 let currentAudioElement = null;
 
-export const BOARD_SIZE_OPTIONS = Object.freeze([
-    Object.freeze({ key: 'small', label: 'Small', scenarioIndex: 0 }),
-    Object.freeze({ key: 'medium', label: 'Medium', scenarioIndex: 1 }),
-    Object.freeze({ key: 'large', label: 'Large', scenarioIndex: 2 })
-]);
+export { BOARD_SIZE_OPTIONS, getScenario };
 
 function playBiomeSound() {
     if (currentAudioElement) {
@@ -167,13 +163,11 @@ export function applyBiomeRealtime(biomeClass, options = {}) {
     return true;
 }
 
-// Le quatrième scénario automatique partage le cadrage du plus grand plateau.
 function syncDecorSize(scenario) {
     const scene = document.getElementById('game-windows');
     if (!scene) return;
 
-    const size = BOARD_SIZE_OPTIONS.find(option => scenarios[option.scenarioIndex] === scenario)
-        ?? BOARD_SIZE_OPTIONS.at(-1);
+    const size = getDecorSize(scenario);
     const layers = scene.querySelectorAll(
         '.board > .background, .board-global > .deepBackground, #game-container > .foreground, .foreground > :is(.foreground-img, .foreground-color), ' +
         '#hexGrid > :is(.ground, .underground, .borderGround), #ground-fx, #ground-fx > .ground-fx, ' +
@@ -680,11 +674,6 @@ export function genererSvgHexagone() {
     return `url('data:image/svg+xml;utf8,${svgData}')`;
 }
 
-// Fonction getScenario
-export function getScenario(entityCount) {
-    return scenarios.find(scenario => entityCount >= scenario.minEntities && entityCount <= scenario.maxEntities);
-}
-
 export function getBoardSizeOptions() {
     return BOARD_SIZE_OPTIONS.map(option => ({
         ...option,
@@ -701,13 +690,15 @@ function getBoardSizeScenario(sizeKey) {
 function getGridConfigForScenario(scenario) {
     const { r, ow, oh, spacing } = getStyleProperties();
 
-    const baseRows = scenario.rows;
-    const baseCols = scenario.cols;
+    // L'essai garde les coordonnées A1–M6 de la composition, quel que soit le décor.
+    const layout = window.levelRunning === 'composition' ? medium : scenario;
+    const baseRows = layout.rows;
+    const baseCols = layout.cols;
     const baseTotal = baseRows * baseCols;
 
     let rows = baseRows;
     let cols = baseCols;
-    let hexagons = Math.max(scenario.hexagons, baseTotal);
+    let hexagons = Math.max(layout.hexagons, baseTotal);
 
     const scale = scenario.scale;
 
@@ -1154,7 +1145,8 @@ export function setupBoard(entityCount) {
     }
     // A failed initial formation has no old board to restore. Retry on the
     // smallest larger preset only after both layouts on this board failed.
-    for (const candidate of scenarios.slice(scenarios.indexOf(scenario))) {
+    const candidates = window.levelRunning === 'composition' ? [scenario] : scenarios.slice(scenarios.indexOf(scenario));
+    for (const candidate of candidates) {
         applyBoardDecorLayout(candidate);
         if (createHexGrid(getGridConfigForScenario(candidate), { initialDeployment: true }) !== false) return;
     }

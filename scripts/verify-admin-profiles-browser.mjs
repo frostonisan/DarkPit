@@ -79,15 +79,17 @@ try {
       const owned = profiles.map(e => A.addEntityToArmyA(structuredClone(e), 1, { source: 'shop' }));
       const saved = JSON.stringify(S.loadFromLocalStorage('selectedArmyA', []));
       owned.forEach(e => C.createEntityCodex(e, host));
-      check(host.querySelectorAll('[data-admin-entity]').length === 4, 'Four owned admin Codex entries visible in admin');
+      check(host.querySelectorAll('[data-admin-entity]').length === profiles.length, 'All owned admin Codex entries visible in admin');
       const mosaic = document.createElement('div'); host.append(mosaic);
       Items.displayShopItems(mosaic);
-      check([...mosaic.querySelectorAll('.item-wrapper')].filter(n => isAdminEntity(n._shopEntity)).length === 4, 'Admin shop offers all four preserved profiles');
+      const offers = [...mosaic.querySelectorAll('.item-wrapper')].map(n => n._shopEntity).filter(isAdminEntity);
+      check(offers.length === profiles.length && profiles.every(e => offers.some(offer => offer.serial === e.serial)),
+        'Admin shop offers the four preserved profiles and the training dummy');
       window.levelRunning = 'admin'; window.currentStageId = 'admin-profiles';
       S.saveToLocalStorage('GameStages', { stages: [{ id: window.currentStageId, level_type: 'admin' }] });
       Admin.initializeAdminLevel(E.entitesNestUp);
       const list = document.getElementById('admin-entity-list');
-      check(profiles.every(e => [...list.querySelectorAll('.admin-entity-catalog-main')].some(n => n.textContent === e.name)), 'Admin spawn catalogue exposes the four exact names');
+      check(profiles.every(e => [...list.querySelectorAll('.admin-entity-catalog-main')].some(n => n.textContent === e.name)), 'Admin spawn catalogue exposes every reserved profile by name');
       // Real spawn through the common pipeline, then live mode switch.
       const hex = document.createElement('div'); hex.id = 'hex_1'; hex.className = 'hex SideA';
       Object.assign(hex.dataset, { position: 'hex_1', row: '0', col: '0' });
@@ -102,7 +104,7 @@ try {
       E.entites.length = 0; E.injectSavedEntities();
       check(E.entites.length === 0, 'Saved admin army cannot be injected into normal play');
       S.setAdminMode(true); E.injectSavedEntities();
-      check(E.entites.length === 4, 'Saved profiles available again after admin reactivation');
+      check(E.entites.length === profiles.length, 'Saved profiles available again after admin reactivation');
       return checks;
     });
     assert.deepEqual(errors, [], 'No uncaught browser errors');
