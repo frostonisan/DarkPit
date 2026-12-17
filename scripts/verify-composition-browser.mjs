@@ -53,6 +53,82 @@ async function setup(page, allyCount = 6) {
   await page.locator('.composition-icon').click();
 }
 
+async function checkCampImages(view) {
+  const sources = await view.evaluate(async () => {
+    const { cachedResourceUrl } = await import('/js/data/loaderList.js');
+    return Promise.all(['background.jpg', 'ground.jpg', 'foreground.png'].map(async file => {
+      const cls = file.split('.')[0];
+      const foreground = cls === 'foreground';
+      const node = document.querySelector(foreground ? '.foreground-img.homecamp' : '.' + cls + '.homecamp');
+      const path = new URL(cachedResourceUrl('./media/decors/homecamp/' + file), document.baseURI).href;
+      const image = foreground ? node : new Image();
+      if (!foreground) {
+        if (!getComputedStyle(node).backgroundImage.includes(path)) return false;
+        image.src = path;
+      }
+      await image.decode();
+      return image.src === path && image.naturalWidth > 0;
+    }));
+  });
+  assert.deepEqual(sources, [true, true, true]);
+}
+
+async function checkAdminCamp() {
+  const page = await browser.newPage({ viewport: { width:1536, height:676 } });
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(url);
+  await page.evaluate(async () => {
+    const Admin = await import('/js/debug/admin.js');
+    const E = await import('/js/entities/runtime.js');
+    const S = await import('/js/storage/gameStorage.js');
+    const B = await import('/js/board/controller.js');
+    const U = await import('/js/ui/display.js');
+    const V = await import('/js/ui/viewport.js');
+    S.setAdminMode(true);
+    window.levelRunning = 'admin';
+    window.currentStageId = 'admin-homecamp';
+    S.setCurrentLevel(window.currentStageId);
+    S.saveToLocalStorage('GameStages', { stages: [{ id: window.currentStageId, level_type: 'admin' }] });
+    const game = document.querySelector('#game-windows');
+    document.getElementById('game-shell').replaceChildren(document.getElementById('game-version'), game);
+    game.innerHTML = '<div id="game-container"><div class="Game-UI"></div><div class="Game-helper"></div></div>';
+    game.style.opacity = '1';
+    V.layoutGameShell();
+    document.dispatchEvent(new CustomEvent('biomeUpdated', {detail:'prison'}));
+    B.StageLoading();
+    U.restoreParallaxViewAndControls();
+    B.applyBiomeRealtime('prison', {size:'medium'});
+    Admin.initializeAdminLevel(E.entitesNestUp);
+  });
+  const panel = page.locator('#admin-entity-form');
+  await panel.locator('[data-admin-tab-key="biome"]').click();
+  const camp = panel.locator('.admin-biome-row').filter({hasText:'Homecamp'});
+  const cells = page.locator('#hexGrid > .hex');
+  const before = await cells.count();
+  await camp.locator('span').first().click();
+  await page.locator('.background.homecamp.medium').waitFor();
+  assert.equal(await cells.count(), before);
+  assert.equal(await page.locator('.background.prison, .ground.prison, .foreground.prison').count(), 0);
+  await checkCampImages(page);
+  await page.screenshot({path:resolve(output, 'homecamp-admin.png')});
+  await panel.getByRole('button', {name:'Tailles Homecamp', exact:true}).click();
+  for (const size of ['Small', 'Medium', 'Large']) {
+    await panel.getByText(size, {exact:true}).click();
+    const key = size.toLowerCase();
+    await page.locator('.background.homecamp.' + key).waitFor();
+    for (const layer of ['.ground', '.foreground', '.foreground-img']) {
+      assert.equal(await page.locator(layer + '.homecamp.' + key).count(), 1);
+    }
+    await checkCampImages(page);
+    await page.screenshot({path:resolve(output, 'homecamp-admin-' + key + '.png')});
+  }
+  await panel.getByText('< Retour biomes', {exact:true}).click();
+  await panel.locator('.admin-biome-row').filter({hasText:'Prison'}).locator('span').first().click();
+  await page.locator('.background.prison.large').waitFor();
+  assert.equal(await page.locator('.homecamp').count(), 0);
+  await page.close();
+}
+
 async function checkPracticeDecor(page, count, size) {
   assert.ok(await page.locator('#composition-menu iframe.ready').isVisible());
   const frame = page.frames().find(f => f.url() === 'about:srcdoc');
@@ -61,7 +137,7 @@ async function checkPracticeDecor(page, count, size) {
     const { getScenario } = await import('/js/data/boardList.js');
     const scenario = getScenario(entites.length);
     const scene = document.querySelector('.board-global').style;
-    const layers = ['.background.prison', '.ground.prison', '.foreground.prison', '.foreground-img.prison'];
+    const layers = ['.background.homecamp', '.ground.homecamp', '.foreground.homecamp', '.foreground-img.homecamp'];
     const background = document.querySelector(layers[0]).style;
     const grid = document.getElementById('hexGrid');
     const cells = grid.querySelectorAll(':scope > .hex');
@@ -94,6 +170,7 @@ async function checkPracticeDecor(page, count, size) {
     };
   });
   const { zoom, dummyHeight, closerBy, rigid, sceneScale, ...board } = result;
+  await checkCampImages(frame);
   assert.ok(rigid, 'Chaque camp conserve tous ses écarts et ses diagonales');
   assert.equal(sceneScale, size === 'small' ? '1.5' : 'none');
   if (size !== 'small') assert.equal(closerBy, 0);
@@ -343,6 +420,7 @@ try {
     assert.equal(await demonstration.locator('.projectile-parent').count(), 0);
   } finally { gate.resolve(); }
   await menu.locator('iframe.ready').waitFor();
+  await checkCampImages(demonstration);
   assert.equal(await demonstration.evaluate(() =>
     performance.getEntriesByType('resource').filter(entry => entry.name.includes('/projectiles/nature-')).length), 8);
   assert.equal(await notice.locator('small').textContent(), '');
@@ -376,8 +454,8 @@ try {
   const practice = page.frames().find(f => f.url() === 'about:srcdoc');
   assert.ok(practice);
   assert.equal((await checkPracticeDecor(page, 9, 'small')).closerBy, 0, 'Les fronts en J et K se touchent déjà');
-  assert.ok(await practice.locator('.background.prison').isVisible());
-  assert.ok(await practice.locator('.foreground.prison').isVisible());
+  assert.ok(await practice.locator('.background.homecamp').isVisible());
+  assert.ok(await practice.locator('.foreground.homecamp').isVisible());
   assert.equal(await practice.locator('#hexGrid .SideA').count(), 60);
   assert.equal(await practice.locator('#hexGrid .SideB').count(), 18);
   assert.equal(await practice.locator('#hexGrid .Neutral').count(), 0);
@@ -387,7 +465,7 @@ try {
   assert.ok(await practice.locator('.SideB.occupied').evaluateAll(cells => cells.every(cell => {
     const rect = cell.getBoundingClientRect();
     return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
-  })), 'Toutes les cibles de la dernière colonne doivent être visibles dans la Prison.');
+  })), 'Toutes les cibles de la dernière colonne doivent être visibles à Homecamp.');
   assert.ok(await practice.locator('.SideB .sprite-container.B').evaluateAll(nodes =>
     nodes.every(node => new DOMMatrixReadOnly(getComputedStyle(node).transform).a < 0)));
   for (const role of ['tank', 'fantassin', 'mage']) {
@@ -494,6 +572,7 @@ try {
     window.levelRunning = 'scripted';
     const loaded = await launchLevel({ biome: 'prison', difficulty: 1, levelId: 'trainingtest' });
     if (!loaded) throw Error('Level not loaded');
+    if (!document.querySelector('.background.prison')) throw Error('Le niveau doit conserver la Prison');
     const { entites } = await import('/js/entities/battleRoster.js');
     if (S.loadFromLocalStorage('selectedArmyA').length !== 6) throw Error('Reserves were lost');
     const { loadArmyComposition } = await import('/js/storage/gameSession.js');
@@ -666,7 +745,7 @@ try {
       const total = allies + index + 1;
       const view = await checkPracticeDecor(sizes, total, size);
       heights.set(total, view.dummyHeight);
-      await sizes.screenshot({path:resolve(output, 'prison-' + (allies + index + 1) + '.png')});
+      await sizes.screenshot({path:resolve(output, 'homecamp-' + total + '.png')});
       await sizes.locator('.composition-play').click();
     }
     await sizes.locator('[data-enemy="M6"]').click();
@@ -702,7 +781,7 @@ try {
     const rect = dummy.getBoundingClientRect();
     return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
   }), 'Le mannequin doit être entièrement visible dès le début du test.');
-  await mobile.screenshot({path:resolve(output, 'prison-portrait.png')});
+  await mobile.screenshot({path:resolve(output, 'homecamp-portrait.png')});
   await mobile.locator('.composition-play').tap();
   assert.equal(await mobile.locator('.composition-army .codex-entity-list:visible').count(), 5);
   await mobile.locator('[data-enemy="K3"]').tap();
@@ -773,6 +852,7 @@ try {
   await mobile.screenshot({path:resolve(output, 'portrait.png')});
   assert.ok(await mobile.locator('#game-version').isVisible());
   assert.ok((await mobile.locator('#game-version').innerText()).includes(version));
+  await checkAdminCamp();
   assert.deepEqual(errors, []);
   console.log('PASS Composition, isolated combat, formation deployment and portrait touch drag');
 } finally {

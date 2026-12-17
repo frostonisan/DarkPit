@@ -3,6 +3,18 @@
  */
 
 .ground.prison{background-size:17%;}
+.ground.homecamp {
+  top: 20px;
+  mask-image: linear-gradient(transparent, black 35px);
+}
+.foreground.homecamp { height: 25%; bottom: 0; }
+.foreground-img.homecamp {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 36%;
+  mask-image: linear-gradient(transparent, black 34%);
+}
 
 .GameOverMessage .IngameAlert{background: linear-gradient(to right, transparent, black 20%, #740000 80%, transparent);}
 

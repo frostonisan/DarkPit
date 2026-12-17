@@ -1144,7 +1144,7 @@ export const trainingDummy = {
     ...structuredClone(entitesNest.find(entity => entity.serial === 2)),
     serial: 900015, id: 900015, adminOnly: true, isTrainingDummy: true, level: 1,
     name: 'Mannequin de frappe', class: 'training-dummy', sprite: dummySprite, portrait: dummySprite,
-    lore: 'Cible d’entraînement de la Prison.',
+    lore: 'Cible d’entraînement du camp.',
     description: 'Invincible et passif. Permet de tester les dégâts et le ciblage.'
 };
 entitesNest.push(trainingDummy);

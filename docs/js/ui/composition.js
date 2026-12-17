@@ -165,7 +165,7 @@ function openComposition() {
             <div class="composition-actions">
                 <button class="composition-clear">Vider l’armée</button>
                 <button class="composition-save">Enregistrer</button>
-                <button class="composition-projectiles" title="Essai avec huit tireurs temporaires dans la Prison">Voir les 8 projectiles</button>
+                <button class="composition-projectiles" title="Essai avec huit tireurs temporaires à Homecamp">Voir les 8 projectiles</button>
                 <button class="composition-play">Tester la formation</button>
             </div>
         </section>`;

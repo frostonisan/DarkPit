@@ -11094,8 +11094,14 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .composition-training .board-global:has(> .board > .background.small) { scale: 1.5; }
 .composition-training #hexGrid > .SideA { translate: var(--practice-advance); }
 .composition-training #hexGrid > .SideB { translate: calc(-1 * var(--practice-advance)); }
-.composition-training .background.prison.large { transform: translate(-50%, -58%) scale(1.2); }
-.composition-training .foreground { margin-top: 170px; }
+.composition-training .background.homecamp.small { transform: translate(-55%, -39%) scale(.78); }
+.composition-training .background.homecamp.large { transform: translate(-50%, -58%) scale(1.2); }
+/* Laisser la dernière rangée et ses jauges au-dessus du matériel du camp. */
+.composition-training .foreground.homecamp { height: 37%; margin-top: 68px; }
+.composition-training .foreground-img.homecamp {
+  object-position: center 38%;
+  mask-image: linear-gradient(transparent 19%, black 36%);
+}
 #hexGrid .training-dummy { height: 165px; }
 #hexGrid .sprite-canvas.training-dummy { width: 104px; filter: brightness(1.22); }
 #hexGrid .training-dummy > .shield-sweep-layer { opacity: .18; }

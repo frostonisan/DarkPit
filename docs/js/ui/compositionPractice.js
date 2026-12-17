@@ -171,7 +171,7 @@ function framePractice(viewport) {
     document.dispatchEvent(new Event('projectileTargetsMoved'));
 }
 
-// Only the disposable Prison frame owns these units. The player's party and
+// Only the disposable practice frame owns these units. The player's party and
 // unsaved placements stay in the parent, including when it has no ranged unit.
 async function projectileSquad(catalog, model) {
     const [{ ATTACK_ESSENCE_COLORS, attackDetails }, { updateEntityAttackDefinition }, { formationArmy }] =
@@ -230,11 +230,12 @@ async function startPractice({ army, draft, targets, showProjectiles }) {
     storage.saveToLocalStorage('ArmyB', { armies: { ArmyB_composition: { entities: dummies } } });
     hud.resetLevelBattleStats(entites);
     viewport.layoutGameShell();
-    // In this frame the decor has no second ambient soundtrack.
-    const prison = biome.levelBiome.find(entry => entry.classe === 'prison');
-    prison.sound = '';
-    prison.hLimit = 0;
-    document.dispatchEvent(new CustomEvent('biomeUpdated', { detail: prison.classe }));
+    // The practice frame owns its biome and cache. Keep the parent soundtrack.
+    const camp = biome.levelBiome.find(entry => entry.classe === 'homecamp');
+    camp.sound = '';
+    await loader.preloadResources([camp.background, camp.ground, camp.foreground]);
+    if (!window.frameElement) return;
+    document.dispatchEvent(new CustomEvent('biomeUpdated', { detail: camp.classe }));
     board.StageLoading();
     // Each shot keeps the artwork selected at launch. Finish decoding alongside
     // the units before starting the clock, even on a cold connection.

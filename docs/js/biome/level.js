@@ -3,6 +3,14 @@
 
 export const levelBiome = [
   {
+    name: 'Homecamp',
+    classe: 'homecamp',
+    serial: 0,
+    background: "./media/decors/homecamp/background.jpg",
+    ground: "./media/decors/homecamp/ground.jpg",
+    foreground: "./media/decors/homecamp/foreground.png",
+    sound: "./media/sound/ambiant/artic.mp3"
+  },{
     name: 'Prison',
     classe: 'prison',
     serial: 1,
