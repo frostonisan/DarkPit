@@ -73,8 +73,36 @@ try {
       const shots = entites.filter(e => e.side === 'A').map(e => getAttackNatureRules(e.attackDetails[0]).key);
       const images = shots.map(key => cachedResourceImage(`./media/assets/projectiles/nature-${key}.webp`)).filter(Boolean);
       const enemies = entites.filter(e => e.side === 'B').map(e => ({ id: e.id, name: e.name, hp: e.stats.HP.current }));
+      // Check the decoded art before launch. The head anchor is (120, 32)
+      // and the trail sample is 40 CSS pixels behind it, on a 2x sheet.
+      const sheet = document.createElement('canvas');
+      sheet.width = 304;
+      sheet.height = 2144;
+      const ctx = sheet.getContext('2d', { willReadFrequently: true });
+      const artwork = images.map(image => {
+        ctx.clearRect(0, 0, sheet.width, sheet.height);
+        ctx.drawImage(image, 0, 0);
+        const rgba = ctx.getImageData(0, 0, sheet.width, sheet.height).data;
+        const alpha = (x, y) => rgba[(y * sheet.width + x) * 4 + 3];
+        const poses = Array.from({ length: 12 }, (_, frame) => {
+          let head = 0, tail = 0;
+          for (let y = frame * 128; y < (frame + 1) * 128; y++) {
+            if (alpha(240, y) >= 128) head++;
+            tail += alpha(160, y);
+          }
+          return { head: head / 2, tail: tail / 510 };
+        });
+        const impacts = Array.from({ length: 8 }, (_, frame) => {
+          const x = frame % 2 * 152, y = 1536 + Math.floor(frame / 2) * 152;
+          for (let j = y; j < y + 152; j++) {
+            for (let i = x; i < x + 152; i++) if (alpha(i, j) > 0) return true;
+          }
+          return false;
+        });
+        return { poses, impacts };
+      });
       return {
-        shots, enemies, mode: window.levelRunning,
+        shots, enemies, artwork, mode: window.levelRunning,
         training: entites.some(e => e.isTrainingDummy) || !!document.querySelector('#composition-menu') || !!window.__combatSimulation,
         decoded: images.filter(img => img.naturalWidth === 304 && img.naturalHeight === 2144).length,
         urls: images.map(img => img.src)
@@ -82,6 +110,14 @@ try {
     });
     console.log(mode, before.shots, before.enemies);
     assert.equal(before.decoded, 8);
+    for (const [i, art] of before.artwork.entries()) {
+      const key = before.shots[i];
+      for (const { head, tail } of art.poses) {
+        assert.ok(head > 0 && head <= 12, `${key} head thickness ${head}px`);
+        assert.ok(tail > 0 && tail < 6, `${key} trail coverage ${tail}px`);
+      }
+      assert.ok(art.impacts.every(Boolean), `${key} must keep all eight impact poses`);
+    }
     assert.equal(new Set(before.urls).size, 8);
     assert.ok(before.urls.every(url => url.startsWith('blob:')));
     assert.equal(requests.size, 8);
