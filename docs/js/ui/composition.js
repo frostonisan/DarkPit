@@ -1,7 +1,8 @@
-import { campWidth, medium, dummyCell, specialRoles, roleLimit, setCellRole, moveUnit,
+import { campWidth, medium, dummyCell, dummyLimit, dummySprite, trainingSlot, placeDummy,
+    specialRoles, roleLimit, setCellRole, moveUnit,
     appointLord, compositionOccupants } from '../board/composition.js';
 import { requireSafeMenuAccess } from '../app/stageAccess.js';
-import { entitesNest, isEntityAvailableInMode } from '../data/entityNest.js';
+import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { setDOMText } from '../rendering/displayBatch.js';
 import { loadFromLocalStorage } from '../storage/valueStorage.js';
@@ -18,7 +19,7 @@ const icons = {
     tank: './media/assets/ui/picto-tank.svg',
     mage: './media/assets/ui/picto-mage.svg',
     fantassin: './media/assets/ui/picto-fantassin.svg',
-    commander: './media/assets/ui/picto-commandant.svg'
+    commander: './media/assets/ui/picto-crown.svg'
 };
 const explanations = {
     gueux: 'Les sbires adverses ciblent le Gueux en priorité.',
@@ -62,7 +63,7 @@ export function closeComposition() {
     document.querySelector('.menu-player-icons .composition-icon')?.focus({ preventScroll: true });
 }
 
-function practiceFrame(army, draft, ready, failed) {
+function practiceFrame(army, draft, targets, ready, failed) {
     const frame = document.createElement('iframe');
     frame.title = 'Combat d’entraînement';
     frame.tabIndex = -1;
@@ -80,7 +81,7 @@ function practiceFrame(army, draft, ready, failed) {
         script.src = new URL('./compositionPractice.js', import.meta.url).href;
         script.onerror = failed;
         script.onload = () => {
-            if (frame.isConnected) doc.dispatchEvent(new CustomEvent('beginPractice', { detail: { army, draft } }));
+            if (frame.isConnected) doc.dispatchEvent(new CustomEvent('beginPractice', { detail: { army, draft, targets } }));
         };
         doc.head.append(script);
     }, { once: true });
@@ -114,9 +115,13 @@ function openComposition() {
         </aside>
         <main>
             <div class="composition-field">
-                <div class="composition-camps"><span>Camp A</span><span>Camp B</span></div>
+                <div class="composition-camps"><span>Votre territoire</span><span>Territoire ennemi</span></div>
                 <div class="composition-grid">
                     <div class="composition-choices" hidden></div>
+                </div>
+                <div class="composition-targets">
+                    <span>Mannequins <b></b></span>
+                    <button disabled aria-label="Supprimer le mannequin sélectionné" aria-keyshortcuts="Delete">Suppr.</button>
                 </div>
             </div>
         </main>
@@ -191,7 +196,9 @@ function openComposition() {
         selected = null;
         refresh();
     });
-    const entries = new Map(), tiles = new Map();
+    const entries = new Map(), tiles = new Map(), enemyTiles = new Map();
+    const dummyCells = new Set([dummyCell.row + ':' + dummyCell.col]);
+    const dummyCount = get('.composition-targets b'), removeDummy = get('.composition-targets button');
     const byId = new Map(army.map(unit => [String(unit.id), unit]));
     let selected = null, activeCell = null, dragging = null, hover = null;
     let filter = 'all';
@@ -218,25 +225,19 @@ function openComposition() {
             tile.className = 'composition-hex';
             tile.style.left = `calc(${col + (row % 2) / 2} * var(--step-x))`;
             tile.style.top = `calc(${row} * var(--step-y))`;
+            tile.setAttribute('role', 'button');
+            tile.tabIndex = 0;
+            tile.innerHTML = '<img class="composition-role" draggable="false" alt=""><img class="composition-unit" draggable="false" alt="" hidden>';
             if (col < campWidth) {
                 tile.dataset.cell = cell;
-                tile.setAttribute('role', 'button');
-                tile.tabIndex = 0;
-                tile.innerHTML = '<img class="composition-role" draggable="false" alt=""><img class="composition-unit" draggable="false" alt="" hidden>';
                 tiles.set(cell, tile);
             } else {
                 tile.classList.add('enemy');
                 tile.dataset.enemy = coordinate(cell);
-                if (row === dummyCell.row && col === dummyCell.col) {
-                    tile.classList.add('dummy');
-                    tile.tabIndex = 0;
-                    tile.setAttribute('aria-label', 'Mannequin de frappe invincible');
-                    const sprite = document.createElement('img');
-                    sprite.alt = 'Mannequin de frappe';
-                    sprite.draggable = false;
-                    sprite.src = cachedResourceUrl(entitesNest.find(unit => unit.serial === 2).sprite);
-                    tile.append(sprite);
-                }
+                tile.dataset.slot = cell;
+                tile.dataset.role = trainingSlot(cell).role;
+                tile.firstElementChild.src = icons[tile.dataset.role];
+                enemyTiles.set(cell, tile);
             }
             grid.append(tile);
         }
@@ -247,12 +248,49 @@ function openComposition() {
         return roleLimit - Object.values(draft.roles).filter(value => value === role).length;
     }
 
+    function syncTargets() {
+        setDOMText(dummyCount, dummyCells.size + ' / ' + dummyLimit);
+        removeDummy.disabled = !selected?.dataset?.slot;
+        play.disabled = !dummyCells.size || !byId.has(String(draft.lordId));
+        for (const [cell, tile] of enemyTiles) {
+            const occupied = dummyCells.has(cell);
+            const { enemy, role } = tile.dataset;
+            tile.setAttribute('aria-pressed', String(tile === selected));
+            if (tile.hasAttribute('aria-label') && occupied === tile.draggable) continue;
+            tile.classList.toggle('dummy', occupied);
+            tile.classList.toggle('occupied', occupied);
+            tile.draggable = occupied;
+            const sprite = tile.lastElementChild;
+            sprite.hidden = !occupied;
+            if (occupied && !sprite.src) sprite.src = cachedResourceUrl(dummySprite);
+            tile.setAttribute('aria-label', enemy + ' · ' + labels[role] + (occupied
+                ? ' · Mannequin de frappe' : ' · Ajouter un mannequin'));
+        }
+    }
+
+    function editTargets(source, destination) {
+        const from = source?.dataset.slot, to = destination?.dataset.slot;
+        if (!placeDummy(dummyCells, from, to)) {
+            if (source === destination) return;
+            status(from ? 'Cette case est déjà occupée.' : 'Six mannequins maximum. Déplacez ou supprimez un mannequin.');
+            return;
+        }
+        selected = null;
+        syncTargets();
+        if (destination) showCell(destination);
+        else status(dummyCells.size ? 'Mannequin retiré de la case ' + source.dataset.enemy + '.'
+            : 'Ajoutez un mannequin sur le territoire ennemi pour tester la formation.');
+    }
+
     function showCell(tile) {
         if (tile.dataset.enemy) {
             const prefix = 'Case ' + tile.dataset.enemy + ' · ';
-            if (tile.classList.contains('dummy')) {
-                status(prefix + 'Mannequin de frappe · Invincible', '', '', 'Le cochon reçoit les attaques sans riposter.');
-            } else status(prefix + 'Camp B', '', '', 'Cette case est réservée à l’armée adverse.');
+            const occupied = dummyCells.has(tile.dataset.slot);
+            const help = occupied ? 'Déplacez le mannequin par glisser-déposer ou sélectionnez-le puis appuyez sur Suppr.'
+                : selected?.dataset?.slot ? 'Cliquez pour déplacer le mannequin sur cette case.'
+                : dummyCells.size === dummyLimit ? 'Six mannequins maximum. Déplacez ou supprimez un mannequin.'
+                : 'Cliquez pour ajouter un mannequin de frappe sur cette case.';
+            status(prefix, tile.dataset.role, occupied ? ' · Mannequin de frappe · Invincible' : ' · Libre', help);
             return;
         }
         const { cell, role } = tile.dataset;
@@ -320,7 +358,8 @@ function openComposition() {
         const count = Object.keys(draft.positions).length;
         setDOMText(get('aside h2 span'), count + ' / ' + army.length);
         const commander = byId.get(String(draft.lordId));
-        play.disabled = clear.disabled = !commander;
+        clear.disabled = !commander;
+        syncTargets();
         crown.setAttribute('aria-pressed', String(selected === crown));
         setDOMText(commanderName, commander ? name(commander) : 'Aucun commandant');
         if (commander && portrait.dataset.unit !== String(commander.id)) {
@@ -437,8 +476,18 @@ function openComposition() {
         }
         closeList();
         const tile = event.target.closest('[data-cell]');
+        const enemy = event.target.closest('[data-enemy]');
         const entry = event.target.closest('.codex-entity-list');
-        if (event.target.closest('.composition-crown')) {
+        if (enemy) {
+            dismissPicker();
+            if (selected && !selected.dataset?.slot) {
+                status('Choisissez une case de votre territoire ou annulez la sélection avec Échap.');
+            } else if (dummyCells.has(enemy.dataset.slot)) {
+                selected = selected === enemy ? null : enemy;
+                syncTargets();
+                showCell(enemy);
+            } else editTargets(selected, enemy);
+        } else if (event.target.closest('.composition-crown')) {
             dismissPicker();
             selected = selected === crown ? null : crown;
             status(selected ? 'Choisissez le nouveau commandant sur le terrain ou dans la liste.' : hint);
@@ -448,7 +497,8 @@ function openComposition() {
             if (unit) promote(unit);
             else status('Sélectionnez une entité pour lui donner la couronne.');
         } else if (tile) {
-            if (selected) place(selected, tile.dataset.cell);
+            if (selected?.dataset?.slot) status('Les mannequins restent sur le territoire ennemi.');
+            else if (selected) place(selected, tile.dataset.cell);
             else choose(tile.dataset.cell);
         } else if (entry) {
             dismissPicker();
@@ -460,7 +510,13 @@ function openComposition() {
     });
     root.addEventListener('keydown', event => {
         event.stopPropagation();
-        if (event.key === 'Escape') {
+        if (event.key === 'Delete' && !event.repeat && !picker.contains(event.target) && !battlefield.inert && !dragging) {
+            const target = selected?.dataset?.slot ? selected : grid.querySelector('.dummy:hover') || event.target.closest('.dummy');
+            if (target) {
+                event.preventDefault();
+                editTargets(target, null);
+            }
+        } else if (event.key === 'Escape') {
             if (!get('#formation-list').hidden) closeList();
             else if (activeCell) dismissPicker();
             else if (selected) { selected = null; refresh(); status(hint); }
@@ -489,18 +545,22 @@ function openComposition() {
     root.addEventListener('dragstart', event => {
         event.stopPropagation();
         closeList();
-        dragging = event.target.closest('.composition-crown') ? crown : byId.get(event.target.closest('[data-unit]')?.dataset.unit);
+        dragging = event.target.closest('.dummy') || (event.target.closest('.composition-crown')
+            ? crown : byId.get(event.target.closest('[data-unit]')?.dataset.unit));
         if (!dragging) return event.preventDefault();
-        event.dataTransfer.setData('text/plain', dragging === crown ? 'commandant' : String(dragging.id));
+        dismissPicker();
+        if (selected) { selected = null; refresh(); }
+        event.dataTransfer.setData('text/plain', dragging.dataset?.slot || (dragging === crown ? 'commandant' : String(dragging.id)));
         event.dataTransfer.effectAllowed = 'move';
     });
     root.addEventListener('dragover', event => {
         if (!dragging) return;
         event.stopPropagation();
-        const tile = event.target.closest('[data-cell]');
-        const target = dragging === crown ? event.target.closest('[data-unit]') : tile;
-        highlight(target || event.target.closest('[data-enemy]'));
-        if (target || dragging !== crown && list.contains(event.target)) {
+        const dummy = dragging.dataset?.slot;
+        const target = dummy ? event.target.closest('[data-enemy]:not(.dummy)')
+            : event.target.closest(dragging === crown ? '[data-unit]' : '[data-cell]');
+        highlight(target);
+        if (target || !dummy && dragging !== crown && list.contains(event.target)) {
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
         }
@@ -510,7 +570,10 @@ function openComposition() {
         event.preventDefault();
         event.stopPropagation();
         const tile = event.target.closest('[data-cell]');
-        if (dragging === crown) {
+        if (dragging.dataset?.slot) {
+            const enemy = event.target.closest('[data-enemy]');
+            if (enemy) editTargets(dragging, enemy);
+        } else if (dragging === crown) {
             const unit = byId.get(event.target.closest('[data-unit]')?.dataset.unit);
             if (unit) promote(unit);
         } else if (tile || list.contains(event.target)) place(dragging, tile?.dataset.cell ?? null);
@@ -518,6 +581,7 @@ function openComposition() {
         dragging = null;
     });
     root.addEventListener('dragend', () => { highlight(null); dragging = null; });
+    removeDummy.onclick = () => editTargets(selected, null);
     get('.composition-close').onclick = closeComposition;
     clear.onclick = () => {
         draft.roles = {};
@@ -529,7 +593,7 @@ function openComposition() {
     function finishTrial(message) {
         stopPractice(root);
         root.classList.remove('testing');
-        command.inert = picker.inert = sidebar.inert = grid.inert = clear.disabled = false;
+        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = false;
         setDOMText(play, 'Tester la formation');
         status(message);
     }
@@ -540,14 +604,20 @@ function openComposition() {
         refresh();
         const squad = formationArmy(army, { ...draft, automatic: false });
         if (!squad.length) return;
-        command.inert = picker.inert = sidebar.inert = grid.inert = clear.disabled = true;
+        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = true;
         root.classList.add('testing');
         status('Préparation du combat…');
         setDOMText(play, 'Arrêter le combat');
-        const frame = practiceFrame(squad, draft,
-            () => status('Entraînement · Mannequin invincible'),
+        const targets = [...dummyCells].sort((a, b) => coordinate(a).localeCompare(coordinate(b)));
+        const frame = practiceFrame(squad, draft, targets,
+            () => status(targets.length === 1 ? 'Entraînement · Mannequin invincible'
+                : 'Entraînement · ' + targets.length + ' mannequins invincibles'),
             () => finishTrial('Impossible de lancer l’entraînement.'));
-        frame.addEventListener('practiceDamage', event => status('Dégâts infligés · ' + event.detail));
+        frame.addEventListener('practiceDamage', ({ detail }) => {
+            const summary = targets.length > 1 ? targets.map((cell, index) =>
+                coordinate(cell) + ' · ' + detail.received[index]).join('     |     ') : '';
+            status('Dégâts infligés · ' + detail.damage, '', '', summary);
+        });
         get('main').append(frame);
     };
     ensureGameShell().append(root);

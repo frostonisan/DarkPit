@@ -4,10 +4,35 @@ import { createBoardGeometry, entitySizeInCells, footprintCells } from './model.
 export const specialRoles = ['tank', 'mage', 'fantassin'];
 export const roleLimit = 3;
 export const medium = scenarios[1];
-const enemyWidth = 3;
+const enemyLines = ['tank', 'fantassin', 'mage'];
+const enemyWidth = enemyLines.length;
 export const campWidth = medium.cols - enemyWidth;
 export const dummyCell = { row: Math.floor((medium.rows - 1) / 2), col: campWidth + Math.floor(enemyWidth / 2) };
+export const dummyLimit = 6;
+export const dummySprite = './media/sprites/dummy.png';
 const key = (row, col) => row + ':' + col;
+
+// The editor and the disposable fight share the same 18 enemy cells.
+const enemySlots = new Map();
+for (let row = 0; row < medium.rows; row++) {
+    for (let col = campWidth; col < medium.cols; col++) {
+        enemySlots.set(key(row, col), {
+            position: 'hex_' + (row * medium.cols + col + 1),
+            role: Math.abs(row - dummyCell.row) <= 1 ? enemyLines[col - campWidth] : 'gueux'
+        });
+    }
+}
+export const trainingSlot = cell => enemySlots.get(cell);
+
+export function placeDummy(cells, from, to) {
+    if (from != null && !cells.has(from)) return false;
+    if (to != null && (!enemySlots.has(to) || cells.has(to))) return false;
+    if (from == null && (to == null || cells.size >= dummyLimit)) return false;
+    if (from != null) cells.delete(from);
+    if (to != null) cells.add(to);
+    return true;
+}
+
 const source = createBoardGeometry(Array.from({ length: medium.rows * campWidth }, (_, index) => {
     const row = Math.floor(index / campWidth), col = index % campWidth;
     return { id: key(row, col), row, col };

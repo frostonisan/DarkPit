@@ -5,7 +5,7 @@ import { resolve, extname, sep } from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const root = resolve('docs'), output = resolve('outputs/composition/placement');
+const root = resolve('docs'), output = resolve('outputs/composition/mannequins');
 const version = require('../package.json').gameVersion;
 await mkdir(output, { recursive: true });
 const server = createServer(async (req, res) => {
@@ -75,11 +75,24 @@ try {
   const visibleUnits = page.locator('.composition-army .codex-entity-list:visible');
   assert.equal(await deployed.count(), 6);
   assert.equal(await field.inputValue(), 'Formation initiale');
-  assert.deepEqual(await page.locator('.composition-camps span').allTextContents(), ['Camp A', 'Camp B']);
+  const enemy = coordinate => page.locator(`[data-enemy="${coordinate}"]`);
+  const dummies = page.locator('.composition-hex.dummy');
+  assert.deepEqual(await page.locator('.composition-camps span').allTextContents(), ['Votre territoire', 'Territoire ennemi']);
   assert.equal(await page.locator('.composition-hex.enemy').count(), 18);
   assert.equal(await page.locator('.composition-hex').count(), 78);
-  await page.locator('.composition-hex.dummy img').waitFor({ state: 'visible' });
+  assert.equal(await dummies.count(), 1);
+  const dummySprite = dummies.locator('.composition-unit');
+  await dummySprite.waitFor({ state: 'visible' });
+  assert.ok(await dummySprite.evaluate(img => img.naturalWidth && getComputedStyle(img).transform.startsWith('matrix(-1')));
+  for (const [role, col] of [['tank','K'], ['fantassin','L'], ['mage','M']]) {
+    assert.deepEqual(await page.locator(`.enemy[data-role="${role}"]`).evaluateAll(nodes => nodes.map(n => n.dataset.enemy)),
+      [col + '2', col + '3', col + '4']);
+  }
   assert.equal(await page.locator('.composition-command strong').textContent(), 'Commandant');
+  assert.ok(await page.locator('#composition-menu .composition-crown').evaluateAll(nodes =>
+    nodes.length === 2 && nodes.every(node => getComputedStyle(node).backgroundImage.includes('picto-crown.svg'))));
+  assert.ok(await page.locator('.composition-army .commander .codex-entity-sprite-container').evaluate(node =>
+    getComputedStyle(node, '::after').backgroundImage.includes('picto-crown.svg')));
   assert.doesNotMatch(await page.locator('#composition-menu').innerText(), /\bLord\b|Mannequin de frappe/i);
   assert.equal(await play.textContent(), 'Tester la formation');
   assert.ok(await page.locator('.composition-field').evaluate(field => {
@@ -92,9 +105,29 @@ try {
   assert.ok(await unit(501).locator('.codex-entite-infos').evaluate(node => Number(getComputedStyle(node).opacity) < 0.6));
   await page.screenshot({path:resolve(output, 'initiale.png')});
   await page.locator('.composition-hex.dummy').hover();
-  assert.match(await notice.textContent(), /Case L3 · Mannequin de frappe · Invincible/);
+  assert.match(await notice.textContent(), /Case L3 · Fantassin · Mannequin de frappe · Invincible/);
   await page.locator('[data-enemy="M6"]').hover();
-  assert.match(await notice.textContent(), /Case M6 · Camp B/);
+  assert.match(await notice.textContent(), /Case M6 · Gueux · Libre/);
+  await enemy('L3').click();
+  await page.keyboard.press('Delete');
+  assert.equal(await dummies.count(), 0);
+  assert.ok(await play.isDisabled());
+  await enemy('K2').click();
+  await enemy('K2').dragTo(enemy('M6'));
+  assert.equal(await dummies.getAttribute('data-enemy'), 'M6');
+  await enemy('M6').click();
+  await enemy('L3').click();
+  assert.equal(await dummies.getAttribute('data-enemy'), 'L3');
+  await enemy('L3').dragTo(cell('0:9'));
+  assert.equal(await dummies.getAttribute('data-enemy'), 'L3');
+  await enemy('L3').click();
+  await field.focus();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Delete');
+  assert.equal(await dummies.count(), 1);
+  await page.keyboard.press('Escape');
+  assert.ok(await play.isEnabled());
+  assert.ok(await save.isDisabled());
   await filter('Réserve');
   assert.equal(await visibleUnits.count(), 0);
   assert.ok(await page.getByText('Aucune entité en réserve.').isVisible());
@@ -108,6 +141,7 @@ try {
   assert.equal(await page.locator('.composition-commander').getAttribute('data-unit'), '501');
   await clear.click();
   assert.ok(await notice.isVisible());
+  assert.match(await page.locator('#composition-menu footer img').getAttribute('src'), /picto-crown\.svg/);
   assert.equal(await notice.textContent(), message);
   assert.equal(await page.locator('[data-popup-key="composition-commander"]').count(), 0);
   await page.screenshot({path:resolve(output, 'commandant.png')});
@@ -213,10 +247,21 @@ try {
   await cell('0:9').click();
   await choice('mage').click();
   await page.mouse.move(8, 8);
+  for (const coordinate of ['K2','K4','L2','M2','M4','M5']) await enemy(coordinate).click();
+  assert.equal(await dummies.count(), 6);
+  assert.match(await notice.textContent(), /Six mannequins maximum/);
+  await enemy('K2').dragTo(enemy('K3'));
+  await enemy('K3').dragTo(enemy('L3'));
+  assert.equal(await page.locator('.composition-targets b').textContent(), '6 / 6');
+  assert.equal(await enemy('K3').getAttribute('draggable'), 'true');
+  await enemy('K3').hover();
   await page.screenshot({path:resolve(output, 'armee.png')});
   await play.click();
-  await page.waitForFunction(() => document.querySelector('#composition-menu [role=status]').textContent.startsWith('Dégâts infligés · ')
-    && !document.querySelector('#composition-menu [role=status]').textContent.endsWith('· 0'), null, { timeout: 35000 });
+  await page.waitForFunction(() => {
+    const bar = document.querySelector('#composition-menu [role=status]');
+    return /^Dégâts infligés · [1-9]/.test(bar.firstElementChild.textContent)
+      && /[KLM]\d · [1-9]/.test(bar.querySelector('small').textContent);
+  }, null, { timeout: 35000 });
   await page.screenshot({path:resolve(output, 'trial.png')});
   const practice = page.frames().find(f => f.url() === 'about:srcdoc');
   assert.ok(practice);
@@ -226,7 +271,31 @@ try {
   assert.equal(await practice.locator('#hexGrid .SideB').count(), 18);
   assert.equal(await practice.locator('#hexGrid .Neutral').count(), 0);
   assert.equal(await practice.locator('.SideA[data-coordinate="J1"][data-role="mage"] #Box_Entite_501').count(), 1);
-  assert.equal(await practice.locator('.SideB[data-coordinate="L3"] #Box_Entite_training-pig').count(), 1);
+  assert.equal(await practice.locator('.SideB[data-coordinate="L3"] .sprite-canvas.training-dummy').count(), 1);
+  assert.equal(await practice.locator('.SideB .sprite-container.B .sprite-canvas.training-dummy').count(), 6);
+  assert.ok(await practice.locator('.SideB').evaluateAll(cells => cells.every(cell => {
+    const rect = cell.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+  })), 'Même la dernière colonne doit être visible dans la Prison.');
+  assert.ok(await practice.locator('.SideB .sprite-container.B').evaluateAll(nodes =>
+    nodes.every(node => new DOMMatrixReadOnly(getComputedStyle(node).transform).a < 0)));
+  for (const role of ['tank', 'fantassin', 'mage']) {
+    assert.equal(await practice.locator(`.SideB[data-role="${role}"] .socle.${role}`).count(), 3);
+  }
+  const targeting = await practice.evaluate(async () => {
+    const { entites } = await import('/js/entities/battleRoster.js');
+    const { sbireFocusEnemy } = await import('/js/combat/minionTargeting.js');
+    const targets = entites.filter(unit => unit.side === 'B');
+    const positions = targets.map(unit => {
+      const box = document.getElementById('Box_Entite_' + unit.id);
+      return [box.closest('.hex').dataset.coordinate, unit.role];
+    });
+    const focus = ['tank','mage'].map(role => sbireFocusEnemy(entites[0], targets, role).role);
+    return { positions, focus, valid:targets.every(unit => unit.isTrainingDummy && !unit.totalDamage
+      && !unit.turnCount && unit.sprite.endsWith('/sprites/dummy.png')) };
+  });
+  assert.deepEqual(targeting, { positions:[['K3','tank'],['K4','tank'],['L2','fantassin'],['L3','fantassin'],['M2','mage'],['M4','mage']],
+    focus:['tank','fantassin'], valid:true });
   const trial = await practice.evaluate(async () => {
     const { entites } = await import('/js/entities/battleRoster.js');
     const { LifeandDeath } = await import('/js/combat/vitals.js');
@@ -241,17 +310,22 @@ try {
       lords: entites.filter(unit => unit.side === 'A' && unit.type === 'lord').map(unit => unit.id),
       unsaved: entites.find(unit => unit.id === 503).position, role: entites.find(unit => unit.id === 503).role };
   });
-  assert.deepEqual(trial, { living:[true,true], passive:true, unitCount:4, lords:[502], unsaved:'hex_44', role:'tank' });
+  assert.deepEqual(trial, { living:[true,true], passive:true, unitCount:9, lords:[502], unsaved:'hex_44', role:'tank' });
   await play.click();
   assert.equal(await snapshot() === saved, true, 'Training must preserve the entire campaign');
   assert.equal(await cell('3:4').getAttribute('data-unit'), '503');
   assert.equal(await cell('0:9').getAttribute('data-unit'), '501');
+  assert.equal(await dummies.count(), 6);
+  await enemy('M2').click();
+  await page.locator('.composition-targets button').click();
+  assert.equal(await dummies.count(), 5);
   await play.click();
   await page.waitForFunction(() => document.querySelector('#composition-menu [role=status]').textContent.includes('invincible'));
   const secondTrial = page.frames().find(frame => frame.url() === 'about:srcdoc');
   assert.ok(await secondTrial.evaluate(async () => {
     const { entites } = await import('/js/entities/battleRoster.js');
     const game = await import('/js/app/state.js');
+    if (entites.filter(unit => unit.isTrainingDummy).length !== 5) return false;
     for (const unit of entites) if (unit.side === 'A') unit.stats.HP.current = 0;
     game.resolveBattleOutcome();
     return game.battleOutcome === 'defeat' && !sessionStorage.getItem('globalGameOverScreen');
@@ -397,13 +471,20 @@ try {
   await mobile.locator('.composition-play').tap();
   await mobile.waitForFunction(() => document.querySelector('#composition-menu [role=status]').textContent.includes('invincible'));
   const mobilePractice = mobile.frames().find(frame => frame.url() === 'about:srcdoc');
-  assert.ok(await mobilePractice.locator('#Box_Entite_training-pig').evaluate(pig => {
-    const rect = pig.getBoundingClientRect();
+  assert.ok(await mobilePractice.locator('#Box_Entite_training-dummy-1').evaluate(dummy => {
+    const rect = dummy.getBoundingClientRect();
     return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
   }), 'Le mannequin doit être entièrement visible dès le début du test.');
   await mobile.screenshot({path:resolve(output, 'prison-portrait.png')});
   await mobile.locator('.composition-play').tap();
   assert.equal(await mobile.locator('.composition-army .codex-entity-list:visible').count(), 5);
+  await mobile.locator('[data-enemy="K3"]').tap();
+  await mobile.locator('[data-enemy="K3"]').tap();
+  await mobile.locator('[data-enemy="M2"]').tap();
+  assert.equal(await mobile.locator('[data-enemy="M2"]').getAttribute('draggable'), 'true');
+  await mobile.locator('[data-enemy="M2"]').tap();
+  await mobile.locator('.composition-targets button').tap();
+  assert.equal(await mobile.locator('.composition-hex.dummy').count(), 1);
   await mobile.locator('[data-menu=army-codex-icon]').tap();
   await mobile.locator('.army-codex-list').waitFor({ state: 'visible' });
   await mobile.locator('.army-codex-icon').tap();
@@ -434,6 +515,12 @@ try {
     await finger.send('Input.dispatchTouchEvent', { type, touchPoints: box ? [{ x:box.x + box.width/2, y:box.y + box.height/2 }] : [] });
   }
   assert.equal(await mobile.locator('.composition-army .commander').getAttribute('data-unit'), '502');
+  const dummyStart = await mobile.locator('[data-enemy="L3"]').boundingBox();
+  const dummyEnd = await mobile.locator('[data-enemy="M6"]').boundingBox();
+  for (const [type, box] of [['touchStart', dummyStart], ['touchMove', dummyEnd], ['touchEnd', null]]) {
+    await finger.send('Input.dispatchTouchEvent', { type, touchPoints: box ? [{ x:box.x + box.width/2, y:box.y + box.height/2 }] : [] });
+  }
+  assert.equal(await mobile.locator('.composition-hex.dummy').getAttribute('data-enemy'), 'M6');
   await mobile.screenshot({path:resolve(output, 'portrait.png')});
   assert.ok(await mobile.locator('#game-version').isVisible());
   assert.ok((await mobile.locator('#game-version').innerText()).includes(version));

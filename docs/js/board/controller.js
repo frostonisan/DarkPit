@@ -928,8 +928,9 @@ function applyHLimitFraming(hexGrid) {
 hexGrid.style.removeProperty('translate');
 hexGrid.style.removeProperty('transform-origin');
 
-    // Aucun changement pour les biomes classiques.
-    if (Number(hexGrid.dataset.boardHLimit || 0) <= 0) return;
+    // L’entraînement doit aussi montrer les colonnes extrêmes où le joueur place ses cibles.
+    const practice = window.levelRunning === 'composition';
+    if (!practice && Number(hexGrid.dataset.boardHLimit || 0) <= 0) return;
 
     const board = hexGrid.closest('.board');
     const boardGlobal = board?.closest('.board-global');
@@ -995,10 +996,10 @@ const [originX, originY] = getComputedStyle(hexGrid)
         return { minX, maxX };
     };
 
-    // Les trois perspectives de référence.
+    // L’entraînement conserve la perspective normale sans zoom à la molette.
     const normal = boundsAt(50);
-    const shallow = boundsAt(10);
-    const steep = boundsAt(75);
+    const shallow = practice ? normal : boundsAt(10);
+    const steep = practice ? normal : boundsAt(75);
 
     if (!normal || !shallow || !steep) {
         console.warn(

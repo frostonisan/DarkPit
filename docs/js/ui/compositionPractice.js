@@ -1,7 +1,7 @@
 // This entry point runs in the disposable practice frame only. Establish a private
 // storage session before importing any module that can write during initialization.
 import { beginAdminSession } from '../storage/sessionStorage.js';
-import { dummyCell, medium } from '../board/composition.js';
+import { dummyLimit, dummySprite, medium, trainingSlot } from '../board/composition.js';
 
 document.addEventListener('beginPractice', async event => {
     try {
@@ -13,7 +13,9 @@ document.addEventListener('beginPractice', async event => {
     }
 }, { once: true });
 
-async function startPractice({ army, draft }) {
+async function startPractice({ army, draft, targets }) {
+    if (!targets.length || targets.length > dummyLimit || new Set(targets).size !== targets.length
+        || !targets.every(trainingSlot)) throw new Error('Placement des mannequins invalide');
     beginAdminSession();
     const [stages, game, session, storage, roster, catalog, model, board, renderer, hud, display, viewport, biome] =
         await Promise.all([
@@ -28,13 +30,14 @@ async function startPractice({ army, draft }) {
     stages.configureBattleSystemsOnce();
     session.setCurrentLevel('composition');
     session.saveArmyComposition(draft);
-    const pig = catalog.entitesNest.find(unit => unit.serial === 2);
-    const dummy = model.enrichEntityStats({
-        ...structuredClone(pig), id: 'training-pig', name: 'Mannequin de frappe', side: 'B',
-        isTrainingDummy: true, role: 'gueux', level: 1, statut: ['alive'],
-        position: 'hex_' + (dummyCell.row * medium.cols + dummyCell.col + 1),
+    // Keep a valid minion profile for targeting. The combat loop skips training dummies.
+    const template = catalog.entitesNest.find(unit => unit.serial === 2);
+    const dummies = targets.map((cell, index) => model.enrichEntityStats({
+        ...structuredClone(template), ...trainingSlot(cell), id: 'training-dummy-' + (index + 1),
+        name: 'Mannequin ' + (index + 1), side: 'B', class: 'training-dummy', sprite: dummySprite,
+        portrait: dummySprite, isTrainingDummy: true, level: 1, statut: ['alive'],
         stats: {}, stuff: {}, resourceStocks: {}
-    });
+    }));
     for (const unit of army) {
         unit.side = 'A';
         unit.isDEAD = unit.hasFled = false;
@@ -43,9 +46,9 @@ async function startPractice({ army, draft }) {
         unit.stats.HP.current = unit.stats.HP.max;
     }
     const { entites } = roster;
-    entites.splice(0, entites.length, ...army, dummy);
+    entites.splice(0, entites.length, ...army, ...dummies);
     storage.saveToLocalStorage('selectedArmyA', army);
-    storage.saveToLocalStorage('ArmyB', { armies: { ArmyB_composition: { entities: [dummy] } } });
+    storage.saveToLocalStorage('ArmyB', { armies: { ArmyB_composition: { entities: dummies } } });
     hud.resetLevelBattleStats(entites);
     viewport.layoutGameShell();
     // In this frame the decor has no second ambient soundtrack.
@@ -65,7 +68,8 @@ async function startPractice({ army, draft }) {
     display.resetParallaxView({ force: true });
     document.addEventListener('entityTurnCompleted', () => {
         const damage = army.reduce((sum, unit) => sum + hud.getLevelBattleStats(unit).totalDamage, 0);
-        window.frameElement?.dispatchEvent(new CustomEvent('practiceDamage', { detail: damage }));
+        const received = dummies.map(unit => unit.combatDetails?.damageReceived || 0);
+        window.frameElement?.dispatchEvent(new CustomEvent('practiceDamage', { detail: { damage, received } }));
     });
     window.addEventListener('stopPractice', () => game.StopGame(), { once: true });
     game.startGame();

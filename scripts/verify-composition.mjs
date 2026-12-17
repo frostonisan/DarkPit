@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
 import { createBoardGeometry, footprintCells } from '../docs/js/board/model.js';
 import { appointLord, createFormation, createComposition, compositionOccupants, moveUnit, projectComposition,
-    campWidth, dummyCell, medium, setCellRole, specialRoles } from '../docs/js/board/composition.js';
+    campWidth, dummyCell, medium, setCellRole, specialRoles, trainingSlot, placeDummy } from '../docs/js/board/composition.js';
 
 assert.equal(campWidth, 10);
 assert.equal(medium.cols - campWidth, 3);
 assert.deepEqual(dummyCell, { row: 2, col: 11 });
+const dummies = new Set();
+for (const [depth, role] of ['tank', 'fantassin', 'mage'].entries()) {
+    const column = Array.from({ length: medium.rows }, (_, row) => trainingSlot(row + ':' + (campWidth + depth)));
+    assert.deepEqual(column.map(slot => slot.role), ['gueux', role, role, role, 'gueux', 'gueux']);
+    assert.equal(column[2].position, 'hex_' + (37 + depth));
+}
+assert.equal(placeDummy(dummies, null, '2:9'), false);
+for (const cell of ['1:10', '2:10', '1:11', '2:11', '1:12', '2:12']) assert.ok(placeDummy(dummies, null, cell));
+assert.equal(placeDummy(dummies, null, '5:12'), false);
+assert.equal(placeDummy(dummies, '2:11', '2:12'), false);
+assert.equal(placeDummy(dummies, '2:11', '2:9'), false);
+assert.ok(placeDummy(dummies, '2:11', '5:12'));
+assert.equal(dummies.size, 6);
+assert.equal(placeDummy(dummies, '2:11', null), false);
+assert.ok(placeDummy(dummies, '5:12', null));
+assert.equal(dummies.size, 5);
 const troops = Array.from({ length: 60 }, (_, i) => ({ id: i + 1 }));
 const filled = createFormation(null, troops);
 assert.equal(compositionOccupants(filled, troops).size, 60);

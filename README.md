@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.1.1-dev — 17 décembre 2026
+## Version actuelle : 0.100.2-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Mannequins d’entraînement — 0.100.2-dev — 17 décembre 2026
+
+Sur le territoire ennemi, cliquez sur une case libre pour ajouter un mannequin
+de frappe, jusqu’à six. Glissez-le sur une autre case ou sélectionnez-le avant
+de choisir sa destination. La touche Suppr et le bouton « Suppr. » le retirent.
+Les trois cases Tank sont au premier rang, devant trois cases Fantassin puis
+trois cases Mage. Les cases restantes donnent le rôle Gueux. Dans la Prison,
+les mannequins restent invincibles et passifs. Le bandeau affiche les dégâts
+reçus par case quand plusieurs mannequins sont présents. Leur placement reste
+disponible entre deux essais jusqu’à la fermeture de la composition.
+La composition utilise désormais `media/sprites/dummy.png` pour les mannequins
+et `media/assets/ui/picto-crown.svg` pour la couronne du commandant.
 
 ### Vue basse de la caméra 2 — 0.100.1.1-dev — 17 décembre 2026
 
