@@ -247,17 +247,21 @@ export function saveCombatArmyUpdate(key, value, changedEntities, changedFields 
             const text = JSON.stringify(record.entity, filterSavedValue);
             return { record, text, normalized: JSON.parse(text), fields: null };
         });
-        for (const { record, text } of prepared) record.text = text;
-        const serialized = snapshot.parts.map(part => typeof part === 'string' ? part : part.text).join('');
-        // Keep the same immediate writes and actual-storage comparison as the
-        // general writer. No timer, deferred flush or gameplay-event suppression.
-        if (localStorage.getItem(key) !== serialized) localStorage.setItem(key, serialized);
+        // The live storage value was checked against snapshot.raw on entry.
+        // A warmed template has fixed separators and one complete JSON token
+        // per entity. Compare only the rewritten tokens before joining the army.
+        if (firstWrite || prepared.some(({ record, text }) => record.text !== text)) {
+            for (const { record, text } of prepared) record.text = text;
+            const serialized = snapshot.parts.map(part => typeof part === 'string' ? part : part.text).join('');
+            if (!firstWrite || serialized !== snapshot.raw) localStorage.setItem(key, serialized);
+            snapshot.raw = serialized;
+        }
+        // Normalize even a no-op (e.g. undefined becoming an absent property).
         for (const { record, normalized, fields } of prepared) {
             record.entity = normalized;
             record.array[record.index] = normalized;
             record.fields = fields;
         }
-        snapshot.raw = serialized;
     } catch (error) {
         // A failed serialization/quota write must never leave a mutated cache
         // looking like the unchanged persistent state on the next call.

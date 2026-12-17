@@ -127,9 +127,52 @@ try {
     assert.equal(before.training, false);
     assert.ok(before.enemies.length > 0);
     assert.equal(new Set(before.shots).size, 8);
+    // At rest the HUD must match the end of the entrance without keeping a
+    // filled animation. Use disposable siblings so the real fight is untouched.
+    const hud = await page.evaluate(() => {
+      const box = document.querySelector('#hexGrid .entity-visual-calibrated');
+      const grid = box.closest('#hexGrid');
+      const wasDense = grid.hasAttribute('data-dense-hud');
+      grid.toggleAttribute('data-dense-hud', true);
+      const icon = box.querySelector('.hud-ingame .role-img:not(.last-target)');
+      const copy = icon.cloneNode(false);
+      copy.removeAttribute('id');
+      icon.after(copy);
+      const entrance = copy.getAnimations().find(a => a.animationName === 'GrowHexIcon');
+      entrance.finish();
+      const pose = getComputedStyle(copy).transform;
+      const released = !copy.getAnimations().includes(entrance);
+      copy.style.transform = entrance.effect.getKeyframes().at(-1).transform;
+      const reference = getComputedStyle(copy).transform;
+      copy.remove();
+      const anchors = ['aura-container', 'effects-container', 'cast-animation-container'].map(name => {
+        const source = box.querySelector('.' + name);
+        const anchor = source.cloneNode(false);
+        anchor.removeAttribute('id');
+        source.after(anchor);
+        const bounds = anchor.getBoundingClientRect();
+        const hidden = getComputedStyle(anchor).visibility;
+        const effect = anchor.appendChild(document.createElement('span'));
+        const visible = getComputedStyle(effect).visibility;
+        const populated = anchor.getBoundingClientRect();
+        effect.remove();
+        const cleared = getComputedStyle(anchor).visibility;
+        anchor.remove();
+        return { name, hidden, visible, cleared, bounds: bounds.toJSON(), populated: populated.toJSON() };
+      });
+      grid.toggleAttribute('data-dense-hud', wasDense);
+      return { pose, reference, released, anchors };
+    });
+    assert.ok(hud.released && hud.pose !== 'none');
+    assert.equal(hud.pose, hud.reference);
+    for (const { name, hidden, visible, cleared, bounds, populated } of hud.anchors) {
+      assert.deepEqual([hidden, visible, cleared], ['hidden', 'visible', 'hidden'], name);
+      assert.deepEqual(bounds, populated, name + ' keeps its anchor');
+    }
     const start = page.locator('#startButton');
     await start.evaluate(node => node.scrollIntoView({ block: 'start', inline: 'start' }));
     await start.click();
+    assert.equal(await page.locator('#hexGrid').getAttribute('data-dense-hud'), null);
     assert.deepEqual(await page.locator('#game-windows').evaluate(node => [node.scrollLeft, node.scrollTop]), [0, 0]);
     // Random interruptions can delay individual attacks. Require a group of
     // distinct, fully rendered trails passing through the play area together.

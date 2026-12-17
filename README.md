@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.9.4-dev — 17 décembre 2026
+## Version actuelle : 0.100.10-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Affichage des combats de groupe — 0.100.10-dev — 17 décembre 2026
+
+À partir de 64 combattants au départ, les icônes de rôle et de cible libèrent
+leurs calques d’animation en conservant leur position finale.
+Les emplacements vides des auras, des effets et des
+incantations gardent leur géométrie et deviennent visibles dès le premier
+effet. Les projectiles et leurs impacts restent inchangés.
+
+Les mises à jour de combat comparent les données de chaque entité modifiée
+avant de reconstituer le texte de l’armée. Chaque changement reste écrit
+immédiatement dans la sauvegarde.
 
 ### Barre de menu de la carte — 0.100.9.4-dev — 17 décembre 2026
 

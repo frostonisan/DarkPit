@@ -29,8 +29,14 @@ async function fixture(config = {}) {
     const { loadResource } = await import('/js/data/loaderList.js');
     const gif = await loadResource('/media/assets/effects/ambidextry.gif');
     const bytes = new Uint8Array(await gif.blob.arrayBuffer());
-    const marker = new TextDecoder('latin1').decode(bytes).indexOf('NETSCAPE2.0');
-    if (marker < 0 || bytes[marker + 13] || bytes[marker + 14]) throw Error('GIF should loop while combat time is paused');
+    const native = new Uint8Array(await (await fetch('/media/assets/effects/ambidextry.gif')).arrayBuffer());
+    if (bytes.length !== native.length || bytes.some((value, i) => value !== native[i])) {
+      throw Error('Cache must preserve the native one-shot effect');
+    }
+    const casting = await loadResource('/media/assets/effects/castingfx-base.gif');
+    const loop = new Uint8Array(await casting.blob.arrayBuffer());
+    const marker = new TextDecoder('latin1').decode(loop).indexOf('NETSCAPE2.0');
+    if (marker < 0 || loop[marker + 13] || loop[marker + 14]) throw Error('Casting GIF should loop while combat time is paused');
 
     const U = await import("/js/ui/application.js");
     const E = await import("/js/entities/runtime.js");

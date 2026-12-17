@@ -385,8 +385,19 @@
 .role-img {
   animation: GrowHexIcon 0.7s forwards;
 }
+[data-dense-hud] .role-img:not(.lord.last-target) {
+  /* The resting pose is static. A forwards fill kept two animated layers
+     per unit after the entrance had finished. */
+  animation-fill-mode: none;
+  transform: translate(-50%, -50%) scale(.9);
+}
 .role-img.lord.last-target {
   animation: blink 1s infinite;
+}
+/* Empty anchors still participate in positioning and camera transitions.
+   The first effect child makes its anchor visible in the same style pass. */
+[data-dense-hud] .entity-visual-calibrated :is(.aura-container, .effects-container, .cast-animation-container):empty {
+  visibility: hidden;
 }
 .lord-focuslisting-target {
   animation: Consommablepulse 1s infinite ease-in-out, grow 0.4s ease-in-out;

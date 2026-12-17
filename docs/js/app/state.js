@@ -370,6 +370,10 @@ let GameLost = false;
 
 // START GAME
 
+// Select the HUD once per battle. The grid (including the attribute) is
+// restored with the paused scene, so casualties never switch styles mid-fight.
+const DENSE_HUD_MIN = 64;
+
 export function startGame() {
     try {
         if (gameStarted) {
@@ -387,6 +391,7 @@ export function startGame() {
             (entity?.side === 'A' || entity?.side === 'B')
             && !entity.isDEAD && !entity.statut?.includes('dead')
             && (Number(entity.stats?.HP?.current) || 0) > 0);
+        document.getElementById('hexGrid')?.toggleAttribute('data-dense-hud', participants.length >= DENSE_HUD_MIN);
         if (participants.some(entity => entity.side === 'A')
             && participants.some(entity => entity.side === 'B')) {
             participants.forEach(entity => {

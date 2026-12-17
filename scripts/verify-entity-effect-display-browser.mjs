@@ -85,7 +85,7 @@ try {
     const dot = (duration, damage) => ({ effectDuration: duration, effectDot: damage, effectPhysicalRatio: 0, effectMagicalRatio: 0 });
     try {
       const resources = Loader.collectLevelResources();
-      ok(visuals.length === 23 && decoded.every(Boolean), 'All 23 effects and visual variants have decodable artwork');
+      ok(visuals.length === 29 && decoded.every(Boolean), 'All 29 effects and visual variants, including support, have decodable artwork');
       ok(visuals.every(visual => resources.has(Loader.resourceKey(visual.src))), 'Every status image is preloaded with the level');
       ok(visuals.every(visual => /\/statuts\/statuts?-[\w-]+\.jpg$/.test(visual.src)), 'Only status artwork from the shared catalog is used');
       for (const visual of visuals) {

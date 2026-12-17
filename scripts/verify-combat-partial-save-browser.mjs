@@ -105,6 +105,37 @@ try {
         const snapshot = S.loadCombatArmyForUpdate('selectedArmyA')[0];
         check(snapshot.stats.HP.current === storedHP && snapshot.combatDetails.damageReceived >= 0,
           'Unsaved live mutations cannot leak into cached stats or totals');
+        if (optimized) {
+          const K = await import('/js/storage/valueStorage.js');
+          const army = K.loadCombatArmyForUpdate('selectedArmyA');
+          const get = storage.getItem;
+          let reads = 0, commits = 0;
+          storage.getItem = function (name) {
+            if (name === 'selectedArmyA') reads++;
+            return get.call(this, name);
+          };
+          storage.setItem = function (name, value) {
+            if (name === 'selectedArmyA') commits++;
+            return set.call(this, name, value);
+          };
+          try {
+            army[0].temporary = undefined;
+            K.saveCombatArmyUpdate('selectedArmyA', army, [army[0]], ['temporary']);
+            check(reads === 1 && commits === 0 && !Object.hasOwn(army[0], 'temporary'),
+              'Normalize an unchanged token without rewriting or rereading the army');
+            army[0].stats.HP.current--;
+            K.saveCombatArmyUpdate('selectedArmyA', army, [army[0]], ['stats']);
+            check(reads === 2 && commits === 1, 'One live validation and one immediate write for a changed token');
+            check(JSON.parse(get.call(storage, 'selectedArmyA'))[0].stats.HP.current === storedHP - 1,
+              'The change is visible to an independent reader');
+            set.call(storage, 'selectedArmyA', raw[0]);
+            check(K.loadCombatArmyForUpdate('selectedArmyA')[0].stats.HP.current === storedHP,
+              'An external replacement invalidates the optimized snapshot');
+          } finally {
+            storage.getItem = get;
+            storage.setItem = set;
+          }
+        }
         reports.push({ total, calls, parsedCharacters, wholeEntitySerializations, writes, events, gains,
           storedHashes: await Promise.all(raw.map(hash)) });
       }
