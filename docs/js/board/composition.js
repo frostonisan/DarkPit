@@ -114,7 +114,9 @@ function placeAvailable(draft, unit, occupied) {
     return false;
 }
 
-export function appointLord(draft, army, unit) {
+// The saved formation key lordId identifies the crown holder only.
+// Command is independent of the unit's combat type.
+export function appointCommander(draft, army, unit) {
     if (!army.includes(unit)) return false;
     if (!draft.positions[unit.id]) {
         const occupied = new Set(compositionOccupants(draft, army).keys());
@@ -132,8 +134,7 @@ export function createFormation(saved, army) {
     draft.lordId = null;
     if (!army.length) return draft;
     const commander = army.find(unit => String(unit.id) === String(saved?.lordId))
-        || army.find(unit => draft.positions[unit.id])
-        || army.find(unit => unit.type === 'lord') || army[0];
+        || army.find(unit => draft.positions[unit.id]) || army[0];
     // A changed footprint can invalidate a previously deployed unit's anchor.
     // Only the initial automatic formation also accepts new recruits.
     const squad = army.filter(unit => automatic || source.byId.has(saved.positions?.[unit.id]) || unit === commander);
@@ -159,7 +160,7 @@ export function createFormation(saved, army) {
             }
         }
     }
-    if (!appointLord(draft, army, commander)) {
+    if (!appointCommander(draft, army, commander)) {
         draft.lordId = army.find(unit => draft.positions[unit.id])?.id ?? null;
     }
     return draft;
@@ -258,7 +259,7 @@ export function projectComposition(saved, army, geometry, camp, blocked = []) {
 }
 
 // Last resort for a board too small for even the occupied part of the drawing.
-function packUnits(deployed, draft, lordId, geometry, camp, occupied, nearest) {
+function packUnits(deployed, draft, commanderId, geometry, camp, occupied, nearest) {
     const mapped = new Map();
     const groups = deployed.map(unit => {
         const origin = draft.positions[unit.id];
@@ -267,7 +268,7 @@ function packUnits(deployed, draft, lordId, geometry, camp, occupied, nearest) {
             .filter(cells => cells.length && cells.every(id => camp.has(id) && !occupied.has(id)));
         return { unit, from, size: from.length, options };
     }).sort((a, b) => b.size - a.size || a.options.length - b.options.length
-        || Number(b.unit.id === lordId) - Number(a.unit.id === lordId));
+        || Number(b.unit.id === commanderId) - Number(a.unit.id === commanderId));
     if (groups.reduce((sum, group) => sum + group.size, 0) <= camp.size) fitGroups(groups, occupied);
     for (const { from, options, choice } of groups) {
         const to = choice || options.find(cells => cells.every(id => !occupied.has(id)));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createBoardGeometry, footprintCells } from '../docs/js/board/model.js';
-import { appointLord, createFormation, createComposition, compositionOccupants, moveUnit, projectComposition,
+import { appointCommander, createFormation, createComposition, compositionOccupants, moveUnit, projectComposition,
     campWidth, dummyCell, medium, setCellRole, specialRoles, trainingSlot, placeDummy } from '../docs/js/board/composition.js';
 
 assert.equal(campWidth, 10);
@@ -96,7 +96,7 @@ assert.equal(full.lordId, 21);
 assert.equal(moveUnit(full, army, army[0], null), false);
 assert.ok(moveUnit(full, army, army[1], null));
 assert.equal(moveUnit(full, army, army[1], full.positions[21]), false);
-assert.ok(appointLord(full, army, army[1]));
+assert.ok(appointCommander(full, army, army[1]));
 assert.equal(full.lordId, 22);
 assert.ok(full.positions[22]);
 assert.ok(moveUnit(full, army, army[0], null));
@@ -105,6 +105,15 @@ assert.deepEqual(selected.positions, full.positions);
 assert.equal(selected.lordId, 22);
 const remaining = createFormation(selected, army.filter(unit => unit.id !== 22));
 assert.ok(remaining.positions[remaining.lordId]);
+
+const mixed = [{id:61, type:'sbire'}, {id:62, type:'lord'}];
+const command = createFormation(null, mixed);
+assert.equal(command.lordId, 61, 'The first unit can command even with a Lord in the army');
+for (const unit of [mixed[1], mixed[0]]) {
+    assert.ok(appointCommander(command, mixed, unit));
+    assert.equal(createFormation(command, mixed).lordId, unit.id);
+    assert.deepEqual(mixed.map(member => member.type), ['sbire','lord']);
+}
 
 const small = createBoardGeometry(Array.from({ length: 20 }, (_, i) =>
     ({ id: Math.floor(i / 4) + ':' + i % 4, row: Math.floor(i / 4), col: i % 4 })));

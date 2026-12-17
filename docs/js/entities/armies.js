@@ -10,12 +10,11 @@ import { assertEntityType, isLord, isNonLordCombatant, ENTITY_TYPE } from './ide
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { isEntityAvailableInMode } from '../data/entityNest.js';
 
-// Only the combat copies take the formation's ranks. The full Codex keeps
-// the recruited identities, including equipment and progress of the reserves.
+// The crown belongs to the formation. Combatants keep their recruited type.
 export function formationArmy(army, formation) {
-    if (formation?.lordId == null) return army;
+    if (!formation?.positions) return army;
     return army.filter(unit => formation.positions[unit.id] || formation.automatic)
-        .map(unit => ({ ...unit, type: unit.id === formation.lordId ? ENTITY_TYPE.LORD : ENTITY_TYPE.MINION }));
+        .map(unit => ({ ...unit }));
 }
 
 export function canRecruitEntity(entity, acquisition = {}) {

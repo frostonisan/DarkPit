@@ -1,6 +1,6 @@
 import { campWidth, medium, dummyCell, dummyLimit, trainingSlot, placeDummy,
     specialRoles, roleLimit, setCellRole, moveUnit,
-    appointLord, compositionOccupants } from '../board/composition.js';
+    appointCommander, compositionOccupants } from '../board/composition.js';
 import { requireSafeMenuAccess } from '../app/stageAccess.js';
 import { isEntityAvailableInMode, trainingDummy } from '../data/entityNest.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
@@ -8,6 +8,7 @@ import { setDOMText } from '../rendering/displayBatch.js';
 import { loadFromLocalStorage } from '../storage/valueStorage.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { formationArmy } from '../entities/armies.js';
+import { isLord } from '../entities/identity.js';
 import { mountFormationPicker } from './formationPicker.js';
 import { createEntityCodex } from './codex/index.js';
 import { ensureGameShell } from './viewport.js';
@@ -303,13 +304,14 @@ function openComposition() {
         const unit = byId.get(tile.dataset.unit);
         const prefix = 'Case ' + coordinate(cell) + ' · ';
         if (!unit) {
-            status(prefix, role, ' · Libre', 'Placez un sbire sur cette case pour lui donner le rôle de ' + labels[role] + '.');
+            status(prefix, role, ' · Libre', 'Placez une entité sur cette case pour lui donner le rôle de ' + labels[role] + '.');
             return;
         }
-        const type = unit.id === draft.lordId ? 'Commandant' : 'Sbire';
+        const type = isLord(unit) ? 'Lord' : 'Sbire';
+        const commandLabel = unit.id === draft.lordId ? ' · Commandant' : '';
         const hp = unit.stats?.HP;
         const health = hp ? ' · ' + hp.current + ' / ' + hp.max + ' PV' : '';
-        status(prefix, role, ' · ' + name(unit) + ' · ' + type + health, explanations[role]);
+        status(prefix, role, ' · ' + name(unit) + ' · ' + type + commandLabel + health, explanations[role]);
     }
 
     function filterEntries() {
@@ -470,7 +472,7 @@ function openComposition() {
     function promote(unit) {
         dismissPicker();
         selected = null;
-        if (appointLord(draft, army, unit)) status(name(unit) + ' commande cette formation.');
+        if (appointCommander(draft, army, unit)) status(name(unit) + ' commande cette formation.');
         else status('Libérez de la place pour déployer le nouveau commandant.');
         refresh();
     }
@@ -555,7 +557,6 @@ function openComposition() {
             ? crown : byId.get(event.target.closest('[data-unit]')?.dataset.unit));
         if (!dragging) return event.preventDefault();
         dismissPicker();
-        if (selected) { selected = null; refresh(); }
         event.dataTransfer.setData('text/plain', dragging.dataset?.slot || (dragging === crown ? 'commandant' : String(dragging.id)));
         event.dataTransfer.effectAllowed = 'move';
     });
@@ -575,6 +576,8 @@ function openComposition() {
         if (!dragging) return;
         event.preventDefault();
         event.stopPropagation();
+        // Touch starts a drag even for a tap. Keep the crown selected until a real drop.
+        if (selected) { selected = null; refresh(); }
         const tile = event.target.closest('[data-cell]');
         if (dragging.dataset?.slot) {
             const enemy = event.target.closest('[data-enemy]');

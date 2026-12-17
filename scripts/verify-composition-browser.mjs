@@ -194,6 +194,10 @@ try {
   await toggle.click();
   assert.equal(await page.locator('#formation-list [role=option]').count(), 1);
   await toggle.click();
+  assert.equal(await page.locator('.composition-commander').getAttribute('data-unit'), '501');
+  await crown.dragTo(unit(503));
+  await page.locator('.composition-hex[data-unit="503"]').hover();
+  assert.match(await notice.textContent(), /Lord · Commandant/);
   await crown.dragTo(unit(501));
   assert.ok(await unit(501).locator('button').isDisabled());
   assert.equal(await page.locator('.composition-commander').getAttribute('data-unit'), '501');
@@ -213,7 +217,7 @@ try {
   assert.match(await notice.textContent(), /Case J6 · Mage · Libre/);
   await unit(501).dragTo(cell('5:9'));
   assert.match(await cell('5:9').getAttribute('aria-label'), /^J6 · Mage .*Commandant$/);
-  assert.match(await notice.textContent(), /Case J6 · Mage .*Commandant/);
+  assert.match(await notice.textContent(), /Case J6 · Mage .*Sbire · Commandant/);
   await cell('5:9').dragTo(unit(502));
   assert.equal(await cell('5:9').getAttribute('data-unit'), '501');
   assert.equal(await notice.textContent(), message);
@@ -241,6 +245,10 @@ try {
   assert.ok(await unit(502).isHidden());
   await unit(503).dragTo(cell('4:3'));
   await crown.dragTo(cell('1:3'));
+  await cell('1:3').hover();
+  assert.match(await notice.textContent(), /Sbire · Commandant/);
+  await cell('4:3').hover();
+  assert.match(await notice.textContent(), /Lord · \d+ \/ \d+ PV/);
   await filter('Déployées');
   assert.equal(await visibleUnits.count(), 3);
   await page.screenshot({path:resolve(output, 'deployees.png')});
@@ -329,6 +337,7 @@ try {
     return sheets.size === 8;
   }, null, { timeout: 15000 });
   assert.equal(await demonstration.locator('.training-dummy.sprite-canvas').count(), 1);
+  assert.equal(await demonstration.locator('.SideA [id^="sbire_training-shooter-"]').count(), 8);
   assert.ok(await projectiles.isDisabled());
   await page.screenshot({path:resolve(output, 'huit-projectiles.png')});
   await play.click();
@@ -381,6 +390,9 @@ try {
   const trial = await practice.evaluate(async () => {
     const { entites } = await import('/js/entities/battleRoster.js');
     const { LifeandDeath } = await import('/js/combat/vitals.js');
+    const { loadArmyComposition } = await import('/js/storage/gameSession.js');
+    const board = await import('/js/board/deployment.js');
+    board.updateCombatantRoleIndex();
     const dummy = entites.find(unit => unit.side === 'B');
     const living = [];
     for (let i = 0; i < 2; i++) {
@@ -389,10 +401,14 @@ try {
       living.push(!dummy.isDEAD && dummy.stats.HP.current === dummy.stats.HP.max);
     }
     return { living, passive: !dummy.turnCount && !dummy.totalDamage, unitCount: entites.length,
-      lords: entites.filter(unit => unit.side === 'A' && unit.type === 'lord').map(unit => unit.id),
+      commander:loadArmyComposition().lordId,
+      minions:board.GlobalCombatantRoles.sideA.map(unit => unit.id),
+      lords:entites.filter(unit => unit.side === 'A' && unit.type === 'lord').map(unit => unit.id),
+      identities:!!document.getElementById('sbire_502') && !!document.getElementById('lord_503'),
       unsaved: entites.find(unit => unit.id === 503).position, role: entites.find(unit => unit.id === 503).role };
   });
-  assert.deepEqual(trial, { living:[true,true], passive:true, unitCount:9, lords:[502], unsaved:'hex_44', role:'tank' });
+  assert.deepEqual(trial, { living:[true,true], passive:true, unitCount:9, commander:502,
+    minions:[501,502], lords:[503], identities:true, unsaved:'hex_44', role:'tank' });
   await play.click();
   assert.equal(await snapshot() === saved, true, 'Training must preserve the entire campaign');
   assert.equal(await cell('3:4').getAttribute('data-unit'), '503');
@@ -460,8 +476,11 @@ try {
     if (!loaded) throw Error('Level not loaded');
     const { entites } = await import('/js/entities/battleRoster.js');
     if (S.loadFromLocalStorage('selectedArmyA').length !== 6) throw Error('Reserves were lost');
-    const lords = entites.filter(unit => unit.side === 'A' && unit.type === 'lord');
-    if (lords.length !== 1 || lords[0].id !== 502 || !document.getElementById('lord_502')) throw Error('Wrong Lord');
+    const { loadArmyComposition } = await import('/js/storage/gameSession.js');
+    if (loadArmyComposition().lordId !== 502 || !document.getElementById('sbire_502')
+        || entites.some(unit => unit.side === 'A' && unit.type !== 'sbire')) {
+      throw Error('The commander must stay a minion when the actual Lord is in reserve');
+    }
     const { setupBoard } = await import('/js/board/controller.js');
     function inspect() {
       const tiles = document.querySelectorAll('#hexGrid .SideA');
@@ -541,14 +560,16 @@ try {
         return hex.dataset.row + ':' + hex.dataset.col;
       }),
       occupied:new Set(members).size, own:members.every(cell => cell.classList.contains('SideA')),
-      roles:[allies[1].role, allies[3].role], lord:document.getElementById('lord_701')?.isConnected };
+      roles:[allies[1].role, allies[3].role], minion:document.getElementById('sbire_701')?.isConnected };
   });
-  assert.deepEqual(expanded, { allies:8, cells:30, occupied:20, own:true, roles:['tank','mage'], lord:true,
+  assert.deepEqual(expanded, { allies:8, cells:30, occupied:20, own:true, roles:['tank','mage'], minion:true,
     anchors:['0:0', '0:3', '3:0', '3:2', '5:0', '5:1', '5:3', '5:4'] });
   await crowded.close();
 
   const duel = await browser.newPage({ viewport: { width:1536, height:676 } });
   await setup(duel);
+  // Keep the tall Torche Noire in the camera checks independently of the default commander.
+  await duel.locator('.composition-command .composition-crown').dragTo(duel.locator('.composition-army [data-unit="503"]'));
   await duel.locator('.composition-clear').click();
   const duelPlay = duel.locator('.composition-play');
   async function checkDuel(file) {
@@ -640,6 +661,12 @@ try {
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await setup(mobile);
   assert.equal(await mobile.locator('#game-shell').getAttribute('data-rotated'), 'true');
+  const mobileCrown = mobile.locator('.composition-command .composition-crown');
+  for (const id of [503, 501, 503]) {
+    await mobileCrown.tap();
+    await mobile.locator(`.composition-army [data-unit="${id}"]`).tap();
+    assert.equal(await mobile.locator('.composition-commander').getAttribute('data-unit'), String(id));
+  }
   await mobile.locator('.composition-clear').tap();
   assert.equal(await mobile.locator('#composition-menu footer [role=status]').textContent(), message);
   assert.equal(await mobile.locator('.composition-army .placed').count(), 1);
