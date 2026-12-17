@@ -1,4 +1,5 @@
-import { requestAnimationFrame, cancelAnimationFrame, registerCombatState, clockNow } from '../combat/clock.js';
+import { requestAnimationFrame, cancelAnimationFrame, registerCombatState, clockNow, removeCombatVisualAfter } from '../combat/clock.js';
+import { cachedResourceUrl, projectileSheet } from '../data/loaderList.js';
 
 const trails = new Set();
 let pending = new Set(), frame = null;
@@ -26,6 +27,58 @@ export function removeProjectileTrail(trail) {
   if (trail && trails.delete(trail)) trail.visual.remove();
 }
 
+// Twelve 304 x 128 poses followed by eight 152 x 152 impacts, all at 2x.
+// The level loader owns the shared image. A flight owns just its current pose.
+export function createNatureTrail(child, natures) {
+  const visual = document.createElement('div');
+  visual.className = 'nature-flight';
+  visual.setAttribute('aria-hidden', 'true');
+  const trail = createProjectileTrail(child, visual);
+  trail.sheet = `url("${cachedResourceUrl(projectileSheet(natures))}")`;
+  visual.style.backgroundImage = trail.sheet;
+  return trail;
+}
+
+function paintNature(trail, dx, dy, elapsed, distance, curved) {
+  const style = trail.visual.style;
+  // The saved combat pose supplies elapsed time, including on the first frame after reload.
+  const row = Math.floor(Math.max(0, elapsed) / 36) % 12;
+  if (row !== trail.row) {
+    trail.row = row;
+    style.backgroundPositionY = `${-64 * row}px`;
+  }
+  const scale = Math.min(1, .32 + elapsed / 94);
+  const x = dx * scale, y = dy * scale;
+  if (trail.x !== x || trail.y !== y) {
+    trail.x = x; trail.y = y;
+    style.transform = `matrix(${x},${y},${-y},${x},0,0)`;
+  }
+  // Reveal from the head, keeping the baked bend gentle even for very short shots.
+  const length = Math.min(98, Math.max(2, distance - 16));
+  if (trail.length === length) return;
+  trail.length = length;
+  const span = curved ? Math.sqrt(98 * length) : 98;
+  style.setProperty('--tail-scale', length / span);
+  if (curved) style.setProperty('--tail-clip', length === 98 ? 'none' : `inset(0 0 0 ${98 - span}px)`);
+}
+
+const impactFrames = Array.from({ length: 8 }, (_, i) => ({
+  backgroundPosition: `${-(i % 2) * 76}px ${-768 - Math.floor(i / 2) * 76}px`,
+  offset: i / 8, easing: 'steps(1, end)',
+}));
+
+export function showNatureImpact(trail, parent) {
+  const impact = document.createElement('div');
+  impact.className = 'projectile-impacte nature-impact';
+  impact.style.backgroundImage = trail.sheet;
+  impact.style.transform = parent.style.transform;
+  parent.after(impact);
+  // Independent expiry lets the original hit callback settle at its normal time.
+  // Combat pause snapshots the WAAPI pose and the remaining removal timer.
+  impact.animate(impactFrames, { duration: 240, fill: 'forwards' });
+  removeCombatVisualAfter(impact, 240);
+}
+
 function orientTrail(trail, dx, dy, length) {
   trail.nx = -dy; trail.ny = dx;
   const stretch = length / 96;
@@ -35,17 +88,21 @@ function orientTrail(trail, dx, dy, length) {
   if (trail.opacity !== opacity) trail.visual.style.opacity = trail.opacity = opacity;
 }
 
-// A shared bitmap keeps its shape. Only direction and launch reveal change;
-// there is no per-frame deformation, pixel redraw or phase calculation.
-export function updateMagicTrail(trail, _x, _y, dx, dy, length) {
-  orientTrail(trail, dx, dy, length);
+export function updateMagicTrail(trail, dx, dy, distance, elapsed) {
+  if (trail.sheet) paintNature(trail, dx, dy, elapsed, distance, false);
+  else orientTrail(trail, dx, dy, Math.min(96, distance));
 }
 
-export function updatePhysicalTrail(trail, curve, endX, endY, progress, span) {
+export function updatePhysicalTrail(trail, curve, endX, endY, progress, duration, distance, elapsed) {
   const dx = endX - curve.x;
   const dy = endY - curve.y - 4 * curve.height * (1 - 2 * progress);
   const speed = Math.hypot(dx, dy) || 1;
-  orientTrail(trail, dx / speed, dy / speed, Math.min(112, speed * span));
+  if (trail.sheet) {
+    paintNature(trail, dx / speed, dy / speed, elapsed, distance * progress, true);
+  } else {
+    const span = Math.min(progress, 112 / distance, 180 / duration);
+    orientTrail(trail, dx / speed, dy / speed, Math.min(112, speed * span));
+  }
 }
 
 export function flushProjectileTrails() {

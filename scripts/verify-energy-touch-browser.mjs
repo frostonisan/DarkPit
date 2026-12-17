@@ -13,21 +13,46 @@ try {
       const ids = Array.from({length:count}, () => launchShot({nature:'magicalDamage',duration:1200,scheduled:true}));
       clock.freezeCombatClock();
       const nodes = ids.map(id => document.getElementById(id));
-      const textures = nodes.map(n => getComputedStyle(n.firstElementChild).backgroundImage);
+      const sprites = nodes.map(n => n.querySelector('.nature-flight'));
+      const textures = sprites.map(n => getComputedStyle(n).backgroundImage);
       const palette = [['physicalDamage'],['magicalDamage'],['piercingDamage'],['hybridalDamage'],
         ['physicalDamage','piercingDamage'],['magicalDamage','piercingDamage'],['hybridalDamage','piercingDamage'],['inerte']];
+      const sheets = [];
+      if (count === 10) {
+        const { getAttackNatureRules } = await import('/js/combat/attackNature.js');
+        for (const attacknature of palette) {
+          const { key } = getAttackNatureRules({ attacknature });
+          void renderer.animationProjectile(actors[0], actors[1], null, {
+            id: 'check-' + key, attacknature, executionTime: 1000,
+            restoredVisual: {x: 400, y: 240, paintElapsed: 432, travelDistance: 500, dx: 1, dy: 0},
+          });
+          const sprite = document.getElementById('check-' + key).querySelector('.nature-flight');
+          const image = new Image();
+          image.src = sprite.style.backgroundImage.slice(5, -2);
+          await image.decode();
+          sheets.push({ key, file: image.src.split('/').pop(), width: image.naturalWidth, height: image.naturalHeight,
+            row: sprite.style.backgroundPositionY, curved: Boolean(actors[0].projectiles.at(-1).visual.curve) });
+        }
+      }
       const trail = renderer.createSpeedTrail(document.getElementById('projectile-fixture'));
       const trails = palette.map(natures => {
         visual.colorMeleeTrail(trail,natures);
         return {nature:trail.dataset.attackNature,background:trail.style.background,filament:trail.firstElementChild.style.background};
       });
       trail.remove();
-      const paused = {x:nodes[0].style.transform,angle:nodes[0].firstElementChild.style.transform};
-      window.checkPausedShot = () => ({x:nodes[0].style.transform,angle:nodes[0].firstElementChild.style.transform});
+      window.checkPausedShot = () => ({x:nodes[0].style.transform,angle:sprites[0].style.transform,row:sprites[0].style.backgroundPositionY});
+      const paused = checkPausedShot();
       return {energy:nodes.filter(n=>n.classList.contains('energy-projectile')).length,
-        textures:new Set(textures).size,baked:textures.every(t=>t.startsWith('url("data:image/png;base64,')),paused,trails};
+        textures:new Set(textures).size,baked:textures.every(t=>t.includes('/nature-blue.webp')),paused,trails,sheets};
     },count);
     assert.equal(result.energy,count);assert.equal(result.textures,1);assert.ok(result.baked);
+    if (count === 10) {
+      assert.equal(new Set(result.sheets.map(s=>s.file)).size,8);
+      for (const {key,...sheet} of result.sheets) assert.deepEqual(sheet,{
+        file:'nature-'+key+'.webp', width:304, height:2144, row:'0px',
+        curved:['none','red','yellow','physical-piercing'].includes(key),
+      });
+    }
     assert.equal(new Set(result.trails.map(t=>t.background)).size,8);
     assert.equal(new Set(result.trails.map(t=>t.filament)).size,8);
     await page.waitForTimeout(150);

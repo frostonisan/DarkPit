@@ -183,6 +183,13 @@ try {
         && getEntityCombatDetails(target).procs.dodge === 1,
         'A real dodged projectile records preserved HP separately from its single dodge proc');
     } finally { target.baseStats.dodge = 0; recomputeEntityStats(target); Math.random = dodgeRandom; }
+    const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
+    const remnantTexture = parent => {
+      const sprite = parent.querySelector('.nature-flight');
+      const head = getComputedStyle(sprite);
+      return head.visibility === 'visible' && head.backgroundImage === getComputedStyle(sprite, '::before').backgroundImage
+        ? persistentMediaMarkup(head.backgroundImage) : '';
+    };
     const launch = (flight, callback = () => resolveAttackImpact(flight), duration = 400) => animationProjectile(attacker, flight.target, callback, {
       id: flight.id, attacknature: flight.attack.attacknature, executionTime: duration, flight,
     });
@@ -250,7 +257,7 @@ try {
       && spectralProjectile.classList.contains('piercingDamage')
       && !spectralProjectile.classList.contains('physicalDamage'),
     'Spectrale visually becomes a piercing remnant, never a physical one');
-    check(getComputedStyle(spectralProjectile.querySelector('.projectile')).backgroundColor === 'rgb(185, 154, 0)',
+    check(remnantTexture(spectralProjectile).includes('/nature-yellow.webp'),
       'Spectrale piercing remnant visibly turns yellow');
     await result;
     attacker.isDEAD = false;
@@ -316,7 +323,7 @@ try {
       && hybridProjectile?.classList.contains('hybrid-physical-remnant')
       && document.querySelectorAll(`.magic-projectile-dispersion[data-projectile-id="${CSS.escape(f.id)}"] .magic-projectile-dispel-particle`).length === 7,
     'Caster death disperses hybrid magic and turns the moving core into a physical remnant');
-    check(getComputedStyle(hybridProjectile.querySelector('.projectile')).backgroundColor === 'rgb(176, 0, 0)',
+    check(remnantTexture(hybridProjectile).includes('/nature-red.webp'),
       'Hybrid physical remnant visibly turns red');
     move(target, hexes[3]);
     move(replacement, hexes[4]);
@@ -625,19 +632,19 @@ try {
     const previousRandom = Math.random;
     const martyr = entitesNest.find(e => e.class === 'pleureuse-transcandee');
     const healSpell = attackDetails.find(a => a.functionName === martyr?.attacks[0]);
-    check(martyr?.level === 1 && martyr.baseStats.HP === 45 && martyr.baseStats.magicalDamage === 5
-      && martyr.baseStats.speed === 2000 && healSpell?.attackTarget.includes('ally')
+    check(martyr?.level === 1 && martyr.baseStats.HP === 100 && martyr.baseStats.magicalDamage === 18
+      && martyr.baseStats.speed === 1500 && healSpell?.attackTarget.includes('ally')
       && healSpell.castingAsset === './media/assets/effects/magic-circle.png',
       'Martyre Transcandee catalogue stats and healing attack');
     const mystic = entitesNest.find(e => e.class === 'precheur-eteint');
     const resurrectionSpell = attackDetails.find(a => a.functionName === mystic?.attacks[0]);
-    check(mystic?.level === 14 && mystic.baseStats.HP === 5500 && mystic.baseStats.magicalDamage === 10
-      && mystic.baseStats.speed === 3500 && resurrectionSpell?.attackTarget.includes('ally')
+    check(mystic?.level === 14 && mystic.baseStats.HP === 180 && mystic.baseStats.magicalDamage === 25
+      && mystic.baseStats.speed === 1800 && resurrectionSpell?.attackTarget.includes('ally')
       && resurrectionSpell?.deadTarget.includes('yes'),
       'Mystique eteint catalogue stats and dead ally resurrection');
     const profaner = entitesNest.find(e => e.class === 'profanateur-engoulmort');
     const profanationSpell = attackDetails.find(a => a.functionName === profaner?.attacks[0]);
-    check(profaner?.level === 1 && profaner.baseStats.HP === 45 && profaner.baseStats.speed === 1000
+    check(profaner?.level === 1 && profaner.baseStats.HP === 130 && profaner.baseStats.speed === 1600
       && profanationSpell?.attackTarget.includes('enemy') && profanationSpell?.deadTarget.includes('yes'),
       'Profanateur EngoulMort catalogue stats and dead enemy profanation');
     check(profanationSpell.summonLevelIntelligenceRatio === 0.2,
@@ -687,7 +694,7 @@ try {
     const lightDescription = createAttackLightDescription(profanationSpell, attacker);
     host.append(spellDescription, lightDescription);
     check(spellDescription.querySelector('.attack-description .lvl')?.textContent === '80'
-      && spellDescription.querySelector('.attack-power-calculation')?.textContent.includes('0,2')
+      && spellDescription.querySelector('.attack-power-calculation')?.textContent.includes('0.2')
       && spellDescription.querySelector('.picto-stat.intelligence')
       && !spellDescription.textContent.includes('{profanation'),
       'Profanation description shows the actual summon level, coefficient and intelligence icon');
@@ -704,8 +711,8 @@ try {
     attacker.stats.intelligence = savedCasterIntelligence;
     const jarretThrower = entitesNest.find(e => e.class === 'lance-jarret');
     const jarretSpell = attackDetails.find(a => a.functionName === jarretThrower?.attacks[0]);
-    check(jarretThrower?.id === 716 && jarretThrower.baseStats.HP === 45
-      && jarretThrower.baseStats.speed === 1000 && jarretSpell?.attackTarget.includes('hexa'),
+    check(jarretThrower?.id === 716 && jarretThrower.baseStats.HP === 150
+      && jarretThrower.baseStats.speed === 1400 && jarretSpell?.attackTarget.includes('hexa'),
       'Lance-Jarret Gro-Gni catalogue stats and hex-target consumable attack');
     target.side = attacker.side;
     target.isDEAD = true;
@@ -720,7 +727,9 @@ try {
     check(!target.isDEAD && target.stats.HP.current === 10,
       'Real resurrection cycle restores a dead ally with 10 HP');
     target.side = attacker.side;
-    Math.random = () => 0;
+    // A zero roll can break the spell before launch. Stay below the equipped
+    // double-cast chance while letting the support projectile reach its ally.
+    Math.random = () => 0.5;
     try {
       attacker.stats.ambidextry = 1000;
       // Blue support spells can borrow this offensive umbra only from equipment.
@@ -909,11 +918,12 @@ try {
   console.log(reports.join('\n'));
   await page.evaluate(async () => {
     const { AttackDetailInfos } = await import("/js/ui/attacks.js");
-    const { entitesNestUp } = await import("/js/entities/runtime.js");
+    const { entitesNestUp, recomputeEntityStats } = await import("/js/entities/runtime.js");
     const { readAttackDefinitionsForEntity } = await import("/js/combat/attackResolution.js");
     const owner = structuredClone(entitesNestUp.find(entity => entity.class === 'profanateur-engoulmort'));
     owner.level.current = 10;
-    owner.stats.intelligence = 8;
+    owner.baseStats.intelligence = 8;
+    recomputeEntityStats(owner, { persistEquipment: false, skipReverseArchetype: true });
     const spell = readAttackDefinitionsForEntity(owner).find(attack => attack.functionName === 'profanation');
     if (spell.summonLevelIntelligenceRatio !== 0.2) throw Error('Owned Profanation lost its summon coefficient');
     const host = document.createElement('div');

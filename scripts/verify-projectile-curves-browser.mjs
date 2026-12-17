@@ -20,11 +20,10 @@ try {
           node.style.cssText=`position:absolute;left:${i<count/2?200:1100}px;top:${180+i%(count/2)*7}px;width:20px;height:20px;background:#557`;host.append(node);return actor;
         });
         clock.freezeCombatClock();
-        window.makePoses=(progress,onlyMagic=false)=>{
+        window.makePoses=progress=>{
           renderer.clearProjectileEffects(actors);
           for(let i=0;i<count;i++){
             const magical=!!(i%2),start={x:i<count/2?210:1110,y:190+i%(count/2)*7};
-            if(onlyMagic&&!magical)continue;
             void renderer.animationProjectile(actors[i],actors[(i+count/2)%count],null,{id:`curve-${i}`,
               attacknature:[magical?'magicalDamage':'physicalDamage'],executionTime:2000,impactPromise:new Promise(()=>{}),
               restoredVisual:{x:660,y:start.y,startTime:clock.clockNow()-progress*2000,dx:i<count/2?1:-1,dy:0,
@@ -34,9 +33,10 @@ try {
         };
         window.readPoses=()=>{
           const size=id=>{const n=document.querySelector(`#curve-${id} > .projectile`),r=n.getBoundingClientRect();return Math.max(r.width,r.height)};
-          const tails=[...document.querySelectorAll('.projectile-speed-trail,.projectile-magic-trail')].map(n=>{
-            const c=getComputedStyle(n);return {className:n.className,transform:c.transform,opacity:c.opacity,
-              image:c.backgroundImage,filaments:n.children.length};
+          const tails=[...document.querySelectorAll('.nature-flight')].map(n=>{
+            const c=getComputedStyle(n), tail=getComputedStyle(n,'::before');
+            return {transform:c.transform,direction:Math.sign(new DOMMatrix(c.transform).a),opacity:c.opacity,image:c.backgroundImage,row:c.backgroundPositionY,
+              tailImage:tail.backgroundImage,tailRow:tail.backgroundPositionY,tailWidth:tail.width};
           });
           return {canvasCount:document.querySelectorAll('#projectile-trails').length,tails,
             physical:new DOMMatrix(document.getElementById('curve-0').style.transform).toJSON(),
@@ -50,16 +50,20 @@ try {
       assert.equal(initial.canvasCount,0,'No shared canvas is redrawn for projectile tails');
       assert.equal(initial.tails.length,count);
       assert.ok(initial.tails.every(t=>Number(t.opacity)>0));
-      assert.ok(initial.tails.filter(t=>t.className==='projectile-speed-trail').every(t=>t.filaments===3));
-      const magicImages=initial.tails.filter(t=>t.className==='projectile-magic-trail').map(t=>t.image);
-      assert.equal(new Set(magicImages).size,1);assert.ok(magicImages.every(t=>t.startsWith('url("data:image/png;base64,')));
+      assert.equal(new Set(initial.tails.map(t=>t.image)).size,2);
+      for (const [i,t] of initial.tails.entries()) {
+        assert.ok(t.image.includes(i%2 ? '/nature-blue.webp' : '/nature-red.webp'));
+        assert.equal(t.tailImage,t.image);assert.equal(t.tailRow,t.row);assert.equal(t.tailWidth,'98px');
+        assert.equal(t.row,'-192px','Saved flight time determines the exact frame');
+        assert.equal(t.direction,i<count/2?1:-1);
+      }
       assert.ok(Math.abs(initial.physical.m41-660)<.01&&Math.abs(initial.physical.m42-130)<.01,'Physical arc has its peak halfway between locked endpoints');
       assert.ok(Math.abs(initial.magical.m42-197)<.01,'Magical head crosses the logical route at half flight');
       assert.ok(Math.abs(initial.physicalSize-10*initial.scale)<.02);
       assert.ok(Math.abs(initial.magicalSize-32*initial.scale)<.02);
       await page.waitForTimeout(100);
       const paused=await page.evaluate(()=>readPoses());
-      assert.deepEqual(paused.tails,initial.tails,'Tail bitmap, filaments and orientation are frozen while paused');
+      assert.deepEqual(paused.tails,initial.tails,'Head, trail and orientation are frozen while paused');
       assert.deepEqual(paused.positions,initial.positions);
       if(width===1536){
         await page.setViewportSize({width:915,height:412});
@@ -75,28 +79,32 @@ try {
         assert.ok(Math.abs(initial.magicalSize-views[0].magicalSize)<.02,'Fresh mobile matches resized desktop');
         assert.ok(Math.abs(initial.physicalSize-views[0].physicalSize)<.02);
       }
-      // Same head position and direction at quarter/half flight: the bitmap
-      // and its pose must stay identical, without a phase-dependent flagellum.
+      // Only the texture row changes at a fixed heading and full extension.
       const tail=await page.evaluate(()=>{
-        makePoses(.25,true);const firstHead=new DOMMatrix(document.getElementById('curve-1').style.transform).toJSON();
-        const firstTail=document.querySelector('#curve-1 .projectile-magic-trail').style.cssText;
-        makePoses(.5,true);const secondHead=new DOMMatrix(document.getElementById('curve-1').style.transform).toJSON();
-        return {firstHead,secondHead,identical:firstTail===document.querySelector('#curve-1 .projectile-magic-trail').style.cssText};
+        makePoses(.25);const firstHead=new DOMMatrix(document.getElementById('curve-1').style.transform).toJSON();
+        const firstTail=readPoses().tails[1];
+        makePoses(.5);const secondHead=new DOMMatrix(document.getElementById('curve-1').style.transform).toJSON();
+        return {firstHead,secondHead,firstTail,secondTail:readPoses().tails[1]};
       });
       assert.ok(Math.abs(tail.firstHead.m41-tail.secondHead.m41)<.01&&Math.abs(tail.firstHead.m42-tail.secondHead.m42)<.01);
-      assert.ok(tail.identical,'The magical trail stays static');
+      assert.equal(tail.firstTail.transform,tail.secondTail.transform);
+      assert.equal(tail.firstTail.image,tail.secondTail.image);
+      assert.notEqual(tail.firstTail.row,tail.secondTail.row);
       await page.evaluate(()=>makePoses(.5));
       if(count===40&&width===915)await page.screenshot({path:resolve(output,'mobile-curves.png')});
       if(count===10&&width===1536)await page.screenshot({path:resolve(output,'projectiles.png')});
       const speed=await page.evaluate(async()=>{
         const {colorMeleeTrail}=await import('/js/rendering/attackAppearance.js');
         const control=renderer.createSpeedTrail();colorMeleeTrail(control,['physicalDamage']);
-        const physical=document.querySelector('#curve-0 .projectile-speed-trail');
+        void renderer.animationProjectile(actors[0],actors[actors.length/2],null,{id:'illustrated',
+          attacknature:['physicalDamage'],effectProjectile:'deadshot-fx',executionTime:2000});
+        const physical=document.querySelector('#illustrated .projectile-speed-trail');
+        const parent=document.querySelector('#curve-0');
         return {ribbon:physical.style.background===control.style.background,
-          filaments:[...physical.children].every((n,i)=>n.style.cssText===control.children[i].style.cssText),
-          parentFilter:getComputedStyle(physical.parentElement).filter,
-          headFilter:getComputedStyle(physical.parentElement.querySelector('.projectile')).filter,
-          headShadow:getComputedStyle(physical.parentElement.querySelector('.projectile')).boxShadow};
+          filaments:physical.children.length===3&&[...physical.children].every((n,i)=>n.style.cssText===control.children[i].style.cssText),
+          parentFilter:getComputedStyle(parent).filter,
+          headFilter:getComputedStyle(parent.querySelector('.projectile')).filter,
+          headShadow:getComputedStyle(parent.querySelector('.projectile')).boxShadow};
       });
       assert.deepEqual(speed,{ribbon:true,filaments:true,parentFilter:'none',headFilter:'none',headShadow:'none'});
       const endpoints=await page.evaluate(async()=>{
@@ -108,7 +116,7 @@ try {
       assert.deepEqual(endpoints.start,[210,190]);
       assert.ok(endpoints.end.every((v,i)=>Math.abs(v-endpoints.expected[i])<.01),'Arc ends at the actual target: '+JSON.stringify(endpoints));
       await page.evaluate(()=>{renderer.clearProjectileEffects(actors);clock.clearCombatClock()});
-      assert.equal(await page.locator('.projectile-speed-trail,.projectile-magic-trail').count(),0,'All tails are removed at cleanup');
+      assert.equal(await page.locator('.projectile-speed-trail,.projectile-magic-trail,.nature-flight,.nature-impact').count(),0,'All tails are removed at cleanup');
       const restarted=await page.evaluate(async()=>{
         let hits=0;const impact=new Promise(done=>clock.setTimeout(()=>done('hit'),350));
         const result=await renderer.animationProjectile(actors[0],actors[actors.length/2],()=>{hits++;return impact},
@@ -119,7 +127,7 @@ try {
       assert.deepEqual(errors,[]);assert.deepEqual(missing,[]);
       reports.push({count,width,...initial,image:undefined});await context.close();
     }
-    console.log(`PASS ${count}: curved endpoints, static magic bitmap, melee speed filaments, no physical blur, pause, fresh/resized/rotated mobile`);
+    console.log(`PASS ${count}: curved endpoints, shared texture poses, illustrated filaments, no physical blur, pause, fresh/resized/rotated mobile`);
   }
   await writeFile(resolve(output,'report.json'),JSON.stringify(reports,null,2));
 } finally {await fixture.close()}

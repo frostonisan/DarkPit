@@ -68,15 +68,14 @@ export function createMagicProjectileTrail(child, natures) {
   return trail;
 }
 
-export function applyEnergyProjectile(parent, child, natures, flightMode) {
+export function applyEnergyProjectile(parent, child, natures, flightMode, useSheet) {
   const tone = attackTone(natures);
   const magical = ['magicalDamage', 'hybridalDamage', 'magicalPiercingDamage', 'hybridalPiercingDamage'].includes(tone.nature)
     || flightMode === 'magical';
   // These attacks own an explicit illustrated projectile, not the default orb.
   if (!magical || ['jarret-fx', 'deadshot-fx', 'profanation-fx'].some(c => child.classList.contains(c))) return false;
-  const color = projectileColor(child, natures);
   parent.classList.add('energy-projectile');
-  child.style.setProperty('--energy-texture', `url("${energyTexture(color)}")`);
+  if (!useSheet) child.style.setProperty('--energy-texture', `url("${energyTexture(projectileColor(child, natures))}")`);
   child.dataset.attackNature = tone.nature;
   return true;
 }

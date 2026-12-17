@@ -8,8 +8,17 @@ const fixture = await createProjectileFixture(output), reports = [];
 try {
   for (const status of ['hit', 'miss', 'dodged']) {
     const { page, context, errors, missing } = await fixture.open({ viewport: { width: 915, height: 412 }, isMobile: true, hasTouch: true });
-    const ids = await page.evaluate(status => Array.from({ length: 12 }, (_, i) =>
-      launchShot({ duration: 1000, status, scheduled: true, nature: i % 2 ? 'magicalDamage' : 'physicalDamage' })), status);
+    const ids = await page.evaluate(status => {
+      window.bursts=[];
+      const ids=Array.from({ length: 12 }, (_, i) =>
+        launchShot({ duration: 1000, status, scheduled: true, nature: i % 2 ? 'magicalDamage' : 'physicalDamage' }));
+      new MutationObserver(records=>{
+        for(const record of records) for(const node of record.addedNodes) {
+          if(node.matches?.('.nature-impact')) bursts.push(node.style.backgroundImage);
+        }
+      }).observe(document.getElementById('game-screen-effects'),{childList:true});
+      return ids;
+    }, status);
     await page.waitForFunction(ids => ids.every(id => readShot(id).x > innerWidth * .2), ids);
     const visible = await page.evaluate(ids => ids.map(id => readShot(id)), ids);
     for (const shot of visible) {
@@ -23,6 +32,10 @@ try {
       return shots.map(({ hits, logicalImpacts, result }) => ({ hits, logicalImpacts, result }));
     });
     for (const shot of outcomes) assert.deepEqual(shot, { hits: 1, logicalImpacts: 1, result: status });
+    const bursts=await page.evaluate(()=>window.bursts);
+    assert.equal(bursts.length,status==='hit'?12:0,'One burst per hit and none on a miss or dodge');
+    if(status==='hit')assert.equal(new Set(bursts).size,2);
+    await page.locator('.nature-impact').first().waitFor({state:'detached',timeout:2000});
     assert.equal(await page.locator('.projectile-parent').count(), 0, 'No completed projectile remains');
     await page.evaluate(() => { launchShot({ duration: 5000 }); renderer.clearProjectileEffects(actors); });
     assert.equal(await page.evaluate(() => shots.at(-1).done), 'removed');

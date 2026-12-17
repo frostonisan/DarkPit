@@ -1,6 +1,6 @@
 import { screenEffectHost, screenEffectRect, ensureGameShell } from '../ui/viewport.js';
 import { applyEnergyProjectile, colorMeleeTrail, attackTone, createMagicProjectileTrail } from './attackAppearance.js';
-import { createProjectileTrail, removeProjectileTrail, updateMagicTrail, updatePhysicalTrail,
+import { createProjectileTrail, createNatureTrail, showNatureImpact, removeProjectileTrail, updateMagicTrail, updatePhysicalTrail,
     scheduleProjectileFrame, cancelProjectileFrames, clearProjectileTrails } from './projectileTrails.js';
 import { flushCombatDisplay } from "./displayBatch.js";
 import { spriteFacesLeft } from './entityFacing.js';
@@ -2332,7 +2332,7 @@ export function disperseMagicalProjectile(projectileParent, projectileChild, dir
 }
 
 function convertMixedProjectileToRemnant(projectileParent, remnantNature = 'physical') {
-    if (!projectileParent?.isConnected || projectileParent.classList.contains('mixed-projectile-remnant')) return;
+    if (projectileParent.classList.contains('mixed-projectile-remnant')) return;
 
     projectileParent.classList.remove('energy-projectile');
     const child = projectileParent.querySelector('.projectile');
@@ -2453,12 +2453,20 @@ if (projectileFilters.length > 0) {
 }
 
 projectileParent.appendChild(projectileChild);
-const energyVisual = applyEnergyProjectile(projectileParent, projectileChild, natures, flightContext?.mode);
+// Illustrated attacks and status-specific effects retain their own artwork.
+const useSheet = !projectileChild.matches('.deadshot-fx,.jarret-fx,.profanation-fx,.heal-fx,.rez-fx,.poison-fx,.brulure-fx');
+projectileChild.classList.toggle('nature-projectile', useSheet);
+const energyVisual = applyEnergyProjectile(projectileParent, projectileChild, natures, flightContext?.mode, useSheet);
 const magicalFlight = energyVisual || ['magical', 'mixed', 'triple'].includes(flightContext?.mode)
     || ['magicalDamage', 'hybridalDamage', 'magicalPiercingDamage', 'hybridalPiercingDamage'].includes(attackTone(natures).nature);
 let trail = null;
 function usePhysicalSpeedTrail(trailNatures = natures) {
     projectileParent.classList.add('physical-projectile');
+    if (useSheet) {
+        removeProjectileTrail(trail);
+        trail = createNatureTrail(projectileChild, trailNatures);
+        return;
+    }
     if (!trail?.visual.classList.contains('projectile-speed-trail')) {
         removeProjectileTrail(trail);
         const visual = createSpeedTrail(null, {
@@ -2470,8 +2478,10 @@ function usePhysicalSpeedTrail(trailNatures = natures) {
     colorMeleeTrail(trail.visual, trailNatures);
 }
 if (magicalFlight && !flightContext?.guidanceLost && !restoredVisual?.curve) {
-    trail = createProjectileTrail(projectileParent, createMagicProjectileTrail(projectileChild, natures));
+    trail = useSheet ? createNatureTrail(projectileChild, natures)
+        : createProjectileTrail(projectileParent, createMagicProjectileTrail(projectileChild, natures));
 } else {
+    if (flightContext?.guidanceLost) convertMixedProjectileToRemnant(projectileParent, flightContext.remnantNature);
     usePhysicalSpeedTrail(flightContext?.guidanceLost
         ? [flightContext.remnantNature === 'piercing' ? 'piercingDamage' : 'physicalDamage'] : natures);
 }
@@ -2541,13 +2551,12 @@ function orientProjectileHead(x, y) {
             paintedX = curve.x + (cachedTargetX - curve.x) * p;
             paintedY = curve.y + (cachedTargetY - curve.y) * p - 4 * curve.height * p * (1 - p);
             const distance = Math.hypot(cachedTargetX - curve.x, cachedTargetY - curve.y) || 1;
-            updatePhysicalTrail(trail, curve, cachedTargetX, cachedTargetY, p, Math.min(p, 112 / distance, 180 / duration));
+            updatePhysicalTrail(trail, curve, cachedTargetX, cachedTargetY, p, duration, distance, elapsedTime);
             orientProjectileHead(trail.ny, -trail.nx);
         } else {
             paintedX = posXCurrent;
             paintedY = posYCurrent;
-            updateMagicTrail(trail, paintedX, paintedY, directionX, directionY,
-                Math.min(96, travelDistance * progress));
+            updateMagicTrail(trail, directionX, directionY, travelDistance * progress, elapsedTime);
             orientProjectileHead(directionX, directionY);
         }
         setProjectileTransform(projectileParent,
@@ -2641,7 +2650,8 @@ function orientProjectileHead(x, y) {
         }
 
         if (flight?.cancelled()) {
-            removeProjectileTrail(trail);
+            if (useSheet) trail.visual.classList.add('head-only');
+            else removeProjectileTrail(trail);
             releaseGeometry();
             projectile.status = 'dispelled';
             unregisterProjectileFollower(targetTrackingKey, projectileFollower);
@@ -2686,7 +2696,8 @@ function orientProjectileHead(x, y) {
         const distanceRestante = Math.sqrt(dx * dx + dy * dy);
 
         if (impactPromise ? scheduledImpactSettled : distanceRestante < 5 || remainingTime <= 0) {
-            removeProjectileTrail(trail);
+            if (useSheet) trail.visual.classList.add('head-only');
+            else removeProjectileTrail(trail);
             posXCurrent = posXEnd;
             posYCurrent = posYEnd;
             setProjectileTransform(projectileParent, `translate3d(${posXEnd}px, ${posYEnd}px, 0)`);
@@ -2758,19 +2769,28 @@ function orientProjectileHead(x, y) {
                 return;
             }
 
-            const impactDiv = document.createElement("div");
-            impactDiv.className = `projectile-impacte ${attackerPrefix}-impacte`.trim();
-            projectileVisualClasses.forEach((cls) => impactDiv.classList.add(cls));
+            if (projectileToken !== projectileCleanupToken || !projectileParent.isConnected) {
+                removeProjectile(impactResult);
+                return;
+            }
+            if (useSheet) {
+                removeProjectileTrail(trail);
+                if (impactResult === 'hit') showNatureImpact(trail, projectileParent);
+            } else {
+                const impactDiv = document.createElement("div");
+                impactDiv.className = `projectile-impacte ${attackerPrefix}-impacte`.trim();
+                projectileVisualClasses.forEach((cls) => impactDiv.classList.add(cls));
 
-            Object.assign(impactDiv.style, {
-                position: "absolute",
-                left: "50%",
-                top: "50%",
-                transform: "translate(-50%, -50%)",
-                visibility: "visible",
-            });
+                Object.assign(impactDiv.style, {
+                    position: "absolute",
+                    left: "50%",
+                    top: "50%",
+                    transform: "translate(-50%, -50%)",
+                    visibility: "visible",
+                });
 
-            projectileParent.appendChild(impactDiv);
+                projectileParent.appendChild(impactDiv);
+            }
 
             removeCombatVisualAfter(projectileParent, 80);
             setTimeout(() => removeProjectile(impactResult), 80);

@@ -107,13 +107,21 @@ try {
         phaseTimer:e._phaseTimer,executionRecoils:e.executionRecoils })),
       spectralBurns:(await import('/js/combat/effects.js')).getActiveEffectStates().filter(state=>state.criticalBurn),
       spectralBars: [...document.querySelectorAll('.spectral-delay')].map(el=>({id:el.id,color:getComputedStyle(el,'::after').backgroundColor})),
-      projectiles:[...document.querySelectorAll('.projectile-parent')].map(el=>({id:el.id,transform:el.style.transform})),
+      projectiles:[...document.querySelectorAll('.projectile-parent')].map(el=>{
+        const sprite=el.querySelector('.nature-flight');
+        return {id:el.id,transform:el.style.transform,row:sprite?.style.backgroundPositionY,
+          direction:sprite?.style.transform,reveal:sprite?.style.getPropertyValue('--tail-scale')};
+      }),
       effects: [...document.querySelectorAll('.effect-vfx')].map(el=>el.id),
       melee: [...document.querySelectorAll('canvas[id^=meleeClone_]')].map(el=>({id:el.id, transform:getComputedStyle(el).transform,opacity:getComputedStyle(el).opacity})),
     };
   });
   const before = await read();
-  assert.equal(before.paused,true); if (mode === 'range') assert.equal(before.projectiles.length,2);
+  assert.equal(before.paused,true);
+  if (mode === 'range') {
+    assert.equal(before.projectiles.length,2);
+    assert.ok(before.projectiles.every(p=>p.row && p.direction && p.reveal));
+  }
   await page.waitForTimeout(2600);
   assert.deepEqual(await read(),before,'live pause freezes deadlines, positions, damage and phases');
   await page.reload();

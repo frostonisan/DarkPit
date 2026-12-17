@@ -1,4 +1,6 @@
 import { readAttackDefinitionsForEntity } from "../combat/attackResolution.js";
+import { getAttackNatureRules, getAttackResolutionFlags } from '../combat/attackNature.js';
+import { flightModeFromFlags, flightRemnantFromFlags } from '../combat/flightRules.js';
 import { attackDetails } from './attackList.js';
 import { entitesNest } from "./entityNest.js";
 import { eventList } from './eventList.js';
@@ -279,12 +281,23 @@ function collectValues(value, sources, seen = new WeakSet()) {
   }
 }
 
+export function projectileSheet(natures) {
+  const { key } = getAttackNatureRules({ attacknature: natures });
+  return `./media/assets/projectiles/nature-${key}.webp`;
+}
+
 export function collectEntityResources(entity, sources = new Set()) {
   collectValues(entity, sources);
   sources.add(resourceKey('./media/sprites/0-dead.png'));
   const attacks = readAttackDefinitionsForEntity(entity, attackDetails);
   for (const attack of attacks) {
     collectValues(attack, sources);
+    const flags = getAttackResolutionFlags(attack);
+    if (flags.isRange && attack.combatFunction !== 'Support') {
+      sources.add(resourceKey(projectileSheet(flags.natures)));
+      const remnant = flightRemnantFromFlags(flightModeFromFlags(flags), flags);
+      if (remnant) sources.add(resourceKey(projectileSheet([remnant === 'piercing' ? 'piercingDamage' : 'physicalDamage'])));
+    }
     if (attack.attackAsset) {
       sources.add(resourceKey(`${attack.attackAsset}-ld.jpg`));
       sources.add(resourceKey(attack.attackAssetHD || `${attack.attackAsset}-hd.jpg`));

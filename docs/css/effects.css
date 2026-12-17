@@ -548,7 +548,7 @@ animation:
 .projectile-parent.hybrid-physical-remnant {
   filter: drop-shadow(0 0 12px rgba(236, 0, 0, .95));
 }
-.projectile-parent.hybrid-physical-remnant > .projectile {
+.projectile-parent.hybrid-physical-remnant > .projectile:not(.nature-projectile) {
   background-color: #b00000 !important;
   box-shadow: 0 0 5px 2px #f00000 !important;
   filter: sepia(1) saturate(8) hue-rotate(320deg) brightness(.78) drop-shadow(0 0 5px #f00000) !important;
@@ -556,7 +556,7 @@ animation:
 .projectile-parent.mixed-piercing-remnant {
   filter: drop-shadow(0 0 12px rgba(255, 218, 36, .95));
 }
-.projectile-parent.mixed-piercing-remnant > .projectile {
+.projectile-parent.mixed-piercing-remnant > .projectile:not(.nature-projectile) {
   background-color: #b99a00 !important;
   box-shadow: 0 0 5px 2px #ffda24 !important;
   filter: sepia(1) saturate(8) hue-rotate(2deg) brightness(.9) drop-shadow(0 0 5px #ffda24) !important;
@@ -776,16 +776,54 @@ filter: drop-shadow(0 0 5px rgba(235, 237, 255, 0.30));}
 }
 .projectile-parent > .projectile { z-index: 1; }
 
-/* Physical speed is carried by sharp filaments, never a blurred projectile. */
+/* One shared 2x sheet per nature. The head stays centred on the flight anchor. */
+.projectile-parent > .projectile.nature-projectile {
+  background: none;
+  box-shadow: none;
+}
+.nature-flight, .nature-flight::before, .nature-impact {
+  position: absolute;
+  background-size: 152px 1072px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.nature-flight {
+  left: calc(50% - 22px);
+  top: calc(50% - 32px);
+  width: 54px;
+  height: 64px;
+  transform-origin: 22px 32px;
+  background-position-x: -98px;
+}
+.nature-flight:not(.head-only)::before {
+  content: "";
+  right: 100%;
+  top: 0;
+  width: 98px;
+  height: 64px;
+  background-image: inherit;
+  background-position-y: inherit;
+  transform-origin: right center;
+  transform: scaleX(var(--tail-scale, 1));
+  clip-path: var(--tail-clip, none);
+}
+.nature-impact {
+  left: -38px;
+  top: -38px;
+  width: 76px;
+  height: 76px;
+}
+
+/* Illustrated physical attacks retain their speed filaments. */
 .projectile-parent.physical-projectile,
 .projectile-parent.physical-projectile > .projectile {
   filter: none !important;
   box-shadow: none !important;
 }
-.projectile-parent.physical-projectile.hybrid-physical-remnant > .projectile {
+.projectile-parent.physical-projectile.hybrid-physical-remnant > .projectile:not(.nature-projectile) {
   filter: sepia(1) saturate(8) hue-rotate(320deg) brightness(.78) !important;
 }
-.projectile-parent.physical-projectile.mixed-piercing-remnant > .projectile {
+.projectile-parent.physical-projectile.mixed-piercing-remnant > .projectile:not(.nature-projectile) {
   filter: sepia(1) saturate(8) hue-rotate(2deg) brightness(.9) !important;
 }
 .projectile-parent.physical-projectile.mysticism-projectile::before { display: none; }

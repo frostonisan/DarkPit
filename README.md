@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.2.1-dev — 17 décembre 2026
+## Version actuelle : 0.100.2.2-dev — 17 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Projectiles des huit natures — 0.100.2.2-dev — 17 décembre 2026
+
+Chaque nature a son projectile animé et son éclat à l’impact. Les traînées
+physiques, transperçantes, cinétiques et inertes suivent une légère courbe.
+Les attaques magiques, hybrides, spectrales et prismatiques gardent leur
+guidage. Les soins, résurrections, poisons, brûlures et tirs illustrés
+conservent leurs effets propres.
+
+Les huit planches WebP de `media/assets/projectiles/` regroupent le vol et
+l’impact. Les tirs de même nature partagent leur image et utilisent l’horloge
+du combat pour retrouver leur pose à la reprise.
 
 ### Classe du décor sur le panorama — 0.100.2.1-dev — 17 décembre 2026
 
