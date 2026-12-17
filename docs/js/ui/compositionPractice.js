@@ -2,6 +2,8 @@
 // storage session before importing any module that can write during initialization.
 import { beginAdminSession } from '../storage/sessionStorage.js';
 import { dummyLimit, trainingSlot } from '../board/composition.js';
+import { formatStatNumber } from '../data/helpers.js';
+import { setDisplayText } from '../rendering/displayBatch.js';
 
 document.addEventListener('beginPractice', async event => {
     try {
@@ -13,13 +15,109 @@ document.addEventListener('beginPractice', async event => {
     }
 }, { once: true });
 
+function showDamageTotals(entities, hud, publishSummary) {
+    // Dans le document jetable de l'essai, ancrer le compteur au-dessus du
+    // sprite calibré, hors du conteneur retourné pour les unités de droite.
+    const style = document.createElement('style');
+    style.textContent = `
+        .practice-damage {
+            position: absolute; z-index: 230; pointer-events: none;
+            left: calc(50% + var(--entity-visual-left));
+            top: calc(var(--entity-foot-y) - var(--sprite-h) - var(--aura-stack-height) - 6px);
+            transform: translate(-50%, -100%);
+            display: flex; align-items: center; gap: 6px; padding: 2px 8px;
+            border: 2px solid #ac8b5a; border-radius: 6px;
+            background: #100e0bfa; color: #ffdf8b;
+            font: bold 32px/1.05 'EB Garamond', serif;
+            font-variant-numeric: tabular-nums; white-space: nowrap;
+        }
+        .practice-damage::before {
+            content: ""; width: 24px; height: 24px;
+            background: url("./media/assets/ui/picto-raw-damage.svg") center/contain no-repeat;
+        }
+        .practice-damage.received { border-color: #b65943; color: #ffb49a; }
+        .practice-damage.received::before { filter: hue-rotate(-36deg); }
+    `;
+    document.head.append(style);
+
+    let summaryFrame = null;
+    function update(entity) {
+        const counter = document.getElementById('practice-damage-' + entity.id);
+        if (!counter) return;
+        const amount = entity.isTrainingDummy
+            ? entity.combatDetails?.damageReceived
+            : hud.getLevelBattleStats(entity).totalDamage;
+        const text = formatStatNumber(amount);
+        if (counter.textContent === text) return;
+        setDisplayText(counter, text);
+        // Les dégâts reçus et infligés sont publiés séparément par le moteur.
+        // Lire le bilan une fois les impacts de cette image résolus.
+        if (amount > 0 && summaryFrame === null) {
+            summaryFrame = requestAnimationFrame(() => {
+                summaryFrame = null;
+                publishSummary();
+            });
+        }
+    }
+
+    function mount(entity) {
+        const host = document.getElementById('Box_Entite_' + entity.id)?.querySelector('.entitesContainer');
+        if (!host || host.querySelector('.practice-damage')) return;
+        const counter = document.createElement('span');
+        counter.id = 'practice-damage-' + entity.id;
+        counter.className = entity.isTrainingDummy ? 'practice-damage received' : 'practice-damage';
+        counter.title = entity.isTrainingDummy ? 'Dégâts reçus' : 'Dégâts infligés';
+        host.append(counter);
+        update(entity);
+    }
+
+    entities.forEach(mount);
+    const controller = new AbortController();
+    const { signal } = controller;
+    window.addEventListener('entitySceneCreated', ({ detail }) => mount(detail.entity), { signal });
+    window.addEventListener('entityCombatStatsChanged', ({ detail }) => {
+        // Un projectile peut signaler une copie de l'attaquant. Le point de
+        // départ des statistiques du niveau appartient à l'entité du plateau.
+        const unit = entities.find(candidate => candidate.id === detail.entity.id);
+        if (unit) update(unit);
+    }, { signal });
+    window.addEventListener('stopPractice', () => {
+        controller.abort();
+        if (summaryFrame !== null) cancelAnimationFrame(summaryFrame);
+    }, { once: true });
+}
+
+// Réserver la place de cinq chiffres dès le départ pour éviter de déplacer les
+// compteurs à chaque impact. Parcourir les rangées du bas vers le haut.
+function separateDamageTotals(counters) {
+    const placed = [];
+    for (const { node, rect } of counters.sort((a, b) => b.rect.top - a.rect.top)) {
+        const x = rect.left + rect.width / 2;
+        const halfWidth = 1.5 * rect.height;
+        let y = rect.top;
+        for (const other of placed) {
+            if (Math.abs(x - other.x) < halfWidth + other.halfWidth) {
+                y = Math.min(y, other.y - 1.12 * rect.height);
+            }
+        }
+        placed.push({ x, y, halfWidth });
+        if (y < rect.top) node.style.translate = `0 ${100 * (y - rect.top) / rect.height}%`;
+    }
+}
+
 // Une seule mesure au lancement, après la projection normale du niveau.
 // Les 78 cases restent jouables mais seules les positions occupées contraignent la caméra.
 function framePractice(viewport) {
     const grid = document.getElementById('hexGrid');
     const scene = grid.closest('.board-global');
-    const bounds = [...grid.querySelectorAll(':scope > .hex.occupied, .sprite-canvas, .hud-ingame')]
-        .map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height);
+    const counters = [];
+    const bounds = [];
+    for (const node of grid.querySelectorAll(':scope > .hex.occupied, .sprite-canvas, .hud-ingame, .practice-damage')) {
+        const rect = node.getBoundingClientRect();
+        if (!rect.width || !rect.height) continue;
+        bounds.push(rect);
+        if (node.classList.contains('practice-damage')) counters.push({ node, rect });
+    }
     if (!bounds.length) return;
     const gridRect = grid.getBoundingClientRect();
     const gridWidth = grid.offsetWidth;
@@ -40,6 +138,7 @@ function framePractice(viewport) {
     const pivot = frame.left + frame.width / 2;
     const center = pivot + zoom * ((units.left + units.right) / 2 - pivot);
     const lift = Math.min(0, height - margin - frame.top - zoom * depth);
+    separateDamageTotals(counters);
     grid.style.scale = String(zoom);
     grid.style.translate = `${(width / 2 - center) * gridWidth / frame.width}px 0px`;
     if (lift) scene.style.translate = `0px ${lift}px`;
@@ -96,12 +195,12 @@ async function startPractice({ army, draft, targets }) {
     board.setupBoard(entites.length);
     // Dans cette vue sans interaction, cadrer le plateau dès la première image.
     display.resetParallaxView({ force: true });
-    framePractice(viewport);
-    document.addEventListener('entityTurnCompleted', () => {
+    showDamageTotals(entites, hud, () => {
         const damage = army.reduce((sum, unit) => sum + hud.getLevelBattleStats(unit).totalDamage, 0);
         const received = dummies.map(unit => unit.combatDetails?.damageReceived || 0);
         window.frameElement?.dispatchEvent(new CustomEvent('practiceDamage', { detail: { damage, received } }));
     });
+    framePractice(viewport);
     window.addEventListener('stopPractice', () => game.StopGame(), { once: true });
     game.startGame();
 }
