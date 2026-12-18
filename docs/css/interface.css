@@ -1005,7 +1005,12 @@ p{margin : 3px;}
 }
 
 .launch-combat-button{  bottom: 3%;  left: 45%;}
-#game-shell:has(.menu-player-icons) .launch-combat-button {
+/* Scope menu checks to their actual hosts so effect insertions and HUD
+   changes do not require searches through all the board descendants. */
+#game-shell:has(
+  > :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons,
+  > :where(#composition-menu) > :where(.player-bar) > .menu-player-icons
+) .launch-combat-button {
   bottom: calc(var(--player-menu-height) + 12px);
 }
 
@@ -1766,7 +1771,7 @@ background-repeat: no-repeat;
 
 .battle-satchel-title { text-align: right; font-size: 13px; margin: 0 6px 6px; }
 
-.Game-UI:has(.menu-player-icons) > .battle-satchel--combat { bottom: var(--player-menu-height); }
+.Game-UI:has(> :where(.player-bar) > .menu-player-icons) > .battle-satchel--combat { bottom: var(--player-menu-height); }
 .battle-satchel--combat .battle-satchel-title { display: none; }
 
 .battle-satchel-body { display: flex; align-items: flex-start; }
@@ -1820,7 +1825,7 @@ background-repeat: no-repeat;
 
 .battle-satchel-slot .battle-satchel-item.using { opacity: .4; }
 
-body:has(.battle-satchel--combat) .combat-attack-control-panel { max-width: calc(var(--game-width) - min(calc(var(--game-width) * .64), 920px) - 48px); }
+body :where(#game-shell):has(> :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > .battle-satchel--combat) > .combat-attack-control-panel { max-width: calc(var(--game-width) - min(calc(var(--game-width) * .64), 920px) - 48px); }
 
 .battle-satchel-empty { color: #96968e; font-size: 15px; pointer-events: none; }
 
@@ -2788,10 +2793,10 @@ width: 100%;
 }
 
 #game-container:has(> .entitylootContainer) > .Game-UI,
-#game-shell:has(.entitylootContainer) > .master-menu > .settings-icon { display: none; }
+#game-shell:has(> :where(#game-windows) > :where(#game-container) > .entitylootContainer) > .master-menu > .settings-icon { display: none; }
 
-#game-windows:has(.entitylootContainer) { --map-height: 100%; }
-#game-windows:has(.entitylootContainer) > .LevelButton { visibility: hidden; }
+#game-windows:has(> :where(#game-container) > .entitylootContainer) { --map-height: 100%; }
+#game-windows:has(> :where(#game-container) > .entitylootContainer) > .LevelButton { visibility: hidden; }
 
 .entitylootContainer .entity-loot-colomne > .entity-loot { flex-basis: auto; height: auto; padding-bottom: 14px; }
 
@@ -3078,7 +3083,7 @@ position: fixed;
 .Game-UI:has(.essenceur-interface) .essenceur-icon,
 .Game-UI:has(.army-codex-list, .codex-entity-scan) .army-codex-icon,
 #composition-menu .composition-icon,
-#game-shell:has(#battle-book-window) .battle-book-icon {
+#game-shell:has(> :where(.Game-helper) > #battle-book-window) .battle-book-icon {
   color: #ffd47d;
   background: linear-gradient(to top, transparent 8%, #ad6d1d32 90%, #ffc46460);
   box-shadow: inset 0 3px #ffc55c;
@@ -3134,7 +3139,10 @@ position: fixed;
 .player-bar:has(> .menu-player-icons) .scoring.long-xp { font-size: 14px; }
 .player-bar:has(> .menu-player-icons) .scoring-ui button { pointer-events: auto; }
 
-#game-shell:has(.menu-player-icons) .settings-icon {
+#game-shell:has(
+  > :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons,
+  > :where(#composition-menu) > :where(.player-bar) > .menu-player-icons
+) .settings-icon {
   inset: auto 12px 0 auto;
   height: var(--player-menu-height);
   width: 82px;
@@ -3142,12 +3150,18 @@ position: fixed;
   background-size: 23px; opacity: 1;
   filter: brightness(0) invert(89%) sepia(22%) saturate(432%) hue-rotate(354deg);
 }
-#game-shell:has(.menu-player-icons) .settings-icon:is(:hover, :focus-visible) {
+#game-shell:has(
+  > :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons,
+  > :where(#composition-menu) > :where(.player-bar) > .menu-player-icons
+) .settings-icon:is(:hover, :focus-visible) {
   transform: none;
   filter: brightness(0) invert(81%) sepia(33%) saturate(862%) hue-rotate(344deg);
 }
-#game-shell:has(#composition-menu) > .master-menu { z-index: 2147483646; }
-#game-shell:has(.menu-player-icons):not(:has(.entitylootContainer)) > #game-version {
+#game-shell:has(> #composition-menu) > .master-menu { z-index: 2147483646; }
+#game-shell:has(
+  > :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons,
+  > :where(#composition-menu) > :where(.player-bar) > .menu-player-icons
+):not(:has(> :where(#game-windows) > :where(#game-container) > .entitylootContainer)) > #game-version {
   bottom: calc(var(--player-menu-height) + 6px); left: 24px; font-size: 10px; opacity: .8;
 }
 
@@ -5760,17 +5774,17 @@ span.hyperco, .attack-essence-equipped-name.hyperco, .essence-linked-helper-name
 .admin-commands{position: absolute;
   bottom: 0;z-index: 99999;display: flex;}
 
-#game-windows:has(.menu-player-icons):not(:has(.entitylootContainer)) > .admin-commands {
+#game-windows:has(> :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons):not(:has(> :where(#game-container) > .entitylootContainer)) > .admin-commands {
   z-index: 10000000;
   height: var(--player-menu-height);
   align-items: center;
 }
 .admin-commands > .admin-toggle-button { display: grid; place-items: center; color: #d7be84; }
-#game-windows:has(.menu-player-icons) .admin-commands > .GameidDisplay {
+#game-windows:has(> :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons) .admin-commands > .GameidDisplay {
   position: fixed;
   top: 12px;
 }
-#game-windows:has(.menu-player-icons) .admin-commands > .admin-buttons {
+#game-windows:has(> :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons) .admin-commands > .admin-buttons {
   position: absolute;
   bottom: 100%;
   width: var(--game-width);

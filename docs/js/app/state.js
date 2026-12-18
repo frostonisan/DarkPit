@@ -372,7 +372,7 @@ let GameLost = false;
 
 // Select the HUD once per battle. The grid (including the attribute) is
 // restored with the paused scene, so casualties never switch styles mid-fight.
-const DENSE_HUD_MIN = 64;
+const DENSE_HUD_MIN = 40;
 
 export function startGame() {
     try {

@@ -206,6 +206,43 @@ const meleePostRecoveryOpacityLocks = new WeakMap();
 let meleeAnimationSequence = 0;
 let projectileCleanupToken = 0;
 const meleeTrailPool = [];
+// Detached canvases only. At most 12 RGBA buffers and 2 MiB of raw pixels.
+// Match the exact dimensions, never shrink a sprite or reuse its previous pose.
+const meleeClonePool = [];
+const MAX_CLONE_PIXELS = 512 * 1024;
+let spareClonePixels = 0;
+
+function acquireMeleeClone(source) {
+    const index = meleeClonePool.findIndex(node => node.width === source.width && node.height === source.height);
+    if (index >= 0) {
+        const [node] = meleeClonePool.splice(index, 1);
+        spareClonePixels -= node.width * node.height;
+        return node;
+    }
+    const node = document.createElement('canvas');
+    node.width = source.width;
+    node.height = source.height;
+    return node;
+}
+
+function releaseMeleeClone(node, reusable) {
+    if (!node) return;
+    const attached = node.isConnected;
+    node.remove();
+    const pixels = node.width * node.height;
+    if (!reusable || !attached || meleeClonePool.length >= 12 || spareClonePixels + pixels > MAX_CLONE_PIXELS) return;
+    node.removeAttribute('id');
+    node.removeAttribute('class');
+    node.removeAttribute('style');
+    node.removeAttribute('data-combat-visual-key');
+    meleeClonePool.push(node);
+    spareClonePixels += pixels;
+}
+
+function clearMeleeClonePool() {
+    meleeClonePool.length = 0;
+    spareClonePixels = 0;
+}
 const MELEE_ORIGINAL_RECOVERY_DURATION = 750;
 
 // Courbes position/temps dérivées de vitesses continues. La deuxième colonne
@@ -459,6 +496,24 @@ function playMeleeImpactFx(parent, targetElement, x, y, unitX, unitY, duration, 
   return layer;
 }
 
+// One combat-clock callback for live attacks. The data-dead observers still
+// handle immediate changes. This also covers a replaced sprite or a JS death.
+let meleeDeathFrame = null;
+function pollMeleeDeaths() {
+    meleeDeathFrame = null;
+    for (const controllers of activeMeleeAnimations.values()) {
+        for (const controller of controllers) controller.checkDeath();
+    }
+    if (activeMeleeAnimations.size && meleeDeathFrame === null) {
+        meleeDeathFrame = requestAnimationFrame(pollMeleeDeaths);
+    }
+}
+
+function stopMeleeDeathFrame() {
+    if (meleeDeathFrame !== null) cancelAnimationFrame(meleeDeathFrame);
+    meleeDeathFrame = null;
+}
+
 function registerActiveMeleeAnimation(attackerId, controller) {
   const key = String(attackerId);
   let controllers = activeMeleeAnimations.get(key);
@@ -467,6 +522,7 @@ function registerActiveMeleeAnimation(attackerId, controller) {
     activeMeleeAnimations.set(key, controllers);
   }
   controllers.add(controller);
+  if (meleeDeathFrame === null) meleeDeathFrame = requestAnimationFrame(pollMeleeDeaths);
 }
 
 function unregisterActiveMeleeAnimation(attackerId, controller) {
@@ -476,6 +532,7 @@ function unregisterActiveMeleeAnimation(attackerId, controller) {
 
   controllers.delete(controller);
   if (controllers.size === 0) activeMeleeAnimations.delete(key);
+  if (!activeMeleeAnimations.size) stopMeleeDeathFrame();
 }
 
 function cancelActiveMeleeAnimations(attackerId) {
@@ -2197,12 +2254,22 @@ function refreshProjectileFollowers(record) {
     // A movement publishes one position sample to all followers of this target.
     // Each follower still samples its own combat clock and flight state.
     const positionStamp = performance.now();
+    // Melee follows the moving canvas, not the projectile's entity box. Share
+    // only within this notification and remeasure if the canvas is replaced.
+    let sampledCanvas, sampledRect;
+    function meleeRect(canvas) {
+        if (sampledCanvas !== canvas) {
+            sampledCanvas = canvas;
+            sampledRect = screenEffectRect(canvas.getBoundingClientRect());
+        }
+        return sampledRect;
+    }
     for (const follower of record.followers) {
-        follower.refreshTargetPosition(clockNow(), positionStamp);
+        follower.refreshTargetPosition(clockNow(), positionStamp, meleeRect);
     }
 }
 
-function registerProjectileFollower(key, targetId, follower) {
+function registerProjectileFollower(key, targetId, follower, refresh = true) {
     let record = projectileTargetFollowers.get(key);
     if (!record) {
         record = { key, targetId, followers: new Set() };
@@ -2210,7 +2277,7 @@ function registerProjectileFollower(key, targetId, follower) {
     }
 
     record.followers.add(follower);
-    follower.refreshTargetPosition(clockNow());
+    if (refresh) follower.refreshTargetPosition(clockNow());
 }
 
 function unregisterProjectileFollower(key, follower) {
@@ -2881,6 +2948,8 @@ export function clearProjectileEffects(entityList = []) {
         .flatMap(controllers => [...controllers])
         .forEach(controller => controller?.cancel?.());
     activeMeleeAnimations.clear();
+    stopMeleeDeathFrame();
+    clearMeleeClonePool();
     meleeOriginalVisibilityLocks.clear();
     [...meleeOriginalRecoveryAnimations.keys()]
         .forEach(key => cancelMeleeOriginalRecovery(key, true));
@@ -3084,10 +3153,6 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
     const previousSpriteOpacity = saved?.previousSpriteOpacity ?? (originalRecoveryWasActive
         ? "1"
         : sprite.style.opacity);
-    let visibleSpriteOpacity = saved?.visibleSpriteOpacity ?? (originalRecoveryWasActive
-        ? 1
-        : (Number.parseFloat(getComputedStyle(sprite).opacity) || 1));
-
     sprite.style.willChange = "transform, opacity";
 
     const isSideB = spriteFacesLeft(sprite);
@@ -3114,9 +3179,9 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
         pointerEvents: "none",
     });
 
-    const attackerCanvas = document.querySelector(`#spriteCanvas_${attacker.id}`);
+    const attackerCanvas = document.getElementById(`spriteCanvas_${attacker.id}`);
     const getCurrentMeleeTargetCanvas = () =>
-        document.querySelector(`#spriteCanvas_${target.id}`);
+        document.getElementById(`spriteCanvas_${target.id}`);
     const targetCanvas = getCurrentMeleeTargetCanvas();
 
     if (!attackerCanvas || !targetCanvas) {
@@ -3130,6 +3195,10 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
         return;
     }
 
+    // Read the neutral pose after removing idle, before inserting any effect.
+    let visibleSpriteOpacity = saved?.visibleSpriteOpacity ?? (originalRecoveryWasActive
+        ? 1
+        : (Number.parseFloat(getComputedStyle(sprite).opacity) || 1));
     const attackerRect = saved?.attackerRect ?? screenEffectRect(attackerCanvas.getBoundingClientRect());
     const initialTargetRect = saved?.initialTargetRect ?? screenEffectRect(targetCanvas.getBoundingClientRect());
     const startX = attackerRect.left + attackerRect.width / 2;
@@ -3171,10 +3240,14 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
     if (!isCloseRangeCharge) {
         const meleeAnimationId = ++meleeAnimationSequence;
         const neutralCloneSource = getNeutralMeleeCloneSource(attackerCanvas);
-        clone = saved?.cloneId && document.getElementById(saved.cloneId) || document.createElement("canvas");
-        clone.getAnimations().forEach(a => a.cancel());
-        clone.width = attackerCanvas.width;
-        clone.height = attackerCanvas.height;
+        clone = saved?.cloneId && document.getElementById(saved.cloneId);
+        if (clone) {
+            clone.getAnimations().forEach(a => a.cancel());
+            clone.width = attackerCanvas.width;
+            clone.height = attackerCanvas.height;
+        } else {
+            clone = acquireMeleeClone(attackerCanvas);
+        }
         clone.id = saved?.cloneId || `meleeClone_${attacker.id}_${target.id}_${meleeAnimationId}`;
 
         if (isAmbidextry) {
@@ -3201,18 +3274,21 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
             imageRendering: getComputedStyle(attackerCanvas).imageRendering || "auto",
         });
 
-        fxContainer.appendChild(clone);
-
+        // Draw off the board so initializing the 2D context cannot force
+        // layout of a newly inserted canvas in the middle of a volley.
         try {
             const ctx = clone.getContext("2d");
             ctx.clearRect(0, 0, clone.width, clone.height);
 
             if (isSideB) {
                 ctx.save();
-                ctx.translate(clone.width, 0);
-                ctx.scale(-1, 1);
-                ctx.drawImage(neutralCloneSource, 0, 0, clone.width, clone.height);
-                ctx.restore();
+                try {
+                    ctx.translate(clone.width, 0);
+                    ctx.scale(-1, 1);
+                    ctx.drawImage(neutralCloneSource, 0, 0, clone.width, clone.height);
+                } finally {
+                    ctx.restore();
+                }
             } else {
                 ctx.drawImage(neutralCloneSource, 0, 0, clone.width, clone.height);
             }
@@ -3222,6 +3298,7 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
 
         // Apparition instantanée : le clone passe de 0 à 1 sans fondu.
         clone.style.opacity = "1";
+        fxContainer.appendChild(clone);
 
         trail = saved?.trailId && document.getElementById(saved.trailId) || acquireMeleeTrail(fxContainer);
         trail.id ||= `meleeTrail_${clone.id}`;
@@ -3256,8 +3333,8 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
             height: `${trailHeight}px`,
         });
     }
-    let deltaX = 0;
-    let deltaY = 0;
+    let deltaX = initialDeltaX;
+    let deltaY = initialDeltaY;
     let chargeAnimation = null;
     let cloneAnimation = null;
     let cloneFadeAnimation = null;
@@ -3269,7 +3346,6 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
     let cloneAnimationEndAt = 0;
     let originalVisibilityToken = null;
     let deathObserver = null;
-    let deathWatchFrame = 0;
     let deathAbortInProgress = false;
     let cleaned = false;
     let trajectoryActive = true;
@@ -3437,10 +3513,6 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
         unregisterProjectileFollower(targetTrackingKey, meleeFollower);
         deathObserver?.disconnect();
         deathObserver = null;
-        if (deathWatchFrame && typeof cancelAnimationFrame === "function") {
-            cancelAnimationFrame(deathWatchFrame);
-            deathWatchFrame = 0;
-        }
 
         const dead = attackerIsDead();
         let originalStillHidden = hasMeleeOriginalVisibilityLock(attackerTrackingId);
@@ -3497,7 +3569,9 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
             }
         }
 
-        clone?.remove();
+        // A death animation can still own the canvas asynchronously.
+        releaseMeleeClone(clone, !saved && !dead && !deathAbortInProgress);
+        clone = null;
         releaseMeleeTrail(trail, true);
 
         if (dead) {
@@ -3557,6 +3631,9 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
                 initialTargetRect: { left: initialTargetRect.left, top: initialTargetRect.top, width: initialTargetRect.width, height: initialTargetRect.height } } }),
         cancel: () => cleanup(!attackerIsDead()),
         abortOnDeath: abortMeleeCloneOnDeath,
+        checkDeath() {
+            if (!cleaned && !deathAbortInProgress && attackerIsDead()) abortMeleeCloneOnDeath();
+        },
         resolveImpact(didHit) {
             if (cleaned) {
                 settleImpactStart(false);
@@ -3625,11 +3702,12 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
 
     const meleeFollower = {
         getTargetElement: getCurrentMeleeTargetCanvas,
-        refreshTargetPosition(timestamp = clockNow()) {
+        refreshTargetPosition(timestamp = clockNow(), _stamp, sample) {
             const currentTargetCanvas = getCurrentMeleeTargetCanvas();
             if (!currentTargetCanvas) return false;
 
-            const currentTargetRect = screenEffectRect(currentTargetCanvas.getBoundingClientRect());
+            const currentTargetRect = sample ? sample(currentTargetCanvas)
+                : screenEffectRect(currentTargetCanvas.getBoundingClientRect());
             const nextDeltaX = (
                 currentTargetRect.left + currentTargetRect.width / 2 - startX
             );
@@ -3724,8 +3802,9 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
         }
     };
 
-    meleeFollower.refreshTargetPosition();
-    registerProjectileFollower(targetTrackingKey, target.id, meleeFollower);
+    // The fresh launch already measured the target. A resumed flight has a
+    // historical destination, so sample its current position before replay.
+    registerProjectileFollower(targetTrackingKey, target.id, meleeFollower, Boolean(saved));
 
     if (attackerIsDead()) {
         abortMeleeCloneOnDeath();
@@ -4115,17 +4194,6 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
         });
     }
 
-    if (typeof requestAnimationFrame === "function") {
-        const watchAttackerDeath = () => {
-            if (cleaned || deathAbortInProgress) return;
-            if (attackerIsDead()) {
-                abortMeleeCloneOnDeath();
-                return;
-            }
-            deathWatchFrame = requestAnimationFrame(watchAttackerDeath);
-        };
-        deathWatchFrame = requestAnimationFrame(watchAttackerDeath);
-    }
     while (replayQueue.length) {
         replayQueue.sort((a, b) => a.at - b.at);
         const next = replayQueue.shift(); replayTime = next.at; next.callback();
@@ -4665,6 +4733,8 @@ registerCombatState('melee', () => ({
         duration: r.duration, previousTransition: r.previousTransition, previousTransitionPriority: r.previousTransitionPriority })),
 }), (saved, { entities }) => {
     activeMeleeAnimations.clear(); meleeOriginalRecoveryAnimations.clear();
+    stopMeleeDeathFrame();
+    clearMeleeClonePool();
     for (const entry of saved.active) {
         const attacker = entities.find(e => e.id === entry.attacker), target = entities.find(e => e.id === entry.target);
         if (attacker && target) animationMelee(attacker, target, entry.isAmbidextry, { ...entry.options, resume: entry.resume });

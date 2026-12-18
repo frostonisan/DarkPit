@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.103.0-dev — 18 décembre 2026
+## Version actuelle : 0.103.1-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Charges de mêlée et affichage du combat — 0.103.1-dev — 18 décembre 2026
+
+Chaque charge mesure sa destination au départ. Les attaquants qui suivent une
+même cible partagent sa position à chaque déplacement. Les clones sont dessinés
+avant leur insertion sur le plateau et les canevas de même taille peuvent être
+réutilisés. Les charges partagent la surveillance des morts.
+À partir de 40 combattants, les icônes de rôle conservent leur pose finale
+sans maintenir une animation active. Les styles des menus ciblent leurs
+emplacements dans l’interface.
 
 ### Ratios des attaques — 0.103.0-dev — 18 décembre 2026
 
