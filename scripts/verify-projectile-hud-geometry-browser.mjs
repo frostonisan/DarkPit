@@ -118,6 +118,35 @@ try {
         check(advanced.left === natives[2]().left && advanced.left !== animated.left, 'Moving origins stay live');
         motion.cancel();
         geometry.invalidateProjectileGeometry();
+        // A live volley can name pending actors. Keep the first shot cheap,
+        // share a single animation lookup, and still follow a paused ancestor.
+        geometry.readProjectileTargetRect(targets[0], 9);
+        geometry.invalidateProjectileGeometry();
+        const seeking = box.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(60px)' }], 1000);
+        seeking.pause(); seeking.currentTime = 200;
+        const pending = new Set(targets.slice(1, 9));
+        const original = document.getAnimations;
+        let visits = 0, samples = 0;
+        const forecast = () => { visits++; return pending; };
+        document.getAnimations = function () { samples++; return original.call(this); };
+        const before = reads;
+        try {
+          origin(targets[0], forecast);
+          check(!visits && reads === before + 1, 'No lookahead for a single launch');
+          origin(targets[1], forecast);
+          check(visits === 1 && samples === 1 && reads === before + 9, 'Only the announced group is measured');
+          seeking.currentTime = 700;
+          check(origin(shooter, forecast).left === natives[2]().left, 'A paused ancestor remains live after bulk sampling');
+          const prior = reads;
+          origin(targets[8], forecast);
+          check(reads === prior, 'A stationary origin reuses the volley read');
+          check(origin(targets[9], forecast).left === natives[9]().left && reads === prior + 1,
+            'An unannounced extra shot still takes an immediate native measurement');
+        } finally {
+          delete document.getAnimations;
+          seeking.cancel();
+          geometry.invalidateProjectileGeometry();
+        }
       }
       let stamp = 100;
       const read = () => geometry.readProjectileTargetRect(targets[0], ++stamp);

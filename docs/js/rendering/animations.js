@@ -15,6 +15,7 @@ import {
 import { playCachedGif, cachedResourceUrl, projectileSheetUrl } from "../data/loaderList.js";
 import { getSafe } from '../entities/statAccess.js';
 import { getBattleEntityDomPrefix, getBattleEntityElement } from '../entities/identity.js';
+import { entites } from '../entities/battleRoster.js';
 import { getAttackResolutionFlags } from '../combat/attackNature.js';
 import { buildStatGraphHelper } from "../data/helpers.js";
 
@@ -1906,7 +1907,6 @@ export function animatePreparation(entity, attack, forcedDuration = null) {
   }
 
   const previousTransform = saved?.previousTransform ?? sprite.style.transform;
-  const previousWillChange = saved?.previousWillChange ?? sprite.style.willChange;
 
   removeIddle(sprite);
 
@@ -1919,8 +1919,9 @@ export function animatePreparation(entity, attack, forcedDuration = null) {
   let cleanupPlanned = false;
   let stopped = false;
 
-  const state = entity._preparationVisual = saved || { previousTransform, previousWillChange };
-  sprite.style.willChange = "transform";
+  // The sprite canvas already has its own layer. Do not force a second
+  // layer on its clipped wrapper for every character preparing a shot.
+  const state = entity._preparationVisual = saved || { previousTransform };
   if (saved?.final) animateFinalPhase(castImg, saved.final);
 
   function stopPreparationAnimation() {
@@ -1933,7 +1934,6 @@ export function animatePreparation(entity, attack, forcedDuration = null) {
     }
 
     sprite.style.transform = previousTransform || "";
-    sprite.style.willChange = previousWillChange || "";
 
     addIddle(sprite);
 
@@ -2101,11 +2101,10 @@ export function animateRecuperation(entity, attack) {
     const entityTrackingId = String(entity.id);
     const previousTransform = saved?.previousTransform ?? sprite.style.transform;
     const previousScale = saved?.previousScale ?? sprite.style.scale;
-    const previousWillChange = saved?.previousWillChange ?? sprite.style.willChange;
 
     const startTime = saved?.startTime ?? clockNow();
     const duration = saved?.duration ?? entity.recoveryTime;
-    entity._recoveryVisual = { startTime, duration, previousTransform, previousScale, previousWillChange };
+    entity._recoveryVisual = { startTime, duration, previousTransform, previousScale };
     const frameRate = 1000 / 30;
 
     const maxVerticalMove = 3;
@@ -2123,7 +2122,6 @@ export function animateRecuperation(entity, attack) {
 
     // La récupération ne gère JAMAIS l'opacité du sprite.
     // Le CAC / la charge restent seuls propriétaires de cette propriété.
-    sprite.style.willChange = "transform, scale";
 
     setTimeout(() => {
         if (recoveryGif && recoveryGif.parentNode) {
@@ -2138,7 +2136,6 @@ export function animateRecuperation(entity, attack) {
 
         sprite.style.transform = previousTransform || "";
         sprite.style.scale = previousScale || "";
-        sprite.style.willChange = previousWillChange || "";
 
         recoveryGif.style.opacity = "0";
 
@@ -2349,6 +2346,29 @@ function convertMixedProjectileToRemnant(projectileParent, remnantNature = 'phys
     );
 }
 
+// A hint for the second simultaneous launch only. Use pending preparations
+// and their selected targets, without sampling a flight or running targeting.
+// Later launches, extra hits and retargeted shots still read their own anchors.
+function volleyAnchors() {
+    const nodes = new Set(), targets = new Set();
+    for (const actor of entites) {
+        const action = actor._combatAction;
+        if (action?.stage !== 'preparation') continue;
+        const source = getBattleEntityElement(actor);
+        if (source) nodes.add(source);
+        if (action.target?.entity != null) targets.add(String(action.target.entity));
+    }
+    if (targets.size) for (const actor of entites) {
+        if (!targets.has(String(actor.id))) continue;
+        const target = getBattleEntityElement(actor);
+        if (!target) continue;
+        nodes.add(target);
+        const cell = target.closest('.hex');
+        if (cell) nodes.add(cell);
+    }
+    return nodes;
+}
+
 export async function animationProjectile(attackerObj, targetObj, onHit, projectileData = null) {
     const attackerPrefix = getBattleEntityDomPrefix(attackerObj);
 
@@ -2502,7 +2522,8 @@ function orientProjectileHead(x, y) {
     setDecorativeStyle(projectileChild, 'transform', `matrix(${x}, ${y}, ${-y}, ${x}, 0, 0)`);
 }
 
-    const startRect = screenEffectRect(readProjectileOriginRect(source));
+    const startRect = screenEffectRect(readProjectileOriginRect(source,
+        attackerObj._combatAction ? volleyAnchors : null));
 
     const posXStart = startRect.left + startRect.width / 2;
     const posYStart = startRect.top + startRect.height / 2;

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.102.1.1-dev — 18 décembre 2026
+## Version actuelle : 0.102.2-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Calques du plateau et salves — 0.102.2-dev — 18 décembre 2026
+
+En combat, les sprites ne réservent plus un calque pendant toute la préparation
+et la récupération. Les barres d’attaque sont masquées à la fin de leur fondu.
+Les tirs simultanés partagent les lectures de position et réutilisent les
+éléments des traînées terminées. Les compteurs de vie sont actualisés ensemble.
+Les styles du jour et de l’XP ciblent directement leurs éléments pour limiter
+les recalculs lors de l’apparition des tirs et des impacts.
 
 ### Barre de navigation basse — 0.102.1.1-dev — 18 décembre 2026
 

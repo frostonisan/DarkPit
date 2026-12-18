@@ -101,6 +101,18 @@ try {
     await activate(page.locator('.starter-select-button:not([hidden])'));
     await page.locator('.entitylootContainer').waitFor({ state: 'detached' });
     const menu = page.locator('.menu-player-icons');
+    const counters = await menu.evaluate(nav => {
+      const bar = nav.closest('.player-bar');
+      const labels = [...bar.querySelectorAll('.day-stack > div')];
+      const images = [...bar.querySelectorAll('.scoring-experience > img')];
+      return {
+        sizes: labels.map(label => getComputedStyle(label).fontSize),
+        fitted: images.map(image => image.offsetWidth === image.parentElement.clientWidth &&
+          image.offsetHeight === image.parentElement.clientHeight && image.offsetWidth > 0)
+      };
+    });
+    assert.deepEqual(counters, { sizes: ['21px', '21px'], fitted: [true, true] },
+      'Both day labels and both XP layers keep their menu dimensions after the starter selection');
     const shortcuts = menu.locator(':scope > button');
     const positions = () => menu.evaluate(bar => [bar, ...bar.querySelectorAll('button, img, svg'),
       document.querySelector('.day-counter'), document.querySelector('.scoring-ui'), document.querySelector('.settings-icon')].map(node => {

@@ -1,6 +1,10 @@
 import { requestAnimationFrame, cancelAnimationFrame, registerCombatState, clockNow, removeCombatVisualAfter } from '../combat/clock.js';
 
 const trails = new Set();
+// Reuse only the inert sheet element, never a flight, callback, or impact.
+// One large volley at most. Clearing the scene releases even detached nodes.
+const sparePoses = [];
+const MAX_SPARE_POSES = 80;
 let pending = new Set(), frame = null;
 
 // Heads and their attached trails share one RAF callback for the projectile
@@ -23,13 +27,20 @@ export function createProjectileTrail(node, visual) {
 }
 
 export function removeProjectileTrail(trail) {
-  if (trail && trails.delete(trail)) trail.visual.remove();
+  if (!trail || !trails.delete(trail)) return;
+  const visual = trail.visual;
+  visual.remove();
+  if (trail.sheet && trail.node.isConnected && sparePoses.length < MAX_SPARE_POSES) {
+    visual.removeAttribute('style');
+    visual.removeAttribute('data-combat-visual-key');
+    sparePoses.push(visual);
+  }
 }
 
 // Twelve 304 x 128 poses followed by eight 152 x 152 impacts, all at 2x.
 // The level loader owns the shared image. A flight owns just its current pose.
 export function createNatureTrail(child, sheetUrl) {
-  const visual = document.createElement('div');
+  const visual = sparePoses.pop() || document.createElement('div');
   visual.className = 'nature-flight';
   visual.setAttribute('aria-hidden', 'true');
   const trail = createProjectileTrail(child, visual);
@@ -114,6 +125,7 @@ export function flushProjectileTrails() {
 }
 
 export function clearProjectileTrails() {
+  sparePoses.length = 0;
   for (const trail of trails) trail.visual.remove();
   trails.clear();
 }

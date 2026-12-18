@@ -1,4 +1,4 @@
-import { setDisplayStyle, setDisplayText } from "./displayBatch.js";
+import { setDisplayStyle, setDisplayText, setDOMText } from "./displayBatch.js";
 import { createArmorCounter, createExtraLifeCounter, createFadedLifeCounter } from './resourceCounters.js';
 // Presentation of resolved vital outcomes; never changes HP, armor, scores or persistence.
 import { PopUpDamages, updateTotalHealCounter } from "./hud.js";
@@ -444,75 +444,37 @@ if (percentage <= 30) {
 // Compteurs des vies supplementaires et auras associees.
 export function updateBonusLifeCounters(entite) {
   if (!entite?.id) return;
-  ensureExtraLifeCounter(entite);
-  ensureFadedLifeCounter(entite);
+  const wrap = getLifeCounterContainer(entite);
+  if (wrap) {
+    ensureExtraLifeCounter(entite, wrap);
+    ensureFadedLifeCounter(entite, wrap);
+  }
+  const { fadedLife, eternalLife, extraLife } = entite.stats || {};
+  const faded = Math.max(0, Number(typeof fadedLife === 'object' ? fadedLife?.current : fadedLife) || 0);
+  const eternalMax = Number(eternalLife?.max) || 0;
+  const extra = typeof extraLife === 'number' ? extraLife : Number(extraLife?.current) || 0;
+  const extraMax = Number(extraLife?.max) || 0;
+  const showExtra = extra > 0 || extraMax > 0;
 
-  const id = entite.id;
-
-  // ---- fadedLife (nombre, legacy objet toléré) ----
-  const rawF = entite?.stats?.fadedLife;
-  const faded = Math.max(
-    0,
-    Number(typeof rawF === "object" ? (rawF?.current ?? 0) : (rawF ?? 0)) || 0
-  );
-
-  const fadedContainers = document.querySelectorAll(`.fadedLife-counter[data-entity-id="${id}"]`);
-  const fadedValues     = document.querySelectorAll(`.fadedLife-value[data-entity-id="${id}"]`);
-
-  fadedContainers.forEach(node => {
-    node.style.display = faded > 0 ? "" : "none";
-  });
-  fadedValues.forEach(node => {
-    node.textContent = faded > 0 ? `: ${faded}` : "";
-  });
-
-// ---- eternalLife (objet {current,max}) ----
-const et = entite?.stats?.eternalLife;
-const etCurrent = et && typeof et === "object" ? (Number(et.current ?? 0) || 0) : 0;
-const etMax     = et && typeof et === "object" ? (Number(et.max ?? 0) || 0) : 0;
-
-const showEternal = etMax > 0;
-
-const eternalContainers = document.querySelectorAll(`.eternalLife-counter[data-entity-id="${id}"]`);
-const eternalValues     = document.querySelectorAll(`.eternalLife-value[data-entity-id="${id}"]`);
-
-eternalContainers.forEach(node => {
-  node.style.display = showEternal ? "" : "none";
-});
-
-eternalValues.forEach(node => {
-  node.textContent = showEternal ? `: ${etCurrent}/${etMax}` : "";
-});
-
-  // ---- extraLife (objet {current,max} ; tolérance si nombre) ----
-  const ex = entite?.stats?.extraLife;
-  const exCurrent =
-    ex && typeof ex === "object" ? (Number(ex.current ?? 0) || 0) :
-    (typeof ex === "number" ? ex : 0);
-
-  const exMax =
-    ex && typeof ex === "object" ? (Number(ex.max ?? 0) || 0) : 0;
-
-  const showExtra = exCurrent > 0 || exMax > 0;
-
-  const extraContainers = document.querySelectorAll(`.extraLife-counter[data-entity-id="${id}"]`);
-  const extraValues     = document.querySelectorAll(`.extraLife-value[data-entity-id="${id}"]`);
-
-  extraContainers.forEach(node => {
-    node.style.display = showExtra ? "" : "none";
-  });
-
-  extraValues.forEach(node => {
-    if (!showExtra) {
-      node.textContent = "";
-      return;
+  // Inspect the current entity's live views once per event. No references
+  // outlive this call, so newly opened or rebuilt panels participate at once.
+  const views = document.querySelectorAll(`[data-entity-id="${CSS.escape(String(entite.id))}"]`);
+  for (const node of views) {
+    const classes = node.classList;
+    if (classes.contains('fadedLife-counter')) node.style.display = faded > 0 ? '' : 'none';
+    if (classes.contains('fadedLife-value')) setDOMText(node, faded > 0 ? `: ${faded}` : '');
+    if (classes.contains('eternalLife-counter')) node.style.display = eternalMax > 0 ? '' : 'none';
+    if (classes.contains('eternalLife-value')) {
+      setDOMText(node, eternalMax > 0 ? `: ${Number(eternalLife.current) || 0}/${eternalMax}` : '');
     }
-    if (exMax > 0) node.textContent = `: ${exCurrent}/${exMax}`;
-    else node.textContent = `: ${exCurrent}`;
-  });
-  document.querySelectorAll('.codex-colomn-5[data-entity-id], .codex-profile-submenu[data-entity-id]').forEach(column => {
-    if (column.dataset.entityId === String(id)) column._refreshLives?.(entite);
-  });
+    if (classes.contains('extraLife-counter')) node.style.display = showExtra ? '' : 'none';
+    if (classes.contains('extraLife-value')) {
+      setDOMText(node, !showExtra ? '' : extraMax > 0 ? `: ${extra}/${extraMax}` : `: ${extra}`);
+    }
+  }
+  for (const view of views) {
+    if (view.matches('.codex-colomn-5, .codex-profile-submenu')) view._refreshLives?.(entite);
+  }
   syncEntityAuras(entite, 'battle', { lifeOnly: true });
   syncEntityAuras(entite, 'codex', { lifeOnly: true });
 }
@@ -608,10 +570,7 @@ export function updateArmorCounter(entite) {
   });
 }
 
-function ensureExtraLifeCounter(entite) {
-  const wrap = getLifeCounterContainer(entite);
-  if (!wrap) return;
-
+function ensureExtraLifeCounter(entite, wrap) {
   const id = entite.id;
   if (wrap.querySelector(`.extraLife-counter[data-entity-id="${id}"]`)) return;
 
@@ -624,10 +583,7 @@ function ensureExtraLifeCounter(entite) {
   else wrap.appendChild(node);
 }
 
-function ensureFadedLifeCounter(entite) {
-  const wrap = getLifeCounterContainer(entite);
-  if (!wrap) return;
-
+function ensureFadedLifeCounter(entite, wrap) {
   const id = entite.id;
   if (wrap.querySelector(`.fadedLife-counter[data-entity-id="${id}"]`)) return;
 

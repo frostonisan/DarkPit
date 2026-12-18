@@ -37,6 +37,36 @@ try {
     if(status==='hit')assert.equal(new Set(bursts).size,2);
     await page.locator('.nature-impact').first().waitFor({state:'detached',timeout:2000});
     assert.equal(await page.locator('.projectile-parent').count(), 0, 'No completed projectile remains');
+    if (status === 'hit') {
+      const reuse = await page.evaluate(async () => {
+        const { createNatureTrail, removeProjectileTrail, clearProjectileTrails } =
+          await import('/js/rendering/projectileTrails.js');
+        const holder = document.createElement('div');
+        document.body.append(holder);
+        const first = createNatureTrail(holder, '/media/assets/projectiles/nature-red.webp');
+        first.visual.classList.add('head-only', 'full-tail');
+        first.visual.style.transform = 'scaleX(-1)';
+        first.visual.dataset.combatVisualKey = 'old';
+        removeProjectileTrail(first);
+        const next = createNatureTrail(holder, '/media/assets/projectiles/nature-blue.webp');
+        removeProjectileTrail(first);
+        const node = next.visual;
+        const result = {
+          reused: node === first.visual, attached: node.isConnected,
+          clean: node.className === 'nature-flight' && !node.style.transform &&
+            !node.dataset.combatVisualKey && node.style.backgroundImage.includes('nature-blue.webp')
+        };
+        removeProjectileTrail(next);
+        clearProjectileTrails();
+        const last = createNatureTrail(holder, '/media/assets/projectiles/nature-red.webp');
+        result.released = last.visual !== node;
+        clearProjectileTrails();
+        result.empty = !holder.childElementCount;
+        holder.remove();
+        return result;
+      });
+      assert.deepEqual(reuse, { reused: true, attached: true, clean: true, released: true, empty: true });
+    }
     await page.evaluate(() => { launchShot({ duration: 5000 }); renderer.clearProjectileEffects(actors); });
     assert.equal(await page.evaluate(() => shots.at(-1).done), 'removed');
     assert.equal(await page.evaluate(() => shots.at(-1).hits), 0, 'Cancellation never triggers an impact');

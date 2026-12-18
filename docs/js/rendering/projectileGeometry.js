@@ -180,26 +180,33 @@ function contentLoaded(event) {
   consume([{ type: 'load', target: event.target }]);
 }
 
-function anchorAnimations(node) {
-  const animations = [];
-  for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
-    let current = animationReads.get(ancestor);
-    if (!current) {
-      // Filled, finished animations keep their final transform but no longer move.
-      current = ancestor.getAnimations().filter(animation => animation.playState !== 'finished' && animation.playState !== 'idle');
-      animationReads.set(ancestor, current);
-    }
-    animations.push(...current);
-  }
-  return animations;
+function activeAnimation(animation) {
+  return animation.playState !== 'finished' && animation.playState !== 'idle';
 }
 
-function readTarget(node) {
+function movingAnchor(node, movingNodes) {
+  for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
+    if (movingNodes) {
+      if (movingNodes.has(ancestor)) return true;
+      continue;
+    }
+    let current = animationReads.get(ancestor);
+    if (current === undefined) {
+      // Filled, finished animations keep their final transform but no longer move.
+      current = ancestor.getAnimations().some(activeAnimation);
+      animationReads.set(ancestor, current);
+    }
+    if (current) return true;
+  }
+  return false;
+}
+
+function readTarget(node, movingNodes = null) {
   if (!isBoardAnchor(node)) { observeTarget(node); return node.getBoundingClientRect(); }
   let cached = anchors.get(node);
   // An animated anchor is sampled once per frame, including its final state.
-  if (!cached || cached.animations.length) {
-    cached = { rect: node.getBoundingClientRect(), animations: anchorAnimations(node) };
+  if (!cached || cached.moving) {
+    cached = { rect: node.getBoundingClientRect(), moving: movingAnchor(node, movingNodes) };
     rememberBoundaries(node);
     observeTarget(node);
     anchors.set(node, cached);
@@ -212,7 +219,7 @@ function readTarget(node) {
 // Use the same observed anchors as normal flight reads. A move, a resize or
 // a replacement still invalidates them. The next flight frame drops unused
 // anchors, and the last flight releases all observations.
-export function readProjectileOriginRect(node) {
+export function readProjectileOriginRect(node, pendingAnchors = null) {
   if (!observer || broadObservation || !node.isConnected || !isBoardAnchor(node)
       || ++launchesInFrame === 1) {
     return node.getBoundingClientRect();
@@ -221,17 +228,37 @@ export function readProjectileOriginRect(node) {
   if (observationDirty) reconnectObservation();
   animationReads = new WeakMap();
   const rect = readTarget(node);
-  if (launchesInFrame === 2) {
-    for (const actor of node.closest('#hexGrid').querySelectorAll('.entite-box .entitesContainer')) {
-      if (actor !== node) readTarget(actor);
+  if (launchesInFrame !== 2) return rect;
+  const grid = node.closest('#hexGrid');
+  const candidates = pendingAnchors ? pendingAnchors() : new Set();
+  if (!pendingAnchors) {
+    // Standalone previews do not supply a combat roster.
+    for (const actor of grid.querySelectorAll('.entite-box .entitesContainer')) {
+      candidates.add(actor);
       const cell = actor.closest('.hex');
-      if (cell) readTarget(cell);
+      if (cell) candidates.add(cell);
     }
+  }
+  // Only for the synchronous group of reads below. Include ancestors of the
+  // board (camera, viewport) and paused animations, which can still be sought.
+  let movingNodes = null;
+  if (candidates.size >= 8 && node.ownerDocument.getAnimations) {
+    movingNodes = new WeakSet();
+    for (const animation of node.ownerDocument.getAnimations()) {
+      const target = animation.effect?.target;
+      if (target && activeAnimation(animation)) movingNodes.add(target);
+    }
+  }
+  for (const candidate of candidates) {
+    if (candidate !== node && grid.contains(candidate)) readTarget(candidate, movingNodes);
   }
   return rect;
 }
 
 function animationChanged(event) {
+  // The narrow observer already indexes every anchor and positioning ancestor.
+  // HUD transitions, impacts and sprites are not part of those chains.
+  if (!broadObservation && !positioningNodes.has(event.target)) return;
   for (const target of anchors.keys()) if (event.target.contains?.(target)) {
     invalidateProjectileGeometry();
     break;

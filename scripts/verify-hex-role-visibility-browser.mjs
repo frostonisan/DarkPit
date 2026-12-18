@@ -35,6 +35,46 @@ try {
     { name: 'leave-end', state: 'leave', time: 1501 },
     { name: 'reverse', state: 'reverse', time: 120 },
   ];
+  const strips = await page.evaluate(() => {
+    function sample(executed, time) {
+      const owner = document.createElement('div');
+      owner.innerHTML = '<div class="hud-ingame"><div class="attaque-timers">' +
+        '<div class="attack-image"></div><div class="attack-bar-fill"></div></div></div>';
+      document.body.append(owner);
+      const strip = owner.querySelector('.attaque-timers');
+      const state = () => {
+        const style = getComputedStyle(strip);
+        return { opacity: Number(style.opacity), visibility: style.visibility };
+      };
+      const initial = state();
+      const item = executed ? strip.firstElementChild : strip.lastElementChild;
+      const token = executed ? 'attack-executed' : 'empty';
+      item.classList.add(token);
+      for (const transition of strip.getAnimations()) {
+        transition.pause();
+        transition.currentTime = time;
+      }
+      const faded = state();
+      item.classList.remove(token);
+      const resumed = state();
+      owner.classList.add('entity-cooldown-waiting');
+      item.classList.add(token, 'cooldown-preview');
+      const preview = state();
+      owner.remove();
+      return { initial, faded, resumed, preview };
+    }
+    return [sample(false, 50), sample(false, 101), sample(true, 420), sample(true, 541)];
+  });
+  for (const [index, strip] of strips.entries()) {
+    assert.deepEqual(strip.initial, { opacity: 1, visibility: 'visible' });
+    if (index % 2) assert.deepEqual(strip.faded, { opacity: 0, visibility: 'hidden' });
+    else {
+      assert.equal(strip.faded.visibility, 'visible');
+      assert.ok(strip.faded.opacity > 0 && strip.faded.opacity < 1);
+    }
+    assert.equal(strip.resumed.visibility, 'visible');
+    assert.deepEqual(strip.preview, strip.initial);
+  }
   const report = [];
   for (const scenario of cases) {
     const current = await page.evaluate(scenario => {

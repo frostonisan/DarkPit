@@ -3115,7 +3115,10 @@ position: fixed;
   filter: drop-shadow(0 0 5px #f4a91d40);
 }
 .player-bar:has(> .menu-player-icons) .day-stack { flex-direction: row; align-items: baseline; gap: 6px; }
-.player-bar:has(> .menu-player-icons) .day-stack > div {
+/* Match only the counter labels. A generic div after :has() also makes
+   Chrome revisit the board when projectiles and impacts enter or leave. */
+.player-bar:has(> .menu-player-icons) .day-stack > .day-label,
+.player-bar:has(> .menu-player-icons) .day-stack > .day-value {
   font: normal 21px/1 'EB Garamond', serif;
   text-transform: none; letter-spacing: 0; color: inherit;
 }
@@ -3123,7 +3126,8 @@ position: fixed;
   left: auto; right: 94px; transform: none; width: 171px; gap: 8px;
 }
 .player-bar:has(> .menu-player-icons) .scoring-experience { width: 29px; height: 29px; flex-shrink: 0; }
-.player-bar:has(> .menu-player-icons) .scoring-experience img { inset: 0; width: 100%; height: 100%; }
+.player-bar:has(> .menu-player-icons) .scoring-experience > .experience-01,
+.player-bar:has(> .menu-player-icons) .scoring-experience > .experience-02 { inset: 0; width: 100%; height: 100%; }
 .player-bar:has(> .menu-player-icons) .scoring {
   margin: 0; font-variant-numeric: lining-nums; white-space: nowrap;
 }

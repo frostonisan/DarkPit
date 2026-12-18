@@ -374,6 +374,22 @@
 .armor-fill::after {
   animation: metallicPulse 3s ease-in-out infinite;
 }
+/* Keep the 3D HUD in place. Once its attack strip reaches zero opacity,
+   it no longer needs a painted layer. Reversals show it immediately and
+   keep the original opacity transition. The cooldown preview stays visible. */
+.hud-ingame .attaque-timers:has(.attack-bar-fill.empty) {
+  visibility: hidden;
+  transition: opacity 100ms ease-in-out, visibility 0s linear 100ms;
+}
+.hud-ingame .attaque-timers:has(.attack-image.attack-executed) {
+  visibility: hidden;
+  transition: opacity 250ms ease-in 290ms, visibility 0s linear 540ms;
+}
+.entity-cooldown-waiting .hud-ingame .attaque-timers:has(.cooldown-preview) {
+  visibility: visible;
+  transition: none;
+}
+
 .attack-bar-fill.execution {
   animation-name: blink;
   animation-iteration-count: infinite;
