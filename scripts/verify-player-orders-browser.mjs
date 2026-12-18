@@ -29,8 +29,14 @@ async function fixture(config = {}) {
     const { loadResource } = await import('/js/data/loaderList.js');
     const gif = await loadResource('/media/assets/effects/ambidextry.gif');
     const bytes = new Uint8Array(await gif.blob.arrayBuffer());
-    const marker = new TextDecoder('latin1').decode(bytes).indexOf('NETSCAPE2.0');
-    if (marker < 0 || bytes[marker + 13] || bytes[marker + 14]) throw Error('GIF should loop while combat time is paused');
+    const native = new Uint8Array(await (await fetch('/media/assets/effects/ambidextry.gif')).arrayBuffer());
+    if (bytes.length !== native.length || bytes.some((value, i) => value !== native[i])) {
+      throw Error('Cache must preserve the native one-shot effect');
+    }
+    const casting = await loadResource('/media/assets/effects/castingfx-base.gif');
+    const loop = new Uint8Array(await casting.blob.arrayBuffer());
+    const marker = new TextDecoder('latin1').decode(loop).indexOf('NETSCAPE2.0');
+    if (marker < 0 || loop[marker + 13] || loop[marker + 14]) throw Error('Casting GIF should loop while combat time is paused');
 
     const U = await import("/js/ui/application.js");
     const E = await import("/js/entities/runtime.js");
@@ -160,18 +166,20 @@ try {
   const reportButton = page.locator('#battle-log-button');
   assert.equal(await page.locator('#battle-log-helper').count(), 0, 'Battle report starts closed');
   assert.equal(await reportButton.getAttribute('aria-expanded'), 'false');
-  const reportLayout = await reportButton.evaluate(button => {
+  const reportLayout = await reportButton.evaluate(async button => {
+    const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
     const icon = button.querySelector('.battleLogs');
     const xp = document.querySelector('.scoring-experience').getBoundingClientRect();
     const box = button.getBoundingClientRect();
     const game = document.getElementById('game-windows').getBoundingClientRect();
     return { scoring: button.parentElement.classList.contains('scoring-ui'),
-      leftOfXP: box.right < xp.left, topRatio: (box.top - game.top) / game.height, icon: getComputedStyle(icon).backgroundImage };
+      leftOfXP: box.right < xp.left, topRatio: (box.top - game.top) / game.height,
+      icon: persistentMediaMarkup(getComputedStyle(icon).backgroundImage) };
   });
   assert.equal(reportLayout.scoring, true);
   assert.equal(reportLayout.leftOfXP, true, 'Battle report sits to the left of XP');
   assert.ok(reportLayout.topRatio >= 0 && reportLayout.topRatio < .12, 'Battle report is in the top HUD');
-  assert.match(reportLayout.icon, /picto-battle-rapport\.svg/);
+  assert.match(reportLayout.icon, /picto-battle-logs\.svg/);
   await reportButton.click();
   assert.equal(await page.locator('#battle-log-helper').isVisible(), true);
   assert.equal(await reportButton.getAttribute('aria-expanded'), 'true');
@@ -243,7 +251,8 @@ try {
   }
   // A successful fugitive stays removed. The remaining ally cancels a failed attempt.
   const group = await fixture({ speed: 500 }); await startPlayerBattle(group, true);
-  await group.evaluate(() => { Math.random = () => 0; }); // 0 velocity fails; the agile ally still escapes.
+  // A roll of 25 separates the base 50% chance from the agile ally's capped 99%.
+  await group.evaluate(() => { Math.random = () => .25; });
   await group.locator('[data-order="runaway"]').click();
   try {
     await group.waitForFunction(() => O.fledEntities.some(e => e.id === 999822) && E.entites[0].orderPhase === 'runawayRecovery');

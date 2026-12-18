@@ -1,6 +1,7 @@
 import { campWidth, medium, dummyCell, dummyLimit, trainingSlot, placeDummy,
     specialRoles, roleLimit, setCellRole, moveUnit,
     appointCommander, compositionOccupants } from '../board/composition.js';
+import { entityOffsets } from '../board/model.js';
 import { requireSafeMenuAccess } from '../app/stageAccess.js';
 import { isEntityAvailableInMode, trainingDummy } from '../data/entityNest.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
@@ -33,6 +34,90 @@ const explanations = {
 const commanderMessage = 'Le commandant doit rester dans l’armée.';
 const hint = 'Glissez une entité sur le terrain ou cliquez sur une case pour changer son rôle.';
 const coordinate = key => String.fromCharCode(65 + Number(key.split(':')[1])) + (Number(key.split(':')[0]) + 1);
+
+// Deux hexagones voisins parcourent leur arête commune en sens inverse.
+// Les sommets entiers permettent de la retirer sans arrondis, même en diagonale.
+function footprintOutline(points) {
+    const corners = [[0, -2], [1, -1], [1, 1], [0, 2], [-1, 1], [-1, -1]];
+    const edges = new Map();
+    for (const [x, y] of points) {
+        const vertices = corners.map(([dx, dy]) => (x * 2 + dx) + ',' + (y * 3 + dy));
+        for (const [i, start] of vertices.entries()) {
+            const end = vertices[(i + 1) % 6];
+            if (!edges.delete(end + ' ' + start)) edges.set(start + ' ' + end, [start, end]);
+        }
+    }
+    const next = new Map(edges.values());
+    let path = '';
+    while (next.size) {
+        let vertex = next.keys().next().value;
+        path += 'M' + vertex;
+        while (next.has(vertex)) {
+            const end = next.get(vertex);
+            next.delete(vertex);
+            if (next.has(end)) path += 'L' + end;
+            vertex = end;
+        }
+        path += 'Z';
+    }
+    return path;
+}
+
+function createPiece(unit, enemy = false) {
+    const piece = document.createElement('div');
+    piece.className = 'composition-piece';
+    const token = document.createElement('div');
+    token.className = 'composition-token';
+    const image = document.createElement('img');
+    image.className = 'composition-unit';
+    image.alt = '';
+    image.draggable = false;
+    image.src = cachedResourceUrl(unit.isTrainingDummy ? './media/portrait/dummy.jpg' : unit.portrait || unit.sprite);
+    const frame = document.createElement('span');
+    frame.className = 'portrait-cadre ' + (isLord(unit) ? 'lord' : 'sbire') + (enemy ? ' B' : ' A');
+    const badge = document.createElement('span');
+    badge.className = 'composition-badge';
+    badge.innerHTML = '<img class="composition-role" alt="" draggable="false">';
+    token.append(image, frame);
+    piece.append(token, badge);
+    const points = entityOffsets(unit).map(([q, r]) => [q + r / 2, r]);
+    if (points.length > 1) {
+        const outline = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        outline.setAttribute('class', 'composition-outline');
+        outline.setAttribute('viewBox', '-1 -2 2 4');
+        outline.setAttribute('preserveAspectRatio', 'none');
+        outline.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(outline.namespaceURI, 'path');
+        path.setAttribute('d', footprintOutline(points));
+        outline.append(path);
+        const count = document.createElement('span');
+        count.className = 'composition-size';
+        count.innerHTML = '<b>' + points.length + '</b>cases';
+        piece.append(outline, count);
+        // Le repère reste celui de la case d'ancrage, quel que soit le décalage des rangées.
+        const position = (node, x, y) => {
+            node.style.left = (50 + x * 100) + '%';
+            node.style.top = (50 + y * 75) + '%';
+        };
+        const center = axis => points.reduce((sum, p) => sum + p[axis], 0) / points.length;
+        position(token, center(0), center(1));
+        outline.style.transformOrigin = token.style.left + ' ' + token.style.top;
+        points.sort(([x, y], [u, v]) => x - u || y - v);
+        const [left, firstRow] = points[0], [right, lastRow] = points.at(-1);
+        position(badge, left - .2, firstRow);
+        position(count, right + .2, lastRow);
+    }
+    return { piece, token, badge };
+}
+
+function placePiece(view, tile, role) {
+    if (view.piece.parentNode !== tile) tile.append(view.piece);
+    if (view.badge.dataset.role !== role) {
+        view.badge.dataset.role = role;
+        view.badge.firstElementChild.src = icons[role];
+    }
+}
+
 const crest = `<svg viewBox="0 0 54 54" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true">
     <path d="M27 2 39 9v14l-12 7-12-7V9Z M15 23 3 30v14l12 7 12-7V30 M39 23l12 7v14l-12 7-12-7"/>
     <path fill="currentColor" stroke="none" d="M27 8l7 4v8l-7 4-7-4v-8Z M15 29l7 4v8l-7 4-7-4v-8Z M39 29l7 4v8l-7 4-7-4v-8Z"/>
@@ -218,7 +303,7 @@ function openComposition(menu) {
             place(unit, null);
         });
         entry.append(remove);
-        entries.set(unit, { entry, remove });
+        entries.set(unit, { entry, remove, cells: [] });
     }
     for (let row = 0; row < medium.rows; row++) {
         for (let col = 0; col < medium.cols; col++) {
@@ -229,7 +314,7 @@ function openComposition(menu) {
             tile.style.top = `calc(${row} * var(--step-y))`;
             tile.setAttribute('role', 'button');
             tile.tabIndex = 0;
-            tile.innerHTML = '<img class="composition-role" draggable="false" alt=""><img class="composition-unit" draggable="false" alt="" hidden>';
+            tile.innerHTML = '<span class="composition-face"></span><img class="composition-role" draggable="false" alt="">';
             if (col < campWidth) {
                 tile.dataset.cell = cell;
                 tiles.set(cell, tile);
@@ -238,7 +323,7 @@ function openComposition(menu) {
                 tile.dataset.enemy = coordinate(cell);
                 tile.dataset.slot = cell;
                 tile.dataset.role = trainingSlot(cell).role;
-                tile.firstElementChild.src = icons[tile.dataset.role];
+                tile.children[1].src = icons[tile.dataset.role];
                 enemyTiles.set(cell, tile);
             }
             grid.append(tile);
@@ -262,9 +347,8 @@ function openComposition(menu) {
             tile.classList.toggle('dummy', occupied);
             tile.classList.toggle('occupied', occupied);
             tile.draggable = occupied;
-            const sprite = tile.lastElementChild;
-            sprite.hidden = !occupied;
-            if (occupied && !sprite.src) sprite.src = cachedResourceUrl(trainingDummy.sprite);
+            if (occupied) placePiece(createPiece(trainingDummy, true), tile, role);
+            else tile.querySelector('.composition-piece')?.remove();
             tile.setAttribute('aria-label', enemy + ' · ' + labels[role] + (occupied
                 ? ' · Mannequin de frappe' : ' · Ajouter un mannequin'));
         }
@@ -302,11 +386,15 @@ function openComposition(menu) {
             status(prefix, role, ' · Libre', 'Placez une entité sur cette case pour lui donner le rôle de ' + labels[role] + '.');
             return;
         }
+        const { cells } = entries.get(unit);
         const type = isLord(unit) ? 'Lord' : 'Sbire';
         const commandLabel = unit.id === draft.lordId ? ' · Commandant' : '';
         const hp = unit.stats?.HP;
         const health = hp ? ' · ' + hp.current + ' / ' + hp.max + ' PV' : '';
-        status(prefix, role, ' · ' + name(unit) + ' · ' + type + commandLabel + health, explanations[role]);
+        const help = cells.length > 1
+            ? cells.length + ' cases · ' + cells.map(coordinate).join(', ') + ' · Saisissez le jeton sur l’une de ces cases pour le déplacer.'
+            : explanations[role];
+        status(prefix, role, ' · ' + name(unit) + ' · ' + type + commandLabel + health, help);
     }
 
     function filterEntries() {
@@ -336,19 +424,32 @@ function openComposition(menu) {
     });
     // La fermeture du sélecteur révèle une autre case sous le pointeur immobile.
     // Garder l’aide de la case modifiée jusqu’au prochain mouvement ou changement de focus.
-    let inspected = null;
+    let inspected = null, litPiece = null;
+    function illuminate(tile) {
+        const piece = tile?.classList.contains('multiple')
+            ? entries.get(byId.get(tile.dataset.unit))?.view?.piece : null;
+        if (piece === litPiece) return;
+        litPiece?.classList.remove('inspected');
+        piece?.classList.add('inspected');
+        litPiece = piece;
+    }
     function inspect(event) {
         if (dragging) return;
         const tile = event.target.closest('.composition-hex');
         if (tile === inspected && event.type === 'pointermove') return;
         inspected = tile;
+        illuminate(tile);
         if (tile) showCell(tile);
     }
     grid.addEventListener('pointermove', inspect);
-    grid.addEventListener('pointerleave', () => { inspected = null; });
+    grid.addEventListener('pointerleave', () => { inspected = null; illuminate(null); });
+    grid.addEventListener('focusout', () => illuminate(null));
     grid.addEventListener('pointerdown', inspect);
     grid.addEventListener('focusin', inspect);
 
+    const mark = crown.cloneNode(false);
+    mark.removeAttribute('tabindex');
+    mark.removeAttribute('aria-pressed');
     function refresh() {
         const occupants = compositionOccupants(draft, army);
         const count = Object.keys(draft.positions).length;
@@ -367,7 +468,11 @@ function openComposition(menu) {
         for (const role of specialRoles) {
             setDOMText(get('[data-count="' + role + '"] b'), remaining(role) + ' / ' + roleLimit);
         }
-        for (const [unit, { entry, remove }] of entries) {
+        for (const item of entries.values()) item.cells.length = 0;
+        for (const [cell, unit] of occupants) entries.get(unit).cells.push(cell);
+        if (!commander) mark.remove();
+        for (const [unit, item] of entries) {
+            const { entry, remove } = item;
             const anchor = draft.positions[unit.id];
             entry.classList.toggle('placed', !!anchor);
             entry.classList.toggle('commander', unit === commander);
@@ -376,35 +481,35 @@ function openComposition(menu) {
             remove.disabled = unit === commander;
             remove.title = unit === commander ? commanderMessage : 'Retirer ' + name(unit) + ' du terrain';
             remove.setAttribute('aria-label', remove.title);
-            if (anchor) setDOMText(remove, coordinate(anchor));
+            if (anchor) {
+                if (item.cells.length > 1) item.cells.sort();
+                setDOMText(remove, coordinate(anchor));
+                item.view ??= createPiece(unit);
+                placePiece(item.view, tiles.get(anchor), draft.roles[anchor] || 'gueux');
+                if (unit === commander && mark.parentNode !== item.view.token) item.view.token.append(mark);
+            } else if (item.view) {
+                item.view.piece.remove();
+                item.view = null;
+            }
         }
         filterEntries();
         for (const [cell, tile] of tiles) {
             const role = draft.roles[cell] || 'gueux', unit = occupants.get(cell);
-            const anchor = unit && draft.positions[unit.id] === cell;
+            const size = unit ? entries.get(unit).cells.length : 0;
             if (tile.dataset.role !== role) {
                 tile.dataset.role = role;
-                tile.firstElementChild.src = icons[role];
+                tile.children[1].src = icons[role];
             }
             tile.classList.toggle('occupied', !!unit);
+            tile.classList.toggle('multiple', size > 1);
             tile.setAttribute('aria-label', coordinate(cell) + ' · ' + labels[role] + (unit ? ' · ' + name(unit) : '')
+                + (size > 1 ? ' · ' + size + ' cases' : '')
                 + (unit && unit === commander ? ' · Commandant' : ''));
             if (unit) tile.dataset.unit = unit.id;
             else delete tile.dataset.unit;
             tile.draggable = !!unit;
-            const sprite = tile.querySelector('.composition-unit');
-            sprite.hidden = !anchor;
-            if (anchor) sprite.src = cachedResourceUrl(unit.sprite || unit.portrait);
-            const badge = tile.querySelector('.composition-crown');
-            if (anchor && unit === commander) {
-                if (!badge) {
-                    const mark = crown.cloneNode(false);
-                    mark.removeAttribute('tabindex');
-                    mark.removeAttribute('aria-pressed');
-                    tile.append(mark);
-                }
-            } else badge?.remove();
         }
+        illuminate(inspected);
     }
     function dismissPicker() {
         tiles.get(activeCell)?.classList.remove('editing');
@@ -535,6 +640,7 @@ function openComposition(menu) {
         if (tile === hover) return;
         hover?.classList.remove('over');
         hover = tile;
+        illuminate(tile);
         hover?.classList.add('over');
         if (hover?.classList.contains('composition-hex')) showCell(hover);
     }
@@ -547,6 +653,10 @@ function openComposition(menu) {
         dismissPicker();
         event.dataTransfer.setData('text/plain', dragging.dataset?.slot || (dragging === crown ? 'commandant' : String(dragging.id)));
         event.dataTransfer.effectAllowed = 'move';
+        const token = entries.get(dragging)?.view?.token;
+        if (token && grid.contains(event.target)) {
+            event.dataTransfer.setDragImage(token, token.offsetWidth / 2, token.offsetHeight / 2);
+        }
     });
     root.addEventListener('dragover', event => {
         if (!dragging) return;

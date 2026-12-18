@@ -33,6 +33,11 @@ try {
     await activate(page.locator('.entity-loot').first());
     await activate(page.locator('.starter-select-button:not([hidden])'));
     await page.evaluate(async () => {
+      // Reproduce an active stage. On the world map XP belongs to the lower menu.
+      const { entites } = await import('/js/entities/battleRoster.js');
+      window.levelRunning = 'scripted';
+      entites.push({ id: 901, side: 'B', statut: ['alive'] });
+      (await import('/js/app/stageAccess.js')).refreshStageAccess();
       const { LevelUi } = await import('/js/ui/display.js');
       LevelUi(); LevelUi();
       (await import('/js/combat/journal.js')).battleLogs('battle_start');
@@ -43,15 +48,16 @@ try {
     assert.equal(await page.locator('#battle-log-helper').count(), 0, 'Logging does not open the report');
     const layout = await page.evaluate(async () => {
       const { overlayRect } = await import('/js/ui/viewport.js');
+      const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
       const host = document.getElementById('game-shell');
       const rect = selector => overlayRect(host, document.querySelector(selector));
       return { button: rect('#battle-log-button'), xp: rect('.scoring-experience'),
         version: document.getElementById('game-version').textContent,
-        icon: getComputedStyle(document.querySelector('.battleLogs')).backgroundImage };
+        icon: persistentMediaMarkup(getComputedStyle(document.querySelector('.battleLogs')).backgroundImage) };
     });
     assert.ok(layout.button.right < layout.xp.left, `${name}: report is left of XP`);
     assert.ok(layout.button.top >= 0 && layout.button.bottom < 100, `${name}: report stays in the top HUD`);
-    assert.match(layout.icon, /picto-battle-rapport\.svg/);
+    assert.match(layout.icon, /picto-battle-logs\.svg/);
     assert.ok(layout.version.includes(JSON.parse(await readFile('package.json', 'utf8')).gameVersion));
     await page.screenshot({ path: resolve(output, `${name}-closed.png`) });
     await activate(button);

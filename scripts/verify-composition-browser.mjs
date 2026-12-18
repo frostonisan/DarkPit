@@ -193,6 +193,75 @@ async function checkPracticeDecor(page, count, size) {
   return { zoom, dummyHeight, closerBy };
 }
 
+async function checkFormationTokens() {
+  const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
+  await setup(page);
+  await page.locator('.composition-close').click();
+  await page.evaluate(async () => {
+    const { entitesNest } = await import('/js/data/entityNest.js');
+    const { enrichEntityStats } = await import('/js/entities/model.js');
+    const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
+    const { saveArmyComposition } = await import('/js/storage/gameSession.js');
+    // Cover a left-facing pair and a triangle independently of catalogue balance.
+    const army = [666, 4568773, 10, 9].map((serial, i) => enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.serial === serial)), id: 901 + i,
+      side: 'A', level: 1, ...(i === 1 ? { footprint: [[0, 0], [-1, 0]] } : {}),
+      ...(i === 3 ? { sizeInCells: 3 } : {})
+    }));
+    saveToLocalStorage('selectedArmyA', army);
+    saveArmyComposition({ name: 'Jetons', lordId: 901, roles: { '4:5': 'fantassin' },
+      positions: { 901: '2:5', 902: '4:5', 903: '3:2', 904: '1:7' } });
+  });
+  await page.locator('.composition-icon').click();
+  const cells = id => page.locator(`.composition-hex[data-unit="${id}"]`);
+  const token = id => cells(id).locator('.composition-token');
+  const checkShape = async (id, count, edges) => {
+    await page.mouse.move(0, 0);
+    assert.equal(await cells(id).count(), count);
+    assert.equal(await token(id).count(), 1);
+    assert.equal(await cells(id).locator('.composition-size b').innerText(), String(count));
+    const path = cells(id).locator('.composition-outline path');
+    assert.equal(await path.evaluate(p => getComputedStyle(p).stroke), 'rgb(255, 218, 111)');
+    assert.equal((await path.getAttribute('d')).match(/[ML]/g).length, edges, 'No internal hex edges');
+    assert.ok(await cells(id).evaluateAll(tiles => {
+      const center = el => {
+        const r = el.getBoundingClientRect();
+        return [r.left + r.width / 2, r.top + r.height / 2];
+      };
+      const anchor = tiles.find(tile => tile.querySelector('.composition-token'));
+      const [x, y] = center(anchor.querySelector('.composition-token'));
+      const mean = axis => tiles.reduce((n, tile) => n + center(tile)[axis] / tiles.length, 0);
+      return Math.hypot(x - mean(0), y - mean(1)) < 1
+        && tiles.includes(document.elementFromPoint(x, y)?.closest('.composition-hex'));
+    }), 'The portrait is centered and the area between occupied cells accepts input');
+  };
+  await checkShape(901, 3, 14);
+  await checkShape(902, 2, 10);
+  await checkShape(904, 3, 12);
+  assert.ok(await token(901).locator('img').evaluate(async img => {
+    await img.decode();
+    const { cachedResourceUrl } = await import('/js/data/loaderList.js');
+    return img.src === new URL(cachedResourceUrl('./media/portrait/cockroach-king.jpg'), document.baseURI).href;
+  }));
+  assert.equal(await token(901).locator('.sbire.A').count(), 1);
+  assert.equal(await token(903).locator('.lord.A').count(), 1);
+  assert.equal(await page.locator('.enemy .composition-token .sbire.B').count(), 1);
+  await token(901).locator('.composition-crown').dragTo(cells(903));
+  assert.equal(await token(903).locator('.composition-crown').count(), 1);
+  assert.equal(await token(901).locator('.sbire.A').count(), 1);
+  await cells(901).first().hover();
+  assert.equal(await cells(901).locator('.composition-piece.inspected').count(), 1);
+  assert.match(await page.locator('#composition-menu footer small').innerText(), /3 cases.*D3.*E3.*F3/);
+  await cells(901).first().dragTo(page.locator('[data-cell="0:4"]'));
+  assert.deepEqual(await cells(901).evaluateAll(tiles => tiles.map(t => t.dataset.cell)), ['0:2', '0:3', '0:4']);
+  await checkShape(901, 3, 14);
+  await page.locator('.composition-clear').click();
+  assert.equal(await page.locator('.composition-outline').count(), 0);
+  assert.equal(await page.locator('.multiple').count(), 0);
+  assert.equal(await token(903).locator('.lord.A').count(), 1);
+  await page.close();
+}
+
 async function checkProjectileSheets() {
   const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
   await setup(page, { allShots: true });
@@ -314,7 +383,12 @@ try {
   assert.equal(await dummies.count(), 1);
   const dummySprite = dummies.locator('.composition-unit');
   await dummySprite.waitFor({ state: 'visible' });
-  assert.ok(await dummySprite.evaluate(img => img.naturalWidth && getComputedStyle(img).transform.startsWith('matrix(-1')));
+  assert.ok(await dummySprite.evaluate(async img => {
+    const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
+    await img.decode();
+    return persistentMediaMarkup(img.src).endsWith('/media/portrait/dummy.jpg')
+      && getComputedStyle(img).transform.startsWith('matrix(-1');
+  }));
   for (const [role, col] of [['tank','K'], ['fantassin','L'], ['mage','M']]) {
     assert.deepEqual(await page.locator(`.enemy[data-role="${role}"]`).evaluateAll(nodes => nodes.map(n => n.dataset.enemy)),
       [col + '2', col + '3', col + '4']);
@@ -887,6 +961,7 @@ try {
   assert.ok(await mobile.locator('#game-version').isVisible());
   assert.ok((await mobile.locator('#game-version').innerText()).includes(version));
   await checkAdminCamp();
+  await checkFormationTokens();
   await checkProjectileSheets();
   await checkMissingProjectileSheets();
   assert.deepEqual(errors, []);

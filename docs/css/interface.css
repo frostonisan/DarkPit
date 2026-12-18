@@ -8755,7 +8755,7 @@ font-family: "Garamond", "Times New Roman", serif;
 }
 
 .picto-ui.battleLogs {
-  background-image: url('../media/assets/ui/picto-battle-rapport.svg');
+  background-image: url('../media/assets/ui/picto-battle-logs.svg');
   background-size: contain;
   margin: 0;
 }
@@ -11130,7 +11130,8 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   filter: drop-shadow(0 2px 3px #000);
 }
 .composition-crown:is(:hover, [aria-pressed=true]) { filter: drop-shadow(0 0 6px #ffc758); }
-.composition-hex .composition-crown { width: 24px; height: 21px; top: 4px; }
+.composition-hex .composition-crown { width: 24px; height: 21px; top: -19%; z-index: 3; }
+.composition-grid .composition-crown { pointer-events: auto; }
 .composition-army .commander .codex-entity-sprite-container::after {
   content: ''; position: absolute; inset: -2px auto auto 0; width: 23px; height: 23px;
   background: url('../media/assets/ui/picto-crown.svg') center / contain no-repeat; filter: drop-shadow(0 1px 2px black);
@@ -11215,45 +11216,90 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 }
 .composition-hex {
   position: absolute; width: calc(var(--step-x) - 3px); height: calc(var(--step-x) * 1.15 - 3px);
-  display: grid; place-items: center;
+  display: grid; place-items: center; pointer-events: none;
+}
+/* Seule la surface cliquable est découpée. Les reliefs du cadre et la couronne restent libres. */
+.composition-face {
+  position: absolute; inset: 0; pointer-events: auto;
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   background: #9ab4c9;
 }
-.composition-hex::before {
+.composition-face::before {
   content: ''; position: absolute; inset: 1px; clip-path: inherit;
   background: radial-gradient(#1d3043, #0d1824 65%, #26384a); z-index: -1;
 }
-.composition-hex[role=button] { cursor: pointer; touch-action: none; }
-.composition-hex[data-role=tank] { background: #53c8ff; }
-.composition-hex[data-role=tank]::before { background: radial-gradient(#145580, #0c2b49 58%, #08638e); }
-.composition-hex[data-role=mage] { background: #f295f0; }
-.composition-hex[data-role=mage]::before { background: radial-gradient(#6f477d, #2e173a); }
-.composition-hex[data-role=fantassin] { background: #ffcf77; }
-.composition-hex[data-role=fantassin]::before { background: radial-gradient(#875234, #382215); }
-.composition-hex.enemy { background: #da3e31; }
-.composition-hex.enemy::before { background: radial-gradient(#2c1017, #371319 66%, #691619); }
-.composition-hex.enemy.dummy { background: #ff8e7c; }
-.composition-hex.enemy.dummy::before { background: radial-gradient(#74362e, #2b1615); }
-.composition-hex:is(.occupied, [data-cell]:not([data-role=gueux]))::before { inset: 2px; }
-.composition-hex[role=button]:is(:hover, :focus-visible, .over, .editing, [aria-pressed=true]) { background: #ffdfa3; }
-.composition-hex[role=button]:is(:hover, :focus-visible, .over, .editing, [aria-pressed=true])::before { inset: 4px; }
+.composition-hex[role=button] .composition-face { cursor: pointer; touch-action: none; }
+.composition-hex[data-role=tank] .composition-face { background: #53c8ff; }
+.composition-hex[data-role=tank] .composition-face::before { background: radial-gradient(#145580, #0c2b49 58%, #08638e); }
+.composition-hex[data-role=mage] .composition-face { background: #f295f0; }
+.composition-hex[data-role=mage] .composition-face::before { background: radial-gradient(#6f477d, #2e173a); }
+.composition-hex[data-role=fantassin] .composition-face { background: #ffcf77; }
+.composition-hex[data-role=fantassin] .composition-face::before { background: radial-gradient(#875234, #382215); }
+.composition-hex.enemy .composition-face { background: #da3e31; }
+.composition-hex.enemy .composition-face::before { background: radial-gradient(#2c1017, #371319 66%, #691619); }
+.composition-hex.enemy.dummy .composition-face { background: #ff8e7c; }
+.composition-hex.enemy.dummy .composition-face::before { background: radial-gradient(#74362e, #2b1615); }
+.composition-hex:is(.occupied, [data-cell]:not([data-role=gueux])) .composition-face::before { inset: 2px; }
+.composition-hex[role=button]:is(:hover, :focus-visible, .over, .editing, [aria-pressed=true]) .composition-face { background: #ffdfa3; }
+.composition-hex[role=button]:is(:hover, :focus-visible, .over, .editing, [aria-pressed=true]) .composition-face::before { inset: 4px; }
 .composition-hex.enemy:not(.dummy):is(:hover, :focus-visible)::after {
   content: '+'; position: absolute; right: 4px; bottom: 12px; color: #ffdfa3; font: bold 20px/1 Arial, sans-serif;
 }
 .composition-hex img { object-fit: contain; pointer-events: none; }
-.composition-hex .composition-role { width: 30px; height: 30px; }
-.composition-hex[data-role=gueux] .composition-role { width: 24px; opacity: .4; }
-.composition-hex.occupied { cursor: grab; }
-.composition-hex.occupied .composition-role {
-  position: absolute; left: 3px; bottom: 14px; width: 18px; height: 18px;
-  filter: drop-shadow(0 1px 3px black); z-index: 1; opacity: 1;
+.composition-hex > .composition-role { position: relative; width: 30px; height: 30px; }
+.composition-hex[data-role=gueux] > .composition-role { width: 24px; opacity: .4; }
+.composition-hex.occupied > .composition-role { display: none; }
+.composition-hex.occupied .composition-face { cursor: grab; }
+.composition-hex.multiple .composition-face {
+  /* Couvrir les joints, y compris au sommet commun de trois cases. */
+  inset: -2.25px -1.75px; background: transparent;
 }
-.composition-unit { max-width: 52px; height: 54px; filter: drop-shadow(0 3px 3px #000); }
-.composition-hex.enemy .composition-unit {
-  transform: scaleX(-1); height: 59px; filter: brightness(1.25) drop-shadow(0 2px 2px #000);
+.composition-hex.multiple .composition-face::before { content: none; }
+.composition-hex.multiple:is(:hover, :focus-visible, .over, .editing) .composition-face { background: transparent; }
+.composition-piece {
+  position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: var(--step-x, 100%); height: calc(var(--step-y, 75%) * 4 / 3); pointer-events: none;
 }
+.composition-outline {
+  position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
+  transform: scale(.97, .94);
+  fill: #291b0a; fill-rule: evenodd; stroke: #ffda6f; stroke-width: 2.4px; stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px #ffbd3c99);
+}
+.composition-outline path { vector-effect: non-scaling-stroke; }
+.composition-piece.inspected .composition-outline {
+  fill: #422d0f; stroke: #ffe89a; stroke-width: 3px; filter: drop-shadow(0 0 4px #ffbd3c);
+}
+.composition-token, .composition-badge, .composition-size {
+  position: absolute; transform: translate(-50%, -50%); z-index: 2;
+}
+.composition-token {
+  left: 50%; top: 50%; width: 98%; aspect-ratio: 1;
+  filter: drop-shadow(0 3px 2px #000) drop-shadow(0 0 2px #000);
+}
+.multiple .composition-token { width: 107%; }
+.composition-token .composition-unit {
+  position: absolute; width: 73%; height: 73%; left: 13.5%; top: 13.5%;
+  object-fit: cover; border-radius: 50%; background: #080605;
+}
+.composition-hex.enemy .composition-unit { transform: scaleX(-1); }
+.composition-hex .composition-token .portrait-cadre {
+  inset: -6% 0; width: 100%; height: 112%;
+  background-position: center; background-size: contain;
+}
+.composition-hex .composition-token .portrait-cadre.lord { inset: -14% -6% -3% -20%; width: 126%; height: 117%; }
+.composition-badge {
+  left: 19%; top: 70%; width: 25%; aspect-ratio: 1; display: grid; place-items: center;
+  background: #090707; border: 1px solid #c8b993; border-radius: 50%; box-shadow: 0 1px 3px black;
+}
+.composition-badge .composition-role { width: 90%; height: 90%; }
+.multiple .composition-badge { width: 30%; border-color: #e7c77f; }
+.composition-size {
+  text-align: center; color: #fff1c8; font: 11px/1 'EB Garamond', serif; text-shadow: 0 1px 2px #000;
+}
+.composition-size b { display: block; font-size: 21px; line-height: .9; color: #ffdf7b; }
 .composition-choices:not([hidden]) {
-  position: absolute; z-index: 2; display: flex; gap: 4px; margin-top: calc(var(--step-x) * 1.12); padding: 5px;
+  position: absolute; z-index: 4; display: flex; gap: 4px; margin-top: calc(var(--step-x) * 1.12); padding: 5px;
   background: #0c0b0c; border: 1px solid var(--codex-gold); box-shadow: 0 5px 16px black;
 }
 .composition-choices.above:not([hidden]) { margin-top: -56px; }
