@@ -72,6 +72,39 @@ try {
     assert.match(await page.locator('.battle-log-list').innerText(), /entités sont prêtes/);
     await activate(button);
     assert.equal(await page.locator('#battle-log-helper').count(), 0);
+    const archive = await page.evaluate(async () => {
+      const { gameStorage } = await import('/js/storage/sessionStorage.js');
+      const { renderBattleBookReport } = await import('/js/combat/journal.js');
+      const index = JSON.parse(gameStorage.getItem('BattleLogsIndex'));
+      const current = index.logs.at(-1).key;
+      const active = gameStorage.getItem(current);
+      const key = 'battleLog_archive';
+      index.logs.unshift({ key, stageId: 31, attemptNumber: 1 });
+      index.logs.splice(1, 0, { key: 'battleLog_missing', stageId: 32 });
+      gameStorage.setItem('BattleLogsIndex', JSON.stringify(index));
+      const entries = ['battle_start', 'entity_move', 'entity_battle_regen', 'entity_death', 'battle_victory']
+        .map(type => ({ type, time: '10:00', message: type.repeat(5) }));
+      gameStorage.setItem(key, JSON.stringify({ id: key, levelId: 31, entries, statut: 'finished' }));
+      const set = Storage.prototype.setItem;
+      let attempts = 0;
+      Storage.prototype.setItem = function(name, value) {
+        if (name === 'testWrite' && ++attempts < 3) throw new DOMException('Test', 'QuotaExceededError');
+        return set.call(this, name, value);
+      };
+      try { gameStorage.setItem('testWrite', 'saved'); }
+      finally { Storage.prototype.setItem = set; }
+      const report = document.createElement('div');
+      report.className = 'battle-book-report-content';
+      document.body.prepend(report);
+      renderBattleBookReport(key);
+      return { attempts, activeUnchanged: active === gameStorage.getItem(current),
+        summary: report.querySelector('summary').textContent, overview: report.querySelector('.battle-book-overview').textContent,
+        saved: gameStorage.getItem('testWrite'), death: !!report.querySelector('.battle-book-entity_death') };
+    });
+    assert.equal(archive.attempts, 3);
+    assert.ok(archive.activeUnchanged && archive.death && archive.saved === 'saved');
+    assert.match(archive.summary, /abrégée.*3 événements conservés sur 5/);
+    assert.match(archive.overview, /1 régénération/);
     assert.deepEqual(errors, []);
     await context.close();
     console.log(`PASS ${name}: top HUD, default closed, live log, reopen and HUD reconstruction`);

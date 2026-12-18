@@ -41,7 +41,8 @@ async function equipArmy() {
 try {
   for (const blocked of [false, true]) {
     const mode = blocked ? 'sans-webp' : 'normal';
-    const page = await browser.newPage({ viewport: { width: 1536, height: 864 } });
+    const context = await browser.newContext({ viewport: { width: 1536, height: 864 } });
+    const page = await context.newPage();
     const requests = new Map(), errors = [];
     let fallbackLoaded = false;
     page.on('pageerror', err => errors.push(err.message));
@@ -222,7 +223,65 @@ try {
     console.log('Enemy hit', damage);
     await page.screenshot({ path: resolve(output, mode + '-impacts.png') });
     console.log('PASS', mode, 'impacts', await page.evaluate(() => window.impacts));
+    if (!blocked) {
+      // Refuse the next *real* army publication, after staging its changes.
+      // No synthetic attack or alteration of game state.
+      await page.evaluate(() => {
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, text) {
+          if (this === localStorage && (key === 'ArmyB' || key === 'selectedArmyA'))
+            throw new DOMException('Quota de test', 'QuotaExceededError');
+          return set.call(this, key, text);
+        };
+      });
+      const pausedOnWrite = () => {
+        const button = document.querySelector('#combat-pause-resume');
+        return button?.textContent.includes('Réessayer') && !button.hidden && !button.disabled
+          && sessionStorage.getItem('DarkPitPausedCombat:available') === '1';
+      };
+      await page.waitForFunction(pausedOnWrite);
+      const pending = await page.evaluate(async () => {
+        const s = await import('/js/storage/sessionStorage.js');
+        const [key, next, old] = s.captureBlockedWrites()[0];
+        return { key, next, old, persistent: localStorage.getItem(key) };
+      });
+      assert.equal(pending.persistent, pending.old);
+      assert.notEqual(pending.next, pending.old);
+      page.on('dialog', dialog => dialog.accept());
+      await page.reload();
+      await page.waitForFunction(pausedOnWrite);
+      assert.ok(await page.evaluate(async ({ key, next }) => {
+        const s = await import('/js/storage/sessionStorage.js');
+        const [k, v] = s.captureBlockedWrites()[0];
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(name, text) {
+          set.call(this, name, text);
+          if (this === localStorage && name === key && text === next) window.savedRefusedWrite = true;
+        };
+        return k === key && v === next;
+      }, pending));
+      await page.locator('#combat-pause-resume').click();
+      await page.waitForFunction(() => window.savedRefusedWrite && !document.body.classList.contains('combat-paused'));
+      assert.ok(await page.evaluate(async () => !(await import('/js/storage/sessionStorage.js')).hasBlockedWrites()
+        && !(await import('/js/combat/clock.js')).isCombatPaused()));
+      const navigation = page.waitForEvent('load');
+      await page.keyboard.press('F5');
+      await navigation;
+      await page.locator('#combat-pause-resume').waitFor();
+      const armies = async () => {
+        const { gameStorage } = await import('/js/storage/sessionStorage.js');
+        return ['selectedArmyA', 'ArmyB'].map(key => gameStorage.getItem(key));
+      };
+      const afterF5 = await page.evaluate(armies);
+      assert.ok(afterF5.every(text => JSON.parse(text)));
+      await page.close();
+      const reader = await context.newPage();
+      // Same origin, no boot logic or previous tab's pause snapshot.
+      await reader.goto('http://127.0.0.1:' + server.address().port + '/css/base.css');
+      assert.deepEqual(await reader.evaluate(armies), afterF5);
+      console.log('PASS quota in real combat, reload with pending write, retry, F5 and tab closure');
+    }
     assert.deepEqual(errors, []);
-    await page.close();
+    await context.close();
   }
 } finally { await browser.close(); server.close(); }

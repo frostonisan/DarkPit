@@ -7,7 +7,8 @@ import { combatNow, settleCombatTimeline } from "./timeline.js";
 import { restoreRunningBattle, manageBattleActions } from '../app/state.js';
 import { gameStarted, isBattleFinished, getOrderSide } from './battleState.js';
 import { entites, removedEntities } from '../entities/battleRoster.js';
-import { captureAdminSession, restoreAdminSession } from "../storage/sessionStorage.js";
+import { captureAdminSession, restoreAdminSession, captureBlockedWrites, restoreBlockedWrites,
+  hasBlockedWrites, retryBlockedWrites } from "../storage/sessionStorage.js";
 
 import { persistentMediaMarkup, loadResource, restoreLevelProjectiles } from "../data/loaderList.js";
 
@@ -364,9 +365,11 @@ function updatePauseEffect() {
   if (effect.parentElement !== host) host.append(effect);
   effect.classList.toggle('is-visible', isCombatPaused());
   effect.classList.toggle('is-absolute', automaticPause);
-  effect.querySelector('.pause-title').textContent = automaticPause ? 'JEU EN PAUSE' : 'PAUSE DE COMBAT ACTIVE';
+  effect.querySelector('.pause-title').textContent = hasBlockedWrites() ? 'SAUVEGARDE BLOQUÉE · VÉRIFIEZ LE STOCKAGE'
+    : automaticPause ? 'JEU EN PAUSE' : 'PAUSE DE COMBAT ACTIVE';
   effect.setAttribute('aria-hidden', String(!isCombatPaused() || !automaticPause));
   const resume = effect.querySelector('.pause-resume');
+  resume.textContent = hasBlockedWrites() ? 'Réessayer la sauvegarde' : 'Reprendre la partie';
   resume.hidden = !automaticPause;
   resume.disabled = busy || unavailable();
 }
@@ -414,7 +417,8 @@ function saveCheckpoint() {
           pause: getCombatPauseReasons(),
           levelRunning: window.levelRunning, stageId: window.currentStageId,
           bodyClass: document.body.className, bodyStyle: document.body.style.cssText,
-          admin: captureAdminSession(), entities: combatData(entites.map(snapshotEntity)), removed: combatData(removedEntities.map(snapshotEntity)),
+          admin: captureAdminSession(), blockedWrites: captureBlockedWrites(),
+          entities: combatData(entites.map(snapshotEntity)), removed: combatData(removedEntities.map(snapshotEntity)),
           state: combatData(captureCombatState()), visuals: captureCombatVisuals(),
         };
         await stored('put', snapshot);
@@ -462,8 +466,19 @@ export async function pauseCombat({ automatic = false } = {}) {
   return saved;
 }
 export async function resumeCombat({ automatic = false } = {}) {
+  // The rejected write can belong to the final hit. In that case unlock
+  // the result screen after retrying, without restarting a finished battle.
+  if (automatic && hasBlockedWrites() && (!gameStarted || isBattleFinished())) {
+    if (busy || unavailable() || !retryBlockedWrites()) return false;
+    clearAutomaticPause(); resumeCombatClock(); resumeCombatVisuals(); control();
+    return true;
+  }
   if (busy || !isCombatPaused() || unavailable() || !gameStarted || isBattleFinished()
     || (automatic ? !automaticPause : automaticPause)) return false;
+  if (hasBlockedWrites() && !retryBlockedWrites()) {
+    // A retry can have accepted a prefix. Preserve only the outstanding writes.
+    ++revision; await saveCheckpoint(); return false;
+  }
   // Confirming the return removes only the absolute pause.
   if (automatic && tacticalPause) {
     clearAutomaticPause(); ++revision; control();
@@ -513,6 +528,7 @@ async function restore() {
   automaticPause = Boolean(snapshot.pause?.absolute);
   setCombatInteractionBlocked(true);
   restoreAdminSession(snapshot.admin);
+  restoreBlockedWrites(snapshot.blockedWrites);
   restoreCombatClock(snapshot.now, snapshot.sequence);
   window.levelRunning = snapshot.levelRunning; window.currentStageId = snapshot.stageId;
   document.body.className = snapshot.bodyClass; document.body.style.cssText = snapshot.bodyStyle;
@@ -593,7 +609,7 @@ document.addEventListener('keydown', event => {
 // Ignore browser shortcuts, including F5, and focus changes between page controls.
 for (const type of ['pointerdown', 'pointerover', 'pointermove', 'mouseover', 'mousemove', 'touchstart', 'wheel', 'mousedown', 'click', 'dblclick', 'contextmenu', 'dragstart', 'dragover', 'drop', 'keydown', 'input', 'change']) {
   window.addEventListener(type, event => {
-    if (!gameStarted || !isCombatPaused() || !isCombatInteractionBlocked()) return;
+    if ((!gameStarted && !hasBlockedWrites()) || !isCombatPaused() || !isCombatInteractionBlocked()) return;
     if (type === 'keydown' && (event.key === 'F5' || event.ctrlKey || event.metaKey || event.altKey)) return;
     if (automaticPause && !unavailable() && event.target?.closest?.('#combat-pause-resume')) return;
     if (type === 'keydown' && event.key === 'Tab' && automaticPause && !unavailable()) {
@@ -604,10 +620,12 @@ for (const type of ['pointerdown', 'pointerover', 'pointermove', 'mouseover', 'm
     event.preventDefault(); event.stopImmediatePropagation();
   }, true);
 }
+window.addEventListener('combatStorageBlocked', () => { void pauseCombat({ automatic: true }); });
 window.addEventListener('combatActionCommitted', savePausedAction);
 window.addEventListener('inventoryItemsUpdated', savePausedAction);
 document.addEventListener('visibilitychange', handleCombatVisibility);
 window.addEventListener('battleStarted', () => {
+  if (hasBlockedWrites()) { void pauseCombat({ automatic: true }); return; }
   clearAutomaticPause(); tacticalPause = false; revision = savedRevision = 0;
   sessionStorage.removeItem(AVAILABLE);
   void stored('delete').catch(error => console.error('[CombatPause]', error));
@@ -617,10 +635,14 @@ for (const type of ['battleStopped', 'battleResolved', 'stageInterfaceClosing'])
   ++visibilityEpoch; clearAutomaticPause(); tacticalPause = false; revision = savedRevision = 0;
   ++saveEpoch; failure = null; sessionStorage.removeItem(AVAILABLE);
   void stored('delete').catch(error => console.error('[CombatPause]', error));
+  if (hasBlockedWrites()) {
+    automaticPause = true; setCombatInteractionBlocked(true);
+    freezeCombatClock(combatNow()); control(); return;
+  }
   resumeCombatClock(); resumeCombatVisuals(); control();
 });
 
 // The browser must not discard an IndexedDB transaction still being committed.
 window.addEventListener('beforeunload', event => {
-  if (isCombatCheckpointBusy() && isCombatPaused()) { event.preventDefault(); event.returnValue = ''; }
+  if (hasBlockedWrites() || (isCombatCheckpointBusy() && isCombatPaused())) { event.preventDefault(); event.returnValue = ''; }
 });

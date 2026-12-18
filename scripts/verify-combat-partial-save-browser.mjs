@@ -36,7 +36,10 @@ try {
       const hash = async text => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))]
         .map(v => v.toString(16).padStart(2, '0')).join('');
       const reports = [];
-      for (const total of [10, 40, 80]) {
+      const { updateBattleState } = await import('/js/combat/battleState.js');
+      for (const [total, segmented] of [10, 40, 80].flatMap(n => optimized ? [[n, false], [n, true]] : [[n, false]])) {
+        storage.removeItem('selectedArmyA'); storage.removeItem('ArmyB');
+        updateBattleState({ gameStarted: segmented });
         const A = structuredClone(reference.armyA.slice(0, total - 9)), B = structuredClone(reference.armyB);
         const actors = [...A, ...B], key = 'ArmyB_json-test';
         runtime.entites.length = 0; runtime.entites.push(...actors);
@@ -56,9 +59,9 @@ try {
           if (active && value?.id != null && value?.stats) wholeEntitySerializations++;
           return stringify(value, ...options);
         };
-        storage.setItem = function (name, value) {
+        storage.setItem = function (name, value, ...details) {
           if (active && ['selectedArmyA', 'ArmyB'].includes(name)) writes.push([name, String(value).length]);
-          return set.call(this, name, value);
+          return set.call(this, name, value, ...details);
         };
         const listener = ({ detail }) => {
           if (active) events.push([detail.entity.id, detail.entity.combatDetails.damageReceived, detail.entity.combatDetails.healingReceived]);
@@ -105,6 +108,34 @@ try {
         const snapshot = S.loadCombatArmyForUpdate('selectedArmyA')[0];
         check(snapshot.stats.HP.current === storedHP && snapshot.combatDetails.damageReceived >= 0,
           'Unsaved live mutations cannot leak into cached stats or totals');
+        if (segmented) {
+          const previous = reports.at(-1);
+          check(JSON.stringify(events) === JSON.stringify(previous.events) && JSON.stringify(gains) === JSON.stringify(previous.gains),
+            'Identical damage, healing, progression and event order with the combat store');
+          const { readArmy } = await import('/js/storage/armyStorage.js');
+          for (const [i, name] of ['selectedArmyA', 'ArmyB'].entries()) {
+            const root = localStorage.getItem(name);
+            check(root.startsWith('@DarkPitArmy/'), 'Segmented army is active');
+            readArmy(localStorage, name, null);
+            const independent = readArmy(localStorage, name, root);
+            check(independent === raw[i] && await hash(independent) === previous.storedHashes[i],
+              'Every saved byte is identical after discarding all army caches');
+          }
+          const beforeKeys = new Set(Object.keys(localStorage));
+          const army = S.loadCombatArmyForUpdate('selectedArmyA');
+          army[0].stats.HP.current--;
+          S.saveCombatArmyUpdate('selectedArmyA', army, [army[0]], ['stats']);
+          const added = Object.keys(localStorage).filter(k => !beforeKeys.has(k));
+          check(added.length === 1, 'Only one chunk for a single HP change');
+          const patch = JSON.parse(localStorage.getItem(added[0]));
+          check(patch.length === 1 && patch[0][0].slice(1).join('.') === 'stats.HP.current'
+            && patch[0][1] === storedHP - 1, 'No other field in an HP update');
+          localStorage.setItem('selectedArmyA', raw[0]);
+          check(S.loadCombatArmyForUpdate('selectedArmyA')[0].stats.HP.current === storedHP,
+            'Replacing the root from outside invalidates the segmented snapshot');
+          updateBattleState({ gameStarted: false });
+          continue;
+        }
         if (optimized) {
           const K = await import('/js/storage/valueStorage.js');
           const army = K.loadCombatArmyForUpdate('selectedArmyA');

@@ -470,7 +470,7 @@ function renderBattleBookAttempt(logKey, contentContainer) {
 
     const keyTypes = new Set(['battle_start', 'battle_victory', 'battle_defeat', 'battle_draw', 'battle_escape',
         'battle_escape_partial', 'battle_escape_total', 'entity_death', 'extra_life_used', 'runaway_success']);
-    const counts = new Map();
+    const counts = new Map(Object.entries(logData.omitted || {}));
     for (const entry of logData.entries) counts.set(entry.type, (counts.get(entry.type) || 0) + 1);
     const overview = document.createElement('p');
     overview.className = 'battle-book-overview';
@@ -491,7 +491,10 @@ function renderBattleBookAttempt(logKey, contentContainer) {
     const details = document.createElement('details');
     details.className = 'battle-book-chronology';
     const summary = document.createElement('summary');
-    summary.textContent = `Chronologie complète · ${logData.entries.length} événements`;
+    const omitted = Object.values(logData.omitted || {}).reduce((sum, n) => sum + n, 0);
+    summary.textContent = omitted
+        ? `Chronologie abrégée · ${logData.entries.length} événements conservés sur ${logData.entries.length + omitted}`
+        : `Chronologie complète · ${logData.entries.length} événements`;
     details.append(summary);
     let rendered = false;
     details.addEventListener('toggle', () => {

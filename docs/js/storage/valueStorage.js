@@ -1,6 +1,7 @@
 // Storage values, normalized equipped items and bounded combat JSON snapshots. No UI or game lifecycle.
 import { gameStorage as localStorage } from './sessionStorage.js';
 import { serializeChangedJSONFields } from './jsonFields.js';
+import { isRevision } from './armyStorage.js';
 
 export function normalizeEquippedItems(rawEquippedItems = loadFromLocalStorage('equippedItems', [])) {
     if (!Array.isArray(rawEquippedItems)) return [];
@@ -193,12 +194,12 @@ var combatArmySnapshots;
 export function loadCombatArmyForUpdate(key, fallback = null) {
     if (key !== 'selectedArmyA' && key !== 'ArmyB') return loadFromLocalStorage(key, fallback);
     const snapshots = combatArmySnapshots ??= new Map();
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(key, true);
     if (!raw) { snapshots.delete(key); return fallback; }
     const cached = snapshots.get(key);
     if (cached?.raw === raw) return cached.value;
     snapshots.delete(key);
-    const value = JSON.parse(raw);
+    const value = JSON.parse(isRevision(raw) ? localStorage.getItem(key) : raw);
     const arrays = key === 'selectedArmyA' ? [value]
         : value?.armies && typeof value.armies === 'object'
             ? Object.values(value.armies).map(army => army?.entities) : [null];
@@ -206,6 +207,7 @@ export function loadCombatArmyForUpdate(key, fallback = null) {
     if (arrays.every(army => Array.isArray(army)
         && army.every(entity => entity && typeof entity === 'object' && !Array.isArray(entity)))) {
         const records = arrays.flatMap(array => array.map((entity, index) => ({ array, index, entity, text: null })));
+        records.forEach((record, position) => { record.position = position; });
         snapshots.set(key, { raw, value, records, parts: null });
     }
     return value;
@@ -216,7 +218,7 @@ export function saveCombatArmyUpdate(key, value, changedEntities, changedFields 
     const snapshot = snapshots?.get(key);
     try {
         if (localStorageEnabled === false || !snapshot || snapshot.value !== value
-            || localStorage.getItem(key) !== snapshot.raw) {
+            || localStorage.getItem(key, true) !== snapshot.raw) {
             snapshots?.delete(key);
             return saveToLocalStorage(key, value);
         }
@@ -252,9 +254,12 @@ export function saveCombatArmyUpdate(key, value, changedEntities, changedFields 
         // per entity. Compare only the rewritten tokens before joining the army.
         if (firstWrite || prepared.some(({ record, text }) => record.text !== text)) {
             for (const { record, text } of prepared) record.text = text;
-            const serialized = snapshot.parts.map(part => typeof part === 'string' ? part : part.text).join('');
-            if (!firstWrite || serialized !== snapshot.raw) localStorage.setItem(key, serialized);
-            snapshot.raw = serialized;
+            if (isRevision(snapshot.raw) && !firstWrite) {
+                snapshot.raw = localStorage.setItem(key, null, { records: prepared, fields: changedFields });
+            } else {
+                const serialized = snapshot.parts.map(part => typeof part === 'string' ? part : part.text).join('');
+                if (!firstWrite || serialized !== snapshot.raw) snapshot.raw = localStorage.setItem(key, serialized);
+            }
         }
         // Normalize even a no-op (e.g. undefined becoming an absent property).
         for (const { record, normalized, fields } of prepared) {
