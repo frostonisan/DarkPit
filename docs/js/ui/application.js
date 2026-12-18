@@ -234,7 +234,7 @@ function syncStagePlayerInterface() {
         if (!existingBag) bag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2000, easing: 'ease' });
     } else existingBag?.remove();
     if (!host) return;
-    let icons = host.querySelector('.menu-player-icons');
+    let icons = host.querySelector('.menu-player-icons') || document.querySelector('#composition-menu > .menu-player-icons');
     if (!access.menusAllowed) {
         icons?.remove();
         closeStagePlayerMenus();

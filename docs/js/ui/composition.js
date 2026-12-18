@@ -41,7 +41,7 @@ export function mountCompositionButton(host) {
     const button = createPlayerMenuButton('composition-icon', 'Formation', null, 'Formation militaire');
     button.innerHTML = crest;
     button.addEventListener('click', () => {
-        if (requireSafeMenuAccess() && !document.getElementById('composition-menu')) openComposition();
+        if (requireSafeMenuAccess() && !document.getElementById('composition-menu')) openComposition(host);
     });
     host.append(button);
 }
@@ -58,6 +58,8 @@ export function closeComposition() {
     if (!root) return;
     cancelTouchDrag();
     stopPractice(root);
+    const menu = root.querySelector(':scope > .menu-player-icons');
+    if (menu) document.querySelector('.Game-UI')?.append(menu);
     root.remove();
     document.querySelector('.menu-player-icons .composition-icon')?.focus({ preventScroll: true });
 }
@@ -91,7 +93,7 @@ function practiceFrame(trial, ready, failed) {
     return frame;
 }
 
-function openComposition() {
+function openComposition(menu) {
     bindTouchDrag();
     const admin = isAdminMode();
     const army = loadFromLocalStorage('selectedArmyA', []).filter(unit => isEntityAvailableInMode(unit, admin));
@@ -640,7 +642,17 @@ function openComposition() {
     }
     play.onclick = () => startTrial(false);
     projectiles.onclick = () => startTrial(true);
+    // Garder les six boutons d'origine dans le dialogue et son parcours clavier.
+    // Le raccourci Formation ferme le dialogue, les autres poursuivent leur action.
+    root.addEventListener('click', event => {
+        const shortcut = event.target.closest('.menu-player-icons > button');
+        if (!shortcut) return;
+        closeComposition();
+        if (shortcut.classList.contains('composition-icon')) event.stopPropagation();
+        else shortcut.focus({ preventScroll: true });
+    }, true);
     ensureGameShell().append(root);
+    root.append(menu);
     refresh();
     status(hint);
     root.focus({ preventScroll: true });

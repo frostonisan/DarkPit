@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.10-dev — 17 décembre 2026
+## Version actuelle : 0.100.10.1-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Barre du joueur — 0.100.10.1-dev — 18 décembre 2026
+
+Les six raccourcis restent au même endroit dans le coin inférieur droit,
+y compris dans le Codex, la formation militaire et le niveau Admin.
+Les panneaux rejoignent le cadre de la barre sans marge et laissent
+le reste du bas de l’écran disponible.
 
 ### Affichage des combats de groupe — 0.100.10-dev — 17 décembre 2026
 

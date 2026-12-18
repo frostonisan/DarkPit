@@ -151,13 +151,20 @@ try {
     probe.counts={};probe.active=true;click(recruit.id);probe.active=false;
     check(probe.counts.openCodexHandler===1&&!probe.counts.buildCodex&&codices().length===0,'Clicking the recruit again closes it once');
     click(recruit.id);
-    const otherTemplate=E.entitesNestUp.find(candidate=>candidate.type==='sbire'&&candidate.serial!==actor.serial);
+    const {canRecruitEntity}=await import('/js/entities/armies.js');
+    const otherTemplate=E.entitesNestUp.find(candidate=>candidate.type==='sbire'&&candidate.serial!==actor.serial
+      &&canRecruitEntity(candidate,{source:'loot'}));
     const otherRecruit=Items.addEntityLootToArmyA(structuredClone(otherTemplate),{source:'loot'});
+    check(!!otherRecruit,'The second recruit is available to the player outside Admin');
+    const menu=document.querySelector('.menu-player-icons');
+    const anchor=menu.getBoundingClientRect();
     probe.counts={};probe.active=true;click(otherRecruit.id,true);probe.active=false;
     check(probe.counts.openCodexHandler===1&&probe.counts.buildCodex===1&&codices().length===2
       &&codices().every(node=>node.classList.contains('dual-view'))
       &&codices().some(node=>node.id===`codex-entity_${recruit.id}`)
       &&codices().some(node=>node.id===`codex-entity_${otherRecruit.id}`),'Shift-click compares two newly recruited entities');
+    const comparison=menu.getBoundingClientRect();
+    check(comparison.width>0&&comparison.left===anchor.left&&comparison.top===anchor.top,'Comparison keeps the shortcuts visible and still');
     document.getElementById(`codex-entity_${recruit.id}`).querySelector('.close-button').click();
     check(codices().length===1&&codices()[0].id===`codex-entity_${otherRecruit.id}`,'Closing one recruited entity preserves the other Codex');
     UI.closePlayerArmyCodex();document.querySelector('.army-codex-icon').click();

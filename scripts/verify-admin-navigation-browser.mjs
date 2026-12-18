@@ -34,6 +34,10 @@ try {
     S.saveToLocalStorage('equippedItems', []);
     E.entites.length = 0;
     document.body.innerHTML = '<div id="game-container"><div class="Game-UI"><div class="scoring-ui"><div class="scoring-experience"><img src="/media/assets/ui/experience-01.png" class="experience-01"><img src="/media/assets/ui/experience-02.png" class="experience-02"></div><div class="scoring" id="score">Experience : 999998565964</div></div><div class="menu-player-icons">Menu joueur</div></div><div class="AllEntitiesHud"></div><div id="hexGrid" class="hex-grid"></div></div>';
+    // Keep the mock HUD in the same scaled coordinate system as the real level.
+    const { ensureGameShell, layoutGameShell } = await import('/js/ui/viewport.js');
+    ensureGameShell().append(document.getElementById('game-container'));
+    layoutGameShell();
     const grid = document.getElementById('hexGrid');
     grid.style.cssText = 'position:fixed;left:400px;top:180px;display:flex;gap:30px;transform:none;';
     const template = (await import("/js/data/entityNest.js")).entitesNest.find(row => row.serial === 900013);
@@ -65,16 +69,24 @@ try {
     element.scrollTop = top; element.dispatchEvent(new Event('scroll'));
     return element.scrollTop;
   }, value);
-  const layout = await form.evaluate(node => {
-    const box = node.getBoundingClientRect(), css = getComputedStyle(node);
-    return { top: box.top, right: box.right, height: box.height, background: css.backgroundColor,
-      list: document.querySelector('#admin-entity-list').getBoundingClientRect().height,
-      iconsLeft: getComputedStyle(document.querySelector('.menu-player-icons')).left };
-  });
-  const shell = await page.locator('#game-shell').evaluate(node => {
-    const { top, right, height } = node.getBoundingClientRect(); return { top, right, height };
-  });
-  assert.deepEqual(layout, { ...shell, background: 'rgba(0, 0, 0, 0.39)', list: 460, iconsLeft: '300px' }, 'Admin fills the game shell, including viewport letterboxing');
+  const menu = page.locator('.menu-player-icons');
+  const assertCorner = async () => {
+    const { shell, bar } = await menu.evaluate(node => ({
+      shell: document.getElementById('game-shell').getBoundingClientRect().toJSON(),
+      bar: node.getBoundingClientRect().toJSON()
+    }));
+    assert.ok(Math.abs(bar.right - shell.right) < 1 && Math.abs(bar.bottom - shell.bottom) < 1,
+      'Player menu follows the bottom-right corner even with letterboxing');
+    return { shell, bar };
+  };
+  const { shell, bar } = await assertCorner();
+  const layout = await form.evaluate(node => node.getBoundingClientRect().toJSON());
+  assert.equal(await form.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0.39)');
+  assert.equal(layout.top, shell.top);
+  assert.equal(layout.right, shell.right);
+  assert.equal(layout.bottom, bar.top, 'Admin meets the bar without overlap or gap');
+  const catalog = await list.evaluate(node => node.getBoundingClientRect().toJSON());
+  assert.ok(catalog.height > 0 && catalog.bottom <= layout.bottom, 'The entire scrollable catalog fits above the shortcuts');
   await search.press('Enter');
   assert.equal(await page.locator('#admin-event-launch-status').innerText(), '', 'Enter without a selected entity has no effect');
   await search.fill('porc');
@@ -315,6 +327,7 @@ try {
     window.__openCodex(991901);
   });
   const waitForCodex = () => page.waitForFunction(() => document.querySelector('.codex-entity-scan')?.dataset.navigationRestoring === 'false');
+  const resized = await assertCorner();
   const openCodex = async id => {
     await page.evaluate(value => window.__openCodex(value), id);
     await waitForCodex();
@@ -359,7 +372,7 @@ try {
   });
   assert.equal(await page.locator('body.admin-level-active').count(), 0);
   assert.equal(await resetButton.count(), 0, 'Leaving Admin removes its reset control');
-  assert.notEqual(await page.locator('.menu-player-icons').evaluate(node => getComputedStyle(node).left), '300px', 'Menu position is scoped to the Admin level');
+  assert.deepEqual(await assertCorner(), resized, 'Leaving Admin keeps the player menu in place');
   assert.deepEqual(errors, []);
   console.log('PASS Admin navigation: catalog/stat searches, nested attack view, entity scroll positions, panel reopen, codex scroll/filters/subtabs, compact actions, Enter validation, right-side layout and Admin-only CSS.');
 } finally { await browser.close(); await new Promise(done => server.close(done)); }
