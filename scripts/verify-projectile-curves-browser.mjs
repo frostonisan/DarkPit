@@ -35,7 +35,8 @@ try {
           const size=id=>{const n=document.querySelector(`#curve-${id} > .projectile`),r=n.getBoundingClientRect();return Math.max(r.width,r.height)};
           const tails=[...document.querySelectorAll('.nature-flight')].map(n=>{
             const c=getComputedStyle(n), tail=getComputedStyle(n,'::before');
-            return {transform:c.transform,direction:Math.sign(new DOMMatrix(c.transform).a),opacity:c.opacity,image:c.backgroundImage,row:c.backgroundPositionY,
+            const matrix=new DOMMatrix(c.transform);
+            return {transform:c.transform,direction:Math.sign(matrix.a),down:Math.sign(matrix.d),opacity:c.opacity,image:c.backgroundImage,row:c.backgroundPositionY,
               tailImage:tail.backgroundImage,tailRow:tail.backgroundPositionY,tailWidth:tail.width};
           });
           return {canvasCount:document.querySelectorAll('#projectile-trails').length,tails,
@@ -56,6 +57,7 @@ try {
         assert.equal(t.tailImage,t.image);assert.equal(t.tailRow,t.row);assert.equal(t.tailWidth,'98px');
         assert.equal(t.row,'-192px','Saved flight time determines the exact frame');
         assert.equal(t.direction,i<count/2?1:-1);
+        assert.equal(t.down,i%2?t.direction:1,'Physical tails bend down on both sides; guided art keeps its rotation');
       }
       assert.ok(Math.abs(initial.physical.m41-660)<.01&&Math.abs(initial.physical.m42-130)<.01,'Physical arc has its peak halfway between locked endpoints');
       assert.ok(Math.abs(initial.magical.m42-197)<.01,'Magical head crosses the logical route at half flight');
@@ -65,6 +67,24 @@ try {
       const paused=await page.evaluate(()=>readPoses());
       assert.deepEqual(paused.tails,initial.tails,'Head, trail and orientation are frozen while paused');
       assert.deepEqual(paused.positions,initial.positions);
+      const slopes=await page.evaluate(()=>{
+        const samples=[.03,.25,.75].map(p=>{
+          makePoses(p);
+          return [...document.querySelectorAll('.physical-projectile .nature-flight')].map(node=>{
+            const {a,b,c,d}=new DOMMatrix(getComputedStyle(node).transform);
+            return {a,b,c,d};
+          });
+        });
+        makePoses(.5);
+        return samples;
+      });
+      for (const poses of slopes) {
+        assert.equal(poses.length,count/2);
+        for (const {a,b,c,d} of poses) {
+          assert.ok(d>0 && Math.abs(d-Math.abs(a))<.00001 && Math.abs(c+Math.sign(a)*b)<.00001,
+            'Rising and falling shots mirror the same bend from partial reveal through full extension');
+        }
+      }
       if(width===1536){
         await page.setViewportSize({width:915,height:412});
         await page.evaluate(async()=>{(await import('/js/ui/viewport.js')).layoutGameShell();trailRenderer.flushProjectileTrails()});

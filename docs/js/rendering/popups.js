@@ -1,12 +1,11 @@
 import { clockNow, removeCombatVisualAfter, setTimeout, clearTimeout } from "../combat/clock.js";
 import { EFFECT_VISUALS } from "../data/effectVisuals.js";
 
-export const POPUP_LIMITS = Object.freeze({ damage: 8, history: 6, front: 3, outgoing: 3, movementLoss: 3 });
+export const POPUP_LIMITS = Object.freeze({ damage: 8, front: 3, outgoing: 3, movementLoss: 3 });
 const removals = new WeakMap();
 const animations = new WeakMap();
 const trajectories = new Map();
 const paths = ['center', 'left', 'right'];
-const historySteps = [0, 16, 28, 37, 44, 49];
 let damagePools = new WeakMap();
 
 // The DOM owns the cursors and deadlines, so the existing paused-scene snapshot
@@ -195,45 +194,34 @@ export function showDamagePopup(host, { className, iconClass, valueClass, amount
 }
 
 function ensureStatusLanes(host) {
-  if (host.querySelector('.combat-popup-history')) return;
-  const history = document.createElement('div'); history.className = 'combat-popup-history';
-  host.append(history);
+  if (host.querySelector('.combat-popup-lane')) return;
   for (const name of paths) {
     const lane = document.createElement('div'); lane.className = 'combat-popup-lane'; lane.dataset.lane = name; host.append(lane);
   }
 }
 
-function addHistory(host, content) {
-  const history = host.querySelector('.combat-popup-history');
-  const copy = content.cloneNode(true);
-  copy.removeAttribute('id'); copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
-  const { node, body } = makeCard(copy, 'combat-popup-history-row');
-  history.append(node);
-  while (history.children.length > POPUP_LIMITS.history) removeCard(history.firstElementChild);
-  [...history.children].reverse().forEach((row, rank) => {
-    const depth = Math.max(Number(row.dataset.depth) || 0, rank); row.dataset.depth = String(depth);
-    row.style.transform = `translateY(${-historySteps[depth]}px) scale(${Math.max(.2, .78 ** depth)})`;
-    row.style.opacity = String(Math.max(.24, .96 - depth * .09));
-  });
-  animateCard(node, body, [
-    { transform: 'translateY(3px) scale(.86)', opacity: 0, offset: 0, easing: 'cubic-bezier(.16,1,.3,1)' },
-    { transform: 'translateY(0px) scale(1.14)', opacity: 1, offset: .06, easing: 'ease-out' },
-    { transform: 'translateY(-1px) scale(.94)', opacity: 1, offset: .2 },
-    { transform: 'translateY(-4px) scale(.6)', opacity: 1, offset: .55 },
-    { transform: 'translateY(-6px) scale(.35)', opacity: .65, offset: .8 },
-    { transform: 'translateY(-8px) scale(.16)', opacity: 0, offset: 1 }
-  ], 1700);
-}
-
-export function showEffectPopup(host, content) {
-  ensureStatusLanes(host);
-  // Only text is duplicated in the compact history; no VFX enters this renderer.
-  addHistory(host, content);
+function selectStatusLane(host, content) {
+  // At most three current and three fading cards on this entity. Match the
+  // whole label (including icon, duration and amount), also after a reload.
+  for (const card of host.querySelectorAll('.combat-popup-card')) {
+    if (!content.isEqualNode(card.firstElementChild.firstElementChild)) continue;
+    const lane = card.parentElement;
+    removeCard(card);
+    // A repeat starts a fresh animation in place. A fading copy might
+    // already have a different message in front, so allocate normally.
+    if (card.classList.contains('combat-popup-front')) return lane;
+    break;
+  }
   const central = host.querySelector('[data-lane="center"] > .combat-popup-front');
   const laneName = !central || clockNow() - Number(central.dataset.born) >= 240 ? 'center'
     : ['left', 'right'][(Number(host.dataset.laneCursor) || 0) % 2];
   host.dataset.laneCursor = laneName === 'center' ? '0' : String(((Number(host.dataset.laneCursor) || 0) + 1) % 2);
-  const lane = host.querySelector(`[data-lane="${laneName}"]`);
+  return host.querySelector(`[data-lane="${laneName}"]`);
+}
+
+export function showEffectPopup(host, content) {
+  ensureStatusLanes(host);
+  const lane = selectStatusLane(host, content);
   removeCard(lane.querySelector('.combat-popup-outgoing'));
   const previous = lane.querySelector('.combat-popup-front');
   if (previous) {

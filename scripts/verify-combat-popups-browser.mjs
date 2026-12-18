@@ -258,13 +258,16 @@ try {
     const stressStart = performance.now();
     for (let i = 0; i < 1000; i++) {
       D.PopUpDamages(target, i, [], '', { physical: i }, 'normal', 0, 'physicalDamage');
-      U.EffectMessage(target, 'Stun !', 'normal', { effectKey: 'stun', durationSeconds: 3 });
+      U.EffectMessage(target, 'Stun !', 'normal', { effectKey: 'stun', durationSeconds: 3 + i % 7 });
     }
     window.__popupStressMs = performance.now() - stressStart;
     ok(document.querySelectorAll(`#PopUp_${target.id} > .combat-popup-flight`).length === 8, 'A thousand impacts retain at most eight damage cards');
     const status = document.getElementById(`PopDow_${target.id}`);
-    ok(status.querySelectorAll('.combat-popup-history-row').length === 6 && status.querySelectorAll('.combat-popup-front').length <= 3 && status.querySelectorAll('.combat-popup-outgoing').length <= 3, 'Effect history/front/outgoing remain bounded under a thousand arrivals');
-    ok([...status.querySelectorAll('.combat-popup-front')].every(node => node.textContent === 'Stun 3 scd !'), 'Effect text uses a short label, icon and real duration in seconds');
+    const fronts = status.querySelectorAll('.combat-popup-front').length, outgoing = status.querySelectorAll('.combat-popup-outgoing').length;
+    ok(fronts > 0 && fronts <= 3 && outgoing <= 3 && status.querySelectorAll('.BattleText').length === fronts + outgoing,
+      'A thousand effects stay within the three lanes without additional text copies');
+    ok([...status.querySelectorAll('.combat-popup-front')].every(node => /^Stun [3-9] scd !$/.test(node.textContent)
+      && node.querySelector('.combat-popup-status-icon')), 'Effect text uses a short label, icon and real duration in seconds');
     const after = { rect: __popupProbe.rect, rects: __popupProbe.rects, style: __popupProbe.style, raf: __popupProbe.raf };
     ok(JSON.stringify(before) === JSON.stringify(after), '2004 emissions add no geometry reads or JS animation frames');
     const active = [...document.getElementById(`PopUp_${target.id}`).children];
@@ -346,14 +349,35 @@ try {
     const overkill = document.querySelector(`#PopUp_${target.id} .combat-popup-flight`);
     ok(overkill?.querySelector('.damage-popup--overkill .picto-stat.overkill')
       && overkill.dataset.latest === 'true' && overkill.textContent === 'OVERKILL !', 'Overkill uses the centered damage cascade and its original icon');
-    ok(!document.querySelector(`#PopDow_${target.id} .overkill`), 'Overkill is not duplicated in the status history');
+    ok(!document.querySelector(`#PopDow_${target.id} .overkill`), 'Overkill is not duplicated in the status feed');
     D.PopUpDamages(target, 8, [], '', {}, 'normal');
     ok(!overkill.hasAttribute('data-latest') && document.querySelector(`#PopUp_${target.id} [data-latest="true"]`).textContent === '−8', 'A later damage replaces Overkill in the foreground');
+    Popups.clearCombatPopups();
+    const status = document.getElementById(`PopDow_${target.id}`);
+    const first = U.EffectMessage(target, 'Fragilité !');
+    const firstAnimation = first.parentElement.getAnimations()[0];
+    ok(status.textContent === 'Fragilité !' && firstAnimation, 'One Fragility event displays a single animated label');
+    const second = U.EffectMessage(target, 'Fragilité !');
+    ok(!first.isConnected && firstAnimation.playState === 'idle' && second.parentElement.getAnimations().length === 1
+      && status.textContent === 'Fragilité !' && status.querySelectorAll('.picto-stat.fragility').length === 1,
+      'A second hit restarts Fragility with one visible label and icon');
+    U.EffectMessage(attacker, 'Fragilité !');
+    ok(second.isConnected && document.querySelectorAll('.BattleText.fragility').length === 2,
+      'Identical effects on different entities remain independent');
+    second.closest('.combat-popup-front').dataset.born = String(Clock.clockNow() - 300);
+    U.EffectMessage(target, 'Stun !', 'normal', { effectKey: 'stun', durationSeconds: 3 });
+    ok(second.closest('.combat-popup-outgoing'), 'The replaced label is fading out');
+    U.EffectMessage(target, 'Fragilité !');
+    U.EffectMessage(target, 'Stun !', 'normal', { effectKey: 'stun', durationSeconds: 4 });
+    ok(!second.isConnected && status.querySelectorAll('.BattleText.fragility').length === 1
+      && status.textContent.includes('Stun 3 scd !') && status.textContent.includes('Stun 4 scd !'),
+      'Fading duplicates disappear while distinct durations remain visible');
     Popups.clearCombatPopups();
     FX.stun(target, { effectName: 'stun', effectDisplay: 'Stun', effectDuration: 3 }, attacker);
     FX.poison(target, { effectDot: 2, effectDuration: 4 }, attacker);
     FX.brulure(target, { effectDot: 2 }, attacker);
     const texts = [...document.querySelectorAll(`#PopDow_${target.id} .combat-popup-front`)].map(node => node.textContent);
+    ok(status.querySelectorAll('.BattleText').length === 3, 'Stun, poison and burn each appear exactly once');
     ok(texts.some(text => /^Stun 3 scd !$/.test(text)) && texts.some(text => /^Poison .* scd !$/.test(text)) && texts.some(text => /^Brûlure .* scd !$/.test(text)), 'Real stun, poison and burn applications send their durations to the popup feed: ' + JSON.stringify(texts));
     FX.clearCombatEffects(); Popups.clearCombatPopups();
     FX.brulure(target, { criticalBurn: true, effectDuration: 3, effectDot: 30 }, attacker);

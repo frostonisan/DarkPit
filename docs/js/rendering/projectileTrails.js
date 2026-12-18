@@ -50,7 +50,10 @@ function paintNature(trail, dx, dy, elapsed, distance, curved) {
   const x = dx * scale, y = dy * scale;
   if (trail.x !== x || trail.y !== y) {
     trail.x = x; trail.y = y;
-    style.transform = `matrix(${x},${y},${-y},${x},0,0)`;
+    // The sheet bends down behind the tip. Mirror leftward arcs across
+    // the vertical axis, keeping the tangent and the head anchor intact.
+    const mirror = curved && x < 0;
+    style.transform = `matrix(${x},${y},${mirror ? y : -y},${mirror ? -x : x},0,0)`;
   }
   // Reveal from the head, keeping the baked bend gentle even for very short shots.
   const length = Math.min(98, Math.max(2, distance - 16));
