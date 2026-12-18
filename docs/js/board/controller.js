@@ -21,6 +21,7 @@ import { clearBiomeEffects, handleMeteo, handleGroundFx } from '../biome/meteo.j
 import { createSoundManager } from "../rendering/sound.js";
 
 import { hexRoles } from '../rendering/boardElements.js';
+import { bindHexRoles } from '../rendering/hexRoles.js';
 
 let matchingBiome = null;  
 let currentAudioElement = null;
@@ -437,6 +438,7 @@ export function createHexGrid(
         .forEach(box => hexGrid.parentElement.appendChild(box));
 
     hexGrid.innerHTML = '';
+    bindHexRoles(hexGrid);
 
     const practice = window.levelRunning === 'composition' && rows === medium.rows && cols === medium.cols;
     let hexIdCounter = 1;
@@ -521,7 +523,7 @@ export function createHexGrid(
 
             hex.innerHTML = `
                 <div class="socle ${role}">
-                    <div class="image-role-hex-info"></div>
+                    <div class="image-role-hex-info" data-role-pulse="${hexIdCounter === 1 ? 'clock' : 'idle'}"></div>
                     <div class="hex-details">
                         ${roleSpan}
                         <span class="hex-number">${hexIdCounter}</span>
@@ -1176,6 +1178,7 @@ export function setupBoard(entityCount) {
 registerCombatState('board', () => ({ matchingBiome }), saved => {
     matchingBiome = saved.matchingBiome;
     const grid = document.getElementById('hexGrid');
+    if (grid) bindHexRoles(grid);
     if (grid && boardCameraMode(matchingBiome) === 2) {
         configureBoardCamera(grid, matchingBiome);
         parallaxEffect({ applyInitialState: false, enableDelay: 0 });

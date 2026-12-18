@@ -1,6 +1,7 @@
 import { consumeEntityMovement, ensureMovementState } from '../combat/movementCharges.js';
 import { bindTouchDrag, cancelTouchDrag } from '../ui/touchDrag.js';
 import { updateMovementDisplay } from '../rendering/movementCounter.js';
+import { revealHexRole } from '../rendering/hexRoles.js';
 import { commitEntityPlacements } from './placement.js';
 import { calculateHexes } from './hexRegistry.js';
 import { getFootprintOccupant, planEntityPlacements } from './occupancy.js';
@@ -39,6 +40,7 @@ function updateDragHexHover(hex) {
     lastHoveredHexPosition = hex?.dataset.position || null;
     if (!hex) return;
     hex.classList.add('hovered');
+    revealHexRole(hex);
     if (hiddenTacticalDrag()) {
         const socle = hex.querySelector('.socle');
         if (socle) socle.style.opacity = '1';

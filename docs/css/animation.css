@@ -1309,6 +1309,23 @@
     0% { transform: translate(0, 0); opacity: 1; }
     100% { transform: translate(30px, -50px); opacity: 0; }
 }
+/* A single clock stays active on a generated board. Keep the 1.5 s fade
+   and its pulse until visibility actually switches to hidden. */
+.image-role-hex-info[data-role-pulse="idle"] {
+  animation-name: none;
+}
+
+/* CSS hides empty bases by default. Inline opacity from focus, dragging
+   or the visibility control takes priority. Only a definite zero is safe.
+   The hex itself stays available for pointer and touch targeting. */
+.hex[data-role] > .socle {
+  transition: opacity 0.5s ease-in-out, visibility 0.5s;
+}
+.hex[data-role]:not(.occupied, .hovered, .summonable, .consommable-summoned, .battle-item-drop-target)
+  > .socle:is(:not([style*="opacity"]), [style*="opacity: 0;"]) {
+  visibility: hidden;
+}
+
 @keyframes Pulsation {
   0% {
     transform: scale(0.9);

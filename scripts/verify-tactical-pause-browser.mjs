@@ -121,8 +121,12 @@ try {
     for(const position of ['3','4']){
       const hex=document.createElement('div');hex.className='hex SideA';hex.dataset.position=position;
       hex.style.cssText=`position:absolute;left:${position==='3'?180:360}px;top:280px;width:160px;height:180px`;
-      hex.innerHTML='<div class="socle gueux"><div class="image-role-hex-info"></div></div>';document.querySelector('#hexGrid').append(hex);
+      hex.dataset.role='gueux';
+      hex.innerHTML='<div class="socle gueux"><div class="image-role-hex-info" data-role-pulse="idle"></div></div>';document.querySelector('#hexGrid').append(hex);
     }
+    const grid=document.querySelector('#hexGrid');
+    grid.querySelector('.hex.occupied').insertAdjacentHTML('afterbegin','<div class="socle gueux"><div class="image-role-hex-info" data-role-pulse="clock"></div></div>');
+    (await import('/js/rendering/hexRoles.js')).bindHexRoles(grid);
     (await import('/js/board/controller.js')).invalidateFootprintGeometry(document.getElementById('hexGrid'));
     const drag = await import("/js/board/interaction.js");drag.restoreEntityDragAndDrop();
     document.querySelector('.entitylootContainer')?.remove();
@@ -144,8 +148,10 @@ try {
   });
   await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.hex[data-position="3"] .image-role-hex-info')).opacity) === 1);
   assert.equal(await page.evaluate(() => document.querySelector('.hex[data-position="3"] .image-role-hex-info').getAnimations().find(a => a.animationName === 'Pulsation').currentTime), rolePulse, 'Tactical hover must not resume the frozen pulse');
+  assert.equal(await page.evaluate(() => document.querySelector('[data-role-pulse="clock"]').getAnimations().find(a => a.animationName === 'Pulsation').currentTime), rolePulse, 'The paused board and the revealed marker share the same phase');
   await page.evaluate(() => document.querySelector('.hex[data-position="4"]').dispatchEvent(new DragEvent('dragover', { bubbles:true, cancelable:true })));
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.hex[data-position="3"] .image-role-hex-info')).visibility === 'hidden');
+  await page.waitForFunction(() => document.querySelector('.hex[data-position="3"] .image-role-hex-info').dataset.rolePulse === 'idle');
   assert.equal(await page.evaluate(() => Clock.isCombatPaused()), true, 'Hidden marker cleanup must finish during tactical pause');
   const start=await page.evaluate(()=>readTactical()), moveCost=await page.evaluate(()=>moveCost);
   assert.equal(await page.evaluate(()=>G.getStageAccess().menusAllowed),false,'pause does not unlock safe menus');

@@ -48,6 +48,12 @@ function hold(animation) {
 function freezeNewVisuals() {
   if (!isCombatPaused()) return;
   for (const [animation, previous] of held) {
+    // Hovered markers can finish fading during a long tactical pause. Drop
+    // their cancelled pulses before holding any newly revealed markers.
+    if (animation.animationName === 'Pulsation' && animation.playState === 'idle') {
+      held.delete(animation);
+      continue;
+    }
     if (!isHexInteractionTransition(animation)) continue;
     held.delete(animation);
     if (previous === 'running' && animation.playState === 'paused') animation.play();

@@ -1,5 +1,6 @@
 // Player inventory, search, sorting, shop and battle satchel.
 import { createPlayerMenuButton } from './playerMenu.js';
+import { revealHexRole } from '../rendering/hexRoles.js';
 import { buildEssenceInventoryHelperHTML, createItemCategoryIcon } from '../data/helpers.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
@@ -1547,6 +1548,7 @@ export function initializeInventory() {
               || state.battleGroundItems.some(entry => entry.itemId === itemId);
           if (movable) {
               hex.classList.add('hovered', 'battle-item-drop-target');
+              revealHexRole(hex);
               targetBox?.classList.add('battle-item-drop-recipient');
           }
       }

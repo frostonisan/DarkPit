@@ -9,14 +9,14 @@ const output = resolve(process.env.HEX_ROLE_OUTPUT || 'outputs/hex-role-visibili
 await mkdir(output, { recursive: true });
 const html = '<!doctype html><link rel="stylesheet" href="/css/combat.css"><link rel="stylesheet" href="/css/animation.css">'
   + '<style>body{margin:0;background:#171717}#hexGrid{position:absolute;left:80px;top:140px;width:800px;height:250px;--w:160px;--h:180px}'
-  + '.hex .socle{opacity:1}.hex-details{color:white}</style><div id="hexGrid"></div><style id="reference"></style>';
+  + '.hex:not([data-role]) .socle{opacity:1}.hex-details{color:white}</style><div id="hexGrid"></div><style id="reference"></style>';
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   if (path === '/') return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html);
   const file = resolve(root, '.' + path);
   if (!file.startsWith(root + sep)) return res.writeHead(403).end();
   try {
-    res.setHeader('Content-Type', ({ '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' })[extname(file)] || 'application/octet-stream');
+    res.setHeader('Content-Type', ({ '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' })[extname(file)] || 'application/octet-stream');
     res.end(await readFile(file));
   } catch { res.writeHead(404).end(); }
 });
@@ -102,7 +102,65 @@ try {
     return { elapsed: pulse.currentTime - start, visibility: getComputedStyle(icon).visibility, state: pulse.playState };
   });
   assert.ok(clock.elapsed > 0); assert.equal(clock.visibility, 'hidden'); assert.equal(clock.state, 'running');
+  const shared = await page.evaluate(async () => {
+    const { bindHexRoles, revealHexRole } = await import('/js/rendering/hexRoles.js');
+    const grid = document.querySelector('#hexGrid');
+    grid.innerHTML = ['neutre', 'tank', 'fantassin', 'mage'].map((role, i) =>
+      `<div class="hex" data-role="${role}" style="left:${i * 195}px;top:0"><div class="socle ${role}"><div class="image-role-hex-info" data-role-pulse="${i ? 'idle' : 'clock'}"></div></div></div>`).join('');
+    bindHexRoles(grid);
+    const [clock, marker] = grid.querySelectorAll('.image-role-hex-info');
+    const base = marker.parentElement, hex = base.parentElement;
+    const pulse = icon => icon.getAnimations().find(a => a.animationName === 'Pulsation');
+    const count = () => document.getAnimations().filter(a => a.animationName === 'Pulsation').length;
+    const phase = () => Math.abs(pulse(marker).currentTime - pulse(clock).currentTime);
+    const hidden = () => getComputedStyle(base).visibility === 'hidden';
+    const frame = () => new Promise(requestAnimationFrame);
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+    await pulse(clock).ready;
+    const r = hex.getBoundingClientRect();
+    const initial = { count: count(), hidden: hidden(),
+      target: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.hex') === hex };
+    await wait(260);
+    const enter = () => { hex.classList.add('hovered'); revealHexRole(hex); };
+    enter();
+    const first = pulse(marker);
+    await first.ready;
+    await wait(300);
+    const during = { count: count(), phase: phase(), hidden: hidden(),
+      sameScale: getComputedStyle(marker).transform === getComputedStyle(clock).transform };
+    hex.classList.remove('hovered');
+    await frame(); await wait(90);
+    const fading = pulse(marker) === first && Number(getComputedStyle(marker).opacity) > 0;
+    enter();
+    const reversed = pulse(marker) === first;
+    await frame();
+    hex.classList.remove('hovered');
+    await frame(); await wait(1650);
+    const after = { count: count(), hidden: hidden(), opacity: getComputedStyle(base).opacity };
+    const reveals = [];
+    for (const state of ['occupied', 'summonable', 'consommable-summoned', 'battle-item-drop-target']) {
+      hex.classList.add(state);
+      await frame(); await frame();
+      reveals.push(!hidden());
+      hex.classList.remove(state);
+      for (const a of base.getAnimations()) if (a.transitionProperty) a.finish();
+    }
+    for (const opacity of ['0.2', '1', '0']) {
+      base.style.opacity = opacity;
+      for (const a of base.getAnimations()) if (a.transitionProperty) a.finish();
+      reveals.push(hidden() === (opacity === '0'));
+    }
+    enter(); await pulse(marker).ready;
+    return { initial, during, fading, reversed, after, reveals, nextPhase: phase() };
+  });
+  assert.deepEqual(shared.initial, { count: 1, hidden: true, target: true });
+  assert.equal(shared.during.count, 2);
+  assert.equal(shared.during.hidden, false);
+  assert.ok(shared.during.sameScale && shared.during.phase < 0.1 && shared.nextPhase < 0.1, JSON.stringify(shared));
+  assert.ok(shared.fading && shared.reversed, JSON.stringify(shared));
+  assert.deepEqual(shared.after, { count: 1, hidden: true, opacity: '0' });
+  assert.ok(shared.reveals.every(Boolean), JSON.stringify(shared));
   assert.deepEqual(errors, []);
-  await writeFile(resolve(output, 'report.json'), JSON.stringify({ engine: safari ? 'webkit' : 'chrome', report, clock, errors }, null, 2));
+  await writeFile(resolve(output, 'report.json'), JSON.stringify({ engine: safari ? 'webkit' : 'chrome', report, clock, shared, errors }, null, 2));
   console.log('PASS hidden/reveal/fade/reversal/rebuild: same pulse phase, opacity, geometry and pointer targets for four roles');
 } finally { await browser.close(); await new Promise(done => server.close(done)); }
