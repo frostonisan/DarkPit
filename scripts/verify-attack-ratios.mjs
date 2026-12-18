@@ -149,6 +149,9 @@ assert.equal(new Set(catalog.map(a => a.functionName)).size, catalog.length);
 const trio = { id: 970005, attacks: ['autoAttack', 'impulsion', 'piqure'] };
 ensureEntityAttackInstances(trio, catalog);
 assert.equal(trio.attackDetails.length, 3);
+assert.deepEqual(trio.attackDetails.map(attack => attack.attackAsset), [
+  './media/assets/spells/auto-attack', './media/assets/spells/impulsion', './media/assets/spells/piqure',
+]);
 for (const [index, [id, power, color, output]] of [
   ['a1', 'physicalDamage', 'red', 'physical'],
   ['a15', 'magicalDamage', 'blue', 'magical'],

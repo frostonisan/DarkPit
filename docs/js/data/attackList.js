@@ -90,7 +90,7 @@ export const VALID_COMBAT_FUNCTIONS = new Set(['Attaquant', 'Support']);
 
 // Chaque attaque reçoit ses propres tableaux et conserve sa source de puissance
 // quand le joueur change la nature de ses essences.
-function basicMeleeAttack(attackId, functionName, displayName, power, attackDescription) {
+function basicMeleeAttack({ attackId, functionName, displayName, power, attackDescription, attackAsset }) {
   return {
     attackId, functionName, displayName, attackDescription,
     combatFunction: 'Attaquant',
@@ -105,7 +105,7 @@ function basicMeleeAttack(attackId, functionName, displayName, power, attackDesc
     cooldown: 500,
     tacticalConsequence: [],
     effets: ['none'],
-    attackAsset: './media/assets/spells/auto-attack',
+    attackAsset,
     castingAsset: './media/assets/effects/castingfx-base.gif',
   };
 }
@@ -134,12 +134,24 @@ export const attackDetails = [
 	attackAsset: './media/assets/spells/sneeze',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
   },
-  basicMeleeAttack('a1', 'autoAttack', 'Auto-attaque', 'physicalDamage',
-    'Porte un coup simple qui inflige {$totalDamage} à la cible.'),
-  basicMeleeAttack('a15', 'impulsion', 'Impulsion', 'magicalDamage',
-    'Libère une impulsion au contact et inflige {$totalDamage} à la cible.'),
-  basicMeleeAttack('a16', 'piqure', 'Piqûre', 'piercingDamage',
-    'Pique la cible et lui inflige {$totalDamage}.'),
+  basicMeleeAttack({
+    attackId: 'a1', functionName: 'autoAttack', displayName: 'Auto-attaque',
+    power: 'physicalDamage',
+    attackDescription: 'Porte un coup simple qui inflige {$totalDamage} à la cible.',
+    attackAsset: './media/assets/spells/auto-attack',
+  }),
+  basicMeleeAttack({
+    attackId: 'a15', functionName: 'impulsion', displayName: 'Impulsion',
+    power: 'magicalDamage',
+    attackDescription: 'Libère une impulsion au contact et inflige {$totalDamage} à la cible.',
+    attackAsset: './media/assets/spells/impulsion',
+  }),
+  basicMeleeAttack({
+    attackId: 'a16', functionName: 'piqure', displayName: 'Piqûre',
+    power: 'piercingDamage',
+    attackDescription: 'Pique la cible et lui inflige {$totalDamage}.',
+    attackAsset: './media/assets/spells/piqure',
+  }),
   {
     attackId: 'a2',
     combatFunction: 'Attaquant',

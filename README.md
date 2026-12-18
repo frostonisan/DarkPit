@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.103.3.1-dev — 18 décembre 2026
+## Version actuelle : 0.103.3.2-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,12 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Illustrations des attaques de base — 0.103.3.2-dev — 18 décembre 2026
+
+L’Auto-attaque, Impulsion et Piqûre ont chacune leur illustration dans le
+Codex et leur vignette en combat. Le coup physique est rouge, la sphère
+magique violette et le coup d’estoc doré. Les trois attaques restent au contact.
 
 ### Jetons de formation — 0.103.3.1-dev — 18 décembre 2026
 
