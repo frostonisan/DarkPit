@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.103.5-dev';
+export const GAME_VERSION = '0.103.6-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { syncAdminPhotoControl } from '../ui/display.js';

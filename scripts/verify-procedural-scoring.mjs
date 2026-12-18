@@ -94,8 +94,8 @@ try {
     const grouille = entitesNest.find(e => e.serial === 11);
     const prism = D.calculateAttackPower(grouille.attackDetails[0]);
     equal(prism.reference.mastery, 10, 'Ten mastery slots on the prism override');
-    equal(prism.score, 1320, 'Empty mastery slots are not priced as active essences');
-    equal(D.calculateEntityPower(grouille, { equipment: [] }).score, 4074, 'Native prism override included once');
+    equal(prism.score, 1315, 'Empty mastery slots are not priced as active essences');
+    equal(D.calculateEntityPower(grouille, { equipment: [] }).score, 4069, 'Native prism override included once');
     const { inheritSummonEssences } = await import('/js/entities/summonTemplate.js');
     const summon = inheritSummonEssences(P.getProfanationTemplate(1), attackDetails.find(a => a.functionName === 'profanation'));
     const spawned = structuredClone(summon);

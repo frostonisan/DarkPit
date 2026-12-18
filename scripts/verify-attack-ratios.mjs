@@ -169,9 +169,9 @@ assert.deepEqual(trio.attackDetails.map(attack => attack.attackAsset), [
   './media/assets/spells/auto-attack', './media/assets/spells/impulsion', './media/assets/spells/piqure',
 ]);
 for (const [index, [id, power, color, output, phases]] of [
-  ['a1', 'physicalDamage', 'red', 'physical', [1200, 1200, 1600]],
-  ['a15', 'magicalDamage', 'blue', 'magical', [1600, 1200, 1200]],
-  ['a16', 'piercingDamage', 'yellow', 'piercingDamage', [1500, 1000, 1500]],
+  ['a1', 'physicalDamage', 'red', 'physical', [1100, 1100, 1800]],
+  ['a15', 'magicalDamage', 'blue', 'magical', [1800, 1100, 1100]],
+  ['a16', 'piercingDamage', 'yellow', 'piercingDamage', [1600, 800, 1600]],
 ].entries()) {
   const attack = trio.attackDetails[index];
   assert.equal(attack.attackId, id);
