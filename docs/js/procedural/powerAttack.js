@@ -1,6 +1,7 @@
+import { getAttackEffectDefinition } from '../data/attackEffects.js';
 import { POWER_BAREME } from '../data/powerBareme.js';
 import {
-  evaluatePowerEffects, finishPower, pricedPowerLine, powerNumber, isPowerCalculationAllowed, deferredPower,
+  evaluatePowerEffects, finishPower, pricedPowerLine, powerNumber, roundPower, isPowerCalculationAllowed, deferredPower,
 } from './proc-bareme.js';
 
 // Prices describe the attack itself. The caller supplies only measurements on
@@ -24,71 +25,73 @@ export function evaluatePowerEffect(effect, { self = false, support = false } = 
   }
   const cfg = Object.hasOwn(POWER_BAREME.effets, name) ? POWER_BAREME.effets[name] : null;
   if (!cfg) return finishPower([pricedPowerLine(name, 1, {}, { path, fallback: true })]);
-  const n = key => powerNumber(effect[key]);
-  const ratio = key => effect[key] === 'attacker' ? 1 : n(key);
-  const quantities = {
-    degat_fixe_total: n('effectDot'), ratio_physique_sur_reference_100: ratio('effectPhysicalRatio'),
-    ratio_magique_sur_reference_100: ratio('effectMagicalRatio'),
-    point_de_degats_par_tick: n('effectDot'), charge_max_supplementaire: Math.max(0, n('effectStack') - 1),
-    HP_soigne_sur_reference: support ? 0 : ratio('effectMagicalRatio') * POWER_BAREME.attaque_reference.magicalDamage,
-    point_de_soin_de_la_ressource: POWER_BAREME.references.jarretHeal,
-    point_de_ratio_de_soin_base_en_pourcentage: POWER_BAREME.references.lifestealPercent,
-    case: n('effectDistance'), point_de_recul_des_timings: n(name === 'dephasage' ? 'effectAmount' : 'effectMovementRecoilPercent'),
-    point_de_pourcentage_de_poids: n('effectWeightPercent'), seconde: n('effectDuration'),
-    charge_de_deplacement_retiree: 1, HP_max_retire: n('effectAmount'),
-    case_au_dela_de_1: Math.max(0, n('effectSize') - 1), point_de_ralentissement: n('effectSlowPercent'),
-  };
-  const details = [pricedPowerLine(name, 1, cfg, { path, label: cfg.nom })];
+  const definition = getAttackEffectDefinition(name);
+  const base = cfg.niveau ? POWER_BAREME.primes_alterations[cfg.niveau] : cfg.deblocage || 0;
+  const details = [pricedPowerLine(name, 1, { deblocage: base },
+    { path, label: cfg.nom || definition?.effectDisplay || name })];
   for (const [parameter, cost] of Object.entries(cfg.tarifs_parametres || {})) {
-    details.push(pricedPowerLine(parameter, quantities[parameter] ?? 0, { valeur_par_point: cost },
-      { path: [...path, parameter], fallback: !Number.isFinite(quantities[parameter]) }));
+    // At nominal duration/intensity the tier already covers the whole effect.
+    let amount;
+    if (parameter === 'point_de_soin_de_la_ressource') amount = POWER_BAREME.references.jarretHeal;
+    else if (parameter === 'HP_soigne_sur_reference') amount = support ? 0
+      : powerNumber(effect.effectMagicalRatio) * POWER_BAREME.attaque_reference.magicalDamage;
+    else amount = powerNumber(effect[parameter] ?? definition[parameter]) - definition[parameter];
+    if (amount) details.push(pricedPowerLine(parameter, amount, { valeur_par_point: cost },
+      { path: [...path, parameter] }));
   }
   return finishPower(details);
 }
 
-export function evaluateAttackComponents(attack, { dps = 0, hps = 0, effects = [], selfEffects = [], nature = {}, flags = {} } = {}) {
+export function evaluateAttackComponents(attack, {
+  dps = 0, directDps = dps, hps = 0, effects = [], selfEffects = [], nature = {}, flags = {}, mastery = 0,
+} = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
+  if (attack.unresolvedPower) return finishPower([pricedPowerLine('unresolvedAttack', 1, {},
+    { fallback: true, path: [attack.attackKey || 'attaque-inconnue'] })]);
   const cfg = POWER_BAREME.attaque_nouvelle;
-  const details = [pricedPowerLine('attackAccess', 1, cfg),
-    pricedPowerLine('referenceDps', dps, { valeur_par_point: cfg.valeur_par_DPS }, { category: 'attack' }),
-    pricedPowerLine('referenceHps', hps, { valeur_par_point: cfg.valeur_par_HPS })];
-  for (const [declared, resolved] of [[attack.effets, effects], [attack.selfEffects, selfEffects]]) {
-    for (const name of new Set([].concat(declared || []))) {
-      if (name !== 'none' && !resolved.some(effect => effect.effectName === name))
+  const details = [pricedPowerLine('attackAccess', 1, cfg, { category: 'attack' })];
+  const add = (key, label, quantity, unit) => {
+    if (quantity) details.push(pricedPowerLine(key, quantity, { valeur_par_point: unit }, { label, category: 'attack' }));
+  };
+  add('mastery', 'Maîtrise', mastery, cfg.maitrise);
+  add('essences', 'Essences enchâssées', nature.profile?.total, cfg.essence);
+  add('integrity', 'Intégrité', nature.combinationLevel, cfg.integrite[nature.colors?.length || 0]);
+  add('distance', 'Distance', flags.isRange ? 1 : 0, cfg.distance);
+  add('referenceDps', 'DPS avec effets', dps, cfg.valeur_par_DPS);
+  add('referenceHps', 'Soins par seconde', hps, cfg.valeur_par_HPS);
+
+  // Count each useful consequence once. Healing includes lifesteal. DoT ticks,
+  // attack colours, built-in nature traits and visuals never add another slot.
+  const consequences = new Set();
+  if (directDps > 0) consequences.add('damage');
+  if (hps > 0) consequences.add('healing');
+  for (const [field, list] of [['effets', effects], ['selfEffects', selfEffects]]) {
+    const self = field === 'selfEffects';
+    const resolved = new Map(list.map(effect => [effect.effectName, effect]));
+    for (const name of new Set([].concat(attack[field] || []))) {
+      if (name !== 'none' && !resolved.has(name))
         details.push(pricedPowerLine(name, 1, {}, { fallback: true, path: ['effet-inconnu', name] }));
     }
-  }
-  const addTrait = (key, q) => { if (q) details.push(pricedPowerLine(key, q, POWER_BAREME.traits_attaque[key])); };
-  addTrait('distance', flags.isRange ? 1 : 0);
-  addTrait('inesquivable_explicite', attack.isUndodgeable === true ? 1 : 0);
-  const signature = nature.signature;
-  if (signature && signature.key !== 'resonance') addTrait(signature.key, signature.amount ?? signature.percent ?? 0);
-  for (const [list, self] of [[effects, false], [selfEffects, true]]) for (const effect of list) {
-    const result = evaluatePowerEffect(effect, { self, support: attack.combatFunction === 'Support' });
-    details.push({ ...pricedPowerLine(effect.effectName, 1, { deblocage: result.score }),
-      path: [self ? 'selfEffects' : 'effets', effect.effectName], label: effect.effectDisplay, breakdown: result });
-  }
-  return finishPower(details, { reference: { dps, hps } });
-}
-
-export function evaluateIndependentAttackPower(attack, components, baseline = null) {
-  if (!isPowerCalculationAllowed()) return deferredPower();
-  const key = attack.functionName || attack.attackKey;
-  if (attack.unresolvedPower) return finishPower([pricedPowerLine('unresolvedAttack', 1, {},
-    { fallback: true, path: [key || 'attaque-inconnue'] })]);
-  const fixed = Object.hasOwn(POWER_BAREME.attaques, key) ? POWER_BAREME.attaques[key] : null;
-  const details = [];
-  if (fixed && baseline) {
-    details.push(pricedPowerLine('catalogueAttack', 1, fixed, { path: [key], label: fixed.nom }));
-    if (components.score !== baseline.score || components.incomplete) {
-      details.push({ ...pricedPowerLine('attackVariation', 1, {}), score: components.score - baseline.score,
-        calculation: `${components.score} − ${baseline.score}`, comparison: { reference: baseline, variant: components },
-        fallback: components.incomplete, path: [key, 'variation-propre'] });
+    for (const [name, effect] of resolved) {
+      if (effect.tacticalVisualOnly || ['none', 'deadshotfx', 'heal', 'lifesteal'].includes(name)) continue;
+      const result = evaluatePowerEffect(effect, { self, support: attack.combatFunction === 'Support' });
+      if (!result.incomplete && result.score > 0) consequences.add(name);
+      details.push(pricedPowerLine(name, 1, { deblocage: result.score }, {
+        path: [field, name], label: effect.effectDisplay || name, breakdown: result, category: 'attack',
+      }));
     }
-  } else details.push(...components.details);
-  const step = POWER_BAREME.attaque_nouvelle.arrondi;
-  const total = details.reduce((sum, row) => sum + row.score, 0);
-  const adjustment = Math.max(POWER_BAREME.attaque_nouvelle.deblocage, Math.round(total / step) * step) - total;
-  if (adjustment) details.push(pricedPowerLine('rounding', 1, { deblocage: adjustment }));
-  return finishPower(details, { reference: components.reference, pricing: fixed && baseline ? 'catalogue-plus-variation' : 'reference-fixe' });
+  }
+
+  const count = consequences.size;
+  const extras = Math.max(0, count - 1);
+  const percent = extras * cfg.cumul.premiere_majoration + extras * (extras - 1) / 2 * cfg.cumul.progression;
+  const subtotal = details.reduce((sum, line) => sum + line.score, 0);
+  const total = subtotal * (100 + percent) / 100;
+  if (percent) details.push(pricedPowerLine('effectMultiplier', 1, { deblocage: total - subtotal }, {
+    label: 'Cumul de ' + count + ' effets', category: 'attack', calculation: roundPower(subtotal) + ' × ' + percent + ' %',
+  }));
+  const rounded = Math.max(cfg.deblocage, Math.round(total / cfg.arrondi) * cfg.arrondi);
+  if (rounded !== total) details.push(pricedPowerLine('rounding', 1, { deblocage: rounded - total }, { label: 'Arrondi final' }));
+  return finishPower(details, { pricing: 'reference-fixe', reference: { dps, hps, directDps, mastery,
+    effects: [...consequences], multiplier: 1 + percent / 100, subtotal, total } });
 }

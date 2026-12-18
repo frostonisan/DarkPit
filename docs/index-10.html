@@ -459,7 +459,7 @@
     .picto-stat.ambidextry { background-image: url("./media/assets/ui/picto-ambidextry.svg"); color: var(--yellow); }
     .picto-stat.recuperationTime { background-image: url("./media/assets/ui/picto-recuperationTime.svg"); color: #a5eaff; }
     .picto-stat.perforation { background-image: url("./media/assets/ui/picto-perforation.svg"); color: var(--yellow); }
-    .picto-stat.brutality-old { background-image: url("./media/assets/ui/picto-brutality.svg"); color: var(--red); }
+    .picto-stat.fracass { background-image: url("./media/assets/ui/picto-fracass.svg"); color: var(--red); }
     .picto-stat.intellect { background-image: url("./media/assets/ui/picto-intellect.svg"); color: var(--blue); }
     .picto-stat.brokenSpell { background-image: url("./media/assets/ui/picto-broken-spell.svg"); color: var(--blue); }
     .picto-stat.undogeable { background-image: url("./media/assets/ui/picto-undodgeable.svg"); color: var(--blue); }
@@ -707,9 +707,9 @@
         isAvailable: state => state.isPureYellow,
       },
       {
-        id: "brutality-old",
-        name: "Brutalité-old",
-        icon: "brutality-old",
+        id: "fracass",
+        name: "Fracassante",
+        icon: "fracass",
         condition: "Rouge > 0 et Bleu = 0 et Jaune = 0",
         description: "Intensifie l'attaque purement physique.",
         ratio: "physicalDamage + ratio Force",

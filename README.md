@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.12.3-dev — 18 décembre 2026
+## Version actuelle : 0.101.0-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,25 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Hidden Power — 0.101.0-dev — 18 décembre 2026
+
+Le barème v4 applique les trois niveaux des Umbras et des statistiques
+autonomes. Les PV maximum natifs valent 1 par point. La Force, l’Agilité,
+l’Intelligence et la Volonté valent 100 par point sans déblocage.
+Chaque équipement apporte son propre prix, socle de 150 inclus. Chaque
+case occupée au-delà de la première retire 100 points à l’entité.
+
+Les attaques sont chiffrées sur un profil fixe en fonction de leur maîtrise,
+de leurs essences, de leur intégrité, de leurs dégâts, de leurs soins et de
+leurs effets. Le cumul de plusieurs effets augmente le total avant l’arrondi
+au multiple de 5. La référence de vitesse reste à 1 000 ms.
+La portée et le vol de vie sont évalués sur les attaques. Fracassante
+reste une propriété des attaques physiques.
+
+Le [laboratoire de statistiques](docs/index-16.html) utilise le même barème.
+Après modification des prix, régénérer son catalogue avec
+`node scripts/build-hidden-power.mjs`.
 
 ### Visibilité des projectiles — 0.100.12.3-dev — 18 décembre 2026
 

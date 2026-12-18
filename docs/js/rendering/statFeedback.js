@@ -16,7 +16,7 @@ export function showStatGainFeedback(entity, gains = []) {
     const value = Number(Number(amount).toFixed(4));
     if (!name || !Number.isFinite(value) || value <= 0) continue;
     const suffix = unit ?? (calculateStatSources({}, key.replace(/Plus$/, '')).unit
-      || ({ HP: ' HP', speed: ' ms', shift: ' ch. max', dayHpRegen: ' HP/j', lifesteal: ' %' })[visual] || '');
+      || ({ HP: ' HP', speed: ' ms', shift: ' ch. max', dayHpRegen: ' HP/j' })[visual] || '');
     const row = document.createElement('span');
     row.className = 'stat-gain-line';
     row.dataset.statGain = key;

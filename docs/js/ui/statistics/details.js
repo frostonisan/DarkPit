@@ -1242,7 +1242,7 @@ if (canonicalStatKey === "psionic") {
   result.psionicMagicalPower = Math.max(0, calculateMagicalTotal(entite));
   result.displayValue = result.psionicPercantBonus;
 }
-if (canonicalStatKey === "brutality-old") {
+if (canonicalStatKey === "fracass") {
   result.brutalityPercantBonus = brutalityPercantBonus(entite);              // total %
   result.brutalityBonus = brutalityBonus(entite);                            // bonus % seul
   result.brutalityPhysicalPowerBonus = brutalityPhysicalPowerBonus(entite);  // bonus dégâts physiques

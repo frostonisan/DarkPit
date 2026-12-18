@@ -7,8 +7,8 @@ import {
   weaponMasteryDetail,
 } from '../entities/derivedStats.js';
 import { number, getStatContributions } from '../entities/statProvenance.js';
-import { evaluateAttackComponents, evaluateIndependentAttackPower } from '../procedural/powerAttack.js';
-import { previewAttackEffects } from './effectParameters.js';
+import { evaluateAttackComponents } from '../procedural/powerAttack.js';
+import { evaluateAttackEffect } from './effectParameters.js';
 import { DAMAGE_SOURCE_KEYS, roundAttackDamageSources, calculateDamageComposition } from './damageRules.js';
 import { isCombatEnemy, getControlState } from './control.js';
 import { POWER_RATE_HELPER_TEXT, buildPowerRateAssumption } from '../data/helpers.js';
@@ -21,7 +21,7 @@ import {
   isUmbraRestricted, POWER_RULES, evaluateActionRates, evaluateEntityPower, buildPowerAction,
   readOwnedPowerAttacks, getProfanationTemplate, summarizePowerSamples, createPowerRandom,
   getPowerStatDefinition, evaluateEncounterPower, TACTICAL_RULES, collectTacticalConsequences,
-  evaluateTacticalPower, isPowerCalculationAllowed, deferredPower,
+  evaluateTacticalPower, powerNumber, isPowerCalculationAllowed, deferredPower,
 } from '../procedural/proc-bareme.js';
 import { POWER_BAREME } from '../data/powerBareme.js';
 import { getAttackEffectMechanics } from '../data/effectMechanics.js';
@@ -30,7 +30,7 @@ import { buildReverseArchetypePlan, getAutoReverseArchetypeCandidates } from '..
 import { attackDetails as powerAttackCatalog } from '../data/attackList.js';
 import { getSafe } from '../entities/statAccess.js';
 import { normalizeStatKey } from '../entities/statModifiers.js';
-import { getAttackPowerRatios, initializeAttackPowerRatios, getAttackMastery } from './attackResolution.js';
+import { getAttackPowerRatios, initializeAttackPowerRatios, getAttackMastery, normalizeAttackDefinitionForEntity } from './attackResolution.js';
 import { getAttackEssenceProfile, getAttackNatureRules, getAttackResolutionFlags, getAttackResonance, normArr } from './attackNature.js';
 import { projectEntityForPower } from '../entities/model.js';
 import { getStatSystemInputs } from '../entities/statInputs.js';
@@ -1015,22 +1015,40 @@ export function calculateEntityPower(entity, { equipment = null } = {}) {
 
 export function calculateAttackPower(attack) {
   if (!isPowerCalculationAllowed()) return deferredPower();
+  if (attack.unresolvedPower) return evaluateAttackComponents(attack);
   const reference = { stats: Object.fromEntries(stats.map(stat => [normalizeStatKey(stat.key), 0])) };
   Object.assign(reference.stats, POWER_BAREME.attaque_reference);
   reference.stats.HP = { current: POWER_BAREME.attaque_reference.HP, max: POWER_BAREME.attaque_reference.HP };
-  const measure = original => {
-    const copy = structuredClone(original);
-    initializeAttackPowerRatios(copy, { random: createPowerRandom(copy.functionName || 'power-reference') });
-    const direct = { ...copy, effets: ['none'], selfEffects: [], resolvedEffects: [], resolvedSelfEffects: [] };
-    return evaluateAttackComponents(copy, {
-      dps: calculateDirectAttackDps(direct, reference)?.dps || 0,
-      hps: calculateDirectAttackHps(direct, reference)?.hps || 0,
-      effects: previewAttackEffects(copy, reference), selfEffects: previewAttackEffects(copy, reference, true),
-      nature: getAttackNatureRules(copy), flags: getAttackResolutionFlags(copy),
-    });
-  };
-  const template = powerAttackCatalog.find(row => row.functionName === attack.functionName);
-  return evaluateIndependentAttackPower(attack, measure(attack), template ? measure(template) : null);
+  // Owned definitions are snapshots. Only an uninstantiated model can still
+  // have a partial override (e.g. the prism slots of Grouille-Doigt).
+  const template = attack.entityAttackId ? null : powerAttackCatalog.find(row =>
+    row.functionName === (attack.functionName || attack.attackKey) || row.attackId === attack.attackId);
+  const source = { ...template, ...attack };
+  // Resolve the original ratios before projecting inherited or changed colours,
+  // in the same order as attack creation, without allocating owned essence IDs.
+  initializeAttackPowerRatios(source, { random: createPowerRandom(source.functionName || 'power-reference') });
+  const copy = normalizeAttackDefinitionForEntity(source, [], { readOnly: true, projectEssences: true });
+  const evaluate = effect => evaluateAttackEffect(effect, reference);
+  const effects = copy.resolvedEffects.map(evaluate);
+  const selfEffects = copy.resolvedSelfEffects.map(evaluate);
+  // Keep the rate measurable when the ability also carries a control or stat
+  // modifier. Summons, resurrection and hex targets have their own tariffs.
+  const periodic = effects.filter(effect => ['poison', 'brulure'].includes(effect.effectName));
+  const measured = { ...copy, effets: periodic.map(effect => effect.effectName) };
+  const damage = calculateAttackDps(measured, reference, periodic);
+  const healing = effects.some(effect => effect.effectName === 'heal')
+    ? calculateDirectAttackHps({ ...copy, effets: ['heal'] }, reference) : null;
+  let hps = healing?.hps || 0;
+  const drain = selfEffects.find(effect => effect.effectName === 'lifesteal');
+  if (drain && damage) {
+    const heal = Math.floor(damage.directAmount * POWER_BAREME.references.lifestealPercent / 100)
+      + Math.floor(reference.stats.magicalDamage * powerNumber(drain.effectMagicalRatio));
+    hps += heal * 1000 / damage.expectedCycle;
+  }
+  return evaluateAttackComponents(copy, {
+    dps: damage?.dps || 0, directDps: damage?.directDps || 0, hps, effects, selfEffects,
+    mastery: getAttackMastery(copy).level, nature: getAttackNatureRules(copy), flags: getAttackResolutionFlags(copy),
+  });
 }
 
 export function calculateArmyPower(army = []) {

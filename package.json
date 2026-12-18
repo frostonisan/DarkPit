@@ -1,7 +1,7 @@
 {
   "name": "darkpit",
-  "version": "0.100.12-dev.3",
-  "gameVersion": "0.100.12.3-dev",
+  "version": "0.101.0-dev",
+  "gameVersion": "0.101.0-dev",
   "private": true,
   "description": "Local checks and browser tests for the static DarkPit game",
   "engines": {

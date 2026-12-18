@@ -1,5 +1,6 @@
 import { POWER_HELPER_LABELS, buildPowerUncertaintyHelper, buildPowerBreakdownHelper } from '../data/helpers.js';
-import { stats as definitions } from '../data/statsData.js';
+import { entitySizeInCells } from '../board/model.js';
+import { stats as definitions, STAT_KEY_ALIASES } from '../data/statsData.js';
 
 import { POWER_BAREME } from '../data/powerBareme.js';
 export { POWER_BAREME };
@@ -176,8 +177,9 @@ export function evaluateTacticalPower(collected, basis = {}, { covered = [] } = 
 }
 
 const aliases = {
+  ...STAT_KEY_ALIASES,
   force: 'strength', agilite: 'agility', intel: 'intelligence',
-  MagicDamage: 'magicalDamage', transpiercingDamage: 'piercingDamage',
+  transpiercingDamage: 'piercingDamage',
   hybridDamage: 'hybridalDamage',
 };
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object || {}, key);
@@ -185,7 +187,7 @@ export const powerNumber = (value, fallback = 0) => Number.isFinite(Number(value
 export const roundPower = value => Math.round(powerNumber(value) * 100) / 100;
 export const powerStatKey = value => {
   const key = String(value || '').replace(/^stats\./, '').replace(/\.(current|max)$/, '');
-  return aliases[key] || key;
+  return own(aliases, key) ? aliases[key] : key;
 };
 const metadata = new Map(definitions.map(entry => [powerStatKey(entry.key), entry]));
 
@@ -398,7 +400,6 @@ export function evaluateItemPower(item = {}) {
       + powerNumber(item.magicalDamage ?? item.MagicDamage);
     add('damage', q, types.degats_ponctuels);
   }
-  add('battleSlotBonus', powerNumber(item.battleSlotBonus), types.emplacement_sacoche_combat);
   add('bagSlotBonus', powerNumber(item.bagSlotBonus), types.emplacement_sac);
   for (const effect of itemEffects) {
     if (['none','itemHeal','itemRez','itemDamage','itemMovement','itemFadedLife','itemExtraLife','itemEternalLife','itemPermanentStat'].includes(effect)) continue;
@@ -430,6 +431,8 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [] } = {
   }
   if (speed > 0) effects.push({ stat: 'speed', mode: 'speed-percent', value: (POWER_BAREME.references.speed / speed - 1) * 100 });
   const details = [...evaluatePowerEffects(effects).details];
+  const cells = entity?._gigantismBaseSize ?? entitySizeInCells(entity);
+  if (cells > 1) details.push(pricedPowerLine('footprint', cells - 1, POWER_BAREME.case_supplementaire));
   for (const { attack, power } of attacks) details.push({ ...premiumDetail('ownedAttack', power.score,
     attack.entityAttackId || attack.attackKey || attack.functionName), label: attack.displayName || attack.functionName, breakdown: power, category: 'attack' });
   const seen = new Set();

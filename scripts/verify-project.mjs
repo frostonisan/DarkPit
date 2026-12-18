@@ -58,5 +58,6 @@ run(['--test', 'scripts/verify-assets.test.mjs', 'scripts/verify-test-imports.te
 run(['scripts/verify-assets.mjs']);
 run(['scripts/audit-sprite-atlases.mjs']);
 run(['scripts/build-sprite-preview.mjs', '--check']);
+run(['scripts/build-hidden-power.mjs', '--check']);
 run(['scripts/verify-test-imports.mjs']);
 console.log('Project verification passed.');

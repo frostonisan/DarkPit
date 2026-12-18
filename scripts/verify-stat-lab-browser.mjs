@@ -35,7 +35,9 @@ const signature = entries => JSON.stringify(calculate(entries).rows.map(row => [
 const attributes = [normal('strength', 20), normal('intelligence', 20), normal('agility', 20)];
 const sharedFlatKeys = new Set(['physicalDamage', 'magicalDamage', 'piercingDamage', 'physicalPen', 'magicalPen',
   'physicalResistance', 'magicalResistance', 'dodge', 'velocity']);
-check(catalogs.normal.length === 46 && catalogs.improved.length === 34 && catalogs.umbra.length === 27, 'complete catalogs');
+check(catalogs.normal.length === 43 && catalogs.improved.length === 34 && catalogs.umbra.length === 27, 'complete catalogs');
+check(catalogs.normal.every(s => !['brutality-old', 'lifesteal', 'rangeAttack'].includes(s.key)),
+  'attack mechanics are not independent statistics');
 check(calculate([]).rows.length === 0, 'no default results');
 check(calculate([normal('physicalPen', 1)]).rows.length === 1, 'only selected result');
 check(row([normal('physicalPen', 5), ...attributes], 'physicalPen').value === 5, 'normal penetration stays final percent');

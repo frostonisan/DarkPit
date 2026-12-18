@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { resolve, relative, extname, sep } from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
@@ -24,6 +25,33 @@ try {
   page.on('pageerror', error => errors.push(error.stack || error.message));
   page.on('dialog', dialog => dialog.dismiss());
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
+  const lab = await browser.newPage();
+  lab.on('pageerror', error => errors.push(error.message));
+  const gameUrl = page.url();
+  for (const [width, height] of [[1366, 768], [390, 844]]) {
+    await lab.setViewportSize({ width, height });
+    await lab.goto(gameUrl, { waitUntil: 'load' });
+    await lab.reload({ waitUntil: 'load' });
+    const label = lab.locator('#game-version');
+    await label.waitFor({ state: 'visible' });
+    assert.equal(await label.textContent(), 'The Dark Pit v' + JSON.parse(await readFile('package.json', 'utf8')).gameVersion);
+    await lab.goto(pathToFileURL(resolve('docs/index-16.html')).href);
+    const add = name => lab.getByRole('button', { name: 'Ajouter ' + name, exact: true }).click();
+    const total = async expected => assert.equal(Number((await lab.locator('#total').innerText()).replace(/\s/g,'')), expected);
+    await add('Volonté');
+    await add('Charge');
+    await add('Socle d’équipement');
+    await add('Cases supplémentaires');
+    await total(770);
+    await add('Poids');
+    await total(720);
+    await lab.getByLabel('Points de Poids', { exact: true }).fill('-2');
+    await total(870);
+    await lab.locator('#reset').click();
+    await total(0);
+    assert.ok(await lab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await lab.close();
   const result = await page.evaluate(async () => {
     const P = await import('/js/procedural/proc-bareme.js');
     const D = await import("/js/combat/statistics.js"), _D = await import("/js/ui/statistics/details.js");
@@ -51,7 +79,42 @@ try {
     const projected = E.projectEntityForPower(entity);
     const example = { id: 99111, baseStats: { physicalDamage: 10, physicalDamagePlus: 4, vigueur: 5 },
       modifierStats: { durable: { level: { physicalDamage: 5 }, derived: { physicalDamage: 999 } } }, attacks: [] };
-    equal(D.calculateEntityPower(example, { equipment: [] }).score, 747, 'Accepted 747 example through production API');
+    equal(D.calculateEntityPower(example, { equipment: [] }).score, 380, 'Accepted 380 example through production API');
+    const prices = {
+      sneeze: 770, autoAttack: 775, quickAttack: 685, asticoterie: 400, venin: 845, incineration: 840,
+      soin: 570, resurrection: 1450, lancedejarret: 495, profanation: 1200, deadshot: 575,
+      'morsure-goulue': 850, boulassefeu: 500, 'shot-p-r': 785, 'shot-p-c': 535, 'shot-m-c': 490,
+      'shot-m-r': 510, 'shot-h-r': 1075, 'shot-h-c': 795, 'shot-b-r': 535,
+    };
+    const { entitesNest } = await import('/js/data/entityNest.js');
+    const { getPermanentStatChoices } = await import('/js/items/permanentItems.js');
+    const permanentKeys = getPermanentStatChoices().map(item => item.key);
+    check(['lifesteal','rangeAttack','brutality-old','fracass'].every(key => !permanentKeys.includes(key)),
+      'Derived attack mechanics are not selectable permanent stats');
+    const grouille = entitesNest.find(e => e.serial === 11);
+    const prism = D.calculateAttackPower(grouille.attackDetails[0]);
+    equal(prism.reference.mastery, 10, 'Ten mastery slots on the prism override');
+    equal(prism.score, 1620, 'Empty mastery slots are not priced as active essences');
+    equal(D.calculateEntityPower(grouille, { equipment: [] }).score, 4374, 'Native prism override included once');
+    const { inheritSummonEssences } = await import('/js/entities/summonTemplate.js');
+    const summon = inheritSummonEssences(P.getProfanationTemplate(1), attackDetails.find(a => a.functionName === 'profanation'));
+    const spawned = structuredClone(summon);
+    const { ensureEntityAttackInstances } = await import('/js/combat/attackResolution.js');
+    ensureEntityAttackInstances(spawned, attackDetails);
+    equal(D.calculateEntityPower(summon, { equipment: [] }).score, 1070, 'Summon uses native ratios and inherited blue essence');
+    equal(D.calculateEntityPower(spawned, { equipment: [] }).score, 1070, 'Spawning preserves the summon price');
+    const drain = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'morsure-goulue'));
+    equal(drain.reference.hps, 62 / 7.4, 'Coincident damage and theoretical healing per second');
+    equal(drain.reference.multiplier, 1.15, 'Lifesteal counts once as healing');
+    const poison = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'venin'));
+    check(poison.reference.dps > poison.reference.directDps, 'Poison contributes periodic DPS');
+    equal(poison.reference.multiplier, 1.15, 'Poison contributes one additional effect');
+    const raw = attackDetails.find(a => a.functionName === 'shot-h-r');
+    equal(D.calculateAttackPower({ ...raw, isUndodgeable: true }).score, prices['shot-h-r'], 'No premium for undodgeable attacks');
+    const colored = D.calculateAttackPower({ ...raw, essenceSlots: ['red','red','blue','blue','yellow'].map(color=>({color})) });
+    equal(colored.details.find(line=>line.stat==='integrity').score,400,'One complete prism');
+    const double = D.calculateAttackPower({ ...raw, essences: ['red','red','blue','blue','blue'] });
+    equal(double.details.find(line=>line.stat==='integrity').score,450,'Two complete two-colour sets');
     const saved = JSON.stringify({ ...localStorage });
     const before = JSON.stringify([projected, E.entitesNestUp, attackDetails]);
     const random = Math.random;
@@ -60,7 +123,7 @@ try {
       for (const candidate of E.entitesNestUp) check(Number.isFinite(D.calculateEntityPower(candidate, { equipment: [] }).score), `Catalog entity ${candidate.name}`);
       for (const attack of attackDetails) {
         const score = D.calculateAttackPower(attack, projected);
-        equal(score.score, P.POWER_BAREME.attaques[attack.functionName].valeur_fixe, `Fixed catalogue attack ${attack.functionName}`);
+        equal(score.score, prices[attack.functionName], `Fixed catalogue attack ${attack.functionName}`);
         equal(score.score, D.calculateAttackPower(attack, { stats: { physicalDamage: 99999 } }).score, 'Owner cannot change attack price');
         equal(score.details.reduce((sum, row) => sum + row.score, 0), score.score, 'Attack ledger matches total');
       }
@@ -73,7 +136,7 @@ try {
     const withStun = { ...structuredClone(plain), effets: ['stun'] };
     check(D.calculateAttackPower(withStun).score > D.calculateAttackPower(plain).score, 'Added effect gains its own price');
     const withLongStun = { ...withStun, effectOverrides: { stun: { effectDuration: 10 } } };
-    equal(D.calculateAttackPower(withLongStun).score - D.calculateAttackPower(withStun).score, 100, 'Effect parameter changes affect variant price');
+    equal(D.calculateAttackPower(withLongStun).score - D.calculateAttackPower(withStun).score, 115, 'Effect parameter changes are included before the multiplier');
     const prof = attackDetails.find(attack => attack.functionName === 'profanation');
     equal(D.calculateAttackPower(prof, { level: 1 }).score, D.calculateAttackPower(prof, { level: 250 }).score, 'Invocation has no recursive owner calculation');
     const unknown = D.calculateEntityPower({ ...projected, attacks: ['unknown-test-spell'], attackDetails: undefined }, { equipment: [] });
@@ -201,6 +264,12 @@ try {
     equal(panel._powerResult.score, D.calculateEntityPower(projected).score, 'Tariff edit invalidates cached display');
     P.POWER_BAREME.statistiques.physicalDamage.valeur_par_point = oldPrice;
     U.refreshDisplayedPowers();
+    const oneCell = panel._powerResult.score;
+    projected.footprint = [[0,0],[1,0]];
+    U.refreshDisplayedPowers();
+    equal(panel._powerResult.score, oneCell - 100, 'Footprint change invalidates the Power display');
+    delete projected.footprint;
+    U.refreshDisplayedPowers();
     const stable = panel._powerResult;
     await wait();
     check(panel._powerResult === stable, 'Idle view has no periodic recalculation');
@@ -220,8 +289,8 @@ try {
     const savedExport = JSON.stringify({ ...localStorage });
     const report = Report.createSessionPowerReport();
     check(report.counts.entities === 3 && report.counts.items === 1 && report.counts.attacks === 2, `Full session includes remote army, loot entity and deduplicated item: ${JSON.stringify(report.counts)}`);
-    check(report.entities.find(row => row.id === 'loot-one').power.score === 747, 'Full export preserves accepted example');
-    check(report.items[0].power.score === 100, 'Export prices nominal item reserves');
+    check(report.entities.find(row => row.id === 'loot-one').power.score === 380, 'Full export preserves accepted example');
+    check(report.items[0].power.score === 1100, 'Export prices nominal item reserves');
     check(JSON.stringify({ ...localStorage }) === savedExport, 'Session export is read-only');
     const Admin = await import('/js/debug/admin.js');
     Admin.AdminButtons();
@@ -243,15 +312,15 @@ try {
     const report = JSON.parse(await readFile(await download.path(), 'utf8'));
     if (id === 'downloadSessionPower') {
       assert.equal(download.suggestedFilename(), 'PowerPartie.json');
-      assert.equal(report.bareme.version, 3);
+      assert.equal(report.bareme.version, 4);
       assert.equal(report.counts.entities, 3);
-      assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 747);
+      assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 380);
     } else assert.equal(report.side, 'A');
   }
-  await mkdir('outputs/power-install-20261204', { recursive: true });
-  await page.screenshot({ path: 'outputs/power-install-20261204/desktop.png', fullPage: true });
+  await mkdir('outputs/power-bareme-v4', { recursive: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v4/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'outputs/power-install-20261204/mobile.png', fullPage: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v4/mobile.png', fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile overflow');
   assert.deepEqual(errors, [], 'Browser runtime errors');
   const combat = await page.evaluate(async () => {

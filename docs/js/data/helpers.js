@@ -514,8 +514,6 @@ export const STAT_HELPER_DESCRIPTIONS = {
   "agility": "L'Agilité est l'attribut majeur des Entités utilisant leur aptitude de mobilité pour combattre.",
   "intelligence": "L'Intelligence est l'attribut majeur des Entités utilisant leur aptitude mentale pour combattre.",
   "will": "La Volonté de l'entité est sa capacité à résister aux corruptions de l'Umbra.",
-  "rangeAttack": "Attaque à distance de l'entité.",
-  "lifesteal": "Préléve une ponction de HP a chaque attaque.",
   "charge": "Augmente la capacité d'équipement.",
   "weaponOrfevre": "Augmente l'efficacité des équipements portés.",
   "weaponCollector": "Augmente les chances de trouver de l’équipement dans les butins.",

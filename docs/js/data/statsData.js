@@ -14,8 +14,7 @@ export const STAT_KEY_ALIASES = Object.freeze({
   projectilSpeed: "attackProjectileSpeed",
   piercingPower: "piercingDamage",
   MagicDamage: "magicalDamage",
-  fracass: "brutality-old",
-  fracassante: "brutality-old",
+  fracassante: "fracass",
   intellect: "psionic",
   psionique: "psionic",
 });
@@ -28,7 +27,6 @@ export const STAT_KEY_DISPLAY = Object.freeze({
   attackProjectileSpeed: "projectileTime",
   rangeAttackTranspiercing: "transpiercingDamage",
   transpiercingPower: "transpiercingDamage",
-  "brutality-old": "fracass",
   psionic: "psionic",
 });
 
@@ -359,14 +357,6 @@ adjectif:"",
     type: "special",
     description: STAT_HELPER_DESCRIPTIONS["dodge"]
   },{
-    name: "Fracassante",
-    key: "fracass",
-    adjectif:"fracassante",
-    nature:"statistic",
-    attribut: null,
-    type: "special",
-    description: STAT_HELPER_DESCRIPTIONS["fracass"]
-  },{
     name: "Points de Vie",
     key: "HP",
 	adjectif:"costaud",
@@ -459,20 +449,6 @@ adjectif:"",
     type: "special",
     description: STAT_HELPER_DESCRIPTIONS["will"]
   },{
-	name: "Attaque à distance",
-    key: "rangeAttack",
-	nature:"statistic",
-    attribut: null,
-    type: "special",
-    description: STAT_HELPER_DESCRIPTIONS["rangeAttack"]
-   },{
-	name: "Vol de vie",
-    key: "lifesteal",
-	nature:"statistic",
-    attribut: null,
-    type: "special",
-    description: STAT_HELPER_DESCRIPTIONS["lifesteal"]
-   },{ 
     name: "Charge",  
     key: "charge",  
     uniquePassive: true,

@@ -16,7 +16,7 @@ export function getPermanentStatChoices() {
         const isUmbra = definition.nature === 'umbra';
         const name = key === 'shift' ? 'Déplacements max' : definition.name;
         const unit = isUmbra ? '' : key === 'speed' ? ' %' : calculateStatSources({}, key).unit
-            || ({ HP: ' HP', shift: ' ch.', lifesteal: ' %' })[key] || '';
+            || ({ HP: ' HP', shift: ' ch.' })[key] || '';
         const crystalLevel = ['strength', 'agility', 'intelligence', 'will'].includes(key) ? 4 : isUmbra ? 3 : 1;
         const entry = { key, name, icon: getDisplayStatKey(key), unit, isUmbra, crystalLevel };
         return STAT_SYSTEM_ORIGINS[key] && !definition.uniquePassive
