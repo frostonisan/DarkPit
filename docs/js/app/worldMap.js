@@ -215,7 +215,10 @@ function createStageButtonDOM(stage, container, storageId) {
     stageDiv.style.flexDirection = 'column';
     stageDiv.style.alignItems = 'center';
 
-    if (stage.position.top) stageDiv.style.top = stage.position.top;
+    // Keep the percentage anchored to the map above the player bar.
+    if (stage.position.top) stageDiv.style.top = stage.position.top.endsWith('%')
+        ? `calc(var(--map-height, 100%) * ${parseFloat(stage.position.top) / 100})`
+        : stage.position.top;
     if (stage.position.left) stageDiv.style.left = stage.position.left;
     if (stage.position.right) stageDiv.style.right = stage.position.right;
 

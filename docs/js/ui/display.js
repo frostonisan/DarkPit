@@ -259,7 +259,7 @@ export function toggleScanEntityListener() {
 }
 export function createBattleLogUi(boardUI) {
     const GameUI = document.querySelector('.Game-UI');
-    const scoring = GameUI?.querySelector(':scope > .scoring-ui');
+    const scoring = GameUI?.querySelector('.scoring-ui');
     if (!scoring) return;
 
     const existingBattleLogButton = document.querySelector('.battle-log-button');

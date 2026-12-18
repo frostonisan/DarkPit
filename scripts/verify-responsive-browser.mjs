@@ -8,7 +8,7 @@ const root = resolve('docs');
 const { gameVersion } = JSON.parse(await readFile('package.json', 'utf8'));
 const useWebKit = process.argv.includes('--webkit');
 const profileFilter = process.argv.find(arg => arg.startsWith('--profile='))?.slice(10);
-const output = resolve(`outputs/responsive${useWebKit ? '-webkit' : ''}`);
+const output = resolve(process.env.VERIFY_OUTPUT || `outputs/responsive${useWebKit ? '-webkit' : ''}`);
 const server = createServer(async (req, res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   const file = resolve(root, '.' + decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
@@ -93,6 +93,8 @@ try {
     await page.locator('#game-windows').waitFor();
     await page.waitForFunction(() => Number(getComputedStyle(document.getElementById('game-windows')).opacity) >= .99);
     const initial = await assertWindow(name);
+    assert.ok(await page.locator('.worldmap').evaluate(map => map.offsetHeight === map.parentElement.clientHeight),
+      'Starter selection uses the full map while the bar is hidden');
     assert.equal(await page.locator('#game-windows').evaluate(node => node.inert), false, 'Every orientation is interactive');
     await page.screenshot({ path: resolve(output, `${name}-automatic-landscape.png`), scale: 'css' });
     await activate(page.locator('.entity-loot').first());
@@ -100,7 +102,8 @@ try {
     await page.locator('.entitylootContainer').waitFor({ state: 'detached' });
     const menu = page.locator('.menu-player-icons');
     const shortcuts = menu.locator(':scope > button');
-    const positions = () => menu.evaluate(bar => [bar, ...bar.querySelectorAll('button, img, svg')].map(node => {
+    const positions = () => menu.evaluate(bar => [bar, ...bar.querySelectorAll('button, img, svg'),
+      document.querySelector('.day-counter'), document.querySelector('.scoring-ui'), document.querySelector('.settings-icon')].map(node => {
       const { x, y, width, height } = node.getBoundingClientRect();
       return [x, y, width, height];
     }));
@@ -108,7 +111,12 @@ try {
     assert.deepEqual(await shortcuts.evaluateAll(nodes => nodes.map(node => node.dataset.label)),
       ['Boutique', 'Inventaire', 'Essences', 'Vos Entités', 'Formation', 'Journal']);
     const initialMenu = await positions();
-    assert.equal(initialMenu.length, 13);
+    assert.equal(initialMenu.length, 16);
+    const labelsVisible = () => shortcuts.evaluateAll(nodes => nodes.every(node => {
+      const label = getComputedStyle(node, '::after');
+      return label.content === '"' + node.dataset.label + '"' && label.display !== 'none';
+    }));
+    assert.ok(await labelsVisible(), 'The six labels stay visible without hover');
     await assertFitsGame('#game-version');
     assert.equal(await page.locator('#game-version').textContent(), `The Dark Pit v${gameVersion}`);
     const assertDock = async (label, panel) => {
@@ -121,18 +129,28 @@ try {
         const side = rotated ? 'left' : 'right';
         const edge = selector && document.querySelector(selector).getBoundingClientRect();
         return {
-          corner: Math.max(Math.abs(game.bottom - box.bottom), Math.abs(game[side] - box[side])),
+          corner: Math.max(Math.abs(game.bottom - box.bottom), Math.abs(game[side] - box[side]),
+            Math.abs(rotated ? game.top - box.top : game.left - box.left)),
           gap: edge ? (rotated ? edge.left - box.right : box.top - edge.bottom) : 0,
-          reachable: [...bar.children].every(button => {
+          reachable: [...bar.children, document.querySelector('.settings-icon')].every(button => {
             const r = button.getBoundingClientRect();
             return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
           })
         };
       }, panel);
       assert.ok(corner < 1 && Math.abs(gap) < 1, `${name}/${label}: corner offset ${corner}, gap ${gap}`);
-      assert.ok(reachable, `${name}/${label}: all six shortcuts accept input`);
+      assert.ok(reachable, `${name}/${label}: all six shortcuts and settings accept input`);
     };
-    await assertDock('map');
+    await assertDock('map', '.worldmap');
+    assert.ok(await page.locator('.level-button').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length)
+      .every(n => {
+        const r = n.getBoundingClientRect();
+        return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })), 'Visible map markers accept input above the bar');
+    await page.evaluate(async () => (await import('/js/rendering/playerCounters.js')).updateExperienceDisplay(1000000000000));
+    assert.ok(await page.locator('.scoring-ui').evaluate(counter =>
+      counter.scrollWidth === counter.clientWidth && counter.textContent.includes('XP')), 'Admin XP fits beside settings');
+    await page.evaluate(async () => (await import('/js/rendering/playerCounters.js')).updateExperienceDisplay());
     if (name === 'small-landscape') {
       assert.match(await menu.evaluate(bar => getComputedStyle(bar).boxShadow), /inset/, 'Frame survives a missing SVG');
     }
@@ -151,13 +169,13 @@ try {
         await button.hover();
         await paint();
         assert.deepEqual(await positions(), initialMenu, 'Hover keeps every icon and hit area still');
-        assert.equal(await button.evaluate(el => getComputedStyle(el, '::before').display), 'block');
+        assert.ok(await labelsVisible());
       }
       await page.mouse.move(0, 0);
       await shortcuts.first().focus();
       await page.keyboard.press('Tab');
       assert.equal(await page.locator('.player-inventory-icon').evaluate(el =>
-        el.matches(':focus-visible') && getComputedStyle(el, '::before').display === 'block'), true);
+        el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none'), true);
       await page.keyboard.press('Enter');
       await assertFitsGame('.inventory-interface');
       await page.keyboard.press('Enter');
@@ -174,6 +192,9 @@ try {
       await activate(menu.locator('.composition-icon'));
       await page.evaluate(() => dispatchEvent(new Event('stageAccessChanged')));
       await assertDock('formation', '.composition-settings');
+      await activate(page.locator('.settings-icon'));
+      await assertClose('.settings-menu-close');
+      await activate(page.locator('.settings-menu-close'));
       await assertClose('.composition-close');
       await activate(page.locator('.composition-close'));
       await assertDock('formation closed');
@@ -223,6 +244,11 @@ try {
       if (!mobile) {
         await open('shop', true);
         await panels('shop-interface', 'inventory-interface');
+        await assertDock('shop alongside inventory', '.shop-interface');
+        await assertDock('inventory alongside shop', '.inventory-interface');
+        assert.deepEqual(await shortcuts.evaluateAll(nodes => nodes
+          .filter(n => getComputedStyle(n).boxShadow !== 'none').map(n => n.dataset.label)),
+          ['Boutique', 'Inventaire', 'Vos Entités']);
         await assertClose('.shop-interface .close-button');
         await assertClose('.inventory-interface .close-button');
         await page.locator('.inventory-sort-direction').click();
@@ -260,26 +286,23 @@ try {
         await assertDock(section, '.army-codex-list');
         if (section === 'Stats') {
           await activate(page.locator('.codex-stats-tabs [data-mode="stat"]'));
-          await assertDock('utility column', '.stat-section-codex.utilitaire');
+          await assertDock('stats', '.codex-entity-scan');
           const statsFit = () => menu.evaluate(bar => {
             const dock = bar.getBoundingClientRect();
             const columns = [...document.querySelectorAll('.stat-section-codex')].map(col => col.getBoundingClientRect());
             const rotated = document.getElementById('game-shell').dataset.rotated === 'true';
-            const clearsBar = box => rotated
-              ? box.left >= dock.right - 1 || box.bottom <= dock.top + 1
-              : box.bottom <= dock.top + 1 || box.right <= dock.left + 1;
-            return columns.length === 3 && columns.every(clearsBar)
-              && (rotated ? columns[0].left < dock.right - 1 : columns[0].bottom > dock.top + 1);
+            return columns.length === 3 && columns.every(box => rotated
+              ? box.left >= dock.right - 1 : box.bottom <= dock.top + 1);
           });
-          assert.ok(await statsFit(), `${name}: only the corner is reserved for the dock`);
+          assert.ok(await statsFit(), `${name}: all stat columns clear the full-width bar`);
           await activate(menu.locator('.army-codex-icon'));
-          await assertDock('stats without roster', '.stat-section-codex.utilitaire');
+          await assertDock('stats without roster', '.codex-entity-scan');
           assert.ok(await statsFit(), `${name}: stat columns clear the dock without the roster`);
           await activate(menu.locator('.army-codex-icon'));
           await activate(page.locator('.codex-stats-tabs [data-mode="umbra"]'));
-          await assertDock('Umbras', '.codex-stats-content');
+          await assertDock('Umbras', '.codex-entity-scan');
         }
-        if (section === 'Informations') await assertDock('history', '.section-informations .codex-colomn-3');
+        if (section === 'Informations') await assertDock('history', '.section-informations');
       }
     }
     // Compare the real profile's logical columns across device sizes, not only its outer bounds.
@@ -291,13 +314,14 @@ try {
     const textFits = await menu.evaluate(bar => {
       const rotated = document.getElementById('game-shell').dataset.rotated === 'true';
       const dock = bar.getBoundingClientRect();
-      const details = document.querySelectorAll('.section-profil :is(.attack-text-container, .attack-more-details-reveal)');
-      return [...details].every(node => {
+      const details = [...document.querySelectorAll('.section-profil :is(.attack-text-container, .attack-more-details-reveal)')];
+      return details.length > 0 && details.every(node => {
+        node.scrollIntoView({ block: 'nearest' });
         const row = node.getBoundingClientRect();
-        return rotated ? row.bottom <= dock.top + 1 : row.right <= dock.left + 1;
+        return rotated ? row.left >= dock.right - 1 : row.bottom <= dock.top + 1;
       });
     });
-    assert.ok(textFits, `${name}: attack description and timings fit beside the bar`);
+    assert.ok(textFits, `${name}: attack descriptions and timings are readable above the bar`);
     await page.screenshot({ path: resolve(output, `${name}-codex.png`), scale: 'css' });
     if (name === 'android-landscape') {
       for (const viewport of [{ width: 412, height: 915 }, { width: 915, height: 300 }, { width: 915, height: 412 }]) {

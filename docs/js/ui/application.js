@@ -106,8 +106,6 @@ function GameUi() {
 
     if (loadFromLocalStorage('playerInfo.json', {}).battleSlotCount == null) savePlayerInfo(loadPlayerInfo());
 
-	const currentGameData = JSON.parse(localStorage.getItem('currentGameData')) || {};
-	const playerExperience = currentGameData.experience || 0;
     const GameContainer = document.querySelector('#game-container');
     if (!GameContainer) {
         console.error("⚠️ Erreur : '#game-container' est introuvable !");
@@ -131,7 +129,8 @@ function GameUi() {
     }
 
     // Supprimer les anciens éléments pour éviter la duplication
-    const oldScoringUI = GameUI.querySelector('.scoring-ui');
+    const bar = playerBar(GameUI);
+    const oldScoringUI = bar.querySelector('.scoring-ui');
     const adminResetLevelButton = document.getElementById('admin-reset-level-button');
     if (oldScoringUI) oldScoringUI.remove();
 
@@ -153,16 +152,15 @@ function GameUi() {
     const scoringDiv = document.createElement('div');
     scoringDiv.className = 'scoring';
     scoringDiv.id = 'score';
-    scoringDiv.textContent = `Experience : ${playerExperience}`;
 
     xpPic.appendChild(xpimg1);
     xpPic.appendChild(xpimg2);
     scoringUiDiv.appendChild(xpPic);
     scoringUiDiv.appendChild(scoringDiv);
     if (adminResetLevelButton) scoringUiDiv.appendChild(adminResetLevelButton);
-    GameUI.appendChild(scoringUiDiv);
+    bar.appendChild(scoringUiDiv);
     if (document.querySelector('.board-ui')) createBattleLogUi();
-	createDayCounter(GameUI);
+    createDayCounter(bar);
 
     // Groupe unique des contrôles de vue : voir les hex, masquer les hex,
     // restaurer la perspective.
@@ -222,6 +220,17 @@ function closeStagePlayerMenus() {
     document.querySelectorAll('.menu-map-container:empty').forEach(node => node.remove());
 }
 
+// Formation temporarily owns this same group, including the live counters.
+function playerBar(host) {
+    let bar = host.querySelector(':scope > .player-bar') || document.querySelector('#composition-menu > .player-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'player-bar';
+        host.append(bar);
+    }
+    return bar;
+}
+
 function syncStagePlayerInterface() {
     const access = getStageAccess();
     const host = document.querySelector('.Game-UI');
@@ -235,7 +244,8 @@ function syncStagePlayerInterface() {
         if (!existingBag) bag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2000, easing: 'ease' });
     } else existingBag?.remove();
     if (!host) return;
-    let icons = host.querySelector('.menu-player-icons') || document.querySelector('#composition-menu > .menu-player-icons');
+    const bar = playerBar(host);
+    let icons = bar.querySelector('.menu-player-icons');
     if (!access.menusAllowed) {
         icons?.remove();
         closeStagePlayerMenus();
@@ -244,7 +254,7 @@ function syncStagePlayerInterface() {
             icons = document.createElement('nav');
             icons.className = 'menu-player-icons';
             icons.setAttribute('aria-label', 'Menu du joueur');
-            host.appendChild(icons);
+            bar.appendChild(icons);
         }
         if (!icons.querySelector('.shop-icon')) MapShop(icons);
         if (!icons.querySelector('.player-inventory-icon')) PlayerInventory(icons);
@@ -387,7 +397,7 @@ function createDayCounter(GameUI) {
 
     const dayLabel = document.createElement('div');
     dayLabel.className = 'day-label';
-    dayLabel.textContent = 'JOUR';
+    dayLabel.textContent = 'Jour';
 
     const dayValue = document.createElement('div');
     dayValue.className = 'day-value';
@@ -514,7 +524,9 @@ function createSettingsMenu() {
 
     let settingsIcon = masterMenu.querySelector(':scope > .settings-icon');
     if (!settingsIcon) {
-        settingsIcon = document.createElement('div');
+        settingsIcon = document.createElement('button');
+        settingsIcon.type = 'button';
+        settingsIcon.setAttribute('aria-label', 'Réglages');
         settingsIcon.className = 'settings-icon';
         masterMenu.appendChild(settingsIcon);
     }

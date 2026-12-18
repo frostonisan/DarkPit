@@ -59,7 +59,7 @@ export function closeComposition() {
     if (!root) return;
     cancelTouchDrag();
     stopPractice(root);
-    const menu = root.querySelector(':scope > .menu-player-icons');
+    const menu = root.querySelector(':scope > .player-bar');
     if (menu) document.querySelector('.Game-UI')?.append(menu);
     root.remove();
     document.querySelector('.menu-player-icons .composition-icon')?.focus({ preventScroll: true });
@@ -645,7 +645,7 @@ function openComposition(menu) {
         shortcut.focus({ preventScroll: true });
     }, true);
     ensureGameShell().append(root);
-    root.append(menu);
+    root.append(menu.closest('.player-bar'));
     refresh();
     status(hint);
     root.focus({ preventScroll: true });

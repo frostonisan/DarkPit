@@ -1,4 +1,5 @@
 import { applyCombatProfileView } from '../rendering/combatProfile.js';
+import { updateExperienceDisplay } from '../rendering/playerCounters.js';
 import { ensureMovementState } from '../combat/movementCharges.js';
 import { gameStorage as localStorage } from '../storage/sessionStorage.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
@@ -103,16 +104,10 @@ function EntityNewGameStarter(entityIds, containerId) {
     // Cacher .settings-menu s'il existe
 
     const settingsMenu = document.querySelector('.settings-menu');
-    const iconMenu = document.querySelector('.settings-icon');
 
     if (settingsMenu) {
         settingsMenu.style.display = 'none';
        }
-
-    // Cacher .settings-icon s'il existe
-    if (iconMenu) {
-        iconMenu.style.display = 'none';
-         }
 
     const container = document.getElementById(containerId);
     if (!container) {
@@ -166,7 +161,6 @@ function EntityNewGameStarter(entityIds, containerId) {
             selectStarterEntity(entity);
             entitylootContainer.remove();
             document.querySelectorAll('.stat-hover').forEach(helper => helper.remove());
-            if (iconMenu) iconMenu.style.display = 'block';
         } catch (error) {
             validated = false;
             entitylootContainer.querySelectorAll('.starter-select-button').forEach(button => { button.disabled = false; });
@@ -417,10 +411,7 @@ function ResetXp() {
     console.log('🔄 Expérience du joueur réinitialisée à zéro.');
 
     // Mettre à jour l'affichage de l'expérience dans le jeu si nécessaire
-    const scoringDiv = document.getElementById('score');
-    if (scoringDiv) {
-        scoringDiv.textContent = 'Experience : 0';
-    }
+    updateExperienceDisplay(0);
 }
 
 function ResetGameDay() {

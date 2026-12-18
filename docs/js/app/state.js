@@ -7,6 +7,7 @@ import { updateBattleState } from '../combat/battleState.js';
 import { setOrderSide, gameStarted, stopAllIntervals, battleOutcome, isBattleFinished } from '../combat/battleState.js';
 import { setPowerCombatActive } from '../procedural/proc-bareme.js';
 import { ensureGameShell } from '../ui/viewport.js';
+import { updateExperienceDisplay } from '../rendering/playerCounters.js';
 import { clearCombatClock, setTimeout } from '../combat/clock.js';
 import { isResolvingCombatImpacts } from "../combat/timeline.js";
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
@@ -96,8 +97,7 @@ export function addPlayerExperience(amount, options = {}) {
         saveToLocalStorage('armyAConfig', armyAConfig);
     }
 
-    const score = document.getElementById('score');
-    if (score) score.textContent = `Experience : ${nextExperience}`;
+    updateExperienceDisplay(nextExperience);
 
     window.dispatchEvent(new CustomEvent('playerExperienceUpdated', {
         detail: {

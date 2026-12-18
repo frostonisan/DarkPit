@@ -87,8 +87,8 @@
   /* z-index: -10;);} */
   .admin-open-btn{
 position: fixed;
-  right: var(--player-menu-width);
-  bottom: 16px;
+  right: 16px;
+  bottom: calc(var(--player-menu-height) + 16px);
   z-index: 999999;
   padding: 10px 14px;
   border-radius: 10px;
@@ -1005,6 +1005,9 @@ p{margin : 3px;}
 }
 
 .launch-combat-button{  bottom: 3%;  left: 45%;}
+#game-shell:has(.menu-player-icons) .launch-combat-button {
+  bottom: calc(var(--player-menu-height) + 12px);
+}
 
 .runaway-button{top:3%; right:5%;}
 
@@ -1763,7 +1766,7 @@ background-repeat: no-repeat;
 
 .battle-satchel-title { text-align: right; font-size: 13px; margin: 0 6px 6px; }
 
-.Game-UI:has(> .menu-player-icons) > .battle-satchel--combat { bottom: var(--player-menu-height); }
+.Game-UI:has(.menu-player-icons) > .battle-satchel--combat { bottom: var(--player-menu-height); }
 .battle-satchel--combat .battle-satchel-title { display: none; }
 
 .battle-satchel-body { display: flex; align-items: flex-start; }
@@ -2418,15 +2421,14 @@ font-size: 60px;
   margin-top: -25px;
 }
 
+#game-windows { --map-height: calc(100% - var(--player-menu-height)); }
 .worldmap {position: absolute;
   top: 0;
   left: 0;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border: 1px solid var(--codex-gold, #c9ab7a);
+  height: var(--map-height);
+  object-fit: fill;
   box-sizing: border-box;
-  padding: 10px;
 }
 
 .level-name{
@@ -2439,12 +2441,6 @@ background: #000000a6;
   font-weight: bold;
   text-shadow: 2px 2px 4px #000;
   border: 2px solid #ff9b00;}
-
-/* Sur la carte, le compteur d'XP commence à droite du Trône, même à plusieurs chiffres. */
-.worldmap ~ .Game-UI .scoring-ui {
-  left: 47%;
-  transform: none;
-}
 
 /* Seul le repère tourne. La cible de clic et l'ancrage du nom restent fixes. */
 .level-button {
@@ -2791,8 +2787,10 @@ width: 100%;
   text-align: center;
 }
 
-#game-container:has(> .entitylootContainer) > .Game-UI { display: none; }
+#game-container:has(> .entitylootContainer) > .Game-UI,
+#game-shell:has(.entitylootContainer) > .master-menu > .settings-icon { display: none; }
 
+#game-windows:has(.entitylootContainer) { --map-height: 100%; }
 #game-windows:has(.entitylootContainer) > .LevelButton { visibility: hidden; }
 
 .entitylootContainer .entity-loot-colomne > .entity-loot { flex-basis: auto; height: auto; padding-bottom: 14px; }
@@ -3007,107 +3005,146 @@ position: fixed;
 
 .option-button:hover{background-color: #ffffff26;}
 
-/* Le cadre occupe aussi les anciennes marges de 22 et 17 px.
-   Seuls les boutons grandissent au tactile, dans le repère de #game-shell. */
+/* Même bandeau dans les fenêtres et la Formation. Les dimensions restent
+   exprimées dans le repère logique du jeu, y compris après rotation. */
 :root {
-  --player-menu-scale: 1;
-  --player-menu-width: calc(352px * var(--player-menu-scale) + 44px);
-  --player-menu-height: calc(56px * var(--player-menu-scale) + 34px);
+  --player-menu-height: 58px;
 }
 @media (pointer: coarse) {
-  :root { --player-menu-scale: 1.25; }
+  :root { --player-menu-height: 66px; }
 }
+
+.player-bar:not(:has(> .menu-player-icons)) { display: contents; }
+.player-bar:has(> .menu-player-icons), .menu-player-icons {
+  position: fixed;
+  inset: auto 0 0;
+  height: var(--player-menu-height);
+  z-index: 9999999;
+  color: #f5e5c4;
+  font: normal 18px/1 'EB Garamond', serif;
+}
+
 .menu-player-icons {
   --menu-gold: brightness(0) invert(81%) sepia(33%) saturate(862%) hue-rotate(344deg) brightness(103%) contrast(99%) drop-shadow(0 0 4px #bf812f75);
-  position: fixed;
-  z-index: 9999999;
-  right: 0;
-  bottom: 0;
-  width: calc(var(--player-menu-width) / var(--player-menu-scale));
-  height: calc(var(--player-menu-height) / var(--player-menu-scale));
-  scale: var(--player-menu-scale);
-  transform-origin: right bottom;
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(6, 132px);
   justify-content: center;
-  background: #060504 url("../media/assets/ui/menu-player-frame.svg") center / 100% 100% no-repeat;
-  /* Le cadre reste visible si l'ornement SVG manque. */
-  box-shadow: inset 0 0 0 1px #b3975c, inset 0 0 0 3px #100d0b, inset 0 0 0 4px #574324;
+  background: #100e0b url("../media/assets/ui/menu-player-frame.svg") center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 0 1px #b3975c, inset 0 0 0 3px #100d0b, inset 0 0 0 4px #574324, 0 -3px 8px #000b;
 }
 
 .menu-player-icons > button {
-  --icon-size: 31px;
-  position: relative;
+  --icon-size: 24px;
   display: grid;
-  place-items: center;
-  width: 52px;
-  height: 46px;
+  grid-template-rows: 26px 17px;
+  align-content: center;
+  justify-items: center;
+  align-items: center;
+  gap: 2px;
   margin: 0;
   padding: 0;
   border: 0;
-  color: white;
-  background: none;
+  color: #ecdebd;
+  font: normal 16px/1 'EB Garamond', serif;
+  text-shadow: 0 1px 2px #000;
+  background: transparent;
   cursor: pointer;
   touch-action: manipulation;
 }
-.menu-player-icons > .shop-icon { --icon-size: 32px; }
-.menu-player-icons > .army-codex-icon { --icon-size: 34px; margin-left: 14px; }
-.menu-player-icons > :is(.player-inventory-icon, .composition-icon) { --icon-size: 29px; }
+.menu-player-icons > .shop-icon { --icon-size: 26px; }
+.menu-player-icons > :is(.army-codex-icon, .essenceur-icon) { --icon-size: 27px; }
+.menu-player-icons > button::after {
+  content: attr(data-label);
+  pointer-events: none;
+  white-space: nowrap;
+}
 .menu-player-icons > button > :is(img, svg) {
   width: var(--icon-size);
   height: var(--icon-size);
   object-fit: contain;
   pointer-events: none;
-  opacity: .92;
-  filter: brightness(0) invert(93%) sepia(13%) saturate(394%) hue-rotate(354deg) brightness(98%) contrast(89%) drop-shadow(0 1px 1px #080501);
-  transition: filter .12s, opacity .12s;
+  filter: var(--active-icon, brightness(0) invert(91%) sepia(20%) saturate(490%) hue-rotate(354deg) brightness(98%) contrast(89%) drop-shadow(0 1px 1px #080501));
+  transition: filter .12s;
 }
 .menu-player-icons > button:focus-visible {
   outline: 1px solid #e8c984;
-  outline-offset: -2px;
-}
-.menu-player-icons > button:is(:focus-visible, :active) > :is(img, svg) {
-  opacity: 1;
-  filter: var(--menu-gold);
+  outline-offset: -4px;
 }
 
-/* La légende flottante ne participe jamais au calcul de la largeur. */
-.menu-player-icons > button::before,
-.menu-player-icons > button::after {
-  position: absolute;
-  left: 50%;
-  display: none;
+/* Le panneau ouvert reste la source de l'état, y compris après une fermeture
+   par la croix, une comparaison ou l'ouverture simultanée avec Ctrl. */
+.Game-UI:has(.shop-interface) .shop-icon,
+.Game-UI:has(.inventory-interface) .player-inventory-icon,
+.Game-UI:has(.essenceur-interface) .essenceur-icon,
+.Game-UI:has(.army-codex-list, .codex-entity-scan) .army-codex-icon,
+#composition-menu .composition-icon,
+#game-shell:has(#battle-book-window) .battle-book-icon {
+  color: #ffd47d;
+  background: linear-gradient(to top, transparent 8%, #ad6d1d32 90%, #ffc46460);
+  box-shadow: inset 0 3px #ffc55c;
+  --active-icon: var(--menu-gold);
+}
+.menu-player-icons > button:is(:focus-visible, :active) { --active-icon: var(--menu-gold); color: #ffd47d; }
+@media (hover: hover) {
+  .menu-player-icons > button:hover { --active-icon: var(--menu-gold); color: #ffd47d; }
+}
+
+/* Les compteurs reprennent leur emplacement de combat lorsque les menus
+   sont verrouillés. Le raccourci Réglages garde son hôte persistant. */
+.player-bar:has(> .menu-player-icons) > :is(.day-counter, .scoring-ui) {
+  position: fixed;
+  top: auto;
+  bottom: 0;
+  height: var(--player-menu-height);
+  z-index: 10000000;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  backdrop-filter: none;
+  justify-content: center;
+  align-items: center;
+  color: inherit;
   pointer-events: none;
 }
-.menu-player-icons > button::before {
-  content: attr(data-label);
-  bottom: calc(100% + 15px);
-  transform: translateX(-50%);
-  white-space: nowrap;
-  color: #ffe4a8;
-  font: normal 16px/19px 'EB Garamond', serif;
-  padding: 5px 13px;
-  background: linear-gradient(#241f19fa, #0a0908fa);
-  border: 1px solid #977749;
-  border-radius: 3px;
-  box-shadow: 0 2px 6px #0009, inset 0 0 0 2px #0e0b07;
+.player-bar:has(> .menu-player-icons) > .day-counter { left: 0; width: 265px; gap: 12px; }
+.player-bar:has(> .menu-player-icons) .day-counter::before { display: none; }
+.player-bar:has(> .menu-player-icons) .day-sigil {
+  background-color: transparent; border: 0; background-size: 34px;
+  filter: drop-shadow(0 0 5px #f4a91d40);
 }
-.menu-player-icons > button::after {
-  content: "";
-  bottom: calc(100% + 11px);
-  width: 6px;
-  height: 6px;
-  transform: translateX(-50%) rotate(45deg);
-  background: #0e0b07;
-  border: solid #977749;
-  border-width: 0 1px 1px 0;
+.player-bar:has(> .menu-player-icons) .day-stack { flex-direction: row; align-items: baseline; gap: 6px; }
+.player-bar:has(> .menu-player-icons) .day-stack > div {
+  font: normal 21px/1 'EB Garamond', serif;
+  text-transform: none; letter-spacing: 0; color: inherit;
 }
-.menu-player-icons > button:focus-visible::before,
-.menu-player-icons > button:focus-visible::after { display: block; }
-@media (hover: hover) {
-  .menu-player-icons > button:hover > :is(img, svg) { opacity: 1; filter: var(--menu-gold); }
-  .menu-player-icons:not(:has(:focus-visible)) > button:hover::before,
-  .menu-player-icons:not(:has(:focus-visible)) > button:hover::after { display: block; }
+.player-bar:has(> .menu-player-icons) > .scoring-ui {
+  left: auto; right: 94px; transform: none; width: 171px; gap: 8px;
+}
+.player-bar:has(> .menu-player-icons) .scoring-experience { width: 29px; height: 29px; flex-shrink: 0; }
+.player-bar:has(> .menu-player-icons) .scoring-experience img { inset: 0; width: 100%; height: 100%; }
+.player-bar:has(> .menu-player-icons) .scoring {
+  margin: 0; font-variant-numeric: lining-nums; white-space: nowrap;
+}
+.player-bar:has(> .menu-player-icons) .scoring.long-xp { font-size: 14px; }
+.player-bar:has(> .menu-player-icons) .scoring-ui button { pointer-events: auto; }
+
+#game-shell:has(.menu-player-icons) .settings-icon {
+  inset: auto 12px 0 auto;
+  height: var(--player-menu-height);
+  width: 82px;
+  border: 0; border-radius: 0; background-color: transparent;
+  background-size: 23px; opacity: 1;
+  filter: brightness(0) invert(89%) sepia(22%) saturate(432%) hue-rotate(354deg);
+}
+#game-shell:has(.menu-player-icons) .settings-icon:is(:hover, :focus-visible) {
+  transform: none;
+  filter: brightness(0) invert(81%) sepia(33%) saturate(862%) hue-rotate(344deg);
+}
+#game-shell:has(#composition-menu) > .master-menu { z-index: 2147483646; }
+#game-shell:has(.menu-player-icons):not(:has(.entitylootContainer)) > #game-version {
+  bottom: calc(var(--player-menu-height) + 6px); left: 24px; font-size: 10px; opacity: .8;
 }
 
 .player-inventory-icon-menu, .shop-picto, .essenceur-picto{  position: relative;cursor: inherit;
@@ -3139,7 +3176,7 @@ position: fixed;
   top: 0;
   left: 0;
   width: 100%;
-  height: 100%;z-index: 9999;justify-content: center;}
+  bottom: var(--player-menu-height);z-index: 9999;justify-content: center;}
 
 .inventory-interface, .army-codex-list, .shop-interface, .essenceur-interface{position: relative;
   background-color: rgba(0, 0, 0, 0.78);
@@ -3159,7 +3196,6 @@ position: fixed;
 
 .army-codex-list{
  width: 16%;overflow-y: scroll;
- margin-bottom: var(--player-menu-height);
   overflow-x: hidden;
  }
 
@@ -5720,6 +5756,23 @@ span.hyperco, .attack-essence-equipped-name.hyperco, .essence-linked-helper-name
 .admin-commands{position: absolute;
   bottom: 0;z-index: 99999;display: flex;}
 
+#game-windows:has(.menu-player-icons):not(:has(.entitylootContainer)) > .admin-commands {
+  z-index: 10000000;
+  height: var(--player-menu-height);
+  align-items: center;
+}
+.admin-commands > .admin-toggle-button { display: grid; place-items: center; color: #d7be84; }
+#game-windows:has(.menu-player-icons) .admin-commands > .GameidDisplay {
+  position: fixed;
+  top: 12px;
+}
+#game-windows:has(.menu-player-icons) .admin-commands > .admin-buttons {
+  position: absolute;
+  bottom: 100%;
+  width: var(--game-width);
+  background: #080706ed;
+}
+
 #admin-entity-form {
   width: 340px;
   height: 700px;
@@ -5956,6 +6009,14 @@ body.admin-level-active .scoring-ui #admin-reset-level-button {
   right: calc(100% + 16px);
   top: 50%;
   transform: translateY(-50%);
+}
+
+body.admin-level-active .player-bar:has(> .menu-player-icons) #admin-reset-level-button {
+  position: fixed;
+  inset: auto auto calc((var(--player-menu-height) - 32px) / 2) 269px;
+  transform: none;
+  width: 98px;
+  padding: 4px;
 }
 
 
@@ -7588,7 +7649,7 @@ z-index: 2;}
 
 .army-codex-list.dual .codex-entity-title{font-size: 15px; margin-top: 25px; margin-left: 10px; margin-right: 10px;}
 
-.menu-map-container.two-menus .inventory-interface, .menu-map-container.two-menus .shop-interface, .menu-map-container.two-menus .essenceur-interface{margin: auto;}
+.menu-map-container.two-menus .inventory-interface, .menu-map-container.two-menus .shop-interface, .menu-map-container.two-menus .essenceur-interface{margin-inline: auto;}
 
 .section-stats .codex-colomn-4 {width: 70%;
   height: 100%;
@@ -7614,14 +7675,14 @@ margin: auto;}
 
 .menu-map-container.three-menus .inventory-interface, .menu-map-container.three-menus .shop-interface, .menu-map-container.three-menus .essenceur-interface{margin-left: 0px;  margin-right: 0px;  height: 90%;width: 38%;}
 
-/* La fenêtre qui touche les raccourcis conserve son bord supérieur.
-   Les autres fenêtres gardent leur hauteur même en affichage multiple. */
-.menu-map-container > :is(.inventory-interface, .shop-interface, .essenceur-interface):is(:last-child, :has(+ .army-codex-list)) {
+/* En affichage multiple, tous les panneaux rejoignent le même bord. */
+.menu-map-container > :is(.inventory-interface, .shop-interface, .essenceur-interface) {
   height: auto;
   margin-top: calc(var(--game-height) * .15 - var(--game-width) * .02 - 1px);
-  margin-bottom: var(--player-menu-height);
+  margin-bottom: 0;
 }
-.menu-map-container.three-menus > :is(.inventory-interface, .shop-interface, .essenceur-interface):is(:last-child, :has(+ .army-codex-list)) {
+.menu-map-container.three-menus > :is(.inventory-interface, .shop-interface, .essenceur-interface) {
+  height: auto;
   margin-top: calc(var(--game-height) * .05 - var(--game-width) * .02 - 1px);
 }
 
@@ -10896,7 +10957,6 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
    Son cadre recouvre le retrait de 1 % de la fiche en bas et à droite. */
 .menu-map-container > .codex-entity-scan:not(:has(~ .codex-entity-scan)) {
   --codex-bleed: calc(var(--game-width) * .01);
-  --codex-clearance: calc(var(--player-menu-height) - var(--codex-bleed));
 }
 .menu-map-container > :is(.section-profil, .section-attaques, .section-stats, .section-inventaire, .battle-stats-view):not(:has(~ .codex-entity-scan)) > .codex-colomn-4::before {
   content: '';
@@ -10912,35 +10972,6 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   border-color: transparent;
   background: transparent;
 }
-/* Les derniers contrôles restent accessibles par défilement, y compris au clavier. */
-.menu-map-container > .codex-entity-scan .codex-colomn-3 {
-  scroll-padding-bottom: var(--codex-clearance, 0px);
-}
-.menu-map-container > .codex-entity-scan > .codex-colomn-4 > .codex-colomn-3 > .section-content:not(.stats, .soul, .informations)::after,
-.menu-map-container > .battle-stats-view .section-content.informations::after {
-  content: '';
-  display: block;
-  height: var(--codex-clearance, 0px);
-}
-/* Chaque colonne de caractéristiques s'arrête au bord qu'elle rencontre.
-   Le pixel du cadre est déjà déduit de la hauteur intérieure. */
-.menu-map-container > .section-stats {
-  --stats-clearance: calc(var(--codex-clearance, 1px) - 1px);
-}
-.menu-map-container > .section-stats .umbra .codex-stats-content,
-.menu-map-container > .section-stats.dual-view .codex-stats-content,
-.menu-map-container > .section-stats:not(.dual-view) .stat-section-codex.utilitaire {
-  margin-bottom: var(--stats-clearance);
-}
-@media (pointer: coarse) {
-  /* Sans la liste à droite, la barre tactile arrive aussi sous la défense. */
-  .menu-map-container > .section-stats:not(.dual-view, :has(~ .army-codex-list)) .stat-section-codex.defence {
-    margin-bottom: var(--stats-clearance);
-  }
-}
-.menu-map-container > .section-soul > .codex-colomn-1:has(.soul-stats-panels) {
-  margin-bottom: var(--codex-clearance, 0px);
-}
 .menu-map-container > .section-soul .codex-colomn-6:has(> .soul-stats-panels) {
   margin-right: calc(-1 * var(--codex-bleed, 0px));
   padding-right: calc(2% + var(--codex-bleed, 0px));
@@ -10952,29 +10983,20 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .menu-map-container > .section-informations:not(.battle-stats-view, :has(~ .codex-entity-scan)) .codex-colomn-3 {
   flex: 1 1 0;
   min-height: 0;
-  margin-bottom: var(--codex-clearance);
 }
-/* La description et les durées tiennent à gauche de la barre sur la fiche simple. */
-.menu-map-container.two-menus:has(> .army-codex-list) > .section-profil :is(.attack-text-container, .attack-more-details-reveal) {
-  /* Déduire la liste (7 %), le retrait de la fiche et ses 18 px de padding.
-     Les barres de défilement tactiles ne réservent aucune largeur. */
-  max-width: calc(100% - var(--player-menu-width) + var(--game-width) * .07 + var(--codex-bleed) + 18px);
+/* La fiche garde son portrait et ses ressources visibles au-dessus de la barre. */
+.menu-map-container .codex-entity-scan .codex-profile-portrait {
+  min-height: 358px;
+  grid-template-rows: 272px minmax(60px, auto) auto;
 }
-.menu-map-container.two-menus:has(> .army-codex-list) > .section-profil .attack-more-details-reveal {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-@media (pointer: fine) {
-  @container codex-profile (min-width: 840px) {
-    .menu-map-container.two-menus:has(> .army-codex-list) > .section-profil .attack-more-details-reveal {
-      grid-template-columns: 1fr 83px 94px 86px;
-    }
-  }
-}
+/* Cinq emplacements de 64 px et leurs intervalles conservent leurs 344 px. */
+.menu-map-container .codex-entity-scan > .codex-colomn-1 .codex-profile-portrait .entity-equipement { top: 6px; }
+.menu-map-container .codex-entity-scan .codex-profile-resources { padding-block: 6px; gap: 6px; }
+.menu-map-container .codex-entity-scan .codex-profile-resources .codex-profile-battle-stat { min-height: 24px; }
 
 /* Composition — même cadre logique et même rotation que le plateau. */
 #composition-menu {
-  --composition-menu-overlap: calc(var(--player-menu-width) - var(--game-width) * .21);
-  position: absolute; inset: 0; z-index: 2147483645; display: grid;
+  position: absolute; inset: 0 0 var(--player-menu-height); z-index: 2147483645; display: grid;
   grid-template: 48px minmax(0, 1fr) 70px / 21% minmax(0, 1fr) 21%;
   background: #020202; color: var(--codex-ink); font: 18px/1.2 'EB Garamond', serif;
   outline: none; text-align: left; pointer-events: auto;
@@ -10992,7 +11014,6 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .composition-settings {
   grid-column: 3; grid-template-rows: 40px 128px auto 1fr;
   row-gap: 10px; padding: 10px 13px 6px;
-  margin-bottom: var(--player-menu-height);
   background: radial-gradient(ellipse at 48% 20%, #221b1745, transparent 70%);
 }
 #composition-menu > header {
@@ -11160,7 +11181,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .composition-camps span:last-child { white-space: nowrap; gap: 4px; color: #ffbaaa; font-size: 17px; letter-spacing: .9px; }
 .composition-targets {
   position: absolute; inset: auto 0 20px; display: flex; align-items: center;
-  padding-right: var(--composition-menu-overlap); box-sizing: border-box;
+  box-sizing: border-box;
   justify-content: flex-end; gap: 10px; font-size: 18px; color: #f9ded1;
 }
 .composition-targets b { margin-left: 4px; font-weight: normal; color: #ffcf82; }
@@ -11230,7 +11251,6 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .composition-choices button:disabled img { opacity: .35; }
 #composition-menu footer {
   display: flex; align-items: center; justify-content: center; gap: 22px; padding: 0 12px;
-  margin-right: var(--composition-menu-overlap);
   margin-bottom: 5px; border-radius: 0 0 6px 6px; text-align: center; font-size: 22px;
   background: linear-gradient(#0f0d0b, #050504); color: #fff6eb;
 }

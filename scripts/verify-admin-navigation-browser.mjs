@@ -33,11 +33,13 @@ try {
     S.saveToLocalStorage('selectedArmyA', []); S.saveToLocalStorage('ArmyB', { armies: {} });
     S.saveToLocalStorage('equippedItems', []);
     E.entites.length = 0;
-    document.body.innerHTML = '<div id="game-container"><div class="Game-UI"><div class="scoring-ui"><div class="scoring-experience"><img src="/media/assets/ui/experience-01.png" class="experience-01"><img src="/media/assets/ui/experience-02.png" class="experience-02"></div><div class="scoring" id="score">Experience : 999998565964</div></div><div class="menu-player-icons">Menu joueur</div></div><div class="AllEntitiesHud"></div><div id="hexGrid" class="hex-grid"></div></div>';
-    // Keep the mock HUD in the same scaled coordinate system as the real level.
+    document.body.innerHTML = '<div id="game-container"><div class="AllEntitiesHud"></div><div id="hexGrid" class="hex-grid"></div></div>';
+    // Exercise the real bar and its counters at the game's logical scale.
     const { ensureGameShell, layoutGameShell } = await import('/js/ui/viewport.js');
     ensureGameShell().append(document.getElementById('game-container'));
     layoutGameShell();
+    (await import('/js/ui/application.js')).GameUi();
+    (await import('/js/rendering/playerCounters.js')).updateExperienceDisplay(999998565964);
     const grid = document.getElementById('hexGrid');
     grid.style.cssText = 'position:fixed;left:400px;top:180px;display:flex;gap:30px;transform:none;';
     const template = (await import("/js/data/entityNest.js")).entitesNest.find(row => row.serial === 900013);
@@ -57,7 +59,6 @@ try {
     }
     S.saveToLocalStorage('selectedArmyA', E.entites);
     A.initializeAdminLevel(E.entitesNestUp);
-    (await import("/js/ui/codex/index.js")).PlayerArmyCodex(document.querySelector('.menu-player-icons'));
   });
   const form = page.locator('#admin-entity-form'), list = page.locator('#admin-entity-list');
   const search = page.locator('#admin-list-search-input');
@@ -75,8 +76,8 @@ try {
       shell: document.getElementById('game-shell').getBoundingClientRect().toJSON(),
       bar: node.getBoundingClientRect().toJSON()
     }));
-    assert.ok(Math.abs(bar.right - shell.right) < 1 && Math.abs(bar.bottom - shell.bottom) < 1,
-      'Player menu follows the bottom-right corner even with letterboxing');
+    assert.ok(Math.abs(bar.left - shell.left) < 1 && Math.abs(bar.right - shell.right) < 1 && Math.abs(bar.bottom - shell.bottom) < 1,
+      'Player menu spans the bottom edge even with letterboxing');
     return { shell, bar };
   };
   const { shell, bar } = await assertCorner();
@@ -203,6 +204,8 @@ try {
   const resetButton = page.getByRole('button', { name: 'Reset niveau', exact: true });
   const scoreBox = await page.locator('.scoring-ui').boundingBox();
   const resetBox = await resetButton.boundingBox();
+  const shop = await menu.locator('.shop-icon').boundingBox();
+  assert.ok(resetBox.x + resetBox.width < shop.x, 'Reset clears the first player shortcut');
   assert.ok(resetBox.x + resetBox.width < scoreBox.x && Math.abs(resetBox.y + resetBox.height / 2 - scoreBox.y - scoreBox.height / 2) < 1, 'Reset is centered to the left of the experience display');
   const firstScroll = await setScroll(list, 500);
   assert.ok(firstScroll > 0);
