@@ -11185,6 +11185,8 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 }
 .composition-crown:is(:hover, [aria-pressed=true]) { filter: drop-shadow(0 0 6px #ffc758); }
 .composition-hex .composition-crown { width: 24px; height: 21px; top: -19%; z-index: 3; }
+/* La gemme du cadre Sbire est à 235 px sur les 482 px du dessin. */
+.composition-token .portrait-cadre.sbire + .composition-crown { left: 48.8%; }
 .composition-grid .composition-crown { pointer-events: auto; }
 .composition-army .commander .codex-entity-sprite-container::after {
   content: ''; position: absolute; inset: -2px auto auto 0; width: 23px; height: 23px;
