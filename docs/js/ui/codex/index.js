@@ -11,6 +11,8 @@ import { attackDetails } from "../../data/attackList.js";
 import { balanceData } from "../../data/balanceData.js";
 import { isAdminEntity, isEntityAvailableInMode } from '../../data/entityNest.js';
 import { isAdminMode } from '../../storage/playerState.js';
+import { loadArmyComposition } from '../../storage/gameSession.js';
+import { createFormation } from '../../board/composition.js';
 import { loadFromLocalStorage, purgeStatPreview } from '../../storage/valueStorage.js';
 import { getSafe } from '../../entities/statAccess.js';
 import { getMovementWeightMalus, getStatMalusSources } from '../../entities/statSummary.js';
@@ -260,6 +262,28 @@ function openInventoryEntityCodexTarget({
     return true;
 }
 
+// La formation automatique inclut les nouvelles recrues. Une formation
+// enregistrée ne déploie que les entités dont la position est valide.
+function codexFormation(army) {
+    const admin = isAdminMode();
+    return createFormation(loadArmyComposition(), army.filter(unit => isEntityAvailableInMode(unit, admin)));
+}
+
+export function refreshArmyFormationMarks(list = document.querySelector('.army-codex-list'), army) {
+    if (!list) return;
+    const formation = codexFormation(army ?? loadFromLocalStorage('selectedArmyA', []));
+    for (const entry of list.querySelectorAll('.codex-entity-list')) {
+        const id = entry.dataset.armyId;
+        const state = id === String(formation.lordId) ? 'commander'
+            : formation.positions[id] ? 'deployed' : 'reserve';
+        if (entry.dataset.deployment === state) continue;
+        entry.dataset.deployment = state;
+        const label = state === 'commander' ? 'Commandant' : state === 'deployed' ? 'Déployée' : 'En réserve';
+        entry.querySelector('.codex-Level').title = label;
+        entry.setAttribute('aria-description', label);
+    }
+}
+
 function createEntityCodex(entite, parentDiv, { composition = false } = {}) {
     if (!isEntityAvailableInMode(entite, isAdminMode())) return null;
     const codexEntry = document.createElement('div');
@@ -320,7 +344,10 @@ if (!composition) requestAnimationFrame(() => {
             node.removeAttribute('data-dropable');
         }
         spriteImg.draggable = false;
-    } else DropInventorytoCodex(codexEntry, entite.id);
+    } else {
+        codexEntry.dataset.armyId = entite.id;
+        DropInventorytoCodex(codexEntry, entite.id);
+    }
     parentDiv.appendChild(codexEntry);
 	return codexEntry;
 }
@@ -354,7 +381,7 @@ function setCodexActiveSectionClass(codexRootEl, section) {
   else if (key === "inventaire") codexRootEl.classList.add("section-inventaire");
 }
 
-function getCurrentCodexEntity(entity) {
+function getCurrentCodexEntity(entity, army) {
   const matches = candidate => String(candidate?.id) === String(entity?.id);
   // Admin board entities may only exist in memory (including Side B).
   // A cached Codex copy or saved army must not hide their validated edits.
@@ -362,11 +389,12 @@ function getCurrentCodexEntity(entity) {
     const live = entites.find(matches);
     if (live) return live;
   }
-  return loadFromLocalStorage('selectedArmyA', []).find(matches) || entity;
+  return (army ?? loadFromLocalStorage('selectedArmyA', [])).find(matches) || entity;
 }
 
 function  createCodexEntityScan(entite, container, codexId, positionClass = '') {
-    entite = getCurrentCodexEntity(entite);
+    const army = loadFromLocalStorage('selectedArmyA', []);
+    entite = getCurrentCodexEntity(entite, army);
     if (!isEntityAvailableInMode(entite, isAdminMode())) return null;
     if (container.classList.contains('menu-map-container')) preparePlayerMenu('codex-entity-scan');
     const codexDiv = document.createElement('div');
@@ -377,6 +405,9 @@ function  createCodexEntityScan(entite, container, codexId, positionClass = '') 
         if (isAdminMode()) window.dispatchEvent(new CustomEvent('entityInspectionFocused', { detail: { entityId: entite.id } }));
     });
     codexDiv.classList.add('codex-entity-scan', entite.type);
+    if (entite.side !== 'B' && String(codexFormation(army).lordId) === String(entite.id)) {
+        codexDiv.dataset.deployment = 'commander';
+    }
     applyCombatProfileView(codexDiv, entite);
     if (positionClass) codexDiv.classList.add(positionClass);
     codexDiv.id = codexId;
@@ -1505,9 +1536,8 @@ function PlayerArmyCodex(menuIcons) {
         codexDiv.appendChild(heading);
 
         // Remplir la div codex avec les noms, sprites, et détails des entités
-selectedArmyA.forEach(entite => {
-    createEntityCodex(entite, codexDiv);
-});
+        selectedArmyA.forEach(entite => createEntityCodex(entite, codexDiv));
+        refreshArmyFormationMarks(codexDiv, selectedArmyA);
 
     }
 }
@@ -1668,6 +1698,7 @@ function appendRecruitedEntity({ detail: { entity, addedEntity } }) {
 
     // The inventory's delegated click listener also handles freshly recruited entities.
     createEntityCodex(entite, armyCodexList);
+    refreshArmyFormationMarks(armyCodexList, enrichedArmyA);
     console.log(`🆕 Entrée ajoutée dans le DOM pour ${entite.name} (ID: ${entite.id})`);
     return addedEntity;
 }

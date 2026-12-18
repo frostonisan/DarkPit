@@ -3307,6 +3307,34 @@ display: flex;}
   padding: 0 8px 0 0;
 }
 .army-codex-list .codex-entity-list > .codex-Level { margin-top: 9px; }
+.army-codex-list [data-deployment] > .codex-Level { position: relative; }
+.army-codex-list [data-deployment=commander] .entity-power-name-row > .codex-entity-name {
+  margin-left: 12px;
+}
+/* En admin, placer la puissance à droite sous les PV pour laisser le nom lisible. */
+.army-codex-list .codex-text-infos:has(> .entity-power-name-row > .entity-power-value:not([hidden])),
+.army-codex-list .entity-power-name-row:has(> .entity-power-value:not([hidden])) { display: contents; }
+.army-codex-list .entity-power-name-row:has(> .entity-power-value:not([hidden])) > .codex-entity-name {
+  align-self: flex-end; margin-bottom: 1px; -webkit-line-clamp: 1;
+}
+.army-codex-list .entity-power-name-row > .entity-power-value { order: 5; margin: 2px 0 0 auto; }
+.army-codex-list [data-deployment=commander] .codex-entity-name,
+.codex-entity-scan[data-deployment=commander] .codex-profile-portrait > .codex-scan-name {
+  color: #ffbc5c;
+  text-shadow: 0 1px 2px #000, 0 0 5px #ffae3455;
+}
+.army-codex-list :is([data-deployment=commander], [data-deployment=deployed]) > .codex-Level::before {
+  content: ''; position: absolute; pointer-events: none;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.army-codex-list [data-deployment=commander] > .codex-Level::before {
+  width: 23px; height: 23px; left: 50%; top: -15px; transform: translateX(-50%);
+  background: url('../media/assets/ui/picto-crown.svg') center / contain no-repeat;
+}
+.army-codex-list [data-deployment=deployed] > .codex-Level::before {
+  width: 29px; height: 29px; top: 50%; left: -2px; transform: translate(-50%, -50%) rotate(-45deg) scale(-1);
+  background: url('../media/assets/ui/picto-melee.svg') center / contain no-repeat;
+}
 :is(.army-codex-list, .composition-army) .entity-resource-summary > .codex-text-infos { position: relative; height: 16px; }
 :is(.army-codex-list, .composition-army) .entity-power-name-row {
   position: absolute;
@@ -3480,6 +3508,29 @@ width: 330px;
   --portrait-ground-width: min(100cqw, calc(var(--portrait-body-width) * var(--portrait-ground-ratio)));
 }
 .codex-profile-portrait .codex-scan-image-container:has(.life-sup) { --portrait-headroom: 44px; }
+/* La couronne suit le haut de la silhouette mesurée et laisse les auréoles de vie visibles. */
+.codex-entity-scan[data-deployment=commander] .codex-profile-portrait .codex-scan-image-container {
+  --crown-lift: 0px;
+  --portrait-headroom: calc(38px + var(--crown-lift));
+}
+.codex-entity-scan[data-deployment=commander] .codex-profile-portrait .codex-scan-image-container:has(.life-sup) {
+  --crown-lift: 40px;
+}
+.codex-entity-scan[data-deployment=commander] .codex-portrait-sprite::after {
+  content: ''; position: absolute; z-index: 2; pointer-events: none;
+  bottom: calc(100% - 12px + var(--crown-lift)); left: 50%; transform: translateX(-50%);
+  width: 62px; height: 54px; opacity: .76;
+  background: url('../media/assets/ui/picto-crown.svg') center / contain no-repeat;
+  filter: drop-shadow(0 0 4px #ffb643c9) drop-shadow(0 0 10px #ff991866);
+}
+.codex-entity-scan[data-deployment=commander] .codex-profile-portrait > .codex-scan-name::before {
+  content: ''; display: inline-block; vertical-align: -.23em; width: 1.3em; height: 1.15em; margin-right: .18em;
+  background: url('../media/assets/ui/picto-crown.svg') center / contain no-repeat;
+}
+.codex-entity-scan[data-deployment=commander] .codex-scan-level { color: var(--codex-ink); text-shadow: none; }
+.codex-entity-scan[data-deployment=commander]:not(.dual-view) .codex-profile-portrait:not(.codex-profile-portrait--unequipped) > .codex-scan-name {
+  margin-inline: -24px;
+}
 .codex-portrait-ground { position: absolute; bottom: 0; left: 50%; width: var(--portrait-ground-width); aspect-ratio: 459 / 165; transform: translateX(-50%); pointer-events: none; }
 .codex-portrait-pedestal { position: absolute; bottom: -15px; left: 0; width: 100%; height: auto; aspect-ratio: 459 / 165; pointer-events: none; }
 .codex-portrait-figure { position: absolute; inset: 0; z-index: 1; }
@@ -7667,6 +7718,14 @@ z-index: 2;}
 .codex-entity-scan.dual-view.attack-details-colomne {margin:0px}
 
 .army-codex-list.dual .codex-Level, .army-codex-list.dual .codex-entite-infos{display:none;}
+
+/* La comparaison masque les niveaux. Garder uniquement l’insigne à côté du sprite. */
+.army-codex-list.dual .codex-entity-list { position: relative; }
+.army-codex-list.dual [data-deployment]:not([data-deployment=reserve]) > .codex-Level {
+  display: block; position: absolute; top: 50%; right: 12px; width: 0; height: 0;
+  margin: 0; background: none; pointer-events: none;
+}
+.army-codex-list.dual .codex-Level > .lvl { display: none; }
 
 .army-codex-list.dual .codex-entity-sprite-container {width: 100%;margin: auto;margin-top: auto;margin-bottom: auto;margin-top: 10px;margin-bottom: 10px;}
 

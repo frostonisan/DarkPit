@@ -18,8 +18,76 @@ const server = createServer(async (req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const errors = [];
+async function checkFormationMarks(mobile) {
+  const page = await browser.newPage({ viewport: mobile ? { width: 390, height: 844 } : { width: 1536, height: 676 },
+    isMobile: mobile, hasTouch: mobile });
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(10000);
+  const activate = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
+  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
+  await page.locator('.entity-loot').first().waitFor();
+  await page.evaluate(async () => {
+    const { entitesNest } = await import('/js/data/entityNest.js');
+    const { enrichEntityStats } = await import('/js/entities/model.js');
+    const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
+    const { saveArmyComposition } = await import('/js/storage/gameSession.js');
+    const army = [1, 10, 8].map((serial, i) => enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.serial === serial)), id: 501 + i,
+      side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {}
+    }));
+    army[0].nickname = 'Zéphyr';
+    saveToLocalStorage('selectedArmyA', army);
+    saveArmyComposition({ name: 'Les sentinelles', lordId: 501, roles: {}, positions: { 501: '1:3', 502: '2:4' } });
+  });
+  await page.reload();
+  await activate('.army-codex-icon');
+  const rows = page.locator('.army-codex-list .codex-entity-list');
+  const states = () => rows.evaluateAll(nodes => nodes.map(node => node.dataset.deployment));
+  assert.deepEqual(await states(), ['commander', 'deployed', 'reserve']);
+  const marks = await rows.evaluateAll(async nodes => {
+    const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
+    return nodes.map(row => {
+      const style = getComputedStyle(row.querySelector('.codex-Level'), '::before');
+      const { a, b } = new DOMMatrixReadOnly(style.transform === 'none' ? undefined : style.transform);
+      return { asset: persistentMediaMarkup(style.backgroundImage), angle: Math.round(Math.atan2(b, a) * 180 / Math.PI),
+        color: getComputedStyle(row.querySelector('.codex-entity-name')).color };
+    });
+  });
+  assert.match(marks[0].asset, /picto-crown\.svg/);
+  assert.equal(marks[0].color, 'rgb(255, 188, 92)');
+  assert.match(marks[1].asset, /picto-melee\.svg/);
+  assert.equal(marks[1].angle, 135, 'Sword points down with the hilt at the top');
+  assert.equal(marks[2].asset, 'none');
+  assert.equal(marks[1].color, marks[2].color);
+  await activate('#CodexEntityList_501');
+  const portrait = page.locator('.codex-profile-portrait');
+  await portrait.locator('[data-portrait-ready=true]').waitFor();
+  const caption = portrait.locator('.codex-scan-name');
+  assert.match(await caption.textContent(), /^Zéphyr/);
+  assert.equal(await caption.evaluate(el => getComputedStyle(el).color), marks[0].color);
+  assert.equal(await caption.evaluate(el => getComputedStyle(el, '::before').backgroundImage !== 'none'), true);
+  const aura = () => portrait.locator('.codex-portrait-sprite').evaluate(el => {
+    const style = getComputedStyle(el, '::after');
+    return style.backgroundImage !== 'none' && style.opacity > 0 && style.opacity < 1 && style.pointerEvents === 'none';
+  });
+  assert.ok(await aura());
+  await activate('#CodexEntityList_502');
+  assert.equal(await aura(), false, 'A Lord does not inherit command');
+  await activate('.composition-icon');
+  await activate('.composition-command .composition-crown');
+  await activate('.composition-army [data-unit="502"]');
+  await activate('.composition-clear');
+  await activate('.composition-save');
+  await activate('.composition-close');
+  assert.deepEqual(await states(), ['reserve', 'commander', 'reserve']);
+  await activate('#CodexEntityList_502');
+  assert.ok(await aura());
+  await page.close();
+}
+
 try {
   for (const mobile of [false, true]) {
+    await checkFormationMarks(mobile);
     const page = await browser.newPage({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile });
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
@@ -34,7 +102,9 @@ try {
         const UI = await import('/js/ui/codex/index.js'), G = await import('/js/app/state.js');
         window.levelRunning = 'worldmap'; G.setGameOver(false);
         document.querySelectorAll('.codex-entity-scan').forEach(node => node.remove());
-        const actor = structuredClone(E.entitesNestUp.find(entity => entity.class === model || entity.sprite?.includes(model)));
+        const { isEntityAvailableInMode } = await import('/js/data/entityNest.js');
+        const actor = structuredClone(E.entitesNestUp.find(entity =>
+          isEntityAvailableInMode(entity) && (entity.class === model || entity.sprite?.includes(model))));
         actor.id = 999761; actor.side = 'A';
         E.entites.splice(0, E.entites.length, actor);
         S.saveToLocalStorage('selectedArmyA', [actor]); window.selectedArmyA = [actor];

@@ -13,7 +13,7 @@ import { isLord } from '../entities/identity.js';
 import { mountFormationPicker } from './formationPicker.js';
 import { createPlayerMenuButton } from './playerMenu.js';
 import { preparePlayerMenu } from './navigation.js';
-import { createEntityCodex } from './codex/index.js';
+import { createEntityCodex, refreshArmyFormationMarks } from './codex/index.js';
 import { ensureGameShell } from './viewport.js';
 import { bindTouchDrag, cancelTouchDrag } from './touchDrag.js';
 
@@ -147,6 +147,7 @@ export function closeComposition() {
     const menu = root.querySelector(':scope > .player-bar');
     if (menu) document.querySelector('.Game-UI')?.append(menu);
     root.remove();
+    refreshArmyFormationMarks();
     document.querySelector('.menu-player-icons .composition-icon')?.focus({ preventScroll: true });
 }
 
