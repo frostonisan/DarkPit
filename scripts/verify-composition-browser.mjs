@@ -791,7 +791,8 @@ try {
   await mobile.locator('[data-enemy="M2"]').tap();
   await mobile.locator('.composition-targets button').tap();
   assert.equal(await mobile.locator('.composition-hex.dummy').count(), 1);
-  await mobile.locator('[data-menu=army-codex-icon]').tap();
+  assert.equal(await mobile.locator('#composition-menu aside nav').count(), 0, 'No duplicate shortcuts in the army sidebar');
+  await mobile.locator('#composition-menu .menu-player-icons .army-codex-icon').tap();
   await mobile.locator('.army-codex-list').waitFor({ state: 'visible' });
   await mobile.locator('.army-codex-icon').tap();
   await mobile.locator('.composition-icon').tap();

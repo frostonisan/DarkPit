@@ -44,6 +44,9 @@ try {
     activePage = page;
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    if (name === 'small-landscape') {
+      await page.route('**/menu-player-frame.svg', route => route.abort());
+    }
     const paint = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     const activate = locator => mobile ? locator.tap() : locator.click();
     const layout = () => page.evaluate(() => {
@@ -103,7 +106,7 @@ try {
     }));
     await assertFitsGame('.menu-player-icons');
     assert.deepEqual(await shortcuts.evaluateAll(nodes => nodes.map(node => node.dataset.label)),
-      ['Boutique', 'Inventaire', 'Essences', 'Codex', 'Formation', 'Journal']);
+      ['Boutique', 'Inventaire', 'Essences', 'Vos Entités', 'Formation', 'Journal']);
     const initialMenu = await positions();
     assert.equal(initialMenu.length, 13);
     await assertFitsGame('#game-version');
@@ -130,6 +133,19 @@ try {
       assert.ok(reachable, `${name}/${label}: all six shortcuts accept input`);
     };
     await assertDock('map');
+    if (name === 'small-landscape') {
+      assert.match(await menu.evaluate(bar => getComputedStyle(bar).boxShadow), /inset/, 'Frame survives a missing SVG');
+    }
+    const assertClose = async selector => {
+      const usable = await page.locator(selector).evaluate(node => {
+        const box = node.getBoundingClientRect(), style = getComputedStyle(node);
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return node.tagName === 'BUTTON' && node.hasAttribute('aria-label') && node.contains(hit)
+          && style.borderTopWidth === '0px' && parseFloat(style.borderRadius) < 8
+          && getComputedStyle(node, '::before').content !== 'none';
+      });
+      assert.ok(usable, `${name}: ${selector} accessible and clear of other controls`);
+    };
     if (!mobile) {
       for (const button of await shortcuts.all()) {
         await button.hover();
@@ -158,6 +174,7 @@ try {
       await activate(menu.locator('.composition-icon'));
       await page.evaluate(() => dispatchEvent(new Event('stageAccessChanged')));
       await assertDock('formation', '.composition-settings');
+      await assertClose('.composition-close');
       await activate(page.locator('.composition-close'));
       await assertDock('formation closed');
       await activate(menu.locator('.composition-icon'));
@@ -173,6 +190,7 @@ try {
     }
     await activate(page.locator('.settings-icon'));
     await assertFitsGame('.settings-menu');
+    await assertClose('.settings-menu-close');
     await activate(page.locator('.settings-menu-close'));
     await activate(page.locator('.player-inventory-icon'));
     await assertFitsGame('.inventory-interface');
@@ -181,10 +199,58 @@ try {
     await activate(page.locator('.battle-book-icon'));
     await assertFitsGame('.battle-book-window');
     await assertDock('journal', '.battle-book-window');
+    await assertClose('#close-battle-book-button');
     await activate(page.locator('#close-battle-book-button'));
     assert.deepEqual(await positions(), initialMenu, 'Opening and closing the menus keeps the shortcuts in place');
     await activate(page.locator('.army-codex-icon'));
     await assertDock('roster', '.army-codex-list');
+    if (!mobile || name === 'portrait') {
+      const open = async (shortcut, ctrl = false) => {
+        const button = menu.locator('.' + shortcut + '-icon');
+        if (ctrl) await button.click({ modifiers: ['Control'] });
+        else await activate(button);
+        await paint();
+      };
+      const panels = async (...expected) => {
+        const visible = await page.locator('.menu-map-container > *, #battle-book-window')
+          .evaluateAll(nodes => nodes.map(n => n.classList[0]).sort());
+        assert.deepEqual(visible, ['army-codex-list', ...expected].sort());
+        await assertDock('menu switch', '.army-codex-list');
+      };
+      await open('shop');
+      await open('player-inventory');
+      await panels('inventory-interface');
+      if (!mobile) {
+        await open('shop', true);
+        await panels('shop-interface', 'inventory-interface');
+        await assertClose('.shop-interface .close-button');
+        await assertClose('.inventory-interface .close-button');
+        await page.locator('.inventory-sort-direction').click();
+        await page.locator('.inventory-sort-select').selectOption('alpha');
+        await open('army-codex');
+        assert.equal(await page.locator('.army-codex-list').count(), 0);
+        await open('army-codex');
+        await panels('shop-interface', 'inventory-interface');
+        await open('essenceur', true);
+        await panels('shop-interface', 'essenceur-interface');
+        await assertClose('.essenceur-close');
+      } else await open('essenceur');
+      await open('battle-book', !mobile);
+      await panels('battle-book-window');
+      await open('essenceur', !mobile);
+      await panels('essenceur-interface');
+      await open('battle-book');
+      await panels('battle-book-window');
+      await open('player-inventory');
+      if (!mobile) await open('shop', true);
+      await activate(page.locator('.army-codex-list .codex-entity-list').first());
+      await panels('codex-entity-scan');
+      await assertClose('.codex-entity-scan .close-button');
+      await open('battle-book');
+      await panels('battle-book-window');
+      await activate(page.locator('#close-battle-book-button'));
+      await panels();
+    }
     await activate(page.locator('.codex-entity-list').first());
     await assertFitsGame('.codex-entity-scan');
     await assertDock('Codex', '.army-codex-list');
@@ -192,6 +258,27 @@ try {
       for (const section of ['Attaques', 'Stats', 'Soul', 'Informations', 'Inventaire', 'Profil']) {
         await activate(page.locator(`.codex-inner-menu[data-section="${section}"]`));
         await assertDock(section, '.army-codex-list');
+        if (section === 'Stats') {
+          await activate(page.locator('.codex-stats-tabs [data-mode="stat"]'));
+          await assertDock('utility column', '.stat-section-codex.utilitaire');
+          const statsFit = () => menu.evaluate(bar => {
+            const dock = bar.getBoundingClientRect();
+            const columns = [...document.querySelectorAll('.stat-section-codex')].map(col => col.getBoundingClientRect());
+            const rotated = document.getElementById('game-shell').dataset.rotated === 'true';
+            const clearsBar = box => rotated
+              ? box.left >= dock.right - 1 || box.bottom <= dock.top + 1
+              : box.bottom <= dock.top + 1 || box.right <= dock.left + 1;
+            return columns.length === 3 && columns.every(clearsBar)
+              && (rotated ? columns[0].left < dock.right - 1 : columns[0].bottom > dock.top + 1);
+          });
+          assert.ok(await statsFit(), `${name}: only the corner is reserved for the dock`);
+          await activate(menu.locator('.army-codex-icon'));
+          await assertDock('stats without roster', '.stat-section-codex.utilitaire');
+          assert.ok(await statsFit(), `${name}: stat columns clear the dock without the roster`);
+          await activate(menu.locator('.army-codex-icon'));
+          await activate(page.locator('.codex-stats-tabs [data-mode="umbra"]'));
+          await assertDock('Umbras', '.codex-stats-content');
+        }
         if (section === 'Informations') await assertDock('history', '.section-informations .codex-colomn-3');
       }
     }

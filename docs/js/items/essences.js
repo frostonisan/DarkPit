@@ -3166,7 +3166,7 @@ export function createEssenceurInterface(options = {}) {
     <div class="essenceur-header">
       <span class="essenceur-picto" aria-hidden="true"></span>
       <div class="essenceur-title">Encensseur</div>
-      <button class="close-button essenceur-close" type="button" aria-label="Fermer l'Encensseur">x</button>
+      <button class="close-button essenceur-close window-close" type="button" aria-label="Fermer l'Encensseur"></button>
     </div>
 
     <div class="essenceur-tabs" role="tablist" aria-label="Navigation de l'Encensseur">

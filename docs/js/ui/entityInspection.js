@@ -217,11 +217,11 @@ entityCampP.textContent = `Camp ${entite.side}`;
 entityScan.appendChild(entityCampP);
 
 // Close button
-let closeScanSpan = document.createElement('span');
-closeScanSpan.id = `closeScan_${entite.id}`;
-closeScanSpan.className = 'close-scanentity';
-closeScanSpan.textContent = 'X';
-entityScan.appendChild(closeScanSpan);
+const closeScanButton = document.createElement('button');
+closeScanButton.type = 'button';
+closeScanButton.id = `closeScan_${entite.id}`;
+closeScanButton.className = 'close-scanentity window-close';
+closeScanButton.setAttribute('aria-label', 'Fermer la fiche de ' + entite.name);
 
 // Créer le conteneur principal
 let entitePrioPhraseDiv = document.createElement('div');
@@ -587,7 +587,7 @@ if (entite && entite.lore) {
 entityLoreContainer.appendChild(loreText);
 entityScan.appendChild(entityScanContainer);
 entityScan.appendChild(entityLoreContainer);
-entityScan.appendChild(closeScanSpan);
+entityScan.appendChild(closeScanButton);
 allEntitiesScan.appendChild(entityScan);
 updateRoleInDOM(entite);
 updateEntityAttackTargetDisplay(entite);

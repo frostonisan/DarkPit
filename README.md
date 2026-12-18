@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.100.11-dev — 18 décembre 2026
+## Version actuelle : 0.100.12-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Navigation de la carte — 0.100.12-dev — 18 décembre 2026
+
+Un clic ouvre un seul menu. Ctrl + clic permet de garder deux panneaux parmi
+Boutique, Inventaire et Essences. La liste « Vos Entités » peut rester ouverte
+à droite. Le Journal et les fiches du Codex remplacent les autres panneaux,
+même avec Ctrl. Maj + clic garde la comparaison de deux fiches.
+
+La formation utilise les raccourcis fixes en bas à droite. Le cadre reste
+visible si son ornement ne se charge pas. Les fenêtres ont une croix de
+fermeture discrète et séparée des commandes de tri.
+Dans l’onglet Stats du Codex, les colonnes de la fiche simple défilent
+indépendamment et les dernières lignes restent accessibles au-dessus de la barre.
+En comparaison, chaque fiche empile les rubriques Attaque, Défense et Utilitaire.
 
 ### Salves simultanées — 0.100.11-dev — 18 décembre 2026
 

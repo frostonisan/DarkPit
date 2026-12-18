@@ -11,6 +11,7 @@ import { formationArmy } from '../entities/armies.js';
 import { isLord } from '../entities/identity.js';
 import { mountFormationPicker } from './formationPicker.js';
 import { createPlayerMenuButton } from './playerMenu.js';
+import { preparePlayerMenu } from './navigation.js';
 import { createEntityCodex } from './codex/index.js';
 import { ensureGameShell } from './viewport.js';
 import { bindTouchDrag, cancelTouchDrag } from './touchDrag.js';
@@ -94,6 +95,7 @@ function practiceFrame(trial, ready, failed) {
 }
 
 function openComposition(menu) {
+    preparePlayerMenu('composition-menu');
     bindTouchDrag();
     const admin = isAdminMode();
     const army = loadFromLocalStorage('selectedArmyA', []).filter(unit => isEntityAvailableInMode(unit, admin));
@@ -106,7 +108,7 @@ function openComposition(menu) {
     root.innerHTML = `
         <header>
             <h1 id="composition-title">${crest}Formation militaire</h1>
-            <button class="composition-close" aria-label="Fermer" title="Fermer">×</button>
+            <button type="button" class="composition-close window-close" aria-label="Fermer la formation" title="Fermer"></button>
         </header>
         <aside>
             <h2>Vos Entités <span></span></h2>
@@ -116,11 +118,6 @@ function openComposition(menu) {
                 <button data-filter="reserve" aria-pressed="false">Réserve</button>
             </div>
             <div class="composition-army"><p hidden></p></div>
-            <nav aria-label="Menus de l’armée">
-                <button data-menu="army-codex-icon"><img alt="Codex de l’armée" src="./media/assets/ui/picto-banner.svg"></button>
-                <button aria-current="page" aria-label="Fermer la composition">${crest}</button>
-                <button data-menu="battle-book-icon"><img alt="Journal des combats" src="./media/assets/ui/picto-battle-book.svg"></button>
-            </nav>
         </aside>
         <main>
             <div class="composition-field">
@@ -338,13 +335,6 @@ function openComposition(menu) {
             selected = null;
         }
         if (!selected) status(hint);
-    });
-    sidebar.querySelector('nav').addEventListener('click', event => {
-        const button = event.target.closest('button');
-        if (!button) return;
-        const menu = button.dataset.menu;
-        closeComposition();
-        if (menu) document.querySelector('.menu-player-icons .' + menu)?.click();
     });
     // La fermeture du sélecteur révèle une autre case sous le pointeur immobile.
     // Garder l’aide de la case modifiée jusqu’au prochain mouvement ou changement de focus.
@@ -648,8 +638,11 @@ function openComposition(menu) {
         const shortcut = event.target.closest('.menu-player-icons > button');
         if (!shortcut) return;
         closeComposition();
-        if (shortcut.classList.contains('composition-icon')) event.stopPropagation();
-        else shortcut.focus({ preventScroll: true });
+        if (shortcut.matches('.composition-icon') ||
+            (shortcut.matches('.army-codex-icon') && document.querySelector('.army-codex-list'))) {
+            event.stopPropagation();
+        }
+        shortcut.focus({ preventScroll: true });
     }, true);
     ensureGameShell().append(root);
     root.append(menu);

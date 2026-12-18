@@ -3236,6 +3236,66 @@ width: 15px;
   justify-content: space-evenly;
 }
 .section-content.stats .codex-attack-stat-block .stat-section-codex { width: 28%; }
+/* Conserver le titre et les commandes fixes. Les colonnes longues défilent
+   séparément pour laisser les autres lisibles jusqu'au bas de la fiche. */
+.menu-map-container > .section-stats:not(.dual-view) .codex-colomn-3.stat .codex-attack-stat-block {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  padding: 8px 18px 0;
+}
+.menu-map-container > .section-stats:not(.dual-view) .statistiques:has(> .stat-section-codex) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr);
+  column-gap: 16px;
+  margin-bottom: 0;
+}
+.menu-map-container > .section-stats:not(.dual-view) .codex-attack-stat-block .stat-section-codex {
+  width: auto;
+  min-width: 0;
+  overflow: hidden auto;
+  padding: 0 6px 6px;
+  scrollbar-width: thin;
+}
+.section-stats:not(.dual-view) .stat-section-codex > .stat-title-type { margin: 0 auto 4px; }
+.section-stats:not(.dual-view) .stat-section-codex > .stat-title-type .picto { height: 31px; background-size: 31px; }
+.section-stats:not(.dual-view) .stat-section-codex > .titre[data-stat-group] { margin: 4px 0 1px; padding-bottom: 0; }
+.section-stats:not(.dual-view) .stat-section-codex > .stat-container { margin-left: 0; }
+.section-stats:not(.dual-view) .stat-section-codex .stat-picto-valeur {
+  grid-template-columns: 24px minmax(0, 1fr) max-content;
+  align-items: center;
+}
+.section-stats:not(.dual-view) .stat-section-codex .stat-picto-valeur > .picto-stat { height: 21px; }
+.section-stats:not(.dual-view) .stat-section-codex .stat-name { text-wrap: pretty; }
+/* En comparaison, chaque fiche dispose de la moitié de la largeur. */
+.section-stats.dual-view .codex-attack-stat-block > .statistiques:has(> .stat-section-codex) {
+  flex-direction: column;
+  gap: 12px;
+}
+.section-stats.dual-view .codex-attack-stat-block .stat-section-codex { width: auto; min-width: 0; }
+.section-stats.dual-view .codex-attack-stat-block .stat-title-type { margin-bottom: 4px; }
+.section-stats.dual-view .codex-profile-portrait {
+  --profile-column-width: 38px;
+  --profile-slot-max: 36px;
+  --profile-equipment-height: 210px;
+  grid-template-rows: 225px minmax(60px, auto) auto;
+  min-height: 0;
+}
+.section-stats.dual-view .codex-profile-portrait--double { --profile-column-width: 56px; --profile-slot-max: 24px; }
+.section-stats.dual-view .codex-profile-portrait--unequipped { --profile-column-width: 8px; }
+.section-stats.dual-view > .codex-colomn-1 .codex-scan-image-container { width: 100%; }
+.section-stats.dual-view .codex-profile-portrait > .codex-scan-name { grid-column: 1 / -1; font-size: 15px; }
+.section-stats.dual-view .codex-profile-resources > :is(.codex-profile-vitals, .codex-profile-progression) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.section-stats.dual-view .codex-profile-resources .codex-profile-battle-stat { min-height: 21px; padding-block: 0; }
+.codex-entity-scan.section-stats.dual-view > .codex-colomn-2 > .codex-inner-menu { font-size: 11px; }
+.codex-entity-scan.section-stats.dual-view > .codex-colomn-2 > .codex-inner-menu > .codex-picto-menu-entity {
+  flex: 0 1 19px;
+  height: 22px;
+  margin: 0 3px 0 0;
+  background-size: contain;
+}
 .section-content.stats .codex-substat-panel--umbra .sub-stat > .entity-stats-section {
   box-sizing: border-box; width: calc(100% / 3); min-width: 0; margin: 0;
 }

@@ -3,6 +3,7 @@ import { detectPageReload, markPageLoaded, getOrCreateWorldMapID } from '../stor
 import { ensureGameShell, layoutGameShell, scheduleGameLayout } from './viewport.js';
 import { mountCompositionButton, closeComposition } from './composition.js';
 import { createPlayerMenuButton } from './playerMenu.js';
+import { preparePlayerMenu } from './navigation.js';
 
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { cachedResourceUrl } from '../data/loaderList.js';
@@ -308,12 +309,13 @@ function createBattleBookWindow(options = {}) {
         return;
     }
 
+    preparePlayerMenu('battle-book-window');
     const battleBookWindow = document.createElement('div');
     battleBookWindow.id = 'battle-book-window';
     battleBookWindow.className = 'battle-book-window';
 
     battleBookWindow.innerHTML = `
-        <span class="close-helper" id="close-battle-book-button">X</span>
+        <button type="button" class="close-helper window-close" id="close-battle-book-button" aria-label="Fermer le journal"></button>
 
         <div class="battle-book-content">
             <div class="battle-book-left-column">
@@ -531,9 +533,10 @@ function createSettingsMenu() {
         settingsMenu.className = 'settings-menu';
         settingsMenu.style.display = 'none';
 
-        const closeButton = document.createElement('div');
-        closeButton.className = 'settings-menu-close';
-        closeButton.innerText = '×';
+        const closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.setAttribute('aria-label', 'Fermer les paramètres');
+        closeButton.className = 'settings-menu-close window-close';
         closeButton.onclick = () => {
             const currentMenu = document.querySelector('#game-shell > .master-menu > .settings-menu');
             if (currentMenu) currentMenu.style.display = 'none';

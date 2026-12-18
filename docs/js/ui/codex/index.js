@@ -24,7 +24,6 @@ import {
   removeItemDescription,
   DropInventorytoCodex,
   equippedHoverDescription,
-  clearItemDescriptions,
 } from "../../items/itemManager.js";
 
 import { goldTitle } from '../../rendering/textLayout.js';
@@ -34,7 +33,7 @@ import { getStageAccess, requireSafeMenuAccess } from '../../app/stageAccess.js'
 import {
   bindCodexNavigationMemory, getCodexMenuIndex, setCodexMenuIndex, getCodexSubstatMode, setCodexSubstatMode,
   createCodexSubstatTab, activeIndex1Based, toggleWindowInMenuMap, reorderMenuMapChildren,
-  MenuContainerDisplayRules, enforceMenuDisplayRules, clearPendingInventoryCodexAttackTarget,
+  MenuContainerDisplayRules, preparePlayerMenu, closeCodexCards, clearPendingInventoryCodexAttackTarget,
   findInventoryEntityById, setPendingInventoryCodexAttackTarget,
 } from '../navigation.js';
 import { bindHelperEntity, getBoundHelperEntity } from "../statistics/helpers.js";
@@ -72,21 +71,6 @@ function escapeInventorySelectorValue(value = '') {
         return CSS.escape(text);
     }
     return text.replace(/["\\]/g, '\\$&');
-}
-
-function closeMenusForInventoryCodexJump() {
-    closeAttackEssenceSocketPopups();
-    clearItemDescriptions();
-    document.querySelectorAll('.stat-hover').forEach(node => node.remove());
-
-    const menuMap = document.querySelector('.menu-map-container');
-    if (!menuMap) return null;
-
-    menuMap
-        .querySelectorAll('.inventory-interface, .shop-interface, .essenceur-interface, .army-codex-list, .codex-entity-scan')
-        .forEach(node => node.remove());
-
-    return menuMap;
 }
 
 function normalizeInventoryCodexAttackTarget(attackTarget = {}, slotIndex = null) {
@@ -243,8 +227,7 @@ function openInventoryEntityCodexTarget({
         gameUi.appendChild(menuMap);
     }
 
-    closeMenusForInventoryCodexJump();
-    menuMap = gameUi.querySelector('.menu-map-container') || menuMap;
+    closeCodexCards(menuMap);
 
     const attackTarget = {
         entityId: entite.id,
@@ -265,7 +248,6 @@ function openInventoryEntityCodexTarget({
 
         reorderMenuMapChildren();
         MenuContainerDisplayRules();
-        enforceMenuDisplayRules();
 
         if (submenu !== 'attack') return;
 
@@ -386,6 +368,7 @@ function getCurrentCodexEntity(entity) {
 function  createCodexEntityScan(entite, container, codexId, positionClass = '') {
     entite = getCurrentCodexEntity(entite);
     if (!isEntityAvailableInMode(entite, isAdminMode())) return null;
+    if (container.classList.contains('menu-map-container')) preparePlayerMenu('codex-entity-scan');
     const codexDiv = document.createElement('div');
     if (isAdminEntity(entite)) codexDiv.dataset.adminEntity = 'true';
     const navigationMemory = bindCodexNavigationMemory(codexDiv, entite.id);
@@ -399,33 +382,17 @@ function  createCodexEntityScan(entite, container, codexId, positionClass = '') 
     codexDiv.id = codexId;
     bindHelperEntity(codexDiv, entite);
 
-    let closeButton = document.createElement('div');
-    closeButton.className = 'close-button';
-    closeButton.innerHTML = '&times;';
-	closeButton.addEventListener('click', () => {
-    const closingId = codexDiv.id.split('_')[1];
-
-    // ✅ Fermeture centralisée
-    closeEntityCodex(closingId);
-	removeItemDescription();
-    // ✅ Réorganisation de l’UI après suppression
-    requestAnimationFrame(() => {
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'close-button window-close';
+    closeButton.setAttribute('aria-label', 'Fermer la fiche de ' + entite.name);
+    closeButton.addEventListener('click', () => {
+        closeAttackEssenceSocketPopups();
+        closeCodexCards(container, entite.id);
+        removeItemDescription();
         reorderMenuMapChildren();
         MenuContainerDisplayRules();
-        enforceMenuDisplayRules();
-
-        // Vérifie le nombre restant de codex
-        const MenuMapContainer = document.querySelector('.menu-map-container');
-        const codexRemaining = Array.from(MenuMapContainer.querySelectorAll('.codex-entity-scan'));
-        const armyCodex = document.querySelector('.army-codex-list');
-
-        if (codexRemaining.length <= 1) {
-            codexRemaining.forEach(c => c.classList.remove('left', 'right', 'dual-view'));
-            if (armyCodex) armyCodex.classList.remove('dual');
-        }
-        MenuContainerDisplayRules();
     });
-});
     codexDiv.appendChild(closeButton);
 	let codexColumn1 = document.createElement('div');
     codexColumn1.className = 'codex-colomn-1';
@@ -1463,7 +1430,6 @@ requestAnimationFrame(() => {
 	equippedHoverDescription()
     reorderMenuMapChildren();
     MenuContainerDisplayRules();
-	enforceMenuDisplayRules();
 });
 
 return codexDiv;
@@ -1481,35 +1447,6 @@ function toggleCodexSideColumns(section, codexColumn1, entite, { onOpenAttack = 
   } else if (section === "Soul") {
     createSoulSubmenu(codexColumn1, entite);  // crée .codex-colomn-6
   }
-}
-
-function closeEntityCodex(entiteId = null) {
-    closeAttackEssenceSocketPopups();
-    const MenuMapContainer = document.querySelector('.menu-map-container');
-    if (!MenuMapContainer) return;
-
-    // Si un ID précis est donné → on ferme seulement ce codex
-    if (entiteId) {
-        const codexToClose = MenuMapContainer.querySelectorAll(`#codex-entity_${entiteId}`);
-        codexToClose.forEach(el => el.remove());
-		purgeStatPreview(entiteId)
-    } 
-    // Sinon → on ferme tous les codex
-    else {
-        const allCodex = MenuMapContainer.querySelectorAll('.codex-entity-scan');
-        allCodex.forEach(el => el.remove());
-		purgeStatPreview(entiteId)
-    }
-
-    // Nettoyage des états actifs
-    document.querySelectorAll('.codex-entity-list').forEach(el => el.classList.remove('active'));
-}
-
-function closeArmyCodexList() {
-    const armyCodex = document.querySelector('.army-codex-list');
-    if (!armyCodex) return;
-    // Retirer les classes d’état
-    armyCodex.classList.remove('dual');
 }
 
 function closePlayerArmyCodex() {
@@ -1533,8 +1470,7 @@ function PlayerArmyCodex(menuIcons) {
         return;
     }
 
-    const button = createPlayerMenuButton('army-codex-icon', 'Codex',
-        './media/assets/ui/picto-banner.svg', 'Codex de l’armée');
+    const button = createPlayerMenuButton('army-codex-icon', 'Vos Entités', './media/assets/ui/picto-banner.svg');
     button.addEventListener('click', () => {
         toggleWindowInMenuMap('army-codex-list', (MenuMapContainer) => {
             window.dispatchEvent(new Event('armyCodexOpening'));
@@ -1550,7 +1486,6 @@ function PlayerArmyCodex(menuIcons) {
         codexDiv.classList.add('army-codex-list');
         MenuMapContainer.appendChild(codexDiv);
 		reorderMenuMapChildren();
-		enforceMenuDisplayRules();
     }
 
         // Récupération des entités enrichies de l'armée A
@@ -1653,28 +1588,26 @@ allDisplayedCodex.forEach(codex => {
 
         reorderMenuMapChildren();
         MenuContainerDisplayRules();
-		enforceMenuDisplayRules();
         return;
     }
 
     // CLIC NORMAL (non-shift)
 if (isAlreadyOpen) {
-    closeEntityCodex(entiteId);
-    closeArmyCodexList();
+    closeAttackEssenceSocketPopups();
+    closeCodexCards(MenuMapContainer, entiteId);
 
     MenuContainerDisplayRules();
     return;
 }
 
     // Sinon : fermer tous les codex, puis ouvrir celui demandé
-    closeEntityCodex();
+    closeCodexCards(MenuMapContainer);
 
     createCodexEntityScan(entite, MenuMapContainer, `codex-entity_${entiteId}`);
 
     requestAnimationFrame(() => {
         reorderMenuMapChildren();
         MenuContainerDisplayRules();
-		enforceMenuDisplayRules();
     });
 
     const selected = document.getElementById(`CodexEntityList_${entiteId}`);

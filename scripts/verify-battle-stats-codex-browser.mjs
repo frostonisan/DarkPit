@@ -30,7 +30,8 @@ try {
     const check = (condition, label) => { if (!condition) throw Error(label); return label; };
     const entity = structuredClone(entitesNestUp.find(entry => entry.name === 'Grouille-Doigt TEST 2A support'));
     entity.side = 'A'; entity.role = 'mage'; entity.type = 'sbire';
-    entity.baseStats = { ...(entity.baseStats || entity.stats), bloodFury: 10 };
+    // Blood Fury's execution damage scales with physical damage.
+    entity.baseStats = { ...(entity.baseStats || entity.stats), physicalDamage: 100, bloodFury: 10 };
     recomputeEntityStats(entity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
     entity.stats.extraLife = { current: 1, max: 2 };
     entity.combatDetails = {
@@ -129,6 +130,7 @@ try {
       && !resources.querySelector('.submenu-resurrections') && !profileOverview.hidden
       && portrait.getClientRects().length > 0, 'Profile restores its portrait, equipment, HP bar and resources'));
     codex.querySelector('.codex-stat').parentElement.click();
+    codex.querySelector('.codex-stats-tabs [data-mode="stat"]').click();
     reports.push(check(codex.querySelector('.codex-profile-fixed-menu') === profileMenu
       && codex.querySelector('.codex-scan-image-container') === portrait,
       'Switching to Stats keeps the same portrait and its fixed controls'));
@@ -168,8 +170,10 @@ try {
     const statsSection = statsContent.parentElement;
     statsSection.style.height = '300px';
     const rail = statsToggle.getBoundingClientRect();
-    statsContent.scrollTop = statsContent.scrollHeight;
-    reports.push(check(statsContent.scrollTop > 0 && Math.abs(statsToggle.getBoundingClientRect().top - rail.top) < 1
+    const utility = statsContent.querySelector('.stat-section-codex.utilitaire');
+    utility.scrollTop = utility.scrollHeight;
+    reports.push(check(utility.scrollTop > 0 && statsContent.scrollTop === 0
+      && Math.abs(statsToggle.getBoundingClientRect().top - rail.top) < 1
       && Math.abs(statsContent.offsetWidth - statsSection.clientWidth) <= 1
       && getComputedStyle(statsToggle).position === 'absolute',
       'Stats scrolls independently with fixed integrated controls and no reserved side column'));

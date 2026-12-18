@@ -334,7 +334,9 @@ try {
   };
   await waitForCodex();
   const codex = page.locator('.codex-entity-scan');
-  const mainScroll = codex.locator('.codex-stats-content');
+  // Keep the utility column scrollable even for entities with few statistics.
+  await page.addStyleTag({ content: '.section-content.stats { height: 300px; }' });
+  const mainScroll = codex.locator('.stat-section-codex.utilitaire');
   const codexScroll = await setScroll(mainScroll, 20);
   if (!codexScroll) {
     console.log(await codex.evaluate(root => [...root.querySelectorAll('*')].filter(node => node.clientHeight > 0 && node.scrollHeight > node.clientHeight + 10)

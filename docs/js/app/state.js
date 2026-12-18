@@ -878,10 +878,11 @@ function displayGameOverMessage(message) {
     gameOverDiv.className = 'IngameAlert';
     gameOverDiv.innerText = message;
 
-    const closeButton = document.createElement('div');
-    closeButton.className = 'close-button';
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'close-button window-close';
     closeButton.id = 'close-battle-report';
-    closeButton.innerText = '×';
+    closeButton.setAttribute('aria-label', 'Fermer le rapport de combat');
 
     closeButton.addEventListener('click', () => {
         GameOverMsgDiv.remove();

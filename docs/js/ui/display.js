@@ -320,7 +320,7 @@ function toggleBattleLogHelper() {
     battleLogHelper.className = 'battle-log-helper';
 
 battleLogHelper.innerHTML = `
-    <span class="close-helper" id="close-battlelog-button">X</span>
+    <button type="button" class="close-helper window-close" id="close-battlelog-button" aria-label="Fermer le journal du combat"></button>
 
     <div class="battle-log-header">
         <span class="battle-log-title">Rapport de bataille</span>
@@ -766,10 +766,11 @@ export function helperDisplay() {
                 globalHelper.className = 'global-help';
                 globalHelper.id = 'globalhelper';
 
-                const closeButton = document.createElement('span');
-                closeButton.className = 'close-helper';
+                const closeButton = document.createElement('button');
+                closeButton.type = 'button';
+                closeButton.className = 'close-helper window-close';
                 closeButton.id = 'close-helper-button';
-                closeButton.textContent = 'X';
+                closeButton.setAttribute('aria-label', 'Fermer l’aide');
 
                 const scaleHelper = document.createElement('div');
                 scaleHelper.className = 'scale-helper';

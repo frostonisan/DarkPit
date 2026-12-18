@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.100.11-dev';
+export const GAME_VERSION = '0.100.12-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { syncAdminPhotoControl } from '../ui/display.js';
@@ -2903,7 +2903,6 @@ async function openAdminSoulForEntity(entityId, options = {}) {
     requestAnimationFrame(() => {
         injectAdminSoulResetButton(codex, entite.id);
         menus.MenuContainerDisplayRules?.();
-        menus.enforceMenuDisplayRules?.();
     });
 }
 

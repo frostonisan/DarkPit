@@ -1,9 +1,11 @@
 // Shared menu placement and navigation memory. No screen construction.
 import { isAdminMode } from '../storage/playerState.js';
-import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
+import { loadFromLocalStorage, saveToLocalStorage, purgeStatPreview } from '../storage/valueStorage.js';
 import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { attackSelectionKey } from "../combat/attackResolution.js";
 import { closeAttackEssenceSocketPopups } from "../items/essences.js";
+import { clearItemDescriptions } from '../items/itemManager.js';
+import { closeOpenHelpers } from './statistics/helpers.js';
 import { requireSafeMenuAccess } from '../app/stageAccess.js';
 
 const CODEX_MENU_KEY = 'CodexMenuIndex';
@@ -191,9 +193,51 @@ function activeIndex1Based(parent, itemSelector, activeClass='active') {
   return i0 >= 0 ? i0 + 1 : 1;
 }
 
-function toggleWindowInMenuMap(selectorClass, createContentCallback) {
-    if (!requireSafeMenuAccess()) return;
+const stackablePanels = ['shop-interface', 'inventory-interface', 'essenceur-interface'];
+
+export function closeCodexCards(container, entityId = null) {
+    const cards = container.querySelectorAll('.codex-entity-scan');
+    if (!cards.length) return;
+    for (const card of cards) {
+        if (entityId == null || card.id === `codex-entity_${entityId}`) card.remove();
+        else card.classList.remove('left', 'right', 'dual-view');
+    }
+    purgeStatPreview(entityId);
+    container.querySelector('.army-codex-list')?.classList.remove('dual');
+    for (const row of container.querySelectorAll('.codex-entity-list.active')) {
+        if (entityId == null || row.id === `CodexEntityList_${entityId}`) row.classList.remove('active');
+    }
+}
+
+// La liste de l'armée est indépendante. Seuls les trois panneaux de gestion
+// peuvent partager l'écran avec Ctrl. Le Codex gère sa comparaison avec Maj.
+export function preparePlayerMenu(target, ctrlKey = false) {
+    if (target === 'army-codex-list') return;
+    document.getElementById('battle-book-window')?.remove();
     closeAttackEssenceSocketPopups();
+    clearItemDescriptions();
+    closeOpenHelpers();
+    const container = document.querySelector('.menu-map-container');
+    if (!container) return;
+    const stackable = stackablePanels.includes(target);
+    const panels = [...container.children].filter(node => stackablePanels.some(cls => node.classList.contains(cls)));
+    // Au troisième Ctrl+clic, conserver le dernier panneau ouvert, même après
+    // le tri visuel Boutique / Inventaire / Essences.
+    const keep = stackable && ctrlKey
+        ? panels.find(node => node.classList.contains(container.dataset.lastPanel)) || panels[0]
+        : null;
+    for (const panel of panels) if (panel !== keep) panel.remove();
+    if (stackable) container.dataset.lastPanel = target;
+
+    if (target !== 'codex-entity-scan') closeCodexCards(container);
+    if (!stackable && target !== 'codex-entity-scan') {
+        if (!container.children.length) container.remove();
+        else MenuContainerDisplayRules();
+    }
+}
+
+function toggleWindowInMenuMap(selectorClass, createContentCallback, ctrlKey = false) {
+    if (!requireSafeMenuAccess()) return;
     const GameUiContainer = document.querySelector('.Game-UI');
     let MenuMapContainer = GameUiContainer.querySelector('.menu-map-container');
 
@@ -206,6 +250,7 @@ function toggleWindowInMenuMap(selectorClass, createContentCallback) {
     const existingContent = MenuMapContainer.querySelector(`.${selectorClass}`);
 
     if (existingContent) {
+        closeAttackEssenceSocketPopups();
         existingContent.remove();
 
         if (MenuMapContainer.children.length === 0) {
@@ -217,20 +262,16 @@ function toggleWindowInMenuMap(selectorClass, createContentCallback) {
         return;
     }
 
-   createContentCallback(MenuMapContainer);
-
-requestAnimationFrame(() => {
-    reorderMenuMapChildren();
-    MenuContainerDisplayRules();
-	enforceMenuDisplayRules();
-});
+    preparePlayerMenu(selectorClass, ctrlKey);
+    createContentCallback(MenuMapContainer);
+    if (selectorClass === 'army-codex-list') MenuContainerDisplayRules();
 }
 
 function reorderMenuMapChildren() {
     const container = document.querySelector('.menu-map-container');
     if (!container) return;
 
-    const order = [ 'shop-interface', 'inventory-interface', 'essenceur-interface', 'codex-entity-scan', 'army-codex-list'];
+    const order = [...stackablePanels, 'codex-entity-scan', 'army-codex-list'];
 
     order.forEach(className => {
         const el = container.querySelector(`.${className}`);
@@ -263,69 +304,6 @@ function MenuContainerDisplayRules() {
         } else {
             soulSection.style.transform = '';
         }
-    }
-}
-
-function enforceMenuDisplayRules() {
-    const container = document.querySelector('.menu-map-container');
-    if (!container) return;
-
-    const shop = container.querySelector('.shop-interface');
-    const inventory = container.querySelector('.inventory-interface');
-    const essenceur = container.querySelector('.essenceur-interface');
-    const codexScans = Array.from(container.querySelectorAll('.codex-entity-scan'));
-    const armyCodex = container.querySelector('.army-codex-list');
-
-    const hasShop = !!shop;
-    const hasInventory = !!inventory;
-    const hasEssenceur = !!essenceur;
-    const hasArmyCodex = !!armyCodex;
-    const codexCount = codexScans.length;
-
-    const totalMenus = [
-        ...container.querySelectorAll(
-            '.shop-interface, .inventory-interface, .essenceur-interface, .codex-entity-scan, .army-codex-list'
-        )
-    ].length;
-
-    console.log("DEBUG →", { hasShop, hasInventory, hasEssenceur, hasArmyCodex, codexCount, totalMenus });
-
-    // 🔴 Règle 1 — Cas interdit : trop de menus ouverts
-    if (hasShop && hasInventory && hasArmyCodex && codexCount >= 2) {
-        console.log("Règle 1 → trop de menus, on ferme les codex");
-        closeAttackEssenceSocketPopups();
-        codexScans.forEach(c => c.remove());
-        reorderMenuMapChildren();
-        MenuContainerDisplayRules();
-        return;
-    }
-
-    // ⚖️ Règle 2 — inventaire + armyCodex + codex → si shop apparaît, on ferme inventaire
-    if (hasShop && hasInventory && hasArmyCodex && codexCount > 0) {
-        console.log("Règle 2 → ouverture shop → on ferme inventory");
-        if (inventory) inventory.remove();
-        reorderMenuMapChildren();
-        MenuContainerDisplayRules();
-        return;
-    }
-
-    // ⚖️ Règle 3 — shop + armyCodex + codex → si inventaire apparaît, on ferme shop
-    if (hasInventory && hasShop && hasArmyCodex && codexCount > 0) {
-        console.log("Règle 3 → ouverture inventory → on ferme shop");
-        if (shop) shop.remove();
-        reorderMenuMapChildren();
-        MenuContainerDisplayRules();
-        return;
-    }
-
-    // 🔄 Règle 4 — si shop + inventory + army visibles → on ferme les codex
-    if (hasShop && hasInventory && hasArmyCodex && codexCount > 0) {
-        console.log("Règle 4 → shop + inventory + army → on ferme les codex");
-        closeAttackEssenceSocketPopups();
-        codexScans.forEach(c => c.remove());
-        reorderMenuMapChildren();
-        MenuContainerDisplayRules();
-        return;
     }
 }
 
@@ -392,7 +370,6 @@ function setPendingInventoryCodexAttackTarget(target) { pendingInventoryCodexAtt
 
 export {
   MenuContainerDisplayRules,
-  enforceMenuDisplayRules,
   bindCodexNavigationMemory,
   getCodexMenuIndex,
   setCodexMenuIndex,

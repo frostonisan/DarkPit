@@ -48,7 +48,6 @@ import {
   toggleWindowInMenuMap,
   reorderMenuMapChildren,
   MenuContainerDisplayRules,
-  enforceMenuDisplayRules,
   getInventoryEntityName,
   readInventoryArmy,
   findInventoryEntityById,
@@ -150,7 +149,7 @@ function PlayerInventory(menuIcons) {
     if (!menuIcons.querySelector('.player-inventory-icon')) {
         const button = createPlayerMenuButton('player-inventory-icon', 'Inventaire',
             './media/assets/ui/picto-inventory.svg');
-        button.addEventListener('click', () => toggleWindowInMenuMap('inventory-interface', createInventory));
+        button.addEventListener('click', event => toggleWindowInMenuMap('inventory-interface', createInventory, event.ctrlKey));
         menuIcons.append(button);
     }
 }
@@ -1186,7 +1185,7 @@ function createInventory() {
         });
     } });
     reorderMenuMapChildren();
-    enforceMenuDisplayRules();
+    MenuContainerDisplayRules();
 }
 
 // One renderer and the same item actions for the standalone and Codex inventories.
@@ -1206,10 +1205,11 @@ export function createPlayerInventoryView(container, { codex = false, onClose = 
     inventoryMenuImg.src = cachedResourceUrl('./media/assets/ui/picto-inventory.svg');
     inventoryMenuImg.alt = '';
 
-    const closeButton = onClose ? document.createElement('div') : null;
+    const closeButton = onClose ? document.createElement('button') : null;
     if (closeButton) {
-        closeButton.classList.add('close-button', 'inventory');
-        closeButton.textContent = 'x';
+        closeButton.classList.add('close-button', 'inventory', 'window-close');
+        closeButton.type = 'button';
+        closeButton.setAttribute('aria-label', 'Fermer l’inventaire');
         closeButton.addEventListener('click', onClose);
     }
 
@@ -1251,7 +1251,7 @@ export function createPlayerInventoryView(container, { codex = false, onClose = 
     inventoryHeader.appendChild(inventoryTitle);
     inventoryHeader.appendChild(inventoryTools);
     inventoryHeader.appendChild(filter);
-	if (closeButton) inventoryHeader.appendChild(closeButton);
+    if (closeButton) inventoryDiv.appendChild(closeButton);
 
     const inventoryBody = document.createElement('div');
     inventoryBody.classList.add('inventory-body');
@@ -1361,7 +1361,7 @@ function MapShop(menuIcons) {
 
     if (!menuIcons.querySelector('.shop-icon')) {
         const button = createPlayerMenuButton('shop-icon', 'Boutique', './media/assets/ui/picto-shop.svg');
-        button.addEventListener('click', () => toggleWindowInMenuMap('shop-interface', openShopInterface));
+        button.addEventListener('click', event => toggleWindowInMenuMap('shop-interface', openShopInterface, event.ctrlKey));
         menuIcons.append(button);
     }
 }
@@ -1400,23 +1400,21 @@ function openShopInterface() {
 	shopPicto.src = cachedResourceUrl('./media/assets/ui/picto-shop.svg');
     shopPicto.alt = 'Boutique';
 
-    const closeButton = document.createElement('div');
-  closeButton.classList.add('close-button', 'shop');
-closeButton.textContent = 'x';
-closeButton.addEventListener('click', () => {
-    shopInterface.remove();
-
-    requestAnimationFrame(() => {
-        if (MenuMapContainer.children.length === 0) {
-            MenuMapContainer.remove();
-        }
-        MenuContainerDisplayRules();
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.classList.add('close-button', 'shop', 'window-close');
+    closeButton.setAttribute('aria-label', 'Fermer la boutique');
+    closeButton.addEventListener('click', () => {
+        shopInterface.remove();
+        requestAnimationFrame(() => {
+            if (MenuMapContainer.children.length === 0) MenuMapContainer.remove();
+            MenuContainerDisplayRules();
+        });
     });
-});
 
 	shopHeader.appendChild(shopPicto);
     shopHeader.appendChild(shopTitle);
-    shopHeader.appendChild(closeButton);
+    shopInterface.appendChild(closeButton);
 
     const shopBody = document.createElement('div');
     shopBody.classList.add('shop-body');
@@ -1459,11 +1457,11 @@ closeButton.addEventListener('click', () => {
     search.type = 'search';
     search.name = 'shop-search';
     search.className = 'shop-search';
-    search.placeholder = 'Rechercher un objet ou une entité';
+    search.placeholder = 'Rechercher';
     search.setAttribute('aria-label', 'Rechercher un objet ou une entité');
     search.autocomplete = 'off';
     shopFilters.append(search, categories);
-    shopHeader.insertBefore(shopFilters, closeButton);
+    shopHeader.appendChild(shopFilters);
     const emptyShop = document.createElement('p');
     emptyShop.className = 'shop-empty';
     emptyShop.setAttribute('role', 'status');
@@ -1513,7 +1511,7 @@ shopRight.appendChild(buttonsContainer);
     shopInterface.appendChild(shopBody);
     MenuMapContainer.appendChild(shopInterface);
 	reorderMenuMapChildren();
-	enforceMenuDisplayRules();
+	MenuContainerDisplayRules();
     // Remplir la mosaïque avec une fonction tierce
     displayShopItems(mosaic, shopRight);
 	glitterStuff('.shop-interface .item-wrapper.stuff', 3);

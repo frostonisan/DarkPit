@@ -266,18 +266,24 @@ try {
       await waitFor(() => !M.getBattleInventoryState().Playerinventory.some(i => i.itemId === actualSpriteItem.itemId));
       equal(a.stats.shift.current, currentBefore + 1, 'Actual battle canvas uses the common consumable drop');
       battleView.element.remove();
-      _U2.EntityCodexDetails(a.id);
-      const profileSprite = document.querySelector(`.codex-scan-image[data-entity-id="${a.id}"]`);
-      check(profileSprite?.dataset.dropable === 'true', 'Real profile sprite exposes the drop marker');
       const previewItem = M.acquireItem(ItemDetails.find(i => i.functionName === 'DevMovementCurrentFive'), 'sprite-test');
-      window.__showSpriteSwap = () => drop(profileSprite, previewItem.itemId);
+      window.__openSwapProfile = () => {
+        _U2.EntityCodexDetails(a.id);
+        const profileSprite = document.querySelector(`.codex-scan-image[data-entity-id="${a.id}"]`);
+        check(profileSprite?.dataset.dropable === 'true', 'Real profile sprite exposes the drop marker');
+        check(!document.querySelector('.inventory-interface'), 'Opening the profile replaces the standalone inventory');
+        window.__showSpriteSwap = () => drop(profileSprite, previewItem.itemId);
+        return { count: checks.length, checks };
+      };
       sa.remove(); sb.remove(); sz.remove(); unmarked.remove(); sameSlot.remove(); sh1.remove(); sh2.remove();
     }
     slot.remove();
     hud.remove();
-    return { count: checks.length, checks, id: actor.id };
+    return { id: actor.id };
   });
-  for (const viewport of [{ width: 1600, height: 950 }, { width: 390, height: 844 }]) {
+  const viewports = [{ width: 1600, height: 950 }, { width: 390, height: 844 }];
+  // The profile collapses the roster to portraits. Check counters while it is expanded.
+  for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     const counter = page.locator(`#CodexEntityList_${report.id} .entity-resource-summary > .movement-counter`);
     await counter.waitFor({ state: 'visible' });
@@ -289,6 +295,10 @@ try {
     });
     assert.ok(layout.x >= layout.previousRight - 1 && layout.right <= layout.rowRight + 1 && layout.right <= viewport.width + 1);
     await page.screenshot({ path: resolve(output, `counter-${viewport.width}.png`) });
+  }
+  Object.assign(report, await page.evaluate(() => window.__openSwapProfile()));
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
     await page.evaluate(() => window.__showSpriteSwap());
     const choice = page.locator('.equipment-swap-choice select');
     await choice.waitFor({ state: 'visible' });

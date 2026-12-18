@@ -28,7 +28,6 @@ import {
   toggleWindowInMenuMap,
   reorderMenuMapChildren,
   MenuContainerDisplayRules,
-  enforceMenuDisplayRules,
   getInventoryEntityName,
 } from "./navigation.js";
 
@@ -46,7 +45,7 @@ function PlayerEssenceur(menuIcons) {
     if (menuIcons.querySelector('.essenceur-icon')) return;
 
     const button = createPlayerMenuButton('essenceur-icon', 'Essences', './media/assets/ui/picto-essence.svg');
-    button.addEventListener('click', () => toggleWindowInMenuMap('essenceur-interface', openEssenceurInterface));
+    button.addEventListener('click', event => toggleWindowInMenuMap('essenceur-interface', openEssenceurInterface, event.ctrlKey));
     menuIcons.append(button);
 }
 
@@ -494,7 +493,6 @@ function openEssenceurInterface(MenuMapContainer = null) {
     targetContainer.appendChild(essenceurInterface);
     reorderMenuMapChildren();
     MenuContainerDisplayRules();
-    enforceMenuDisplayRules();
 }
 
 export { PlayerEssenceur, openEssenceurInterface, applyAttackEssenceSocketChoice, applyAdminAttackCardChange };
