@@ -81,7 +81,7 @@ try {
       modifierStats: { durable: { level: { physicalDamage: 5 }, derived: { physicalDamage: 999 } } }, attacks: [] };
     equal(D.calculateEntityPower(example, { equipment: [] }).score, 380, 'Accepted 380 example through production API');
     const prices = {
-      sneeze: 770, autoAttack: 580, impulsion: 520, piqure: 585, quickAttack: 685, asticoterie: 400, venin: 845, incineration: 840,
+      sneeze: 210, autoAttack: 465, impulsion: 435, piqure: 470, quickAttack: 685, asticoterie: 400, venin: 845, incineration: 840,
       soin: 570, resurrection: 1450, lancedejarret: 495, profanation: 1200, deadshot: 575,
       'morsure-goulue': 850, boulassefeu: 500, 'shot-p-r': 785, 'shot-p-c': 535, 'shot-m-c': 490,
       'shot-m-r': 510, 'shot-h-r': 1075, 'shot-h-c': 795, 'shot-b-r': 535,
@@ -94,15 +94,15 @@ try {
     const grouille = entitesNest.find(e => e.serial === 11);
     const prism = D.calculateAttackPower(grouille.attackDetails[0]);
     equal(prism.reference.mastery, 10, 'Ten mastery slots on the prism override');
-    equal(prism.score, 1430, 'Empty mastery slots are not priced as active essences');
-    equal(D.calculateEntityPower(grouille, { equipment: [] }).score, 4184, 'Native prism override included once');
+    equal(prism.score, 1320, 'Empty mastery slots are not priced as active essences');
+    equal(D.calculateEntityPower(grouille, { equipment: [] }).score, 4074, 'Native prism override included once');
     const { inheritSummonEssences } = await import('/js/entities/summonTemplate.js');
     const summon = inheritSummonEssences(P.getProfanationTemplate(1), attackDetails.find(a => a.functionName === 'profanation'));
     const spawned = structuredClone(summon);
     const { ensureEntityAttackInstances } = await import('/js/combat/attackResolution.js');
     ensureEntityAttackInstances(spawned, attackDetails);
-    equal(D.calculateEntityPower(summon, { equipment: [] }).score, 930, 'Summon uses native ratios and inherited blue essence');
-    equal(D.calculateEntityPower(spawned, { equipment: [] }).score, 930, 'Spawning preserves the summon price');
+    equal(D.calculateEntityPower(summon, { equipment: [] }).score, 845, 'Summon uses native ratios and inherited blue essence');
+    equal(D.calculateEntityPower(spawned, { equipment: [] }).score, 845, 'Spawning preserves the summon price');
     const drain = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'morsure-goulue'));
     equal(drain.reference.hps, 62 / 7.4, 'Coincident damage and theoretical healing per second');
     equal(drain.reference.multiplier, 1.15, 'Lifesteal counts once as healing');

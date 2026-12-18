@@ -90,7 +90,10 @@ export const VALID_COMBAT_FUNCTIONS = new Set(['Attaquant', 'Support']);
 
 // Chaque attaque reçoit ses propres tableaux et conserve sa source de puissance
 // quand le joueur change la nature de ses essences.
-function basicMeleeAttack({ attackId, functionName, displayName, power, attackDescription, attackAsset }) {
+function basicMeleeAttack({
+  attackId, functionName, displayName, power, attackDescription, attackAsset,
+  preparationTime, executionTime, recoveryTime,
+}) {
   return {
     attackId, functionName, displayName, attackDescription,
     combatFunction: 'Attaquant',
@@ -99,10 +102,8 @@ function basicMeleeAttack({ attackId, functionName, displayName, power, attackDe
     attacknature: [power],
     baseDamage: 5,
     ratio: { [power]: 0.5 },
-    preparationTime: 500,
-    executionTime: 500,
-    recoveryTime: 500,
-    cooldown: 500,
+    preparationTime, executionTime, recoveryTime,
+    cooldown: 3000,
     tacticalConsequence: [],
     effets: ['none'],
     attackAsset,
@@ -117,38 +118,41 @@ export const attackDetails = [
   {
     attackId: 'a0',
     combatFunction: 'Attaquant',
-    displayName: 'éternuement',// affichage et les logs
-	attackTarget: ['enemy'],
-	attackDescription: 'L\’entité éternue. Rien d’inattendu, sinon peut-être l\’insignifiance de son action.',
-	attackRange: ['melee'],
-	attacknature: ['physicalDamage'],
-	baseDamage: 0,
-	ratio: { physicalDamage: 2 },
-    functionName: 'sneeze', // 
+    displayName: 'Éternuement',
+    attackTarget: ['enemy'],
+    attackDescription: '« Un nez bien rempli fait les meilleurs éternuements. » Inflige {$totalDamage} à la cible.',
+    attackRange: ['melee'],
+    attacknature: ['inerte'],
+    baseDamage: 5,
+    ratio: { charge: 1 },
+    functionName: 'sneeze',
     tacticalConsequence: [],
     preparationTime: 2000,
     executionTime: 1000,
     recoveryTime: 1000,
     cooldown: 1000,
-	effets:	['none'],
-	attackAsset: './media/assets/spells/sneeze',
-	castingAsset: './media/assets/effects/castingfx-base.gif',
+    effets: ['none'],
+    attackAsset: './media/assets/spells/sneeze',
+    castingAsset: './media/assets/effects/castingfx-base.gif',
   },
   basicMeleeAttack({
     attackId: 'a1', functionName: 'autoAttack', displayName: 'Auto-attaque',
     power: 'physicalDamage',
+    preparationTime: 1200, executionTime: 1200, recoveryTime: 1600,
     attackDescription: 'Porte un coup simple qui inflige {$totalDamage} à la cible.',
     attackAsset: './media/assets/spells/auto-attack',
   }),
   basicMeleeAttack({
     attackId: 'a15', functionName: 'impulsion', displayName: 'Impulsion',
     power: 'magicalDamage',
+    preparationTime: 1600, executionTime: 1200, recoveryTime: 1200,
     attackDescription: 'Libère une impulsion au contact et inflige {$totalDamage} à la cible.',
     attackAsset: './media/assets/spells/impulsion',
   }),
   basicMeleeAttack({
     attackId: 'a16', functionName: 'piqure', displayName: 'Piqûre',
     power: 'piercingDamage',
+    preparationTime: 1500, executionTime: 1000, recoveryTime: 1500,
     attackDescription: 'Pique la cible et lui inflige {$totalDamage}.',
     attackAsset: './media/assets/spells/piqure',
   }),

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.103.4.1-dev — 18 décembre 2026
+## Version actuelle : 0.103.5-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,21 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Cadence des attaques de base et Éternuement — 0.103.5-dev — 18 décembre 2026
+
+Auto-attaque, Impulsion et Piqûre durent chacune 4 s avant les bonus.
+Leur délai de réutilisation de 3 s commence dès la préparation.
+
+| Attaque | Préparation | Exécution | Récupération |
+| --- | ---: | ---: | ---: |
+| Auto-attaque | 1,2 s | 1,2 s | 1,6 s |
+| Impulsion | 1,6 s | 1,2 s | 1,2 s |
+| Piqûre | 1,5 s | 1 s | 1,5 s |
+
+Éternuement commence sans essence et inflige 5 dégâts fixes plus 100 % de
+la Charge actuelle. Le malus de 30 % de l’état inerte réduit seulement la
+contribution de la Charge. La fiche affiche les dégâts et le texte d’ambiance.
 
 ### Insignes de la formation active — 0.103.4.1-dev — 18 décembre 2026
 

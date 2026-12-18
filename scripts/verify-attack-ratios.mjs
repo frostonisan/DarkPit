@@ -140,22 +140,38 @@ const { entityBattleBooste } = await import('../docs/js/entities/rules.js');
 const { renderAttackDamagePreview } = await import('../docs/js/data/helpers.js');
 
 const expected = [
-  [2,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [1,0,0], [1,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
+  [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [1,0,0], [1,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
   [1,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
 assert.equal(new Set(catalog.map(a => a.attackId)).size, catalog.length);
 assert.equal(new Set(catalog.map(a => a.functionName)).size, catalog.length);
+
+const sneezer = { id: 970006, attacks: ['sneeze'], stats: { physicalDamage: 100, magicalDamage: 80, piercingDamage: 60 } };
+ensureEntityAttackInstances(sneezer, catalog);
+const [sneeze] = sneezer.attackDetails;
+assert.deepEqual(sneeze.attacknature, ['inerte']);
+assert.deepEqual(sneeze.essenceSlots.map(slot => slot.color), [null]);
+assert.equal(sneeze.baseDamage, 5);
+assert.deepEqual(sneeze.ratio, { charge: 1 });
+for (const [charge, damage] of [[0, 5], [2, 6], [5, 8], [10, 12]]) {
+  sneezer.stats.charge = charge;
+  assert.equal(calculateAttackDamagePreview(sneezer, sneeze).totalDamage, damage,
+    'Inert energy loss applies only to current Charge, not to the five base damage');
+}
+updateEntityAttackDefinition(sneezer, 'sneeze', { essenceSlots: [{ color: 'blue', kind: 'open' }] });
+assert.equal(calculateAttackDamagePreview(sneezer, sneezer.attackDetails[0]).sources.magical, 15);
+
 const trio = { id: 970005, attacks: ['autoAttack', 'impulsion', 'piqure'] };
 ensureEntityAttackInstances(trio, catalog);
 assert.equal(trio.attackDetails.length, 3);
 assert.deepEqual(trio.attackDetails.map(attack => attack.attackAsset), [
   './media/assets/spells/auto-attack', './media/assets/spells/impulsion', './media/assets/spells/piqure',
 ]);
-for (const [index, [id, power, color, output]] of [
-  ['a1', 'physicalDamage', 'red', 'physical'],
-  ['a15', 'magicalDamage', 'blue', 'magical'],
-  ['a16', 'piercingDamage', 'yellow', 'piercingDamage'],
+for (const [index, [id, power, color, output, phases]] of [
+  ['a1', 'physicalDamage', 'red', 'physical', [1200, 1200, 1600]],
+  ['a15', 'magicalDamage', 'blue', 'magical', [1600, 1200, 1200]],
+  ['a16', 'piercingDamage', 'yellow', 'piercingDamage', [1500, 1000, 1500]],
 ].entries()) {
   const attack = trio.attackDetails[index];
   assert.equal(attack.attackId, id);
@@ -167,7 +183,9 @@ for (const [index, [id, power, color, output]] of [
   assert.deepEqual(attack.attackTarget, ['enemy']);
   assert.deepEqual(attack.effets, ['none']);
   assert.equal(isAttackSublime(attack), true);
-  for (const timing of ['preparationTime', 'executionTime', 'recoveryTime', 'cooldown']) assert.equal(attack[timing], 500);
+  assert.deepEqual([attack.preparationTime, attack.executionTime, attack.recoveryTime], phases);
+  assert.equal(attack.preparationTime + attack.executionTime + attack.recoveryTime, 4000);
+  assert.equal(attack.cooldown, 3000);
   for (const value of [0, 20, 100]) {
     const owner = { stats: { physicalDamage: 80, magicalDamage: 60, piercingDamage: 40, [power]: value } };
     const preview = calculateAttackDamagePreview(owner, attack);
