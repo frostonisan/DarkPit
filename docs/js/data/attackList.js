@@ -88,6 +88,28 @@ export const ATTACK_ESSENCE_COLOR_ALIASES = Object.freeze({
 
 export const VALID_COMBAT_FUNCTIONS = new Set(['Attaquant', 'Support']);
 
+// Chaque attaque reçoit ses propres tableaux et conserve sa source de puissance
+// quand le joueur change la nature de ses essences.
+function basicMeleeAttack(attackId, functionName, displayName, power, attackDescription) {
+  return {
+    attackId, functionName, displayName, attackDescription,
+    combatFunction: 'Attaquant',
+    attackTarget: ['enemy'],
+    attackRange: ['melee'],
+    attacknature: [power],
+    baseDamage: 5,
+    ratio: { [power]: 0.5 },
+    preparationTime: 500,
+    executionTime: 500,
+    recoveryTime: 500,
+    cooldown: 500,
+    tacticalConsequence: [],
+    effets: ['none'],
+    attackAsset: './media/assets/spells/auto-attack',
+    castingAsset: './media/assets/effects/castingfx-base.gif',
+  };
+}
+
 // Dégâts bruts = baseDamage + somme des statistiques actuelles × leurs coefficients.
 // Exemple : baseDamage: 5, ratio: { armor: 0.5 }. La nature répartit le résultat.
 // Une table explicite ne reçoit aucun complément automatique.
@@ -111,26 +133,14 @@ export const attackDetails = [
 	effets:	['none'],
 	attackAsset: './media/assets/spells/sneeze',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
-  },  {
-    attackId: 'a1',
-    combatFunction: 'Attaquant',
-    displayName: 'Auto-attaque',
-	attackTarget: ['enemy'],
-	attacknature: ['piercingDamage'],
-	baseDamage: 0,
-	ratio: { piercingDamage: 1 },
-	attackRange: ['melee'],
-	attackDescription: 'Attaque de base de toute entité capable de se défendre un minimum. Inflige {$totalDamage} à la cible.',
-    functionName: 'autoAttack',
-    tacticalConsequence: [],
-    preparationTime: 500,
-    executionTime: 500,
-    recoveryTime: 500,
-    cooldown: 500, 
-	effets:	['none'],
-	attackAsset: './media/assets/spells/auto-attack',
-	castingAsset: './media/assets/effects/castingfx-base.gif',
-  },{
+  },
+  basicMeleeAttack('a1', 'autoAttack', 'Auto-attaque', 'physicalDamage',
+    'Porte un coup simple qui inflige {$totalDamage} à la cible.'),
+  basicMeleeAttack('a15', 'impulsion', 'Impulsion', 'magicalDamage',
+    'Libère une impulsion au contact et inflige {$totalDamage} à la cible.'),
+  basicMeleeAttack('a16', 'piqure', 'Piqûre', 'piercingDamage',
+    'Pique la cible et lui inflige {$totalDamage}.'),
+  {
     attackId: 'a2',
     combatFunction: 'Attaquant',
     displayName: 'Quick Attack',

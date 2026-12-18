@@ -46,6 +46,7 @@ try {
     function fixture(natures = ['physicalDamage'], patch = {}) {
       const template = { ...catalog.find(a => a.functionName === 'autoAttack') };
       delete template.ratio;
+      delete template.baseDamage;
       const attack = { ...template, attacknature: natures,
         preparationTime: 100, executionTime: 250, recoveryTime: 100, cooldown: 40, ...patch };
       const entity = { id: ++serial, name: 'Maîtrise test', side: 'A', type: 'sbire', role: 'mage', level: 1,
@@ -385,6 +386,7 @@ try {
     let natureLaunch = 0;
     const rawAttack = (colors, support = false) => ({
       ...catalog.find(a => a.functionName === 'autoAttack'),
+      baseDamage: 0,
       ratio: { piercingDamage: 1 },
       functionName: 'nature-regression', launchContextId: `nature-regression-${++natureLaunch}`,
       combatFunction: support ? 'Support' : 'Attaquant',

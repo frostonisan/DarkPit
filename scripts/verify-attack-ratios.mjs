@@ -70,13 +70,12 @@ for (const invalid of [-1, NaN, Infinity, null, '', '0.3', undefined]) {
 const originalCatalog = JSON.stringify(catalog);
 const auto = { id: 970001, attacks: ['autoAttack'] };
 ensureEntityAttackInstances(auto, catalog);
-assert.deepEqual(getAttackPowerRatios(auto.attackDetails[0]), ratios(0, 0, 1),
-  'Auto-attack explicitly disables physical/magical and generates its native piercing ratio');
+assert.deepEqual(getAttackPowerRatios(auto.attackDetails[0]), ratios(.5, 0, 0));
 const nativeRatios = getAttackPowerRatios(auto.attackDetails[0]);
 const saved = JSON.stringify(auto);
 withRandom([], () => {
-  updateEntityAttackDefinition(auto, 'autoAttack', { essenceSlots: [{ color: 'red', kind: 'open' }] });
-  assert.deepEqual(auto.attackDetails[0].attacknature, ['physicalDamage']);
+  updateEntityAttackDefinition(auto, 'autoAttack', { essenceSlots: [{ color: 'yellow', kind: 'open' }] });
+  assert.deepEqual(auto.attackDetails[0].attacknature, ['piercingDamage']);
   assert.deepEqual(getAttackPowerRatios(auto.attackDetails[0]), nativeRatios);
   updateEntityAttackDefinition(auto, 'autoAttack', { essenceSlots: [{ color: 'blue', kind: 'open' }] });
   assert.deepEqual(getAttackPowerRatios(auto.currentAttack), nativeRatios);
@@ -141,10 +140,43 @@ const { entityBattleBooste } = await import('../docs/js/entities/rules.js');
 const { renderAttackDamagePreview } = await import('../docs/js/data/helpers.js');
 
 const expected = [
-  [2,0,0], [0,0,1], [1,0,0], [1,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
+  [2,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [1,0,0], [1,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
   [1,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
+assert.equal(new Set(catalog.map(a => a.attackId)).size, catalog.length);
+assert.equal(new Set(catalog.map(a => a.functionName)).size, catalog.length);
+const trio = { id: 970005, attacks: ['autoAttack', 'impulsion', 'piqure'] };
+ensureEntityAttackInstances(trio, catalog);
+assert.equal(trio.attackDetails.length, 3);
+for (const [index, [id, power, color, output]] of [
+  ['a1', 'physicalDamage', 'red', 'physical'],
+  ['a15', 'magicalDamage', 'blue', 'magical'],
+  ['a16', 'piercingDamage', 'yellow', 'piercingDamage'],
+].entries()) {
+  const attack = trio.attackDetails[index];
+  assert.equal(attack.attackId, id);
+  assert.deepEqual(attack.attacknature, [power]);
+  assert.deepEqual(attack.essenceSlots.map(slot => slot.color), [color]);
+  assert.deepEqual(attack.ratio, { [power]: .5 });
+  assert.equal(attack.baseDamage, 5);
+  assert.deepEqual(attack.attackRange, ['melee']);
+  assert.deepEqual(attack.attackTarget, ['enemy']);
+  assert.deepEqual(attack.effets, ['none']);
+  assert.equal(isAttackSublime(attack), true);
+  for (const timing of ['preparationTime', 'executionTime', 'recoveryTime', 'cooldown']) assert.equal(attack[timing], 500);
+  for (const value of [0, 20, 100]) {
+    const owner = { stats: { physicalDamage: 80, magicalDamage: 60, piercingDamage: 40, [power]: value } };
+    const preview = calculateAttackDamagePreview(owner, attack);
+    assert.equal(preview.totalDamage, 5 + value * .5);
+    assert.equal(preview.sources[output], preview.totalDamage);
+  }
+}
+updateEntityAttackDefinition(trio, 'impulsion', { essenceSlots: [{ color: 'red', kind: 'open' }] });
+const converted = trio.attackDetails[1];
+assert.deepEqual(converted.ratio, { magicalDamage: .5 });
+assert.equal(calculateAttackDamagePreview({ stats: { physicalDamage: 80, magicalDamage: 20 } }, converted).sources.physical, 15);
+assert.deepEqual(trio.attackDetails[2].attacknature, ['piercingDamage']);
 for (const ratio of [null, [], { armor: '0.5' }, { armor: NaN }, { armor: Infinity },
   { 'HP.max': 1 }, { constructor: 2 }, { piercingPower: 1, piercingDamage: 2 }]) {
   assert.throws(() => initializeAttackPowerRatios({ ratio }), /Ratio invalide/);

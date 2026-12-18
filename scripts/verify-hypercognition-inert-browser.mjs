@@ -49,6 +49,7 @@ try {
     };
     const owner = actor(885800), target = actor(885801);
     const inert = { ...owner.attackDetails[0], attacknature: ['inerte'], essenceSlots: [], essences: [],
+      baseDamage: 0,
       ratio: { physicalDamage: 0.3, magicalDamage: 0.5, piercingDamage: 0.2 },
       launchContextId: 'inert-test', attackRange: ['melee'], effets: [], combatFunction: 'Attaquant' };
     const preview = calc.calculateAttackDamagePreview(owner, inert);
