@@ -2440,36 +2440,42 @@ background: #000000a6;
   text-shadow: 2px 2px 4px #000;
   border: 2px solid #ff9b00;}
 
-.level-button.finished{background-color: #12d401;}
+/* Sur la carte, le compteur d'XP commence à droite du Trône, même à plusieurs chiffres. */
+.worldmap ~ .Game-UI .scoring-ui {
+  left: 47%;
+  transform: none;
+}
 
-.level-button.visited, .level-button.in_progress{background-color: #f2b500;}
-
+/* Seul le repère tourne. La cible de clic et l'ancrage du nom restent fixes. */
 .level-button {
- width: 22px;
+  --level-color: #b60000;
+  width: 22px;
   height: 22px;
-  background-color: #b60000;
-  color: white;
-  border-radius: 50%;
+  display: grid;
+  place-items: center;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  text-shadow: 2px 2px 4px #000;
-  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.7), 0 0 15px rgba(0, 0, 0, 0.5);
-  /* border: 3px solid #3D0000; */
-  transition: background-color 0.3s, transform 0.3s;
- 
 }
-
-.level-button:hover {
- background: #ee7a00;
-  transform: scale(1.1);
+.level-button.finished { --level-color: #12d401; }
+.level-button.visited, .level-button.in_progress { --level-color: #f2b500; }
+.level-button::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  transform: rotate(45deg);
+  border: 3px solid #100c08;
+  background-color: var(--level-color);
+  box-shadow: inset 0 0 0 1px #ffffff40, 0 0 0 1px #f4d79a, 1px 1px 4px #000b;
+  pointer-events: none;
+  transition: background-color .15s, transform .15s;
 }
-
-.level-button:active{
-  background-color: #3e8e41; /* Couleur plus foncée quand le bouton est enfoncé */
-  transform: scale(1.05); /* Réduit un peu la taille quand le bouton est enfoncé */
+.level-button:hover::before {
+  background-color: #ee7a00;
+  transform: rotate(45deg) scale(1.1);
+}
+.level-button:active::before {
+  background-color: #3e8e41;
+  transform: rotate(45deg) scale(1.05);
 }
 
 #loading-screen {
