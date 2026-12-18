@@ -100,9 +100,14 @@ try {
     G.checkGameOver();
     check(G.battleOutcome === 'victory' && actor.battleStopped && veteran.battleStopped,
       'Victory freezes the surviving army before the chest event');
+    check(G.getStageAccess().passive, 'Victory returns control of the board');
+    Events.setEventCinematicMode('hard');
+    check(!G.getStageAccess().passive, 'The chest cinematic takes control after victory');
     const recruit = make(), king = make('B'); king.serial = 666;
     const survivorHp = actor.stats.HP.current, survivorMovement = actor.stats.shift.current;
     await Events.forceBattle({ eventKey: 'cockRoachHunt' });
+    check(G.getStageAccess().passive && !document.getElementById('game-container').inert,
+      'Event battle returns board control even with enemies present');
     await until(() => [actor, veteran, recruit, king].every(entity => entity.turnCount === 1 && entity.speedTimer > 0),
       'Cockroach event starts old survivors, new allies and the king together');
     check([actor, veteran, recruit, king].every(entity => !entity.battleStopped && entity.status === 'active'),

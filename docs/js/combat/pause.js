@@ -5,6 +5,7 @@ import { clockNow, combatClockSequence, isCombatPaused, freezeCombatClock, resum
   isCombatInteractionBlocked, setCombatInteractionBlocked, combatData, removeCombatVisualAfter } from "./clock.js";
 import { combatNow, settleCombatTimeline } from "./timeline.js";
 import { restoreRunningBattle, manageBattleActions } from '../app/state.js';
+import { isStagePassive } from '../app/stageAccess.js';
 import { gameStarted, isBattleFinished, getOrderSide } from './battleState.js';
 import { entites, removedEntities } from '../entities/battleRoster.js';
 import { captureAdminSession, restoreAdminSession, captureBlockedWrites, restoreBlockedWrites,
@@ -607,7 +608,9 @@ document.addEventListener('keydown', event => {
   }
   if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.altKey || event.metaKey
     || event.target?.closest?.('#combat-pause-resume, input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
-  if (!gameStarted || isBattleFinished()) return;
+  // Espace valide le dialogue. Une pause déjà engagée reste révocable hors du dialogue.
+  if (!gameStarted || isBattleFinished() || event.target?.closest?.('.dialogue-window')
+    || (!isCombatPaused() && !isStagePassive())) return;
   event.preventDefault(); event.stopImmediatePropagation();
   void toggleCombatPause();
 }, true);

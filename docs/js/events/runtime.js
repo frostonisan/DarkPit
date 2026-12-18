@@ -27,6 +27,7 @@ import {
 } from "../items/loot.js";
 import { battleLogs } from "../combat/journal.js";
 import { startGame } from "../app/state.js";
+import { setEventBoardLocked } from '../app/stageAccess.js';
 import { loadPlayerInfo, loadQuestState, updateQuestState } from '../storage/playerState.js';
 import { getOrCreateStageChest, getStageChests } from '../storage/lootStorage.js';
 import { getVisibleHexes, saveCurrentGameData } from '../storage/gameSession.js';
@@ -116,6 +117,7 @@ let cinematicDialogueReadyAt = 0;
 let cinematicCloseTimer = null;
 let cinematicDialogueTimer = null;
 let activeEventCinematicMode = null;
+let eventScreenRevision = 0;
 let cinematicPerspectiveEngaged = false;
 let dialogueClosureRestorePromise = null;
 let eventDialogueWasVisible = false;
@@ -326,6 +328,22 @@ function normalizeEventCinematicMode(value = null) {
   return mode;
 }
 
+// La permission appartient à l'écran, même pendant les instants sans dialogue
+// ni voile. Une exception doit être explicite et ne passe pas à l'écran suivant.
+function applyEventBoardAccess(node, cinematic) {
+  eventScreenRevision++;
+  const allowed = node?.allowBoardInteraction === true;
+  setEventBoardLocked(!allowed);
+  cinematic?.toggleAttribute('data-allow-board-interaction', allowed);
+}
+
+function releaseEventBoard() {
+  eventScreenRevision++;
+  setEventBoardLocked(false);
+}
+
+window.addEventListener('stageInterfaceClosing', releaseEventBoard);
+
 function setEventCinematicElementMode(cinematic, mode) {
   if (!cinematic) return null;
   cinematic.classList.remove(
@@ -346,7 +364,7 @@ function setEventCinematicElementMode(cinematic, mode) {
  * Sans paramètre `cinematic`, cette fonction n’est normalement pas appelée.
  * Un appel sans valeur reste malgré tout strictement sans effet.
  */
-export function setEventCinematicMode(value = null) {
+export function setEventCinematicMode(value = null, node = null) {
   const mode = normalizeEventCinematicMode(value);
   const previousMode = activeEventCinematicMode;
   const duration = eventCinematicTransitionDuration(mode);
@@ -374,6 +392,7 @@ export function setEventCinematicMode(value = null) {
     ensureEventCinematicElement(),
     mode
   );
+  applyEventBoardAccess(node, cinematic);
   if (!cinematic) {
     let perspectiveChanged = false;
     if (cinematicPerspectiveEngaged) {
@@ -515,6 +534,7 @@ async function restoreEventCinematicAfterAction(session) {
  * `cinematic` sur un écran.
  */
 async function closeEventCinematic() {
+  const closingRevision = eventScreenRevision;
   const previousMode = activeEventCinematicMode;
   const duration = eventCinematicTransitionDuration(previousMode);
   const cinematic = document.querySelector('.event-cinematic');
@@ -569,6 +589,8 @@ async function closeEventCinematic() {
   }
 
   await waitEventMilliseconds(delay);
+  // Une autre scène peut avoir commencé pendant la sortie de celle-ci.
+  if (closingRevision === eventScreenRevision) releaseEventBoard();
   return {
     element: cinematic || null,
     previousMode,
@@ -1559,9 +1581,11 @@ function renderEventDialogueScreen(node, options = {}) {
 
   let cinematic = { delay: 0 };
   if (cinematicMode != null) {
-    hideAllInterface();
-    cinematic = setEventCinematicMode(cinematicMode);
+    if (node.allowBoardInteraction !== true) hideAllInterface();
+    cinematic = setEventCinematicMode(cinematicMode, node);
     setEventCinematicScreenTheme(cinematic.element, node);
+  } else {
+    applyEventBoardAccess(node, document.querySelector('.event-cinematic'));
   }
 
   const render = () => {
@@ -3922,6 +3946,7 @@ export async function forceCombat(payload = {}) {
 }
 
 function restoreCombatDomImmediately() {
+  releaseEventBoard();
   closeDialogueWindow({ remove: true });
   cinematicScreenFX(false);
   clearTimeout(cinematicCloseTimer);
@@ -7614,6 +7639,10 @@ async function renderStoredEvent(eventDefinition, storedState, { animate = true 
   if (isBattleEventInPause(storedState)) return null;
 
   const currentNode = validateNode(eventDefinition, storedState.currentNodeId);
+  if (currentNode.allowBoardInteraction === true && !document.querySelector('.Game-UI')) {
+    // L'écran précédent a pu retirer le support des fenêtres de butin.
+    await restoreAllInterface();
+  }
   if (currentNode.type === 'action') {
     return resolveActionNode(eventDefinition, currentNode, storedState);
   }
@@ -7734,12 +7763,19 @@ export async function startEvent(eventDefinition, {
   syncEventStateToStage(eventDefinition.key, startedState);
 
   if (typeof eventDefinition.onStart === 'function') {
-    await eventDefinition.onStart({
-      actions: genericEventActions,
-      event: eventDefinition,
-      levelId: startedState.levelId,
-      state: startedState
-    });
+    applyEventBoardAccess(startNode);
+    const revision = eventScreenRevision;
+    try {
+      await eventDefinition.onStart({
+        actions: genericEventActions,
+        event: eventDefinition,
+        levelId: startedState.levelId,
+        state: startedState
+      });
+    } catch (error) {
+      if (revision === eventScreenRevision) releaseEventBoard();
+      throw error;
+    }
   }
 
   return renderStoredEvent(eventDefinition, startedState);
@@ -8280,13 +8316,14 @@ function actionNodeExecutionId(node, actionDefinition) {
 }
 
 async function enterEventActionScreen(node) {
+  applyEventBoardAccess(node, document.querySelector('.event-cinematic'));
   closeDialogueWindow({ remove: true });
   closeOpenLootInterfaces();
   cinematicScreenFX(false);
 
   const cinematicMode = eventScreenCinematicMode(node);
   if (cinematicMode != null) {
-    hideAllInterface();
+    if (node.allowBoardInteraction !== true) hideAllInterface();
     const session = beginEventCinematicAction(cinematicMode);
     await waitEventMilliseconds(session?.delay);
 
@@ -8558,6 +8595,7 @@ export function resetActiveEventsImmediately(details = {}) {
   cinematicPerspectiveEngaged = false;
   clearEventElementAnimations();
   document.querySelectorAll('.event-cinematic').forEach((element) => element.remove());
+  releaseEventBoard();
   restoreParallaxViewAndControls();
 
   updateQuestState((quest) => {

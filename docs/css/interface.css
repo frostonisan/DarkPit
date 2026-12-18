@@ -181,7 +181,7 @@ position: fixed;
   transition-delay: 0s;
 }
 
-#game-windows > .event-cinematic.is-visible.is-action-running {
+#game-windows > .event-cinematic.is-visible[data-allow-board-interaction] {
   pointer-events: none;
   touch-action: auto;
 }

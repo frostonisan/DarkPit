@@ -111,7 +111,7 @@ try {
         rates.push(found);
       }
       equal(rates[0],200,'Base 20% wins 200 of 1000 stratified rolls');equal(rates[1],600,'Base 20 + bonus 40 wins 600 of 1000 rolls');
-      setArmy(actor);window.currentStageId='collector-other-stage';
+      setArmy(actor);window.currentStageId='collector-other-stage';window.levelRunning='scripted';
       const openAt=(roll,source)=>{
         L.closeOpenLootInterfaces();
         // Control only the equipment roll; UI item IDs and particles need their
@@ -241,7 +241,8 @@ try {
   assert.equal(await page.locator('#game-version').isVisible(),true);
   const reloaded=await page.evaluate(async({corpseBonusId,reloadCorpseId})=>{
     const L=await import('/js/items/loot.js'),S=await import('/js/storage/gameStorage.js'),M=await import('/js/items/itemManager.js');
-    window.currentStageId='collector-other-stage';L.createChestLoot('collector-failed');L.createChestLoot('collector-success');
+    window.currentStageId='collector-other-stage';window.levelRunning='scripted';
+    L.createChestLoot('collector-failed');L.createChestLoot('collector-success');
     const find=id=>S.getChestStorage().chests.find(c=>c.id===id);
     const inventory=S.loadFromLocalStorage('PlayerSave',{}).Playerinventory;
     const owned=inventory.find(item=>item.collectorLoot===true);

@@ -1,5 +1,6 @@
 import { consumeEntityMovement, ensureMovementState } from '../combat/movementCharges.js';
 import { bindTouchDrag, cancelTouchDrag } from '../ui/touchDrag.js';
+import { isStagePassive } from '../app/stageAccess.js';
 import { updateMovementDisplay } from '../rendering/movementCounter.js';
 import { revealHexRole } from '../rendering/hexRoles.js';
 import { commitEntityPlacements } from './placement.js';
@@ -58,9 +59,15 @@ function finishDragHexFeedback() {
 }
 
 document.addEventListener('dragover', event => {
-    if (isCombatInteractionBlocked()) return;
+    if (isCombatInteractionBlocked() || (entityDragActive && !isStagePassive())) return;
     event.preventDefault();
     updateDragHexHover(event.target.closest?.('.hex') || null);
+});
+
+window.addEventListener('stageAccessChanged', ({ detail }) => {
+    if (!detail?.inStage || detail.passive) return;
+    cancelTouchDrag();
+    if (entityDragActive) finishDragHexFeedback();
 });
 
 function analyserPositionsEtRoles() {
@@ -124,6 +131,10 @@ hex.addEventListener('dragstart', event => {
     // reste donc fonctionnel même si l'entité a été recréée pendant un event.
     const entityBox = draggedBox.closest('[id^="Box_Entite_"]');
     if (!entityBox) return;
+    if (!isStagePassive()) {
+        event.preventDefault();
+        return;
+    }
     event.dataTransfer?.setData('text', entityBox.id);
 
     const entiteId = parseInt(entityBox.id.replace('Box_Entite_', ''), 10);
@@ -201,7 +212,7 @@ hex.addEventListener('dragend', event => {
 
 hex.addEventListener('drop', event => {
     event.preventDefault();
-    if (isCombatInteractionBlocked()) return;
+    if (!isStagePassive()) return;
 
     let draggedElement = null;
     let isNewEntity = false;

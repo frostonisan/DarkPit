@@ -17,8 +17,13 @@ import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { getFinalWeaponCollectorBonus } from '../combat/statCalculations.js';
 import { revealLootRewards } from "../ui/lootReveal.js";
+import { isStagePassive } from '../app/stageAccess.js';
 
 window.addEventListener('adminModeChanged', () => closeOpenLootInterfaces());
+window.addEventListener('stageInterfaceClosing', closeOpenLootInterfaces);
+window.addEventListener('stageAccessChanged', ({ detail }) => {
+  if (detail?.passive === false) closeOpenLootInterfaces();
+});
 
 // modularized-loot/loot/trace.js
 var LOOT_TRACE_PREFIX = "[LOOT TRACE]";
@@ -799,7 +804,7 @@ function spawnChestCockroach(interfaceElement, options = {}) {
   const stopCockroach = (event) => {
     event?.preventDefault();
     event?.stopPropagation();
-    if (!moving) return;
+    if (!moving || !cockroach.isConnected || !isStagePassive()) return;
     moving = false;
     if (animationFrame !== null) cancelAnimationFrame(animationFrame);
     animationFrame = null;
@@ -857,6 +862,7 @@ function requestLootInterfaceClose(interfaceElement) {
  * Le même nettoyage est utilisé pour les coffres et les cadavres.
  */
 export function closeOpenLootInterfaces() {
+  for (const id of pendingChestOpenings.keys()) cancelChestOpening(id);
   const activeInterfaces = [...document.querySelectorAll(".loot-interface")];
   let closedCount = 0;
 
@@ -868,6 +874,7 @@ export function closeOpenLootInterfaces() {
 }
 
 function openLootSourceInterface(sourceOrId, options = {}) {
+  if (!isStagePassive()) return null;
   let source = prepareLootSource(sourceOrId);
   if (!source) return null;
   if (isChestSource(source) && (source.durabilityState === "destroyed" || source.statut === "locked")) return null;
@@ -998,6 +1005,7 @@ function displayLootRewards(source, mosaic, description, controls) {
     }
   };
   const collectReward = (lootInstanceId) => {
+    if (!mosaic.isConnected || !isStagePassive()) return false;
     const key = `${source.id}::${lootInstanceId}`;
     const itemTraceId = createLootTraceId(source.id, `collect-${lootInstanceId}`);
     if (collectingLootKeys.has(key)) return false;
@@ -1063,7 +1071,7 @@ function displayLootRewards(source, mosaic, description, controls) {
     if (selectedId) collectReward(selectedId);
   });
   controls.collectAllButton.addEventListener("click", () => {
-    if (collectionInProgress || !entries.size) return;
+    if (collectionInProgress || !entries.size || !mosaic.isConnected || !isStagePassive()) return;
     reveal.finish();
     collectionInProgress = true;
     controls.collectSelectedButton.disabled = true;
@@ -1222,7 +1230,8 @@ function prepareLootSource(sourceOrId) {
 }
 
 // modularized-loot/loot/chest-source.js
-var openingSourceIds = /* @__PURE__ */ new Set();
+// Un seul délai par coffre en animation, libéré à l'affichage ou à l'interruption.
+const pendingChestOpenings = new Map();
 var pendingStageChests = /* @__PURE__ */ new Map();
 var renderObserver = null;
 var interactionInstalled = false;
@@ -1491,7 +1500,7 @@ function destroySingleChest(sourceOrId, {
   }
 
   saveLootSource(source);
-  openingSourceIds.delete(sourceId);
+  cancelChestOpening(sourceId);
 
   document.querySelectorAll(
     `.loot-interface[data-loot-source-id="${CSS.escape(sourceId)}"]`
@@ -1997,10 +2006,21 @@ function restoreChestAfterInterfaceClose(source, container) {
   loot?.classList.remove("opening", "is-looted", "is-prepared", "is-opened");
   syncChestState(source, container);
 }
+function cancelChestOpening(sourceId) {
+  const pending = pendingChestOpenings.get(sourceId);
+  if (!pending) return;
+  pendingChestOpenings.delete(sourceId);
+  clearTimeout(pending.timer);
+  if (pending.container.isConnected) {
+    pending.container.dataset.opening = "false";
+    restoreChestAfterInterfaceClose(resolveLootSource(sourceId), pending.container);
+  }
+}
+
 function handleChestClick(event) {
   const lootElement = event.target?.closest?.(".chest-loot");
   const container = lootElement?.closest?.(".chest-container[data-chest-id]");
-  if (!container) return;
+  if (!container || !isStagePassive()) return;
   const sourceId = String(container.dataset.chestId || "");
   const source = resolveLootSource(sourceId);
   if (!isChestSource(source)) return;
@@ -2019,15 +2039,11 @@ function handleChestClick(event) {
   );
   if (existingInterface) {
     requestLootInterfaceClose(existingInterface);
-    openingSourceIds.delete(sourceId);
-    container.dataset.opening = "false";
     return;
   }
-  if (openingSourceIds.has(sourceId) && container.dataset.opening !== "true") {
-    openingSourceIds.delete(sourceId);
-  }
+  if (pendingChestOpenings.get(sourceId)?.container === container) return;
+  cancelChestOpening(sourceId);
   document.querySelectorAll(".loot-interface").forEach(requestLootInterfaceClose);
-  if (openingSourceIds.has(sourceId)) return;
   const traceId = createLootTraceId(sourceId, "open");
   const firstOpening = !source.openedAt;
   const durability = resolveChestOpeningDurability(source);
@@ -2049,14 +2065,9 @@ function handleChestClick(event) {
     destructionRoll: durability.destructionRoll,
     destroyed: durability.destroyed
   });
-  if (!durability.allowed) {
-    openingSourceIds.delete(sourceId);
-    container.dataset.opening = "false";
-    return;
-  }
+  if (!durability.allowed) return;
   const opened = openLootSource(sourceId);
   if (!opened) return;
-  openingSourceIds.add(sourceId);
   container.dataset.opening = "true";
   lootTrace("log", "Ouverture coffre", {
     traceId,
@@ -2065,10 +2076,8 @@ function handleChestClick(event) {
     loot: summarizeLootSource(opened)
   });
   const showInterface = () => {
-    if (!container.isConnected) {
-      openingSourceIds.delete(sourceId);
-      return;
-    }
+    pendingChestOpenings.delete(sourceId);
+    container.dataset.opening = "false";
     const battleElement = getBattleElement(container);
     const position = getHexPositionValue(
       battleElement?.parentElement?.matches?.(".hex") ? battleElement.parentElement : null
@@ -2076,56 +2085,30 @@ function handleChestClick(event) {
     if (position) persistBattlePosition(opened, position);
     const openedInterface = openLootSourceInterface(sourceId, {
       firstOpening,
-      onClose: (current) => {
-        openingSourceIds.delete(sourceId);
-        container.dataset.opening = "false";
-        restoreChestAfterInterfaceClose(current, container);
-      },
+      onClose: (current) => restoreChestAfterInterfaceClose(current, container),
       onLooted: (current) => {
         restoreChestAfterInterfaceClose(current, container);
       }
     });
-    if (openedInterface) {
-      container.dataset.opening = "false";
-    } else {
-      openingSourceIds.delete(sourceId);
-      restoreChestAfterInterfaceClose(resolveLootSource(sourceId), container);
-    }
+    if (!openedInterface) restoreChestAfterInterfaceClose(resolveLootSource(sourceId), container);
   };
   const uiId = getBattleElement(container)?.id || container.id;
-  if (!firstOpening) {
-    setTimeout(() => {
-      if (!container.isConnected) {
-        openingSourceIds.delete(sourceId);
-        return;
-      }
-      OpenedChest(uiId);
-      setTimeout(showInterface, 1e3);
-    }, 500);
-    return;
-  }
-  setTimeout(() => {
-    if (!container.isConnected) {
-      openingSourceIds.delete(sourceId);
-      return;
-    }
-    OpeningChest(uiId);
-    setTimeout(() => {
-      if (!container.isConnected) {
-        openingSourceIds.delete(sourceId);
-        return;
-      }
-      PreparedChest(uiId);
-      setTimeout(() => {
-        if (!container.isConnected) {
-          openingSourceIds.delete(sourceId);
-          return;
-        }
-        OpenedChest(uiId);
-        setTimeout(showInterface, 1e3);
-      }, 1300);
-    }, 2e3);
-  }, 500);
+  const phases = firstOpening
+    ? [[500, OpeningChest], [2000, PreparedChest], [1300, OpenedChest]]
+    : [[500, OpenedChest]];
+  const pending = { container, timer: null };
+  pendingChestOpenings.set(sourceId, pending);
+  const schedulePhase = (index) => {
+    const [delay, animate] = phases[index] || [1000, null];
+    pending.timer = setTimeout(() => {
+      if (pendingChestOpenings.get(sourceId) !== pending) return;
+      if (!container.isConnected || !isStagePassive()) return cancelChestOpening(sourceId);
+      if (!animate) return showInterface();
+      animate(uiId);
+      schedulePhase(index + 1);
+    }, delay);
+  };
+  schedulePhase(0);
 }
 function ensureInteraction() {
   if (interactionInstalled) return;
@@ -2527,7 +2510,7 @@ function attachCorpse(source, attempt = 0) {
 }
 function handleCorpseClick(event) {
   const entityBox = event.target?.closest?.("[data-corpse-loot-id]");
-  if (!entityBox) return;
+  if (!entityBox || !isStagePassive()) return;
   const sourceId = String(entityBox.dataset.corpseLootId || "");
   const source = resolveLootSource(sourceId);
   if (!isCorpseSource(source)) return;

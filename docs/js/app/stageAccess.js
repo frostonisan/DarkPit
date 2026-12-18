@@ -1,5 +1,6 @@
 // Stage access policy from combat state and live threats, independent of start/stop orchestration.
 import { gameStarted, battleOutcome, isBattleFinished } from '../combat/battleState.js';
+import { isCombatInteractionBlocked } from '../combat/clock.js';
 import { entites } from '../entities/battleRoster.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { showGamePopupMessage } from '../ui/popups.js';
@@ -7,18 +8,43 @@ import { showGamePopupMessage } from '../ui/popups.js';
 let stageInterfaceLoading = false;
 
 let stageInterfaceFailed = false;
+let eventBoardLocked = false;
 
 let lastStageAccess = '';
 
+function isInStage() {
+    return Boolean(window.levelRunning && window.levelRunning !== 'worldmap');
+}
+
+// Le joueur peut reprendre la main même sous menace ou en pause tactique.
+// Les restrictions propres à une entité ou à un coffre s'appliquent ensuite.
+export function isStagePassive() {
+    return isInStage() && !stageInterfaceLoading && !stageInterfaceFailed
+        && !eventBoardLocked && !isCombatInteractionBlocked()
+        && (!isBattleFinished() || battleOutcome === 'victory');
+}
+
+export function setEventBoardLocked(locked) {
+    const changed = eventBoardLocked !== locked;
+    if (!changed && !locked) return;
+    eventBoardLocked = locked;
+    // Le dialogue est un frère du plateau. Les éléments recréés sous ce
+    // conteneur héritent du verrou, y compris au clavier et au toucher.
+    const stage = document.getElementById('game-container');
+    if (stage && stage.inert !== locked) stage.inert = locked;
+    if (changed) refreshStageAccess();
+}
+
 export function getStageAccess() {
-    const inStage = Boolean(window.levelRunning && window.levelRunning !== 'worldmap');
+    const inStage = isInStage();
     const admin = isAdminMode() && window.levelRunning === 'admin';
     const loading = inStage && stageInterfaceLoading;
     const unavailable = inStage && (stageInterfaceLoading || stageInterfaceFailed);
     const threatened = inStage && (unavailable || hasSideBThreat() || (gameStarted && !battleOutcome));
     const finished = isBattleFinished();
     const battleActive = inStage && gameStarted && !finished;
-    return { inStage, admin, loading, unavailable, finished, battleActive, threatened, menusAllowed: admin || !threatened };
+    const menusAllowed = !eventBoardLocked && (admin || !threatened);
+    return { inStage, admin, loading, unavailable, finished, battleActive, threatened, menusAllowed, passive: isStagePassive() };
 }
 
 export function refreshStageAccess() {
