@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.103.7-dev — 18 décembre 2026
+## Version actuelle : 0.103.8-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Asticoterie — 0.103.8-dev — 18 décembre 2026
+
+Asticoterie inflige 1 point de dégât physique de base et bloque uniquement
+le déplacement volontaire de la cible. Celle-ci peut continuer à attaquer
+et à utiliser ses capacités. L’immobilisation dure 3 s plus 0,05 s par point
+de Force de l’attaquant à l’impact, avant les défenses de la cible.
+L’attaque dure 6 s de base, avec 1 s de préparation, 3 s d’exécution et 2 s
+de récupération. Le délai de réutilisation de 5 s commence dès la préparation.
 
 ### Frappe vive — 0.103.7-dev — 18 décembre 2026
 

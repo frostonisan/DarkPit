@@ -138,9 +138,10 @@ const { calculateAttackDamagePreview, getAttackAppliedStats, calculateDirectAtta
 const { syncEntityArmorLayers, consumeEntityArmor, grantEntityExternalArmor } = await import('../docs/js/items/armor.js');
 const { entityBattleBooste } = await import('../docs/js/entities/rules.js');
 const { renderAttackDamagePreview } = await import('../docs/js/data/helpers.js');
+const { defaultEffect, previewAttackEffects } = await import('../docs/js/combat/effectParameters.js');
 
 const expected = [
-  [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [1,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
+  [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
   [1,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
@@ -221,6 +222,30 @@ assert.equal(quickPreview().sources.piercingDamage, 9, 'Frappe vive reads curren
 strengthBoost.remove();
 assert.equal(quickPreview().sources.piercingDamage, 6);
 assert.match(renderAttackDamagePreview(quickPreview()), /data-power-source="strength"/);
+
+const crawler = { id: 970008, name: 'Asticoterie', attacks: ['asticoterie'],
+  stats: { strength: 0, physicalDamage: 100, magicalDamage: 80, piercingDamage: 40 } };
+ensureEntityAttackInstances(crawler, catalog);
+const bite = crawler.currentAttack;
+assert.deepEqual(bite.attacknature, ['physicalDamage']);
+assert.deepEqual(bite.essenceSlots.map(slot => slot.color), ['red']);
+assert.equal(bite.baseDamage, 1);
+assert.deepEqual(bite.ratio, {});
+assert.deepEqual([bite.preparationTime, bite.executionTime, bite.recoveryTime, bite.cooldown], [1000, 3000, 2000, 5000]);
+assert.deepEqual(bite.effets, ['immobilisation']);
+const rootDuration = () => previewAttackEffects(bite, crawler)[0].effectDuration;
+for (const [strength, seconds] of [[0, 3], [1, 3.05], [8, 3.4], [20, 4], [100, 8]]) {
+  crawler.stats.strength = strength;
+  assert.equal(rootDuration(), seconds);
+  const damage = calculateAttackDamagePreview(crawler, bite);
+  assert.equal(damage.totalDamage, 1);
+  assert.equal(damage.sources.physical, 1);
+}
+const bonus = entityBattleBooste(crawler, { stat: 'strength', value: 10 });
+assert.equal(rootDuration(), 8.5);
+bonus.remove();
+assert.equal(rootDuration(), 8);
+assert.equal(defaultEffect('immobilisation', crawler).effectDuration, 5, 'The duration override belongs only to Asticoterie');
 
 const actor = { id: 970004, name: 'Test', attacks: ['quickAttack'], stuff: { slot1: ['e123'] },
   stats: { HP: { current: 60, max: 120 }, armor: { current: 20, max: 20 }, weight: 10,

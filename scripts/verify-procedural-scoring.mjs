@@ -81,7 +81,7 @@ try {
       modifierStats: { durable: { level: { physicalDamage: 5 }, derived: { physicalDamage: 999 } } }, attacks: [] };
     equal(D.calculateEntityPower(example, { equipment: [] }).score, 380, 'Accepted 380 example through production API');
     const prices = {
-      sneeze: 210, autoAttack: 465, impulsion: 435, piqure: 470, quickAttack: 360, asticoterie: 400, venin: 845, incineration: 840,
+      sneeze: 210, autoAttack: 465, impulsion: 435, piqure: 470, quickAttack: 360, asticoterie: 500, venin: 845, incineration: 840,
       soin: 570, resurrection: 1450, lancedejarret: 495, profanation: 1200, deadshot: 575,
       'morsure-goulue': 850, boulassefeu: 500, 'shot-p-r': 785, 'shot-p-c': 535, 'shot-m-c': 490,
       'shot-m-r': 510, 'shot-h-r': 1075, 'shot-h-c': 795, 'shot-b-r': 535,
