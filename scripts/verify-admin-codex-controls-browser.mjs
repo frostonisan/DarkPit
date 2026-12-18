@@ -116,7 +116,9 @@ try {
     await page.waitForFunction(({ key, value }) => {
       const actor = window.selectedArmyA.find(e => e.id === 991810);
       const attack = actor.attackDetails[0];
-      return (key === 'essenceSlotCount' ? attack.essenceSlots.length : attack[key]) === value;
+      const stat = key.startsWith('ratio.') ? key.slice(6) : key.replace('Ratio', 'Damage');
+      return (key === 'essenceSlotCount' ? attack.essenceSlots.length
+        : key === 'baseDamage' ? attack.baseDamage : attack.ratio[stat] ?? 0) === value;
     }, { key, value });
     await field(key).waitFor({ state: 'visible' });
     assert.equal(await settings.getAttribute('open'), '', 'Editing preserves the expanded settings after rebuilding');
@@ -167,7 +169,8 @@ try {
   for (const [key, value] of Object.entries({ physicalRatio: 0.25, magicalRatio: 1.5, piercingRatio: 0.75 })) {
     await edit(key, value);
     state = await checkState();
-    assert.equal(state.attack[key], value); assert.equal(state.current[key], value);
+    const stat = key.replace('Ratio', 'Damage');
+    assert.equal(state.attack.ratio[stat], value); assert.equal(state.current.ratio[stat], value);
   }
   assert.equal(state.ledger.ok, true, JSON.stringify(state.ledger));
   assert.equal(new Set(state.attack.essenceSlots.map(slot => slot.essenceId)).size, 3, 'Unlimited essences have distinct owned IDs');
@@ -266,7 +269,7 @@ try {
     assert.equal(actual.launches.length, 1, `${label}: one real attack launched`);
     assert.equal(actual.impacts.length, expected.secondary ? 2 : 1, `${label}: main impact and optional nature effect`);
     const launched = actual.launches[0].attack, impact = actual.impacts[0];
-    for (const key of ['physicalRatio', 'magicalRatio', 'piercingRatio', 'essenceSlots', 'attacknature']) {
+    for (const key of ['baseDamage', 'ratio', 'essenceSlots', 'attacknature']) {
       assert.deepEqual(launched[key], expected.attack[key], `${label}: launched ${key}`);
       assert.deepEqual(actual.attack[key], expected.attack[key], `${label}: current ${key}`);
     }
@@ -280,7 +283,7 @@ try {
     }
     assert.equal(expected.hpBefore - actual.hp, expected.expectedHP + expected.secondary, `${label}: real HP lost`);
     assert.equal(actual.ledger.ok, true, `${label}: essence ownership remains valid`);
-    combatReports.push({ label, ratios: [launched.physicalRatio, launched.magicalRatio, launched.piercingRatio],
+    combatReports.push({ label, ratios: launched.ratio,
       colors: launched.essenceSlots.map(slot => slot.color), sources: expected.sources,
       rawDamage: expected.rawDamage, secondary: expected.secondary, hpLost: expected.hpBefore - actual.hp });
     await page.evaluate(() => window.__openCodex(991810));
@@ -304,6 +307,21 @@ try {
   await equip(0, 'red', 'Rouge'); await equip(1, 'blue', 'Bleu'); await equip(2, 'yellow', 'Jaune');
   for (const [key, value] of Object.entries({ physicalRatio: 0.25, magicalRatio: 1.5, piercingRatio: 0.75 })) await edit(key, value);
   await runCombatCheck('Restart: mixed essences and fractional ratios');
+  await edit('essenceSlotCount', 1);
+  await equip(0, 'blue', 'Bleu');
+  for (const key of ['physicalRatio', 'magicalRatio', 'piercingRatio']) await edit(key, 0);
+  if (await settings.getAttribute('open') === null) await settings.locator('summary').click();
+  await settings.getByRole('combobox', { name: 'Ajouter un ratio' }).selectOption('armor');
+  await edit('ratio.armor', 0.5);
+  await edit('baseDamage', 5);
+  await page.evaluate(async () => {
+    const actor = (await import('/js/entities/runtime.js')).entites[0];
+    (await import('/js/items/armor.js')).grantEntityExternalArmor(actor, 40, 'spell');
+  });
+  await runCombatCheck('Restart: live armor converted to magical damage');
+  assert.equal(combatReports.at(-1).rawDamage, 25);
+  assert.equal(combatReports.at(-1).sources.magical, 25);
+  await edit('baseDamage', 0);
 
   // The opposing entity is saved through ArmyB, not selectedArmyA.
   await page.evaluate(async () => {
@@ -342,5 +360,5 @@ try {
   assert.equal(await page.locator('.admin-infinite-essences').count(), 0, 'No unlimited choices outside Admin');
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
-  console.log('PASS Admin codex: sockets, infinite essences, ratios, save/reopen, marker, actual damage after five edited combat restarts on both sides, and ordinary-mode guards.');
+  console.log('PASS Admin codex: sockets, infinite essences, ratios, flat damage, save/reopen, marker, actual damage on both sides, and ordinary-mode guards.');
 } finally { await browser.close(); await new Promise(done => server.close(done)); }

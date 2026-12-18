@@ -135,4 +135,76 @@ assert.equal(isAttackSublime({ ...spectral, essenceSlots: [] }), false, 'No acti
 assert.equal(isAttackSublime({ ...spectral, essences: ['red'] }), false, 'Current essence nature overrides the original nature');
 assert.equal(isAttackSublime({ ...spectral, essences: ['blue', 'blue', 'yellow'] }), true,
   'Essence proportions do not need to match ratio proportions');
-console.log('PASS: ratio generation, explicit zeros, precision, random distribution, ownership, essence changes, save/load and reset');
+const { calculateAttackDamagePreview, getAttackAppliedStats, calculateDirectAttackDps } = await import('../docs/js/combat/statCalculations.js');
+const { syncEntityArmorLayers, consumeEntityArmor, grantEntityExternalArmor } = await import('../docs/js/items/armor.js');
+const { entityBattleBooste } = await import('../docs/js/entities/rules.js');
+const { renderAttackDamagePreview } = await import('../docs/js/data/helpers.js');
+
+const expected = [
+  [2,0,0], [0,0,1], [1,0,0], [1,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
+  [1,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
+];
+assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
+for (const ratio of [null, [], { armor: '0.5' }, { armor: NaN }, { armor: Infinity },
+  { 'HP.max': 1 }, { constructor: 2 }, { piercingPower: 1, piercingDamage: 2 }]) {
+  assert.throws(() => initializeAttackPowerRatios({ ratio }), /Ratio invalide/);
+}
+const actor = { id: 970004, name: 'Test', attacks: ['quickAttack'], stuff: { slot1: ['e123'] },
+  stats: { HP: { current: 60, max: 120 }, armor: { current: 20, max: 20 }, weight: 10,
+    physicalDamage: 100, magicalDamage: 80, piercingDamage: 40, speed: 1000, futureStat: 5 } };
+ensureEntityAttackInstances(actor, catalog);
+const patch = ratio => updateEntityAttackDefinition(actor, 'quickAttack', { ratio }, catalog);
+const preview = () => calculateAttackDamagePreview(actor, actor.currentAttack);
+patch({ armor: .5 });
+assert.deepEqual(getAttackPowerRatios(actor.currentAttack), ratios(0, 0, 0));
+assert.equal(preview().totalDamage, 10, 'No automatic physical remainder');
+syncEntityArmorLayers(actor, { equippedItems: [{ equippedId: 'e123',
+  Stuffeffets: [{ type: 'stat-buff', stat: 'armor', value: 20 }] }] });
+assert.equal(preview().sources.physical, 20, 'Equipment is counted once');
+assert.equal(getAttackAppliedStats(actor, actor.currentAttack).find(row => row.key === 'armor').value, 40);
+consumeEntityArmor(actor, 34);
+assert.equal(preview().totalDamage, 3, 'Only six armor points remain');
+assert.equal(calculateDirectAttackDps(actor.currentAttack, actor).directDamage, 3);
+grantEntityExternalArmor(actor, 10, 'spell');
+assert.equal(preview().totalDamage, 8);
+assert.match(renderAttackDamagePreview(preview()), /data-power-source="armor".*16.*0\.5/);
+updateEntityAttackDefinition(actor, 'quickAttack', { essenceSlots: [{ color: 'blue', kind: 'open' }] });
+assert.equal(preview().sources.magical, 8, 'Essences route the resulting damage without changing the source');
+assert.deepEqual(actor.currentAttack.ratio, { armor: .5 });
+assert.deepEqual(JSON.parse(JSON.stringify(actor)).attackDetails[0].ratio, { armor: .5 });
+patch({ armor: .5, weight: 1, HP: .1, id: 100, missing: 10 });
+const flat = entityBattleBooste(actor, { stat: 'weight', value: 2 });
+const percent = entityBattleBooste(actor, { stat: 'weight', mode: 'percent', value: 50 });
+assert.equal(preview().totalDamage, 8 + 18 + 6, 'Current HP and both modifiers, no entity metadata');
+flat.remove(); percent.remove();
+assert.equal(preview().totalDamage, 8 + 10 + 6);
+patch({ physicalDamage: .25, armor: .5, weight: -.2 });
+assert.equal(preview().sources.magical, 25 + 8 - 2);
+assert.equal(isAttackSublime({ attacknature: ['physicalDamage'], ratio: actor.currentAttack.ratio }), false);
+patch({ futureStat: 1.5, weight: .05 });
+assert.equal(preview().totalDamage, 8, 'Round after summing arbitrary stats');
+patch({ armor: -1 });
+assert.equal(preview().totalDamage, 0);
+patch({});
+assert.equal(preview().totalDamage, 0);
+patch({ armor: .5 });
+updateEntityAttackDefinition(actor, 'quickAttack', { essenceSlots: [] });
+assert.equal(preview().totalDamage, 5, 'Inert reduction applied exactly once');
+updateEntityAttackDefinition(actor, 'quickAttack', { baseDamage: 5 });
+assert.equal(preview().totalDamage, 10, 'Only ratios lose energy on an inert attack');
+assert.equal(preview().details.powerSources.baseDamage, 5);
+assert.match(renderAttackDamagePreview(preview()), /data-power-source="baseDamage".*5 de base/);
+grantEntityExternalArmor(actor, 24, 'spell');
+updateEntityAttackDefinition(actor, 'quickAttack', { essenceSlots: [{ color: 'blue', kind: 'open' }] });
+assert.equal(preview().sources.magical, 25);
+updateEntityAttackDefinition(actor, 'quickAttack', { essenceSlots: [{ color: 'red', kind: 'open' }] });
+assert.equal(preview().sources.physical, 25);
+assert.equal(calculateDirectAttackDps(actor.currentAttack, actor).directDamage, 25);
+patch({});
+assert.equal(preview().totalDamage, 5, 'No implicit native power for a flat attack');
+assert.deepEqual(complete('physicalDamage', { baseDamage: 5 }), ratios(0, 0, 0));
+for (const baseDamage of [NaN, Infinity, -1, null, '5']) {
+  assert.throws(() => initializeAttackPowerRatios({ baseDamage }), /Dégâts de base invalides/);
+}
+assert.equal(JSON.stringify(catalog), originalCatalog);
+console.log('PASS: attack ratios, generation, live reserves, equipment, boosts, DPS, display, essences and ownership');

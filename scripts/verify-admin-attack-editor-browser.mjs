@@ -139,6 +139,9 @@ try {
   await choose('Effets soi', 'heal');
   await choose('Cible morte', 'yes');
   await page.getByRole('spinbutton', { name: 'Ratio magique', exact: true }).fill('1.75');
+  await page.getByRole('combobox', { name: 'Ajouter un ratio', exact: true }).selectOption('armor');
+  await page.getByRole('spinbutton', { name: 'Ratio Armure', exact: true }).fill('0.5');
+  await page.getByRole('spinbutton', { name: 'Dégâts de base', exact: true }).fill('5');
   await page.getByRole('spinbutton', { name: 'Cooldown base', exact: true }).fill('1234');
   await page.getByRole('spinbutton', { name: 'Préparation base', exact: true }).fill('345');
   assert.deepEqual(await page.evaluate(async () => (await import("/js/entities/runtime.js")).entites[0].attackDetails[0]), before,
@@ -158,7 +161,7 @@ try {
   });
   const expected = { displayName: 'Attaque admin modifiée', attacknature: ['magicalDamage'], attackRange: ['melee'],
     combatFunction: 'Support', attackTarget: ['ally'], effets: ['poison', 'immobilisation', 'stun', 'silence'], selfEffects: ['heal'], deadTarget: ['yes'],
-    magicalRatio: 1.75, cooldown: 1234, preparationTime: 345,
+    ratio: { ...before.ratio, magicalDamage: 1.75, armor: 0.5 }, baseDamage: 5, cooldown: 1234, preparationTime: 345,
     effectOverrides: {silence:{effectDuration:{flat:3,ratios:[{stat:'intelligence',coefficient:.02,curve:'progressive'}]}}} };
   for (const [key, value] of Object.entries(expected)) {
     assert.deepEqual(saved.attack[key], value, `Applied ${key}`);

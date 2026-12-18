@@ -134,7 +134,7 @@ export function resolveCriticalDamage(totalDamage, chance, bonusPercent, roll) {
 
 export function calculateDamageComposition({ attack: atk, natureRules, flags, physicalDamageBase, magicalDamageBase,
   piercingDamageBase, physicalBase, magicalBase, agility, transpiercingBonus, hypercognitionBonus,
-  powerRatios, resonance, inertRatioReductionPercent }) {
+  powerRatios, additionalPowers, resonance, inertRatioReductionPercent }) {
   const nature = natureRules.natures;
   let physBase = physicalBase, magiBase = magicalBase;
   if (resonance.bonus > 0) {
@@ -215,16 +215,26 @@ export function calculateDamageComposition({ attack: atk, natureRules, flags, ph
   const physicalPower = physBase * physRatio;
   const magicalPower = magiBase * magiRatio;
   const piercingPower = rawBase * pierceRatio;
+  let additionalPower = 0;
+  if (additionalPowers?.length) {
+    details.additionalPowers = additionalPowers.map(term => {
+      const ratio = term.ratio * ratioMultiplier;
+      const total = term.value * ratio;
+      additionalPower += total;
+      return { ...term, ratio, total };
+    });
+  }
   const resonanceOnly = resonance.bonus > 0 && !physRatio && !magiRatio ? resonance.bonus : 0;
-  // Flat contribution: never multiplied by a power ratio or allowed to change the output nature.
-
-  const produced = Math.max(0, physicalPower + magicalPower + piercingPower + resonanceOnly + transpiercingBonus + hypercognitionBonus);
+  // Flat damage joins the sum once, before nature, without the inert ratio penalty.
+  const baseDamage = Number.isFinite(atk.baseDamage) ? Math.max(0, atk.baseDamage) : 0;
+  const produced = Math.max(0, baseDamage + physicalPower + magicalPower + piercingPower + additionalPower
+    + resonanceOnly + transpiercingBonus + hypercognitionBonus);
 
   details.physical.total = physicalPower;
   details.magical.total = magicalPower;
   details.piercing.total = piercingPower;
   details.powers = { physical: physBase, magical: magiBase, piercing: rawBase };
-  details.powerSources = { physical: physicalPower, magical: magicalPower, piercing: piercingPower,
+  details.powerSources = { baseDamage, physical: physicalPower, magical: magicalPower, piercing: piercingPower,
     resonance: resonanceOnly, transpiercing: transpiercingBonus, hypercognition: hypercognitionBonus };
 
   if (natureRules.profile.total || natureRules.isInert) {
@@ -250,6 +260,7 @@ export function calculateDamageComposition({ attack: atk, natureRules, flags, ph
   details.hybridal.magicalPart = totalDamageSources.hybridalDamage / 2;
   details.hybridal.total = totalDamageSources.hybridalDamage;
   details.compositionRouted = natureRules.key === 'hybrid' || natureRules.colors.length > 1
+    || baseDamage > 0 || additionalPower !== 0
     || (transpiercingBonus > 0 && piercingPower <= 0)
     || (physicalPower > 0 && !details.physical.active)
     || (magicalPower > 0 && !details.magical.active)

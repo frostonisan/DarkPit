@@ -207,6 +207,8 @@ try {
     entity.maxRecoveryTime = 1000;
     updateTimerDisplay(entity);
     await paint();
+    // The mirror can publish on the frame following the board's display batch.
+    await paint();
     check(panelATB.style.width === '25%' && panelSpeed.className === boardSpeed.className,
       'Search recovery drains the mirrored ATB through the existing timer updater');
     entity.currentPhase = '';
@@ -238,14 +240,16 @@ try {
       const contentMarkup = node => {
         const clone = node.cloneNode(true);
         clone.querySelectorAll('.picto-stat[data-helper-picto-stat]').forEach(icon => {
+          check(icon.tabIndex === 0 && icon.getAttribute('aria-label'), 'Nested attack pictograms have accessible names');
           for (const name of ['data-helper-picto-stat', 'tabindex', 'aria-label']) icon.removeAttribute(name);
         });
+        clone.querySelectorAll('.picto-stat[aria-hidden="true"]').forEach(icon => icon.removeAttribute('aria-hidden'));
         return clone.outerHTML;
       };
       check(helperText.includes(`Rôle : ${roleLabel}`)
         && contentMarkup(helper.querySelector('.attack-nature')) === contentMarkup(codexDescription.querySelector('.attack-nature'))
         && contentMarkup(helper.querySelector('.attack-range')) === contentMarkup(codexDescription.querySelector('.attack-range'))
-        && helper.querySelector('.attack-description').innerHTML === codexDescription.querySelector('.attack-description').innerHTML,
+        && contentMarkup(helper.querySelector('.attack-description')) === contentMarkup(codexDescription.querySelector('.attack-description')),
         `${definition.displayName}: helper shares the codex nature, range, icons and complete description`);
       check([...helper.querySelectorAll('.attack-nature .picto-stat, .attack-range .picto-stat')]
         .every(icon => icon.dataset.helperPictoStat && icon.tabIndex === 0 && icon.getAttribute('aria-label')),

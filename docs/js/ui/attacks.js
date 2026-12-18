@@ -18,6 +18,7 @@ import {
 } from '../data/helpers.js';
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { attackDetails } from "../data/attackList.js";
+import { attackRatioFields, createAttackRatioPicker } from './attackRatios.js';
 
 import { balanceData } from "../data/balanceData.js";
 import { criticalNaturePlan } from "../combat/damageRules.js";
@@ -28,7 +29,7 @@ import { ATTACK_ESSENCE_MAX_SLOTS } from '../data/attackList.js';
 import {
   attackSelectionKey, describeAttackChoices, setAttackEnabled, setAttackPriority, setAttackPrioritiesAutomatic,
   restoreManualAttackPriorities, subscribeAttackSelection, getAttackRuntime, getAttackMastery,
-  getAttackPowerRatios, readAttackDefinitionKey, readAttackDefinitionsForEntity,
+  getAttackPowerRatios, getAttackStatRatios, readAttackDefinitionKey, readAttackDefinitionsForEntity,
   resolveAttackDefinitionForEntity, ensureEntityAttackInstances, refreshEntityCurrentAttackDefinition,
   setAllAttacksEnabled,
 } from '../combat/attackResolution.js';
@@ -295,29 +296,36 @@ function createAdminAttackCardControls(owner, attack) {
   const fieldset = document.createElement('div');
   fieldset.className = 'admin-attack-card-fields';
   controls.append(fieldset);
-  const fields = [
-    ['essenceSlotCount', 'Châsses', attack.essenceSlots?.length || 0, 1, ATTACK_ESSENCE_MAX_SLOTS],
-    ['physicalRatio', 'Ratio physique', attack.physicalRatio || 0, 'any'],
-    ['magicalRatio', 'Ratio magique', attack.magicalRatio || 0, 'any'],
-    ['piercingRatio', 'Ratio perçant', attack.piercingRatio || 0, 'any'],
-  ];
-  for (const [key, label, value, step, max] of fields) {
+  const ratios = getAttackStatRatios(attack);
+  function addField({ key, label, stat, value }) {
     const row = document.createElement('label');
     const name = document.createElement('span');
     name.textContent = label;
     const input = document.createElement('input');
-    input.type = 'number'; input.min = '0'; input.step = String(step); input.value = String(value);
+    input.type = 'number';
+    input.step = key === 'essenceSlotCount' ? '1' : 'any';
+    input.value = String(stat ? ratios[stat] ?? 0 : value);
     input.setAttribute('aria-label', label);
     input.dataset.adminAttackField = key;
-    if (max !== undefined) input.max = String(max);
+    if (!stat) input.min = '0';
+    if (key === 'essenceSlotCount') input.max = String(ATTACK_ESSENCE_MAX_SLOTS);
     input.addEventListener('change', event => {
       event.stopPropagation();
       if (!input.value.trim() || !input.checkValidity()) return;
       applyAdminAttackCardChange(owner, attack, key, Number(input.value));
     });
     row.append(name, input);
-    fieldset.append(row);
+    fieldset.insertBefore(row, fieldset.querySelector('select'));
+    return input;
   }
+  addField({ key: 'essenceSlotCount', label: 'Châsses', value: attack.essenceSlots?.length || 0 });
+  addField({ key: 'baseDamage', label: 'Dégâts de base', value: attack.baseDamage ?? 0 });
+  attackRatioFields(attack).forEach(addField);
+  controls.addEventListener('toggle', () => {
+    if (controls.open && !fieldset.querySelector('select')) {
+      fieldset.append(createAttackRatioPicker(attack, field => addField(field).focus()));
+    }
+  });
   controls.addEventListener('click', event => event.stopPropagation());
   return controls;
 }

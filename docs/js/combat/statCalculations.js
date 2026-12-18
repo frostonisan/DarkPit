@@ -30,7 +30,8 @@ import { buildReverseArchetypePlan, getAutoReverseArchetypeCandidates } from '..
 import { attackDetails as powerAttackCatalog } from '../data/attackList.js';
 import { getSafe } from '../entities/statAccess.js';
 import { normalizeStatKey } from '../entities/statModifiers.js';
-import { getAttackPowerRatios, initializeAttackPowerRatios, getAttackMastery, normalizeAttackDefinitionForEntity } from './attackResolution.js';
+import { getAttackPowerRatios, getAttackStatRatios, isAttackPowerStat, initializeAttackPowerRatios,
+  getAttackMastery, normalizeAttackDefinitionForEntity } from './attackResolution.js';
 import { getAttackEssenceProfile, getAttackNatureRules, getAttackResolutionFlags, getAttackResonance, normArr } from './attackNature.js';
 import { projectEntityForPower } from '../entities/model.js';
 import { getStatSystemInputs } from '../entities/statInputs.js';
@@ -119,13 +120,30 @@ export function createAttackStatView(entity, attack = entity?.currentAttack) {
   });
 }
 
+function currentAttackStat(view, key) {
+  // The live pools already contain the remaining equipment and spell reserves.
+  // Reading through stats also prevents a missing key from using an entity ID.
+  const stat = getSafe(view, `stats.${key}`, 0);
+  const value = typeof stat === 'object' ? stat?.current : stat;
+  return Number.isFinite(value) ? value : 0;
+}
+
+function additionalAttackPowers(view, ratio) {
+  let terms;
+  for (const key in ratio) {
+    if (isAttackPowerStat(key) || !ratio[key] || !Object.hasOwn(ratio, key)) continue;
+    (terms ??= []).push({ key, value: currentAttackStat(view, key), ratio: ratio[key] });
+  }
+  return terms;
+}
+
 export function getAttackAppliedStats(entity, attack) {
   return withStatReadSnapshot(() => {
     const view = createAttackStatView(entity, attack);
     const nature = getAttackNatureRules(attack), flags = getAttackResolutionFlags(attack);
-    const ratios = getAttackPowerRatios(attack), offensive = attack.combatFunction !== 'Support';
-    const keys = new Set(Object.entries({ physicalDamage: ratios.physical,
-      magicalDamage: ratios.magical, piercingDamage: ratios.piercing }).filter(([, ratio]) => ratio > 0).map(([key]) => key));
+    const offensive = attack.combatFunction !== 'Support';
+    const ratios = getAttackStatRatios(attack);
+    const keys = new Set(Object.keys(ratios).filter(key => ratios[key] !== 0));
     for (const key of ['attackCooldownReduc', 'attackPreparationReduc', 'attackExecutionReduc', 'attackRecoveryReduc']) keys.add(key);
     if (flags.isRange) keys.add('attackProjectileSpeed');
     if (flags.hasPhysicalBehavior || nature.isInert) keys.add('precision');
@@ -145,7 +163,7 @@ export function getAttackAppliedStats(entity, attack) {
     }
     return [...keys].map(key => {
       const meta = statDefinitions.find(stat => normalizeStatKey(stat.key) === key);
-      const value = Number(getSafe(view, key, 0)) || 0;
+      const value = currentAttackStat(view, key);
       return meta && value !== 0 ? { key, name: meta.name, value, view,
         unit: getStatSystemResult(view, key)?.unit || '' } : null;
     }).filter(Boolean);
@@ -185,6 +203,7 @@ export function calculateAttackDamagePreview(attacker, attack) {
     transpiercingBonus: flags.isTranspiercing ? transpiercingAgiRatio(a) : 0,
     hypercognitionBonus: calculateCognitiveExplosionTotal(a),
     powerRatios: getAttackPowerRatios(atk),
+    additionalPowers: additionalAttackPowers(a, atk.ratio),
     inertRatioReductionPercent: balanceData.attackNature.inertRatioReductionPercent,
   });
   const { sources: moddedSources } = runAttackDamageModifiers({

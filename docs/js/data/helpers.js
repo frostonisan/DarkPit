@@ -327,6 +327,7 @@ export const HELPER_PICTOGRAM_NAMES = {
   psionic: 'Psionique',
   brokenSpell: 'Surcharge',
   meleeAttack: 'Corps à corps',
+  rangeAttack: 'À distance',
   healing: 'Soin',
   dot: 'Dégâts sur la durée',
   transpiercingDamage: 'Puissance perçante',
@@ -2000,11 +2001,18 @@ function renderAttackPowerCalculation(preview) {
     ['physical', 'physicalDamage', 'physicalRatio', 'puissance physique'],
     ['magical', 'magicalDamage', 'magicalRatio', 'puissance magique'],
     ['piercing', 'piercingDamage', 'piercingRatio', 'puissance perçante'],
-  ].filter(([, , field]) => details.ratios[field] > 0).map(([source, stat, field, label]) => {
-    const coefficient = details.ratios[field] === 1 ? ''
-      : `<span class="neutral"> × <span class="attack-power-ratio">${formatStatNumber(details.ratios[field])}</span></span>`;
-    return `<span class="attack-power-source ${stat}" data-power-source="${stat}" aria-label="${label}"><span class="picto-stat ${stat} minor-icon" aria-hidden="true"></span>${formatAttackDamageValue(details.powers[source])}${coefficient}</span>`;
+  ].filter(([, , field]) => details.ratios[field]).map(([source, key, field, name]) =>
+    ({ key, name, value: details.powers[source], ratio: details.ratios[field] }))
+  .concat(details.additionalPowers || []).map(({ key, name, value, ratio }) => {
+    const stat = escapeEssenceAttribute(key);
+    const label = escapeEssenceAttribute(name || key);
+    const coefficient = ratio === 1 ? ''
+      : `<span class="neutral"> × <span class="attack-power-ratio">${Number(ratio.toPrecision(14))}</span></span>`;
+    return `<span class="attack-power-source ${stat}" data-power-source="${stat}" aria-label="${label}" title="${label}"><span class="picto-stat ${stat} minor-icon" aria-hidden="true"></span>${formatStatNumber(value)}${coefficient}</span>`;
   });
+  if (details.powerSources.baseDamage > 0) {
+    terms.unshift(`<span class="attack-power-source neutral" data-power-source="baseDamage" title="Dégâts de base">${formatStatNumber(details.powerSources.baseDamage)} de base</span>`);
+  }
   for (const [source, stat, label] of [
     ['transpiercing', 'transpiercingPower', 'Transpercement'],
     ['resonance', 'hybridalDamage', 'Résonance'],
@@ -2071,7 +2079,7 @@ export function renderAttackDescription(attack, preview, powers, summon, evaluat
   }
   const replacements = {
     "{$totalDamage}": totalDamage,
-    "{baseDamage}": Number(attack?.baseDamage || 0),
+    "{baseDamage}": details.powerSources.baseDamage,
     "{physicalRatio}": details.ratios?.physicalRatio || 0,
     "{magicalRatio}": details.ratios?.magicalRatio || 0,
     "{effectMagicalRatio}": effectMagicalRatio,

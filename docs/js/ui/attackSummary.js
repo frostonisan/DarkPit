@@ -6,6 +6,7 @@ import {
 } from '../data/helpers.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
+import { attackRatioLabel } from './attackRatios.js';
 import { EFFECT_VISUALS } from '../data/effectVisuals.js';
 import { balanceData } from '../data/balanceData.js';
 import { getSafe } from '../entities/statAccess.js';
@@ -19,8 +20,15 @@ import { normalizeEffectValues as normArr } from '../combat/attackNature.js';
 import { bindHelperEntity } from './statistics/helpers.js';
 import { createAttackPowerValue } from './statistics/components.js';
 
+function showsRatioDamage(attack) {
+  return (attack.ratio || attack.baseDamage > 0) && attack.combatFunction === 'Attaquant'
+    && !normArr(attack.attackTarget).includes('hexa') && !normArr(attack.deadTarget).includes('yes')
+    && !normArr(attack.effets).includes('summonProfanation');
+}
+
 function generateAttackDescription(attack, attacker) {
   const preview = calculateAttackDamagePreview(attacker, attack);
+  for (const term of preview.details.additionalPowers || []) term.name = attackRatioLabel(term.key);
   const description = attack?.attackDescription || '';
   const summon = description.includes('{profanationLevel}') || description.includes('{profanationCalculation}')
     ? calculateProfanationSummonLevel(attacker, attack) : null;
@@ -37,7 +45,9 @@ function generateAttackDescription(attack, attacker) {
       return expr;
     }
   };
-  return renderAttackDescription(attack, preview, powers, summon, evaluateFormula);
+  const display = showsRatioDamage(attack) && !description.includes('{$totalDamage}')
+    ? { ...attack, attackDescription: `${description} Inflige {$totalDamage} à la cible.` } : attack;
+  return renderAttackDescription(display, preview, powers, summon, evaluateFormula);
 }
 
 function getAttackCombatFunctionClass(attack) {
@@ -154,18 +164,13 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
 
   const description = document.createElement('div');
   description.className = 'attack-description-wrapper';
-  if (attack.functionName === 'autoAttack' || normArr(attack.effets).includes('summonProfanation')) {
+  if (showsRatioDamage(attack) || attack.attackDescription?.includes('{$totalDamage}') || normArr(attack.effets).includes('summonProfanation')) {
     description.dataset.entityId = String(entity?.id ?? '');
     description._refreshDescription = owner => {
       const currentAttack = resolveAttackDefinitionForEntity(owner, attackSelectionKey(attack), attackDetails) || attack;
       description.innerHTML = generateAttackDescription(currentAttack, owner);
       bindHelperEntity(description.closest('.attack-details, .attack-light-description'), createAttackStatView(owner, currentAttack));
-      if (description.closest('.attack-light-description')) {
-        const hiddenDetails = !compact && currentAttack.functionName === 'autoAttack'
-          ? '.attack-damage-preview, .detail.total-damage'
-          : '.attack-damage-preview, .detail.total-damage, .attack-power-calculation';
-        description.querySelectorAll(hiddenDetails).forEach(node => node.remove());
-      }
+      if (compact) compactAttackDescription(description);
     };
   }
   description.innerHTML = generateAttackDescription(attack, entity);
@@ -194,14 +199,16 @@ function getAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel }) {
   return buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel }, { normArr, balanceData });
 }
 
+function compactAttackDescription(description) {
+  description.querySelectorAll('.attack-damage-preview, .detail.total-damage, .attack-power-calculation')
+    .forEach(node => node.remove());
+}
+
 function createAttackLightDescription(attack, entity, { compact = false } = {}) {
   const view = createAttackStatView(entity, attack);
   const description = createAttackDescriptionContent(attack, view, { compact });
-  const removedDetails = !compact && attack.functionName === 'autoAttack'
-    ? '.attack-damage-preview, .detail.total-damage'
-    : '.attack-damage-preview, .detail.total-damage, .attack-power-calculation';
-  description.querySelectorAll(removedDetails).forEach(node => node.remove());
   if (compact) {
+    compactAttackDescription(description);
     const attributes = document.createElement('div');
     attributes.className = 'starter-attack-attributes';
     description.querySelectorAll('.attack-attribute-row').forEach(row => {

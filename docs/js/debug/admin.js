@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.102.2-dev';
+export const GAME_VERSION = '0.103.0-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { syncAdminPhotoControl } from '../ui/display.js';
@@ -61,7 +61,8 @@ import { isNonLordCombatant } from '../entities/identity.js';
 import { levelBiome } from "../biome/level.js";
 import { balanceData } from "../data/balanceData.js";
 import { updateCombatantRoleIndex, updateCombatantTargetZones } from '../board/deployment.js';
-import { determineClasse } from '../combat/attackResolution.js';
+import { determineClasse, getAttackStatRatios } from '../combat/attackResolution.js';
+import { attackRatioFields, attackRatioStat, attackRatioPatch, createAttackRatioPicker } from '../ui/attackRatios.js';
 import { ATTACK_ESSENCE_MAX_SLOTS } from '../data/attackList.js';
 import {
   readAttackDefinitionsForEntity, normalizeAttackDefinitionForEntity, refreshEntityCurrentAttackDefinition,
@@ -148,13 +149,11 @@ const ADMIN_ATTACK_TEXT_FIELDS = Object.freeze([
     Object.freeze({ key: 'displayName', label: 'Nom affiché' })
 ]);
 const ADMIN_ATTACK_NUMERIC_FIELDS = Object.freeze([
+    Object.freeze({ key: 'baseDamage', label: 'Dégâts de base', step: 1, min: 0 }),
     Object.freeze({ key: 'preparationTime', label: 'Préparation base', suffix: 'ms', step: 100 }),
     Object.freeze({ key: 'executionTime', label: 'Exécution base', suffix: 'ms', step: 100 }),
     Object.freeze({ key: 'recoveryTime', label: 'Récupération base', suffix: 'ms', step: 100 }),
     Object.freeze({ key: 'cooldown', label: 'Cooldown base', suffix: 'ms', step: 100 }),
-    Object.freeze({ key: 'physicalRatio', label: 'Ratio physique', step: 0.1 }),
-    Object.freeze({ key: 'magicalRatio', label: 'Ratio magique', step: 0.1 }),
-    Object.freeze({ key: 'piercingRatio', label: 'Ratio perçant', step: 0.1 }),
     Object.freeze({ key: 'attackAP', label: 'Coût AP', step: 1 }),
 ]);
 const ADMIN_ATTACK_NATURE_PRESETS = Object.freeze([
@@ -1488,11 +1487,9 @@ function formatAdminAttackListValue(values) {
 }
 
 function formatAdminAttackRatios(attack) {
-    const parts = [];
-    if (Number.isFinite(Number(attack?.physicalRatio))) parts.push(`phys ${Number(attack.physicalRatio)}`);
-    if (Number.isFinite(Number(attack?.magicalRatio))) parts.push(`mag ${Number(attack.magicalRatio)}`);
-    if (Number.isFinite(Number(attack?.piercingRatio))) parts.push(`perc ${Number(attack.piercingRatio)}`);
-    return parts.join(' / ') || 'ratios auto';
+    const ratios = getAttackStatRatios(attack);
+    return attackRatioFields(attack).filter(field => ratios[field.stat])
+        .map(field => `${field.name} × ${ratios[field.stat]}`).join(' / ') || (attack.ratio ? 'Aucun ratio' : 'ratios auto');
 }
 
 function normalizeAdminAttackArrayValue(value) {
@@ -6086,8 +6083,10 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             : value;
 
         const oldStats = cloneAdminPlainData(entity.stats || {}, {});
+        const ratioStat = attackRatioStat(fieldKey);
         const patch = fieldKey === 'attacknature'
             ? buildAdminAttackNaturePatch(entity, attack, nextValue)
+            : ratioStat ? attackRatioPatch(attack, ratioStat, nextValue)
             : { [fieldKey]: nextValue };
         const updated = updateEntityAttackDefinition(entity, attack, patch, ADMIN_ATTACK_DETAILS);
 
@@ -6168,8 +6167,10 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         const input = document.createElement('input');
         input.className = 'admin-stat-editor-input admin-attack-editor-input';
         input.type = 'number';
-        input.step = String(field.step ?? 'any');
-        input.value = String(Number(attack?.[field.key] ?? 0) || 0);
+        const readValue = source => field.stat ? getAttackStatRatios(source)[field.stat] ?? 0 : Number(source?.[field.key]) || 0;
+        input.step = field.stat || field.key === 'baseDamage' ? 'any' : String(field.step ?? 'any');
+        if (field.min !== undefined) input.min = String(field.min);
+        input.value = String(readValue(attack));
         input.setAttribute('aria-label', field.label);
 
         const plus = document.createElement('button');
@@ -6178,13 +6179,13 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         plus.textContent = '>';
 
         const applyValue = (rawValue, { forceDisplay = false } = {}) => {
-            const numericValue = Number(rawValue);
+            const numericValue = Math.max(field.min ?? -Infinity, Number(rawValue));
             if (!Number.isFinite(numericValue)) return;
 
             const updated = applyAdminAttackFieldValue(entity, editorKey, attackIndex, field.key, numericValue);
             if (!updated) return;
 
-            const displayedValue = Number(updated[field.key] ?? 0) || 0;
+            const displayedValue = readValue(updated);
             if (forceDisplay) input.value = String(displayedValue);
             eventStatus.textContent = `${entity.name || 'Entité'} : ${field.label} = ${displayedValue}${field.suffix ? ` ${field.suffix}` : ''}.`;
             eventStatus.hidden = false;
@@ -6193,14 +6194,14 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         minus.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
-            const currentValue = Number.isFinite(Number(input.value)) ? Number(input.value) : Number(attack?.[field.key] ?? 0) || 0;
+            const currentValue = Number.isFinite(Number(input.value)) ? Number(input.value) : readValue(attack);
             applyValue(currentValue - Number(field.step || 1), { forceDisplay: true });
         });
 
         plus.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
-            const currentValue = Number.isFinite(Number(input.value)) ? Number(input.value) : Number(attack?.[field.key] ?? 0) || 0;
+            const currentValue = Number.isFinite(Number(input.value)) ? Number(input.value) : readValue(attack);
             applyValue(currentValue + Number(field.step || 1), { forceDisplay: true });
         });
 
@@ -6213,7 +6214,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         input.addEventListener('change', () => {
             const numericValue = Number(input.value);
             if (Number.isFinite(numericValue)) applyValue(numericValue, { forceDisplay: true });
-            else input.value = String(Number(attack?.[field.key] ?? 0) || 0);
+            else input.value = String(readValue(attack));
         });
         input.addEventListener('click', event => event.stopPropagation());
         input.addEventListener('dblclick', event => event.stopPropagation());
@@ -6480,7 +6481,8 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         const attack = attacks[attackIndex];
         if (!attack) return;
 
-        const knownNumericKeys = new Set(ADMIN_ATTACK_NUMERIC_FIELDS.map(field => field.key));
+        const ratioFields = attackRatioFields(attack);
+        const knownNumericKeys = new Set([...ADMIN_ATTACK_NUMERIC_FIELDS, ...ratioFields].map(field => field.key));
         const dynamicNumericFields = Object.keys(attack)
             .filter(key => !key.startsWith('effect') && !knownNumericKeys.has(key))
             .filter(key => typeof attack[key] === 'number' && Number.isFinite(attack[key]))
@@ -6514,6 +6516,17 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         numericFields.forEach(field => {
             rows.push(createAdminAttackNumberFieldRow(entity, editorKey, attackIndex, attack, field));
         });
+        rows.push(createAdminAttackEditorSectionRow('Ratios'));
+        const ratioRow = field => createAdminAttackNumberFieldRow(entity, editorKey, attackIndex, attack, field);
+        rows.push(...ratioFields.map(ratioRow));
+        const picker = document.createElement('div');
+        picker.className = 'admin-entity-row admin-attack-editor-field-row';
+        picker.append(createAttackRatioPicker(attack, field => {
+            const row = ratioRow(field);
+            picker.before(row.element);
+            row.element.querySelector('input').focus();
+        }));
+        rows.push({ element: picker, searchText: 'Ajouter un ratio' });
 
         pushAdminEntityToolView(
             'attacks',

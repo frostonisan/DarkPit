@@ -45,7 +45,7 @@ try {
     let serial = 971000;
     function fixture(natures = ['physicalDamage'], patch = {}) {
       const template = { ...catalog.find(a => a.functionName === 'autoAttack') };
-      for (const field of ['physicalRatio', 'magicalRatio', 'piercingRatio']) delete template[field];
+      delete template.ratio;
       const attack = { ...template, attacknature: natures,
         preparationTime: 100, executionTime: 250, recoveryTime: 100, cooldown: 40, ...patch };
       const entity = { id: ++serial, name: 'Maîtrise test', side: 'A', type: 'sbire', role: 'mage', level: 1,
@@ -385,7 +385,7 @@ try {
     let natureLaunch = 0;
     const rawAttack = (colors, support = false) => ({
       ...catalog.find(a => a.functionName === 'autoAttack'),
-      piercingRatio: 1,
+      ratio: { piercingDamage: 1 },
       functionName: 'nature-regression', launchContextId: `nature-regression-${++natureLaunch}`,
       combatFunction: support ? 'Support' : 'Attaquant',
       attackRange: ['range'], attackTarget: [support ? 'ally' : 'enemy'],
@@ -420,7 +420,7 @@ try {
     const bare = { id: 988888, name: 'Nature test', stats: {
       physicalDamage: 100, magicalDamage: 40, piercingDamage: 60, agility: 100, strength: 0, intelligence: 0,
     } };
-    const physicalRatioAttack = { ...rawAttack(['red']), physicalRatio: 0.5, magicalRatio: 0.25, piercingRatio: 0 };
+    const physicalRatioAttack = { ...rawAttack(['red']), ratio: { physicalDamage: 0.5, magicalDamage: 0.25 } };
     const physicalPreview = damage.calculateAttackDamagePreview(bare, physicalRatioAttack);
     check(physicalPreview.totalDamage === 60 && physicalPreview.sources.magical === 0,
       'Physical power including Fracassante and magical power are multiplied by their ratios before physical routing');
@@ -452,7 +452,8 @@ try {
     const combined = summons.inheritSummonEssences({ attacks: ['soin'], 'essence-heritage': 'combine' }, rawAttack(['red', 'yellow']));
     check(resolution.getAttackNatureRules(combined.attackDetails[0]).key === 'prism', 'Summon combine adds native and inherited colors');
     const inheritedEntity = fixture([], inherited.attackDetails[0]);
-    check(inheritedEntity.attackDetails[0].magicalRatio === 1 && inheritedEntity.attackDetails[0].physicalRatio === 0,
+    const inheritedRatios = resolution.getAttackPowerRatios(inheritedEntity.attackDetails[0]);
+    check(inheritedRatios.magical === 1 && inheritedRatios.physical === 0,
       'Summon inherits the casting nature while retaining its own native magical power ratio');
     check(inheritedEntity.attackDetails[0].mastery.level === 2 && essence.validateEntityEssenceLedger(inheritedEntity).ok,
       'Inherited native sockets receive coherent mastery and independent ownership');

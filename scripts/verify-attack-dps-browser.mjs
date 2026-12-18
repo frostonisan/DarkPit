@@ -262,7 +262,7 @@ try {
         magicalDamage: 30, physicalDamage: 10, piercingDamage: 30, strength: 0, intelligence: 0, agility: 0,
         criticalPower: 0, criticalChance: 0, ambidextry: 0, speed: 1000, haste: 0 } };
     const attack = { ...structuredClone(attackDetails.find(entry => entry.functionName === 'soin')),
-      physicalRatio: 0, magicalRatio: 0, piercingRatio: 1 };
+      ratio: { piercingDamage: 1 } };
     const amount = calc.calculateAttackDamagePreview(owner, attack).totalDamage;
     const rate = calc.calculateDirectAttackHps(attack, owner);
     check(amount === 30 && rate.expectedHealing === 30 && rate.expectedCycle === 6000 && rate.hps === 5,
@@ -299,8 +299,7 @@ try {
       'Critical healing expectation uses combat rounding, not random preview rolls');
     const doubleOwner = structuredClone(owner);
     Object.assign(doubleOwner.stats, { ambidextry: 100, criticalChance: 25, agility: 80, strength: 150 });
-    const doubleAttack = { ...melee, attacknature: ['piercingDamage'], essences: ['yellow'], physicalRatio: 0,
-      magicalRatio: 1, piercingRatio: 0 };
+    const doubleAttack = { ...melee, attacknature: ['piercingDamage'], essences: ['yellow'], ratio: { magicalDamage: 1 } };
     const view = calc.createAttackStatView(doubleOwner, doubleAttack);
     const doubleRate = calc.calculateDirectAttackHps(doubleAttack, doubleOwner);
     const firstAmount = calc.calculateAttackDamagePreview(view, doubleAttack).totalDamage;
@@ -337,7 +336,7 @@ try {
       && prismRate.targetDependentHealing.percent > 0
       && prismRate.expectedHealing === calc.calculateAttackDamagePreview(owner, prism).totalDamage,
       'Prismatic HPS marks target-dependent Effusion as excluded from direct healing');
-    const zero = calc.calculateDirectAttackHps({ ...attack, piercingRatio: 0 }, owner);
+    const zero = calc.calculateDirectAttackHps({ ...attack, ratio: { piercingDamage: 0 } }, owner);
     check(zero.hps === 0 && Number.isFinite(zero.hps), 'A zero-powered direct heal displays zero HPS');
     check(calc.calculateDirectAttackHps({ ...attack, cooldown: Infinity }, owner) === null,
       'Nonfinite timing data does not produce an invalid HPS value');

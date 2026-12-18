@@ -555,7 +555,7 @@ try {
     ratioEntity.attackDetails = [structuredClone(attackDetails.find(attack => attack.functionName === 'quickAttack'))];
     ratioEntity.attacks = ['quickAttack'];
     ratioEntity.attackDetails[0].essenceSlots = [{ color: 'red', active: true }];
-    Object.assign(ratioEntity.attackDetails[0], { physicalRatio: 0, magicalRatio: 0, piercingRatio: 1 });
+    ratioEntity.attackDetails[0].ratio = { piercingDamage: 1 };
     ratioEntity.baseStats = { ...ratioEntity.baseStats, criticalChance: 12 };
     recomputeEntityStats(ratioEntity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
     for (const [label, stats, attackOptions, expected] of [
@@ -674,15 +674,15 @@ try {
       'A mismatched essence immediately removes sublime');
     const spectralAttack = { ...matchingEntity.attackDetails[0],
       essenceSlots: [{ color: 'blue' }, { color: 'yellow' }],
-      physicalRatio: 0, magicalRatio: 0.8, piercingRatio: 0.2, mastery: { points: 100, level: 2 },
+      ratio: { magicalDamage: 0.8, piercingDamage: 0.2 }, mastery: { points: 100, level: 2 },
     };
     const spectralTitle = _ui.AttackDetailInfos(spectralAttack, matchingEntity, false, 0, {
       codexLayout: true, showProgression: false, showUmbraPanel: false, showActivation: false,
     }).querySelector('.attack-loot-name');
     check(spectralTitle.textContent === 'Quick Attack 2 sublime',
       'A spectral attack with both matching ratios places sublime after the title and mastery');
-    check(spectralAttack.displayName === 'Quick Attack' && spectralAttack.magicalRatio === 0.8
-      && spectralAttack.piercingRatio === 0.2 && matchingEntity.attackDetails[0].displayName === 'Quick Attack',
+    check(spectralAttack.displayName === 'Quick Attack' && spectralAttack.ratio.magicalDamage === 0.8
+      && spectralAttack.ratio.piercingDamage === 0.2 && matchingEntity.attackDetails[0].displayName === 'Quick Attack',
       'The suffix does not alter stored names or ratios');
     let stableAttackLayout;
     for (const [colors, key, label, asset, expected] of [
@@ -788,7 +788,7 @@ try {
       attackProjectileSpeed: 10, criticalChance: 6, criticalDamage: 20, bloodThirsty: 3 };
     recomputeEntityStats(groupedOwner, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
     const groupedAttack = { ...groupedOwner.attackDetails[0], combatFunction: 'Attaquant', attackRange: ['range'],
-      essenceSlots: [{ color: 'red', active: true }], physicalRatio: 1, magicalRatio: 0, piercingRatio: 0 };
+      essenceSlots: [{ color: 'red', active: true }], ratio: { physicalDamage: 1 } };
     const groupedPanel = _ui.createAttackUmbraPanel(groupedOwner, groupedAttack, { initialMode: 'stats' });
     const groupedStats = groupedPanel.querySelector('.attack-applied-stats');
     const groupedKeys = key => [...groupedStats.querySelectorAll(`[data-stat-group="${key}"] > .stat-container`)].map(row => row.dataset.stat);

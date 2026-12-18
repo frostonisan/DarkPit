@@ -49,16 +49,16 @@ try {
     };
     const owner = actor(885800), target = actor(885801);
     const inert = { ...owner.attackDetails[0], attacknature: ['inerte'], essenceSlots: [], essences: [],
-      physicalRatio: 0.3, magicalRatio: 0.5, piercingRatio: 0.2,
+      ratio: { physicalDamage: 0.3, magicalDamage: 0.5, piercingDamage: 0.2 },
       launchContextId: 'inert-test', attackRange: ['melee'], effets: [], combatFunction: 'Attaquant' };
     const preview = calc.calculateAttackDamagePreview(owner, inert);
     check(preview.totalDamage === 39, 'Inert reduces the ratio contributions by 30 percent before the single final floor: 56 x 0.7 = 39.2');
     check(Math.abs(preview.details.ratios.physicalRatio - .21) < 1e-12
       && Math.abs(preview.details.ratios.magicalRatio - .35) < 1e-12
       && Math.abs(preview.details.ratios.piercingRatio - .14) < 1e-12
-      && inert.physicalRatio === .3 && inert.magicalRatio === .5 && inert.piercingRatio === .2,
+      && inert.ratio.physicalDamage === .3 && inert.ratio.magicalDamage === .5 && inert.ratio.piercingDamage === .2,
       'Energy loss affects all effective ratios without changing the stored attack ratios');
-    const unitRatioPreview = calc.calculateAttackDamagePreview(owner, { ...inert, physicalRatio: 1, magicalRatio: 0, piercingRatio: 0 });
+    const unitRatioPreview = calc.calculateAttackDamagePreview(owner, { ...inert, ratio: { physicalDamage: 1 } });
     check(unitRatioPreview.totalDamage === 70 && unitRatioPreview.details.ratios.physicalRatio === .7
       && unitRatioPreview.details.ratios.magicalRatio === 0 && unitRatioPreview.details.ratios.piercingRatio === 0,
       'A ratio of one becomes 0.7 for an Inert attack and explicit zero ratios remain zero');
@@ -83,7 +83,7 @@ try {
     const before = target.stats.HP.current;
     applyDamage(target, 100, owner, { ...inert, forceDamageSources: { physical: 100 } }, { physical: 100 });
     check(before - target.stats.HP.current === 25, 'Actual Inert combat impact applies both resistances');
-    const fullInertHit = calc.attemptAttackerDamages(owner, { ...inert, physicalRatio: 1, magicalRatio: 0, piercingRatio: 0 });
+    const fullInertHit = calc.attemptAttackerDamages(owner, { ...inert, ratio: { physicalDamage: 1 } });
     const hpBeforeCombined = target.stats.HP.current;
     applyDamage(target, fullInertHit.totalDamage, owner,
       { ...inert, launchContextId: 'inert-combined-effects', forceDamageSources: fullInertHit.totalDamageSources }, fullInertHit.totalDamageSources);
@@ -116,19 +116,19 @@ try {
     check(inertHyper.totalDamage === 39 && createAttackStatView(owner, inert).stats.hypercognition === 0,
       'Inert attacks continue to exclude offensive Hypercognition while the entity retains its power');
     const offNature = { ...magic, attacknature: ['physicalDamage'], essenceSlots: [{ color: 'red' }], essences: ['red'],
-      physicalRatio: 0, magicalRatio: 1, piercingRatio: 0 };
+      ratio: { magicalDamage: 1 } };
     const offNatureResult = calc.calculateAttackDamagePreview(owner, offNature);
     check(offNatureResult.totalDamage === 454 && offNatureResult.sources.physical === 454
-      && offNatureResult.sources.magical === 0 && offNature.magicalRatio === 1,
+      && offNatureResult.sources.magical === 0 && offNature.ratio.magicalDamage === 1,
       'The normal magical ratio and independent flat bonus retain physical output');
-    check(calc.calculateAttackDamagePreview(owner, { ...magic, physicalRatio: 0, magicalRatio: 0, piercingRatio: 1 }).totalDamage === 514,
+    check(calc.calculateAttackDamagePreview(owner, { ...magic, ratio: { piercingDamage: 1 } }).totalDamage === 514,
       'A zero magical ratio still receives the whole flat Hyper bonus');
     const withoutHyperOwner = { ...owner, stats: { ...owner.stats, hypercognition: 0 } };
     const unchangedOwner = JSON.stringify(owner);
     for (const colors of [['red'], ['blue'], ['yellow'], ['red', 'blue'], ['red', 'yellow'], ['blue', 'yellow'], ['red', 'blue', 'yellow']]) {
       for (const ratio of [0, 0.2, 1, 1.7]) {
         const attack = { ...magic, essenceSlots: colors.map(color => ({ color })), essences: colors,
-          physicalRatio: 0, magicalRatio: ratio, piercingRatio: .5 };
+          ratio: { magicalDamage: ratio, piercingDamage: .5 } };
         const savedAttack = JSON.stringify(attack);
         const baseline = calc.calculateAttackDamagePreview(withoutHyperOwner, attack);
         const boosted = calc.calculateAttackDamagePreview(owner, attack);
@@ -159,7 +159,7 @@ try {
     check(beforeAutonomousHit - target.stats.HP.current === autonomousHit.totalDamage,
       'Real damage includes autonomous explosion exactly as displayed in the preview');
     [target.stats.physicalResistance, target.stats.magicalResistance] = previousResistances;
-    const onlyHyper = { ...magic, physicalRatio: 0, magicalRatio: 0, piercingRatio: 0 };
+    const onlyHyper = { ...magic, ratio: {} };
     check(calc.calculateAttackDamagePreview(owner, onlyHyper).totalDamage === 434,
       'Explicit zero ratios leave the flat bonus intact');
     const disabledAttack = { ...magic, essenceSlots: [{ color: 'blue', active: false }] };
@@ -321,7 +321,7 @@ try {
       'All Hypercognition totals and source amounts retain #C100AF; ratios belong to sub-helpers');
     check(helper.umbraHelperCalculations.cognitiveExplosionRatio.parts.some(part => part.stat === 'intelligence' && part.value === 6),
       'The collapsed calculation retains its own Intelligence contribution');
-    const auto = { ...magic, functionName: 'autoAttack', physicalRatio: 0, magicalRatio: 0, piercingRatio: .5,
+    const auto = { ...magic, functionName: 'autoAttack', ratio: { piercingDamage: .5 },
       attackDescription: 'Attaque de base. Inflige {$totalDamage}.' };
     const attackPreview = document.createElement('div');
     attackPreview.id = 'hyper-attack-preview'; attackPreview.className = 'section-content attaques';

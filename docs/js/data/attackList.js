@@ -88,6 +88,9 @@ export const ATTACK_ESSENCE_COLOR_ALIASES = Object.freeze({
 
 export const VALID_COMBAT_FUNCTIONS = new Set(['Attaquant', 'Support']);
 
+// Dégâts bruts = baseDamage + somme des statistiques actuelles × leurs coefficients.
+// Exemple : baseDamage: 5, ratio: { armor: 0.5 }. La nature répartit le résultat.
+// Une table explicite ne reçoit aucun complément automatique.
 export const attackDetails = [
   {
     attackId: 'a0',
@@ -97,12 +100,13 @@ export const attackDetails = [
 	attackDescription: 'L\’entité éternue. Rien d’inattendu, sinon peut-être l\’insignifiance de son action.',
 	attackRange: ['melee'],
 	attacknature: ['physicalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 2 },
     functionName: 'sneeze', // 
     tacticalConsequence: [],
     preparationTime: 2000,
     executionTime: 1000,
     recoveryTime: 1000,
-	physicalRatio: 2, // 80 % des dégâts viennent de physicalDamage
     cooldown: 1000,
 	effets:	['none'],
 	attackAsset: './media/assets/spells/sneeze',
@@ -113,6 +117,8 @@ export const attackDetails = [
     displayName: 'Auto-attaque',
 	attackTarget: ['enemy'],
 	attacknature: ['piercingDamage'],
+	baseDamage: 0,
+	ratio: { piercingDamage: 1 },
 	attackRange: ['melee'],
 	attackDescription: 'Attaque de base de toute entité capable de se défendre un minimum. Inflige {$totalDamage} à la cible.',
     functionName: 'autoAttack',
@@ -123,8 +129,6 @@ export const attackDetails = [
     cooldown: 500, 
 	effets:	['none'],
 	attackAsset: './media/assets/spells/auto-attack',
-	physicalRatio: 0, // 80 % des dégâts viennent de physicalDamage
-	magicalRatio: 0,
 	castingAsset: './media/assets/effects/castingfx-base.gif',
   },{
     attackId: 'a2',
@@ -133,6 +137,8 @@ export const attackDetails = [
 	attackTarget: ['enemy'],
 	attackRange: ['melee'],
 	attacknature: ['physicalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 1 },
 	attackDescription: 'Frappe légére, qui privilégie la rapidité aux dégats effectués à la cible.',
     functionName: 'quickAttack',
     tacticalConsequence: [],
@@ -149,6 +155,8 @@ export const attackDetails = [
 	attackTarget: ['enemy'],
 	attackRange: ['melee'],
 	attacknature: ['physicalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 1 },
 	attackDescription: 'Attaque propre aux entités grouillantes. Les données récoltées sont trop faibles pour être plus exposées. Ou peut être n\'y a t\'il pas vraiment d\'interet de le faire...',
     functionName: 'asticoterie', 
     tacticalConsequence: [],
@@ -165,7 +173,9 @@ export const attackDetails = [
 	attackTarget: ['enemy'],
 	attackRange: ['melee'],
 	attacknature: ['magicalDamage'],
-	attackDescription: 'Empoisonne la cible. Inflige [{baseDamage} + ({physicalRatio}*{physicalDamage}) + ({magicalRatio}*{magicalDamage})] puis DOT : [{effectDot}*({effectMagicalRatio}+{effectPhysicalRatio})] sur {effectDuration} secondes.{effectDot}+({effectDot}*{effectMagicalRatio}+{effectPhysicalRatio}). {totalPhysicalDamage} + {totalMagicalDamage} = {totalExecutionDamage}',
+	baseDamage: 0,
+	ratio: { magicalDamage: 1.2 },
+	attackDescription: 'Inflige {$totalDamage} à l’impact puis empoisonne la cible.',
     functionName: 'venin', 
     tacticalConsequence: [],
     preparationTime: 3000,
@@ -175,8 +185,6 @@ export const attackDetails = [
 	effets:	['poison'],
 	attackAsset: './media/assets/spells/venin',
     attackAssetHD: './media/assets/spells/venin-hd-1.jpg',
-	physicalRatio: 0, // 0 % des dégâts viennent de physicalDamage
-	magicalRatio: 1.2, // 120 % des dégâts viennent de magicalDamage
 	castingAsset: './media/assets/effects/castingfx-base.gif',
   },{
 	attackId: 'a5',
@@ -185,6 +193,8 @@ export const attackDetails = [
 	attackTarget: ['enemy'],
 	attackRange: ['range'],
 	attacknature: ['magicalDamage'],
+	baseDamage: 0,
+	ratio: { magicalDamage: 1 },
 	attackDescription: 'Incinére la cible, lui infligeant des dégats à l\'impact ainsi que brûlure. La brulure se stacke 5 fois, infligeant des dégats supplémentaires à chaque stacke, et réinitialisant sa durée.',
     functionName: 'incineration', 
     tacticalConsequence: [],
@@ -202,6 +212,8 @@ export const attackDetails = [
     displayName: 'Soin', 
 	attackTarget: ['ally'],
 	attacknature: ['magicalDamage'],
+	baseDamage: 0,
+	ratio: { magicalDamage: 1 },
 	attackRange: ['range'],
 	attackDescription: 'Restaure des HP à la cible.',
     functionName: 'soin', 
@@ -221,6 +233,8 @@ export const attackDetails = [
 	attackRange: ['range'],
 	deadTarget: ['yes'],
 	attacknature: ['magicalDamage'],
+	baseDamage: 0,
+	ratio: { magicalDamage: 1 },
 	attackDescription: 'Ressusciter une cible alliée tombée au combat.',
     functionName: 'resurrection', 
     tacticalConsequence: [],
@@ -235,6 +249,8 @@ export const attackDetails = [
 	attackId: 'a8',
     displayName: 'Lancé de jarret', 
 	attacknature: ['physicalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 1 },
 	attackTarget: ['hexa'],
 	combatFunction: 'Support',
 	attackRange: ['range'],
@@ -254,6 +270,8 @@ export const attackDetails = [
 	attackTarget: ['enemy'],
 	attackRange: ['range'],
 	attacknature: ['magicalDamage'],
+	baseDamage: 0,
+	ratio: { magicalDamage: 1 },
 	deadTarget: ['yes'],
 	attackDescription: 'Profane le cadavre d\'un ennemi et invoque une Aberration Profanée de niveau {profanationLevel} {profanationCalculation}.',
     functionName: 'profanation', 
@@ -271,6 +289,8 @@ export const attackDetails = [
     displayName: 'Dead-shot', 
 	attackTarget: ['enemy'],
 	attacknature: ['physicalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 1 },
 	attackRange: ['range'],
 	attackDescription: 'Décoche une flêche surpuissante faisant d\'énorme dégats à la cible. Attaque très longue à charger.',
     functionName: 'deadshot', 
@@ -299,8 +319,8 @@ export const attackDetails = [
     attackAsset: './media/assets/spells/morsure-goulue',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
 	attacknature: ['hybridalDamage'],
-	physicalRatio: 0.2, 
-	magicalRatio: 0.3,
+	baseDamage: 0,
+	ratio: { physicalDamage: 0.2, magicalDamage: 0.3 },
 	
 	 },{
 	attackId: 'a12',
@@ -312,6 +332,8 @@ export const attackDetails = [
     functionName: 'boulassefeu', 
     tacticalConsequence: [],
 	attacknature: ['magicalDamage'],
+	baseDamage: 0,
+	ratio: { magicalDamage: 0.5 },
     preparationTime: 2000,
     executionTime: 10000,
     recoveryTime: 3000,
@@ -319,8 +341,6 @@ export const attackDetails = [
 	effets:	['none'],
 	attackAsset: './media/assets/spells/flamme-spell',
 	castingAsset: './media/assets/effects/magic-circle.png',
-	physicalRatio: 0, 
-	magicalRatio: 0.5,
 	
 	},{
 	attackId: 'shot-p-r',
@@ -332,6 +352,8 @@ export const attackDetails = [
     functionName: 'shot-p-r', 
     tacticalConsequence: [],
 	attacknature: ['physicalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
     preparationTime: 1000,
     executionTime: 10000,
     recoveryTime: 1000,
@@ -339,8 +361,6 @@ export const attackDetails = [
 	effets:	['none'],
 	attackAsset: './media/assets/spells/tir',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
-	physicalRatio: 0.5, 
-	magicalRatio: 0.5,
 		},{
 	attackId: 'shot-p-c',
     combatFunction: 'Attaquant',
@@ -351,6 +371,8 @@ export const attackDetails = [
     functionName: 'shot-p-c', 
     tacticalConsequence: [],
 	attacknature: ['physicalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
     preparationTime: 1000,
     executionTime: 3000,
     recoveryTime: 1000,
@@ -358,8 +380,6 @@ export const attackDetails = [
 	effets:	['none'],
 	attackAsset: './media/assets/spells/tir',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
-	physicalRatio: 0.5, 
-	magicalRatio: 0.5,
 			},{
 	attackId: 'shot-m-c',
     combatFunction: 'Attaquant',
@@ -370,6 +390,8 @@ export const attackDetails = [
     functionName: 'shot-m-c', 
     tacticalConsequence: [],
 	attacknature: ['magicalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
     preparationTime: 1000,
     executionTime: 3000,
     recoveryTime: 1000,
@@ -377,8 +399,6 @@ export const attackDetails = [
 	effets:	['none'],
 	attackAsset: './media/assets/spells/tir',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
-	physicalRatio: 0.5, 
-	magicalRatio: 0.5,
 			},{
 	attackId: 'shot-m-r',
     combatFunction: 'Attaquant',
@@ -389,6 +409,8 @@ export const attackDetails = [
     functionName: 'shot-m-r', 
     tacticalConsequence: [],
 	attacknature: ['magicalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
     preparationTime: 10000,
     executionTime: 10000,
     recoveryTime: 1000,
@@ -396,8 +418,6 @@ export const attackDetails = [
 	effets:	['none'],
 	attackAsset: './media/assets/spells/tir',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
-	physicalRatio: 0.5, 
-	magicalRatio: 0.5,
 	},{
 	attackId: 'shot-h-r',
     combatFunction: 'Attaquant',
@@ -408,6 +428,8 @@ export const attackDetails = [
     functionName: 'shot-h-r', 
     tacticalConsequence: [],
 	attacknature: ['hybridalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
     preparationTime: 1000,
     executionTime: 10000,
     recoveryTime: 1000,
@@ -415,8 +437,6 @@ export const attackDetails = [
 	effets:	['none'],
 	attackAsset: './media/assets/spells/tir',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
-	physicalRatio: 0.5, 
-	magicalRatio: 0.5,
 		},{
 	attackId: 'shot-h-c',
     combatFunction: 'Attaquant',
@@ -427,6 +447,8 @@ export const attackDetails = [
     functionName: 'shot-h-c', 
     tacticalConsequence: [],
 	attacknature: ['hybridalDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
     preparationTime: 1000,
     executionTime: 3000,
     recoveryTime: 1000,
@@ -434,8 +456,6 @@ export const attackDetails = [
 	effets:	['none'],
 	attackAsset: './media/assets/spells/tir',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
-	physicalRatio: 0.5, 
-	magicalRatio: 0.5,
 	
 	},{
 	attackId: 'a14',
@@ -447,6 +467,8 @@ export const attackDetails = [
     functionName: 'shot-b-r', 
     tacticalConsequence: [],
 	attacknature: ['piercingDamage'],
+	baseDamage: 0,
+	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
     preparationTime: 10000,
     executionTime: 3000,
     recoveryTime: 1000,
@@ -454,8 +476,6 @@ export const attackDetails = [
 	effets:	['none'],
 	attackAsset: './media/assets/spells/tir',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
-	physicalRatio: 0.5, 
-	magicalRatio: 0.5,
 	
 	},  
 ];

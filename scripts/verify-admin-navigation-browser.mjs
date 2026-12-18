@@ -234,7 +234,7 @@ try {
   const physicalRatio = form.getByRole('spinbutton', { name: 'Ratio physique', exact: true });
   await physicalRatio.fill('1.75');
   await physicalRatio.press('Enter');
-  assert.equal(await page.evaluate(async () => (await import("/js/entities/runtime.js")).entites.find(e => e.id === 991901).attackDetails[0].physicalRatio), 1.75, 'Enter saves an attack ratio even between the stepper increments');
+  assert.equal(await page.evaluate(async () => (await import("/js/entities/runtime.js")).entites.find(e => e.id === 991901).attackDetails[0].ratio.physicalDamage), 1.75, 'Enter saves an attack ratio even between the stepper increments');
   await form.getByRole('button', { name: 'Entité active', exact: true }).click();
   assert.equal(await search.inputValue(), 'force', 'Stats and attacks keep separate searches');
   const strengthInput = form.locator('input.admin-stat-editor-input[data-stat-key="strength"]');

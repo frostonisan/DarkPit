@@ -6,7 +6,8 @@ import { isAdminMode } from '../storage/playerState.js';
 import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
 import { enrichEntityStats } from '../entities/model.js';
 import { ATTACK_ESSENCE_MAX_SLOTS } from '../data/attackList.js';
-import { readAttackDefinitionKey, ensureEntityAttackInstances, updateEntityAttackDefinition } from '../combat/attackResolution.js';
+import { readAttackDefinitionKey, ensureEntityAttackInstances, updateEntityAttackDefinition, getAttackStatRatios } from '../combat/attackResolution.js';
+import { attackRatioStat, attackRatioPatch } from './attackRatios.js';
 import {
   buildAttackEssenceSocketPatch,
   calculateEntityLinkedEssenceAvailability,
@@ -359,15 +360,17 @@ async function applyAttackEssenceSocketChoice({
 }
 
 function applyAdminAttackCardChange(entity, attack, field, value) {
-    if (!isAdminMode() || !requireSafeMenuAccess() || !Number.isFinite(value) || value < 0) return false;
-    if (!['essenceSlotCount', 'physicalRatio', 'magicalRatio', 'piercingRatio'].includes(field)) return false;
+    if (!isAdminMode() || !requireSafeMenuAccess() || !Number.isFinite(value)) return false;
+    const stat = attackRatioStat(field);
+    if (!stat && (!['essenceSlotCount', 'baseDamage'].includes(field) || value < 0)) return false;
     const storage = findEssenceurEntityStorage(entity);
     const owner = storage.entite;
     const current = findEssenceurAttackOnEntity(owner, readAttackDefinitionKey(attack), attack);
     if (!current) return false;
-    const previousValue = field === 'essenceSlotCount' ? current.essenceSlots?.length || 0 : Number(current[field]) || 0;
+    const previousValue = stat ? getAttackStatRatios(current)[stat] ?? 0
+        : field === 'baseDamage' ? current.baseDamage ?? 0 : current.essenceSlots?.length || 0;
     if (value === previousValue) return true;
-    let patch = { [field]: value };
+    let patch = stat ? attackRatioPatch(current, stat, value) : { [field]: value };
     if (field === 'essenceSlotCount') {
         if (!Number.isInteger(value) || value > ATTACK_ESSENCE_MAX_SLOTS) return false;
         const slots = (current.essenceSlots || []).slice(0, value);

@@ -1,4 +1,5 @@
 import { attackDetails } from '../data/attackList.js';
+import { normalizeStatKey } from '../entities/statModifiers.js';
 import {
   normArr, hasOwn, normalizeAttackEssenceColor, normalizeAttackEssenceEntries,
   getAttackEssenceColorsFromNatures, resolveAttackNaturesFromEssenceColors, getAttackNatureRules,
@@ -321,13 +322,42 @@ function readAttackPowerRatio(attack, field) {
   return value;
 }
 
+export const isAttackPowerStat = key => key === 'physicalDamage' || key === 'magicalDamage' || key === 'piercingDamage';
+
+function normalizeAttackRatios(ratio) {
+  if (!ratio || typeof ratio !== 'object' || Array.isArray(ratio)
+    || ![Object.prototype, null].includes(Object.getPrototypeOf(ratio))) throw new TypeError('Ratio invalide');
+  const result = {};
+  for (const [name, value] of Object.entries(ratio)) {
+    const key = normalizeStatKey(name);
+    if (typeof key !== 'string' || !key || key.includes('.') || key in result || !Number.isFinite(value)) {
+      throw new TypeError(`Ratio invalide pour ${name}`);
+    }
+    result[key] = value;
+  }
+  return result;
+}
+
+// A declared map is complete, including an empty map. Only generated attacks
+// without a map can request a partial distribution of the three native powers.
+export function getAttackStatRatios(attack = {}) {
+  return attack.ratio ?? {
+    physicalDamage: readAttackPowerRatio(attack, 'physicalRatio') ?? 0,
+    magicalDamage: readAttackPowerRatio(attack, 'magicalRatio') ?? 0,
+    piercingDamage: readAttackPowerRatio(attack, 'piercingRatio') ?? 0,
+  };
+}
+
 export function getAttackPowerRatios(attack = {}) {
-  return Object.fromEntries(Object.entries(ATTACK_POWER_RATIO_FIELDS)
-    .map(([source, field]) => [source, readAttackPowerRatio(attack, field) ?? 0]));
+  const { physicalDamage = 0, magicalDamage = 0, piercingDamage = 0 } = getAttackStatRatios(attack);
+  return { physical: physicalDamage, magical: magicalDamage, piercing: piercingDamage };
 }
 
 export function isAttackSublime(attack = {}) {
   const { colors } = getAttackNatureRules(attack);
+  for (const key in attack.ratio) {
+    if (!isAttackPowerStat(key) && attack.ratio[key] !== 0) return false;
+  }
   const ratios = getAttackPowerRatios(attack);
   return colors.length > 0 && [
     ['physical', 'red'], ['magical', 'blue'], ['piercing', 'yellow'],
@@ -335,8 +365,19 @@ export function isAttackSublime(attack = {}) {
 }
 
 export function initializeAttackPowerRatios(attack, { random = Math.random } = {}) {
+  if (Object.hasOwn(attack, 'baseDamage') && (!Number.isFinite(attack.baseDamage) || attack.baseDamage < 0)) {
+    throw new TypeError('Dégâts de base invalides');
+  }
+  if (Object.hasOwn(attack, 'ratio')) {
+    attack.ratio = normalizeAttackRatios(attack.ratio);
+    return attack;
+  }
   const fields = Object.values(ATTACK_POWER_RATIO_FIELDS);
   const declared = fields.map(field => readAttackPowerRatio(attack, field));
+  if (attack.baseDamage > 0 && declared.every(value => value === undefined)) {
+    attack.ratio = {};
+    return attack;
+  }
   if (normArr(attack.attacknature).includes('inerte') && declared.every(value => value === undefined)) {
     throw new TypeError(`Ratios explicites requis pour l'attaque Inerte ${readAttackDefinitionKey(attack) || ''}`);
   }
@@ -739,6 +780,7 @@ function normalizeAttackPatch(patch = {}) {
   if (!patch || typeof patch !== "object") return {};
 
   const clone = cloneAttackPlainData(patch) || {};
+  if (Object.hasOwn(patch, 'ratio')) clone.ratio = normalizeAttackRatios(patch.ratio);
   ATTACK_RUNTIME_STATE_KEYS.forEach(key => {
     delete clone[key];
   });
@@ -887,7 +929,7 @@ export function normalizeAttackDefinitionForEntity(value, catalog = [], options 
   if (!sourceAttack.effets.length) sourceAttack.effets = ["none"];
 
   assertAttackCombatDefinition(sourceAttack);
-  if (!options.readOnly && !sourceAttack.entityAttackId && !sourceAttack.attacknature.length && !attackPatchHasEssenceFields(sourceAttack)) {
+  if (!options.readOnly && !sourceAttack.ratio && !sourceAttack.entityAttackId && !sourceAttack.attacknature.length && !attackPatchHasEssenceFields(sourceAttack)) {
     const colors = Object.entries(ATTACK_POWER_RATIO_FIELDS).map(([power, field]) =>
       Number(sourceAttack[field]) > 0 ? { physical: 'red', magical: 'blue', piercing: 'yellow' }[power] : null).filter(Boolean);
     if (colors.length) sourceAttack.attacknature = resolveAttackNaturesFromEssenceColors(colors);
