@@ -190,9 +190,9 @@ function paintFlight(c, id, tone, frame) {
     c.fill();
   }
   function streak(len, w, op, off = () => 0, start = 0, col = ink) {
-    silk(len, w * 4.6, col, op * .115, off, start);
-    silk(len, w * 2.35, col, op * .24, off, start);
-    silk(len, w, col, op * .88, off, start);
+    silk(len, w * 4.8, col, op * .145, off, start);
+    silk(len, w * 2.5, col, op * .28, off, start);
+    silk(len, w, col, op * .92, off, start);
   }
   function sliver(x, y, len, h, col) {
     poly([[x + len * .28, y], [x, y - h * .5], [x - len, y], [x, y + h * .5]], col);
@@ -221,10 +221,10 @@ function paintFlight(c, id, tone, frame) {
   }
   const beat = 1 + .046 * sin(a);
   function light(size, weight = 1) {
-    haze(-5, 0, 29 * size, 12 * size, glow, .34 * weight);
-    haze(-1.3, 0, 12.4 * size, 8.9 * size, ink, .6 * weight);
-    haze(0, 0, 7.8 * size, 5.6 * size, glint, .89 * weight);
-    haze(0, 0, 4.7 * size, 3.3 * size, white, .84 * weight);
+    haze(-5, 0, 29 * size, 12 * size, glow, .37 * weight);
+    haze(-.9, 0, 12.6 * size, 10.4 * size, glow, .76 * weight);
+    haze(0, 0, 7.8 * size, 5.9 * size, glint, .94 * weight);
+    haze(0, 0, 5.1 * size, 4.7 * size, white, .98 * weight);
   }
   function seed(len, h, col = white) {
     c.beginPath();
