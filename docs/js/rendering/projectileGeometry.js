@@ -2,6 +2,7 @@
 // RAFs share their native timestamp; a movement notification shares one native
 // performance timestamp among its followers. Never use rounded gameplay time.
 let frameStamp = null, rectangles = new Map(), observer = null;
+let launchesInFrame = 0;
 const overlays = new Map();
 // Observe the positioning tree, not the document's animated HUD/effects.
 // Unknown targets (editor/standalone previews) retain conservative observation.
@@ -206,6 +207,30 @@ function readTarget(node) {
   return cached.rect;
 }
 
+// On a burst of launches, take one layout sample for the other shooters and
+// occupied cells before more overlays are inserted in the same frame.
+// Use the same observed anchors as normal flight reads. A move, a resize or
+// a replacement still invalidates them. The next flight frame drops unused
+// anchors, and the last flight releases all observations.
+export function readProjectileOriginRect(node) {
+  if (!observer || broadObservation || !node.isConnected || !isBoardAnchor(node)
+      || ++launchesInFrame === 1) {
+    return node.getBoundingClientRect();
+  }
+  consume(observer.takeRecords());
+  if (observationDirty) reconnectObservation();
+  animationReads = new WeakMap();
+  const rect = readTarget(node);
+  if (launchesInFrame === 2) {
+    for (const actor of node.closest('#hexGrid').querySelectorAll('.entite-box .entitesContainer')) {
+      if (actor !== node) readTarget(actor);
+      const cell = actor.closest('.hex');
+      if (cell) readTarget(cell);
+    }
+  }
+  return rect;
+}
+
 function animationChanged(event) {
   for (const target of anchors.keys()) if (event.target.contains?.(target)) {
     invalidateProjectileGeometry();
@@ -295,6 +320,7 @@ export function trackProjectileGeometry(overlay, readTarget = null) {
 }
 
 function stopObserving() {
+  launchesInFrame = 0;
   observer?.disconnect(); observer = null;
   broadObservation = false;
   invalidateProjectileGeometry();
@@ -335,6 +361,7 @@ export function readProjectileTargetRect(node, stamp) {
     return readTarget(node);
   }
   if (frameStamp !== stamp) {
+    launchesInFrame = 0;
     frameStamp = stamp;
     rectangles = new Map();
     animationReads = new WeakMap();

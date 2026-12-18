@@ -5,7 +5,7 @@ import { createProjectileTrail, createNatureTrail, showNatureImpact, removeProje
 import { flushCombatDisplay } from "./displayBatch.js";
 import { spriteFacesLeft } from './entityFacing.js';
 import {
-  setProjectileTransform, setDecorativeStyle, readProjectileTargetRect, trackProjectileGeometry,
+  setProjectileTransform, setDecorativeStyle, readProjectileTargetRect, readProjectileOriginRect, trackProjectileGeometry,
   invalidateProjectileGeometry, notifyTargetGeometryChanged, clearProjectileGeometry,
 } from './projectileGeometry.js';
 import {
@@ -2502,7 +2502,7 @@ function orientProjectileHead(x, y) {
     setDecorativeStyle(projectileChild, 'transform', `matrix(${x}, ${y}, ${-y}, ${x}, 0, 0)`);
 }
 
-    const startRect = screenEffectRect(source.getBoundingClientRect());
+    const startRect = screenEffectRect(readProjectileOriginRect(source));
 
     const posXStart = startRect.left + startRect.width / 2;
     const posYStart = startRect.top + startRect.height / 2;

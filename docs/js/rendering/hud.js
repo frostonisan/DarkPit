@@ -711,8 +711,10 @@ export function listingFocusInvocateur(attackerId, attackerSide, availableHexes)
 }
 
 // Rafraichir les badges ouverts lorsque le profil de combat change.
-subscribeAttackSelection(entity => {
-    if (!entity || typeof document === 'undefined') return;
+subscribeAttackSelection((entity, reason) => {
+    // The rank, domains and badges describe the owned kit. Starting its
+    // cooldown only changes runtime timers, never the attack definitions.
+    if (reason === 'cooldown-start' || !entity || typeof document === 'undefined') return;
     for (const element of document.querySelectorAll('[data-combat-profile-entity]')) {
         if (element.dataset.combatProfileEntity !== String(entity.id)) continue;
         applyCombatProfileView(element, entity, {

@@ -86,6 +86,39 @@ try {
     assert.equal(sample.reads, total * (variant === 'before' ? 8 : 1), 'HUD updates do not reread unchanged board anchors');
     const behavior = await page.evaluate(async ({ optimized }) => {
       const check = (value, why) => { if (!value) throw Error(why); };
+      if (optimized) {
+        geometry.invalidateProjectileGeometry();
+        const origin = geometry.readProjectileOriginRect;
+        const previous = reads;
+        origin(targets[0]);
+        check(reads === previous + 1, 'An isolated origin does not measure the whole board');
+        origin(targets[1]);
+        const measured = reads;
+        for (let i = 2; i < targets.length; i++) {
+          overlays[i].style.transform = `translateX(${i}px)`;
+          const launch = origin(targets[i]);
+          check(launch.left === natives[i]().left, 'Each shot keeps its own launch position');
+        }
+        check(reads === measured, 'No forced origin reads between successive overlay insertions');
+        const shooter = targets[2], box = shooter.closest('.entite-box');
+        const first = origin(shooter);
+        box.style.transform = 'translateX(19px)';
+        const moved = origin(shooter);
+        check(moved.left === natives[2]().left && moved.left !== first.left, 'An intervening move invalidates a prefetched origin');
+        const old = origin(targets[3]);
+        window.dispatchEvent(new Event('resize'));
+        check(origin(targets[3]) !== old, 'Resizing discards the volley sample');
+        const motion = box.animate([{ transform: 'translateX(0px)' }, { transform: 'translateX(40px)' }], 1000);
+        motion.pause();
+        box.removeAttribute('style');
+        motion.currentTime = 100;
+        const animated = origin(shooter);
+        motion.currentTime = 600;
+        const advanced = origin(shooter);
+        check(advanced.left === natives[2]().left && advanced.left !== animated.left, 'Moving origins stay live');
+        motion.cancel();
+        geometry.invalidateProjectileGeometry();
+      }
       let stamp = 100;
       const read = () => geometry.readProjectileTargetRect(targets[0], ++stamp);
       const exact = why => {
@@ -142,6 +175,11 @@ try {
       document.head.append(style); exact('Changed stylesheet'); style.remove();
       targets[0].remove(); check(read().width === 0, 'Detached target');
       for (const release of releases) release(); geometry.clearProjectileGeometry();
+      if (optimized) {
+        const prior = reads;
+        geometry.readProjectileOriginRect(targets[1]);
+        check(reads === prior + 1, 'No stale origin survives the last flight');
+      }
       return { movement: true, hud: true, replacement: true, resize: true, scroll: true, stylesheet: true, detached: true };
     }, { optimized: variant === 'after' });
     assert.deepEqual(errors, []);

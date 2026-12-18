@@ -77,6 +77,17 @@ try {
       applyCombatProfileView(node, actor, { text: node.matches('.entity-class, .entite-role-type'), helper: node.matches('.entity-class, .entite-role-type') });
     }
     const label = panel.querySelector('.entite-role-type');
+    const query = document.querySelectorAll;
+    let profileScans = 0;
+    const initialBadge = panel.innerHTML;
+    document.querySelectorAll = function (selector) {
+      if (selector === '[data-combat-profile-entity]') profileScans++;
+      return query.call(this, selector);
+    };
+    try {
+      resolution.startAttackCooldown(actor, readKit(actor)[0], 0);
+    } finally { delete document.querySelectorAll; }
+    check(profileScans === 0 && panel.innerHTML === initialBadge, 'Starting a cooldown leaves the kit badges in place without a document scan');
     check(!label.textContent.includes('mage') && label.dataset.helperText.includes('Rôle sur le champ de bataille'), 'Out-of-battle designation excludes tactical role and supplies rich helper');
     check(panel.querySelectorAll('.entity-domain-picto').length === 3, 'All three domains have their own badge pictogram');
     const ownedSnapshot = JSON.stringify(actor.attackDetails);
