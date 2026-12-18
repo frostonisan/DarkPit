@@ -1,7 +1,7 @@
 // This entry point runs in the disposable practice frame only. Establish a private
 // storage session before importing any module that can write during initialization.
 import { beginAdminSession } from '../storage/sessionStorage.js';
-import { createFormation, dummyLimit, trainingSlot } from '../board/composition.js';
+import { dummyLimit, trainingSlot } from '../board/composition.js';
 import { formatStatNumber } from '../data/helpers.js';
 import { setDisplayText } from '../rendering/displayBatch.js';
 import { getBoardGeometry } from '../rendering/boardAdapter.js';
@@ -171,29 +171,7 @@ function framePractice(viewport) {
     document.dispatchEvent(new Event('projectileTargetsMoved'));
 }
 
-// Only the disposable practice frame owns these units. The player's party and
-// unsaved placements stay in the parent, including when it has no ranged unit.
-async function projectileSquad(catalog, model) {
-    const [{ ATTACK_ESSENCE_COLORS, attackDetails }, { updateEntityAttackDefinition }, { formationArmy }] =
-        await Promise.all([import('../data/attackList.js'), import('../combat/attackResolution.js'),
-            import('../entities/armies.js')]);
-    const template = catalog.entitesNest.find(unit => unit.serial === 8);
-    const combinations = Object.values(ATTACK_ESSENCE_COLORS).reduce(
-        (sets, color) => sets.concat(sets.map(set => [...set, color])), [[]]);
-    const shooters = combinations.map((essences, index) => {
-        const unit = model.enrichEntityStats({
-            ...structuredClone(template), id: 'training-shooter-' + index, side: 'A', level: 5,
-            statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {}
-        });
-        const essenceSlots = (essences.length ? essences : [null]).map(color => ({ kind: 'open', color }));
-        updateEntityAttackDefinition(unit, unit.attackDetails[0], { essences, essenceSlots }, attackDetails);
-        return unit;
-    });
-    const draft = createFormation(null, shooters);
-    return { army: formationArmy(shooters, draft), draft };
-}
-
-async function startPractice({ army, draft, targets, showProjectiles }) {
+async function startPractice({ army, draft, targets }) {
     if (!targets.length || targets.length > dummyLimit || new Set(targets).size !== targets.length
         || !targets.every(trainingSlot)) throw new Error('Placement des mannequins invalide');
     beginAdminSession();
@@ -205,7 +183,6 @@ async function startPractice({ army, draft, targets, showProjectiles }) {
             import('../rendering/hud.js'), import('./display.js'), import('./viewport.js'), import('../biome/level.js'),
             import('../data/loaderList.js')
         ]);
-    if (showProjectiles) ({ army, draft } = await projectileSquad(catalog, model));
     if (!window.frameElement) return;
     window.levelRunning = 'composition';
     window.currentStageId = 'composition';

@@ -21,21 +21,36 @@ const browser = await chromium.launch({ channel: process.env.VERIFY_BROWSER || '
 
 const url = `http://127.0.0.1:${server.address().port}/index.html`;
 const errors = [];
-async function setup(page, allyCount = 6) {
+async function setup(page, { allyCount = 6, allShots = false } = {}) {
   page.on('pageerror', error => { console.log(error); errors.push(error.message); });
   page.on('console', message => {
     if (message.type() === 'error') console.log(message.text());
   });
   page.setDefaultTimeout(7500);
   await page.goto(url);
-  await page.evaluate(async count => {
+  await page.evaluate(async ({ count, allShots }) => {
     const S = await import('/js/storage/gameStorage.js');
     const E = await import('/js/entities/runtime.js');
     const UI = await import('/js/ui/application.js');
     const { entitesNest } = await import('/js/data/entityNest.js');
     window.levelRunning = 'worldmap';
     const serials = [11, 9, 10, 12, 4, 8];
-    const army = Array.from({ length: count }, (_, i) => {
+    // Exercise every nature through the same training button as a regular army.
+    async function shooters() {
+      const { ATTACK_ESSENCE_COLORS, attackDetails } = await import('/js/data/attackList.js');
+      const { updateEntityAttackDefinition } = await import('/js/combat/attackResolution.js');
+      const template = entitesNest.find(unit => unit.serial === 8);
+      const combinations = Object.values(ATTACK_ESSENCE_COLORS).reduce(
+        (sets, color) => sets.concat(sets.map(set => [...set, color])), [[]]);
+      return combinations.map((essences, index) => {
+        const unit = E.enrichEntityStats({ ...structuredClone(template), id: 'training-shooter-' + index,
+          side: 'A', level: 5, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {} });
+        const essenceSlots = (essences.length ? essences : [null]).map(color => ({ kind: 'open', color }));
+        updateEntityAttackDefinition(unit, unit.attackDetails[0], { essences, essenceSlots }, attackDetails);
+        return unit;
+      });
+    }
+    const army = allShots ? await shooters() : Array.from({ length: count }, (_, i) => {
       const serial = serials[i] ?? 9;
       const template = entitesNest.find(unit => unit.serial === serial);
       return E.enrichEntityStats({ ...structuredClone(template), id: 501 + i, side: 'A', level: i + 1,
@@ -49,7 +64,7 @@ async function setup(page, allyCount = 6) {
     UI.GameUi();
     document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove());
     document.getElementById('game-windows').style.opacity = '1';
-  }, allyCount);
+  }, { count: allyCount, allShots });
   await page.locator('.composition-icon').click();
 }
 
@@ -177,6 +192,85 @@ async function checkPracticeDecor(page, count, size) {
   assert.deepEqual(board, { count, instant:true, sizes: Array(4).fill(size), layout:true, cells:78, sprites:count, visible:true });
   return { zoom, dummyHeight, closerBy };
 }
+
+async function checkProjectileSheets() {
+  const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
+  await setup(page, { allShots: true });
+  const menu = page.locator('#composition-menu');
+  const play = menu.locator('.composition-play');
+  const clear = menu.locator('.composition-clear');
+  const notice = menu.locator('footer [role=status]');
+  // Hold back one sheet while the units and other seven textures load.
+  const slowSheet = '**/projectiles/nature-red.webp';
+  const gate = Promise.withResolvers();
+  await page.route(slowSheet, async route => {
+    await gate.promise;
+    await route.continue();
+  }, { times: 1 });
+  const requested = page.waitForRequest(slowSheet);
+  await play.click();
+  await requested;
+  const demonstration = page.frames().find(frame => frame.url() === 'about:srcdoc');
+  try {
+    await demonstration.waitForFunction(() =>
+      performance.getEntriesByType('resource').filter(entry => entry.name.includes('/projectiles/nature-')).length === 7
+      && document.querySelectorAll('.sprite-canvas').length >= 9);
+    assert.equal(await menu.locator('iframe.ready').count(), 0);
+    assert.match(await notice.textContent(), /Préparation du combat/);
+    assert.equal(await demonstration.locator('.projectile-parent').count(), 0);
+  } finally { gate.resolve(); }
+  await menu.locator('iframe.ready').waitFor();
+  await checkCampImages(demonstration);
+  assert.equal(await demonstration.evaluate(() =>
+    performance.getEntriesByType('resource').filter(entry => entry.name.includes('/projectiles/nature-')).length), 8);
+  assert.equal(await notice.locator('small').textContent(), '');
+  await demonstration.waitForFunction(() => {
+    const sheets = new Set();
+    for (const shot of document.querySelectorAll('.projectile-parent .nature-flight')) {
+      const { x, y, width, height } = shot.getBoundingClientRect();
+      const style = getComputedStyle(shot);
+      if (x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= innerWidth && y + height <= innerHeight
+        && style.visibility === 'visible' && style.backgroundImage.includes('blob:')) sheets.add(style.backgroundImage);
+    }
+    return sheets.size === 8;
+  }, null, { timeout: 15000 });
+  assert.equal(await demonstration.locator('.training-dummy.sprite-canvas').count(), 1);
+  assert.equal(await demonstration.locator('.SideA [id^="sbire_training-shooter-"]').count(), 8);
+  assert.ok(await clear.isDisabled());
+  await page.screenshot({path:resolve(output, 'huit-projectiles.png')});
+  await play.click();
+  assert.equal(await menu.locator('iframe').count(), 0);
+  assert.ok(await clear.isEnabled());
+  await page.close();
+}
+
+async function checkMissingProjectileSheets() {
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await setup(mobile, { allShots: true });
+  let unavailable = 0;
+  await mobile.route('**/projectiles/nature-*.webp', route => {
+    unavailable++;
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await mobile.locator('.composition-play').tap();
+  await mobile.locator('#composition-menu iframe.ready').waitFor();
+  assert.match(await mobile.locator('#composition-menu footer [role=status]').textContent(),
+    /8 images indisponibles · Tirs simplifiés/);
+  const offline = mobile.frames().find(frame => frame.url() === 'about:srcdoc');
+  await offline.waitForFunction(() => ['.projectile-speed-trail', '.projectile-magic-trail'].every(selector =>
+    [...document.querySelectorAll(selector)].some(trail => {
+      const style = getComputedStyle(trail);
+      return style.backgroundImage !== 'none' && Number(style.opacity) > 0 && trail.getBoundingClientRect().width > 0;
+    })), null, { timeout: 15000 });
+  assert.equal(await offline.locator('.nature-flight').count(), 0);
+  assert.ok(await offline.locator('.projectile-parent > .projectile').evaluateAll(heads =>
+    heads.length > 0 && heads.every(head => getComputedStyle(head).backgroundImage.startsWith('url("data:image/png'))),
+  'Every missing sheet has a visible cached core, including physical shots');
+  assert.equal(unavailable, 8, 'One request per sheet even when the images fail');
+  await mobile.locator('.composition-play').tap();
+  await mobile.close();
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
   await setup(page);
@@ -188,6 +282,8 @@ try {
       [...root.querySelectorAll('aside, main, .composition-settings')].every(node => node.getBoundingClientRect().top >= header.bottom - 1);
   }));
   assert.equal(await menu.locator('.composition-terrain').count(), 0);
+  assert.deepEqual(await menu.locator('.composition-actions button').allTextContents(),
+    ['Vider l’armée', 'Enregistrer', 'Tester la formation']);
   const cell = key => page.locator(`[data-cell="${key}"]`);
   const unit = id => page.locator(`.composition-army [data-unit="${id}"]`);
   const choice = role => page.locator(`.composition-choices [data-role="${role}"]`);
@@ -399,51 +495,9 @@ try {
   assert.equal(await enemy('K3').getAttribute('draggable'), 'true');
   await enemy('K3').hover();
   await page.screenshot({path:resolve(output, 'armee.png')});
-  const projectiles = page.getByRole('button', { name: 'Voir les 8 projectiles' });
-  // Hold back one sheet while the units and other seven textures load.
-  const slowSheet = '**/projectiles/nature-red.webp';
-  const gate = Promise.withResolvers();
-  await page.route(slowSheet, async route => {
-    await gate.promise;
-    await route.continue();
-  }, { times: 1 });
-  const requested = page.waitForRequest(slowSheet);
-  await projectiles.click();
-  await requested;
-  const demonstration = page.frames().find(frame => frame.url() === 'about:srcdoc');
-  try {
-    await demonstration.waitForFunction(() =>
-      performance.getEntriesByType('resource').filter(entry => entry.name.includes('/projectiles/nature-')).length === 7
-      && document.querySelectorAll('.sprite-canvas').length >= 9);
-    assert.equal(await menu.locator('iframe.ready').count(), 0);
-    assert.match(await notice.textContent(), /Chargement des 8 projectiles/);
-    assert.equal(await demonstration.locator('.projectile-parent').count(), 0);
-  } finally { gate.resolve(); }
-  await menu.locator('iframe.ready').waitFor();
-  await checkCampImages(demonstration);
-  assert.equal(await demonstration.evaluate(() =>
-    performance.getEntriesByType('resource').filter(entry => entry.name.includes('/projectiles/nature-')).length), 8);
-  assert.equal(await notice.locator('small').textContent(), '');
-  await demonstration.waitForFunction(() => {
-    const sheets = new Set();
-    for (const shot of document.querySelectorAll('.projectile-parent .nature-flight')) {
-      const { x, y, width, height } = shot.getBoundingClientRect();
-      const style = getComputedStyle(shot);
-      if (x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= innerWidth && y + height <= innerHeight
-        && style.visibility === 'visible' && style.backgroundImage.includes('blob:')) sheets.add(style.backgroundImage);
-    }
-    return sheets.size === 8;
-  }, null, { timeout: 15000 });
-  assert.equal(await demonstration.locator('.training-dummy.sprite-canvas').count(), 1);
-  assert.equal(await demonstration.locator('.SideA [id^="sbire_training-shooter-"]').count(), 8);
-  assert.ok(await projectiles.isDisabled());
-  await page.screenshot({path:resolve(output, 'huit-projectiles.png')});
-  await play.click();
-  assert.equal(await menu.locator('iframe').count(), 0);
-  assert.ok(await projectiles.isEnabled());
   assert.equal(await dummies.count(), 6);
   assert.equal(await cell('0:9').getAttribute('data-unit'), '501');
-  assert.equal(await snapshot() === saved, true, 'The eight temporary shooters never enter the saved army');
+  assert.equal(await snapshot(), saved, 'Unsaved positions stay local to the formation');
   await play.click();
   await page.waitForFunction(() => {
     const bar = document.querySelector('#composition-menu [role=status]');
@@ -736,7 +790,7 @@ try {
   const heights = new Map();
   for (const [allies, before, after] of [[9, 'small', 'medium'], [24, 'medium', 'large']]) {
     const sizes = await browser.newPage({ viewport: { width: 1536, height: 676 } });
-    await setup(sizes, allies);
+    await setup(sizes, { allyCount: allies });
     for (const [index, size] of [before, after].entries()) {
       if (index) await sizes.locator('[data-enemy="M6"]').click();
       assert.doesNotMatch(await sizes.locator('#composition-menu').innerText(), /Petit terrain|Terrain moyen|Grand terrain/);
@@ -808,27 +862,6 @@ try {
   assert.deepEqual(await mobile.locator('.composition-choices button span').allTextContents(), ['3', '3', '3']);
   await mobile.locator('.composition-choices [data-role="mage"]').tap();
   assert.equal(await mobile.locator('[data-count="mage"] b').textContent(), '2 / 3');
-  let unavailable = 0;
-  await mobile.route('**/projectiles/nature-*.webp', route => {
-    unavailable++;
-    return route.fulfill({ status: 404, body: '' });
-  });
-  await mobile.locator('.composition-projectiles').tap();
-  await mobile.locator('#composition-menu iframe.ready').waitFor();
-  const offline = mobile.frames().find(frame => frame.url() === 'about:srcdoc');
-  await offline.waitForFunction(() => ['.projectile-speed-trail', '.projectile-magic-trail'].every(selector =>
-    [...document.querySelectorAll(selector)].some(trail => {
-      const style = getComputedStyle(trail);
-      return style.backgroundImage !== 'none' && Number(style.opacity) > 0 && trail.getBoundingClientRect().width > 0;
-    })), null, { timeout: 15000 });
-  assert.equal(await offline.locator('.nature-flight').count(), 0);
-  assert.match(await mobile.locator('#composition-menu footer [role=status]').textContent(),
-    /8 images indisponibles · Tirs simplifiés/);
-  assert.ok(await offline.locator('.projectile-parent > .projectile').evaluateAll(heads =>
-    heads.length > 0 && heads.every(head => getComputedStyle(head).backgroundImage.startsWith('url("data:image/png'))),
-  'Every missing sheet has a visible cached core, including physical shots');
-  assert.equal(unavailable, 8, 'One request per sheet even when the images fail');
-  await mobile.locator('.composition-play').tap();
   assert.equal(await mobile.locator('.composition-hex.dummy').getAttribute('data-enemy'), 'L3');
   const finger = await mobile.context().newCDPSession(mobile);
   const start = await mobile.locator('.composition-army [data-unit="501"] .codex-entity-sprite-container').boundingBox();
@@ -854,6 +887,8 @@ try {
   assert.ok(await mobile.locator('#game-version').isVisible());
   assert.ok((await mobile.locator('#game-version').innerText()).includes(version));
   await checkAdminCamp();
+  await checkProjectileSheets();
+  await checkMissingProjectileSheets();
   assert.deepEqual(errors, []);
   console.log('PASS Composition, isolated combat, formation deployment and portrait touch drag');
 } finally {

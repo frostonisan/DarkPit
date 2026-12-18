@@ -162,14 +162,12 @@ function openComposition(menu) {
             <div class="composition-actions">
                 <button class="composition-clear">Vider l’armée</button>
                 <button class="composition-save">Enregistrer</button>
-                <button class="composition-projectiles" title="Essai avec huit tireurs temporaires à Homecamp">Voir les 8 projectiles</button>
                 <button class="composition-play">Tester la formation</button>
             </div>
         </section>`;
     const get = selector => root.querySelector(selector);
     const list = get('.composition-army'), grid = get('.composition-grid'), choices = get('.composition-choices');
     const play = get('.composition-play'), save = get('.composition-save'), clear = get('.composition-clear');
-    const projectiles = get('.composition-projectiles');
     const sidebar = get('aside'), empty = list.querySelector('p');
     const filters = get('.composition-filters');
     const footer = get('footer'), icon = footer.querySelector('img');
@@ -592,46 +590,40 @@ function openComposition(menu) {
     function finishTrial(message) {
         stopPractice(root);
         root.classList.remove('testing');
-        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = projectiles.disabled = false;
+        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = false;
         setDOMText(play, 'Tester la formation');
         syncTargets();
         status(message);
     }
-    function startTrial(showProjectiles) {
+    play.onclick = () => {
         if (root.querySelector('iframe')) return finishTrial('Essai terminé. Placement rétabli.');
         dismissPicker();
         selected = null;
         refresh();
-        const trial = showProjectiles
-            ? { showProjectiles, targets: [dummyCell.row + ':' + dummyCell.col] }
-            : { army: formationArmy(army, { ...draft, automatic: false }), draft,
-                targets: [...dummyCells].sort((a, b) => coordinate(a).localeCompare(coordinate(b))) };
-        if (!showProjectiles && !trial.army.length) return;
-        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = projectiles.disabled = true;
+        const deployed = formationArmy(army, { ...draft, automatic: false });
+        if (!deployed.length) return;
+        const targets = [...dummyCells].sort((a, b) => coordinate(a).localeCompare(coordinate(b)));
+        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = true;
         root.classList.add('testing');
-        status(showProjectiles ? 'Chargement des 8 projectiles…' : 'Préparation du combat…');
+        status('Préparation du combat…');
         play.disabled = false;
         setDOMText(play, 'Arrêter le combat');
-        const { targets } = trial;
-        const frame = practiceFrame(trial,
+        const frame = practiceFrame({ army: deployed, draft, targets },
             missing => {
-                const title = showProjectiles ? 'Les 8 natures · Tireurs d’essai'
-                    : targets.length === 1 ? 'Entraînement · Mannequin invincible'
+                const title = targets.length === 1 ? 'Entraînement · Mannequin invincible'
                     : 'Entraînement · ' + targets.length + ' mannequins invincibles';
                 const warning = missing === 1 ? '1 image indisponible · Tir simplifié'
                     : missing ? missing + ' images indisponibles · Tirs simplifiés' : '';
                 status(title, '', '', warning);
             },
             () => finishTrial('Impossible de lancer l’entraînement.'));
-        if (!showProjectiles) frame.addEventListener('practiceDamage', ({ detail }) => {
+        frame.addEventListener('practiceDamage', ({ detail }) => {
             const summary = targets.length > 1 ? targets.map((cell, index) =>
                 coordinate(cell) + ' · ' + detail.received[index]).join('     |     ') : '';
             status('Dégâts infligés · ' + detail.damage, '', '', summary);
         });
         get('main').append(frame);
-    }
-    play.onclick = () => startTrial(false);
-    projectiles.onclick = () => startTrial(true);
+    };
     // Garder les six boutons d'origine dans le dialogue et son parcours clavier.
     // Le raccourci Formation ferme le dialogue, les autres poursuivent leur action.
     root.addEventListener('click', event => {

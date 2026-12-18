@@ -3014,6 +3014,8 @@ position: fixed;
    exprimées dans le repère logique du jeu, y compris après rotation. */
 :root {
   --player-menu-height: 58px;
+  --player-window-margin: 35px;
+  --player-roster-width: 16%;
 }
 @media (pointer: coarse) {
   :root { --player-menu-height: 66px; }
@@ -3161,6 +3163,12 @@ position: fixed;
 #game-shell:has(
   > :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons,
   > :where(#composition-menu) > :where(.player-bar) > .menu-player-icons
+) > .master-menu > .settings-menu {
+  top: calc((100% - var(--player-menu-height)) / 2);
+}
+#game-shell:has(
+  > :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons,
+  > :where(#composition-menu) > :where(.player-bar) > .menu-player-icons
 ):not(:has(> :where(#game-windows) > :where(#game-container) > .entitylootContainer)) > #game-version {
   bottom: calc(var(--player-menu-height) + 6px); left: 24px; font-size: 10px; opacity: .8;
 }
@@ -3188,13 +3196,13 @@ position: fixed;
     filter: drop-shadow(0px 0px 3px rgba(255, 255, 255, 0.4)); /* Ombre blanche légère */
 }
 
-.menu-map-container{display: flex;
-  justify-content: flex-end;
+.menu-map-container {
+  display: flex;
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  bottom: var(--player-menu-height);z-index: 9999;justify-content: center;}
+  inset: 0 0 var(--player-menu-height);
+  z-index: 9999;
+  justify-content: center;
+}
 
 .inventory-interface, .army-codex-list, .shop-interface, .essenceur-interface{position: relative;
   background-color: rgba(0, 0, 0, 0.78);
@@ -3202,20 +3210,22 @@ position: fixed;
   border: 1px solid var(--codex-gold, #c9ab7a); justify-content: center;
    margin-left: auto;}
 
-.inventory-interface, .shop-interface, .essenceur-interface{
- height: 70%;
+.inventory-interface, .shop-interface, .essenceur-interface {
   width: 60%;
   padding: 2%;
-  margin-left: 25px;
-   margin-right: 25px;
-  margin-top: auto;
-  margin-bottom: auto;overflow: hidden;
+  margin: var(--player-window-margin) auto;
+  overflow: hidden;
 }
 
 .army-codex-list{
- width: 16%;overflow-y: scroll;
+ width: var(--player-roster-width);overflow-y: scroll;
   overflow-x: hidden;
  }
+
+/* La fenêtre se centre dans la largeur laissée libre par la liste à droite. */
+.menu-map-container > :is(.inventory-interface, .shop-interface, .essenceur-interface) + .army-codex-list {
+  margin-left: 0;
+}
 
 .menu-map-container.one-menus .codex-entity-scan{width: 98%;}
 
@@ -4902,9 +4912,13 @@ content: " New !";
     width: 50%;
     height: auto;
     left: 50%;
-    top: calc(10% - 1px);
-    bottom: var(--player-menu-height);
+    top: var(--player-window-margin);
+    bottom: calc(var(--player-menu-height) + var(--player-window-margin));
     transform: translateX(-50%);
+}
+
+#game-windows:has(> #game-container > .Game-UI > .menu-map-container > .army-codex-list) ~ .Game-helper > .battle-book-window {
+    left: calc((100% - var(--player-roster-width) - 2px) / 2);
 }
 
 .Game-helper > .destroyed-loot-helper {
@@ -7667,17 +7681,11 @@ z-index: 2;}
 
 .army-codex-list.dual .codex-entity-title{font-size: 15px; margin-top: 25px; margin-left: 10px; margin-right: 10px;}
 
-.menu-map-container.two-menus .inventory-interface, .menu-map-container.two-menus .shop-interface, .menu-map-container.two-menus .essenceur-interface{margin-inline: auto;}
-
 .section-stats .codex-colomn-4 {width: 70%;
   height: 100%;
 margin: auto;}
 
 .section-stats .codex-colomn-1{width: 30%;margin-top: 40px;}
-
-.menu-map-container.three-menus .inventory-interface,.menu-map-container.three-menus .shop-interface,.menu-map-container.three-menus .essenceur-interface{margin-left: 10px;margin-right: 10px;}
-
-.menu-map-container.three-menus .army-codex-list {width: 16%;}
 
 .menu-map-container.three-menus .codex-entity-scan  .codex-entity-sprite-container {width: 100%;margin: auto;margin-top: auto;margin-bottom: auto;margin-top: 10px;margin-bottom: 10px;}
 
@@ -7691,17 +7699,10 @@ margin: auto;}
 
 .menu-map-container.three-menus .codex-entity-scan {font-size: 75%;}
 
-.menu-map-container.three-menus .inventory-interface, .menu-map-container.three-menus .shop-interface, .menu-map-container.three-menus .essenceur-interface{margin-left: 0px;  margin-right: 0px;  height: 90%;width: 38%;}
-
-/* En affichage multiple, tous les panneaux rejoignent le même bord. */
-.menu-map-container > :is(.inventory-interface, .shop-interface, .essenceur-interface) {
-  height: auto;
-  margin-top: calc(var(--game-height) * .15 - var(--game-width) * .02 - 1px);
-  margin-bottom: 0;
-}
+/* Deux fenêtres et la liste d'armée partagent une hauteur plus grande. */
 .menu-map-container.three-menus > :is(.inventory-interface, .shop-interface, .essenceur-interface) {
-  height: auto;
-  margin-top: calc(var(--game-height) * .05 - var(--game-width) * .02 - 1px);
+  width: 38%;
+  margin: 24px 0;
 }
 
 .three-menus .archetype-description{font-size: 1em;
@@ -11282,7 +11283,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 #composition-menu footer[data-role=commander] { color: #ffdc96; }
 #composition-menu footer small:not(:empty) { display: block; margin-top: 3px; font-size: 17px; }
 .composition-actions {
-  display: grid; grid-template-rows: repeat(3, 1fr) 1.15fr; gap: 4px; padding: 6px 9px 0; border-top: 1px solid var(--codex-line);
+  display: grid; grid-template-rows: repeat(2, 1fr) 1.15fr; gap: 4px; padding: 6px 9px 0; border-top: 1px solid var(--codex-line);
 }
 #composition-menu .composition-actions button { font-size: 23px; border-radius: 3px; }
 #composition-menu .composition-actions .composition-play {

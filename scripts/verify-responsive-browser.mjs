@@ -134,13 +134,26 @@ try {
     const assertDock = async (label, panel) => {
       await paint();
       assert.deepEqual(await positions(), initialMenu, `${name}/${label}: fixed bar, buttons and icons`);
-      const { corner, gap, reachable } = await menu.evaluate((bar, selector) => {
+      const { corner, gap, margins, reachable } = await menu.evaluate((bar, selector) => {
         const shell = document.getElementById('game-shell');
         const rotated = shell.dataset.rotated === 'true';
         const game = shell.getBoundingClientRect(), box = bar.getBoundingClientRect();
         const side = rotated ? 'left' : 'right';
-        const edge = selector && document.querySelector(selector).getBoundingClientRect();
+        const floating = '.inventory-interface, .shop-interface, .essenceur-interface, .battle-book-window, .settings-menu';
+        const panel = selector && document.querySelector(selector);
+        const edge = panel && !panel.matches(floating) && panel.getBoundingClientRect();
+        const roster = document.querySelector('.menu-map-container > .army-codex-list')?.getBoundingClientRect();
+        const windows = [...document.querySelectorAll(floating)].filter(el => el.getClientRects().length);
+        const margins = windows.map(el => {
+          const r = el.getBoundingClientRect();
+          const top = rotated ? game.right - r.right : r.top - game.top;
+          const bottom = rotated ? r.left - box.right : box.top - r.bottom;
+          const left = rotated ? r.top - game.top : r.left - game.left;
+          const right = rotated ? (roster?.top ?? game.bottom) - r.bottom : (roster?.left ?? game.right) - r.right;
+          return { top, bottom, left, right };
+        });
         return {
+          margins,
           corner: Math.max(Math.abs(game.bottom - box.bottom), Math.abs(game[side] - box[side]),
             Math.abs(rotated ? game.top - box.top : game.left - box.left)),
           gap: edge ? (rotated ? edge.left - box.right : box.top - edge.bottom) : 0,
@@ -151,6 +164,14 @@ try {
         };
       }, panel);
       assert.ok(corner < 1 && Math.abs(gap) < 1, `${name}/${label}: corner offset ${corner}, gap ${gap}`);
+      for (const { top, bottom } of margins) {
+        assert.ok(bottom > 1 && Math.abs(top - bottom) < 1, `${name}/${label}: top ${top}, bottom ${bottom}`);
+      }
+      if (margins.length) {
+        const left = Math.min(...margins.map(m => m.left));
+        const right = Math.min(...margins.map(m => m.right));
+        assert.ok(left > -1 && Math.abs(left - right) < 1, `${name}/${label}: left ${left}, right ${right}`);
+      }
       assert.ok(reachable, `${name}/${label}: all six shortcuts and settings accept input`);
     };
     await assertDock('map', '.worldmap');
@@ -223,6 +244,7 @@ try {
     }
     await activate(page.locator('.settings-icon'));
     await assertFitsGame('.settings-menu');
+    await assertDock('settings', '.settings-menu');
     await assertClose('.settings-menu-close');
     await activate(page.locator('.settings-menu-close'));
     await activate(page.locator('.player-inventory-icon'));
@@ -267,6 +289,7 @@ try {
         await page.locator('.inventory-sort-select').selectOption('alpha');
         await open('army-codex');
         assert.equal(await page.locator('.army-codex-list').count(), 0);
+        await assertDock('shop and inventory without roster', '.shop-interface');
         await open('army-codex');
         await panels('shop-interface', 'inventory-interface');
         await open('essenceur', true);
