@@ -30,7 +30,7 @@ try {
     const selection = await import("/js/combat/attackResolution.js");
     const ui = await import("/js/ui/display.js");
     const { entites, entitesNestUp } = await import("/js/entities/runtime.js");
-    const gameState = await import("/js/app/state.js");
+    const { updateBattleState } = await import("/js/combat/battleState.js");
     const { readAttackDefinitionsForEntity, updateEntityAttackDefinition } = await import("/js/combat/attackResolution.js");
     const { AttackDetailInfos } = await import("/js/ui/attacks.js");
     const { attackDetails } = await import('/js/data/attackList.js');
@@ -60,7 +60,9 @@ try {
     panel.showCombatAttackControlPanel(entity.id);
     check(!document.querySelector('.combat-attack-control-panel'),
       'Side-A selection cannot open attack controls outside battle');
-    gameState.startGame();
+    // This fixture drives each ATB phase explicitly. Autonomous turns would
+    // overwrite recoveryTime while the display mirror is updating.
+    updateBattleState({ gameStarted: true });
 
     let gameContainer = document.getElementById('game-container');
     if (!gameContainer) {
@@ -209,7 +211,7 @@ try {
     await paint();
     // The mirror can publish on the frame following the board's display batch.
     await paint();
-    check(panelATB.style.width === '25%' && panelSpeed.className === boardSpeed.className,
+    check(boardATB.style.width === '25%' && panelATB.style.width === '25%' && panelSpeed.className === boardSpeed.className,
       'Search recovery drains the mirrored ATB through the existing timer updater');
     entity.currentPhase = '';
     check(document.querySelectorAll(`#atbFill_${entity.id}`).length === 1,
@@ -389,18 +391,25 @@ try {
 
     return reports;
   });
-  await page.evaluate(async () => {
-    const { createBattleSatchelView } = await import("/js/ui/inventory.js");
+  const prepareSatchel = async () => {
+    const { GameUi, syncStagePlayerInterface } = await import("/js/ui/application.js");
     const { entites } = await import("/js/entities/runtime.js");
     const { notifyAttackSelection } = await import("/js/combat/attackResolution.js");
-    document.querySelectorAll('.starter-selection, .game-starter, .board-ui').forEach(node => node.remove());
+    document.querySelectorAll('.starter-selection, .game-starter, .board-ui, .entitylootContainer, #black-overlay')
+      .forEach(node => node.remove());
+    window.levelRunning = 'scripted';
+    GameUi();
+    syncStagePlayerInterface();
+    if (!document.querySelector('#game-container > .Game-UI > .battle-satchel--combat')) {
+      throw Error('The active battle must mount the satchel in the player interface');
+    }
     entites[0].nickname = 'La Vigie';
     entites[0].role = 'tank';
     entites[0].level = 35;
     entites[0].currentPhase = 'attack_1';
     notifyAttackSelection(entites[0]);
-    document.getElementById('game-container').append(createBattleSatchelView(true));
-  });
+  };
+  await page.evaluate(prepareSatchel);
   await page.screenshot({ path: resolve(output, 'desktop.png') });
   const hoverAttack = async () => {
     await page.locator('.combat-attack-control-image-frame').first().hover();
@@ -427,10 +436,28 @@ try {
   await priorityCircle.click();
   await page.screenshot({ path: resolve(output, 'mobile-priority.png') });
   await page.keyboard.press('Escape');
-  for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    for (const count of [1, 2, 6, 10]) {
-      const result = await page.evaluate(async count => {
+  const touchPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  touchPage.on('pageerror', error => errors.push(error.message));
+  await touchPage.goto(page.url(), { waitUntil: 'load' });
+  await touchPage.evaluate(async () => {
+    const { entites, entitesNestUp } = await import('/js/entities/runtime.js');
+    const { updateBattleState } = await import('/js/combat/battleState.js');
+    const entity = structuredClone(entitesNestUp.find(e => e.name === 'grouille-doigt-multi-admin'));
+    Object.assign(entity, { serial: 0, adminOnly: false, id: 984321, side: 'A' });
+    entites.splice(0, entites.length, entity);
+    updateBattleState({ gameStarted: true });
+  });
+  await touchPage.evaluate(prepareSatchel);
+  await touchPage.locator('.Game-UI > .battle-satchel--combat').waitFor({ state: 'visible' });
+  for (const [view, width, height, rotated] of [
+    [page, 390, 844, false], [page, 1280, 844, false],
+    [touchPage, 390, 844, true], [touchPage, 844, 390, false],
+  ]) {
+    await view.setViewportSize({ width, height });
+    await view.waitForFunction(value => document.querySelector('#game-shell')?.dataset.rotated === String(value), rotated);
+    const viewport = view === touchPage ? `touch-${width}x${height}` : width;
+    for (const count of [1, 2, 3, 6, 10]) {
+      const result = await view.evaluate(async count => {
         const { setEntityAttackDefinitions } = await import("/js/combat/attackResolution.js");
         const { attackDetails } = await import('/js/data/attackList.js');
         const { entites } = await import("/js/entities/runtime.js");
@@ -440,25 +467,44 @@ try {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const panel = document.querySelector('.combat-attack-control-panel');
         const rect = panel.getBoundingClientRect();
-        const bag = document.querySelector('.battle-satchel--combat').getBoundingClientRect();
+        const bag = document.querySelector('#game-container > .Game-UI > .battle-satchel--combat').getBoundingClientRect();
+        const fits = box => box.width > 0 && box.height > 0 && box.left >= 0 && box.top >= 0
+          && box.right <= innerWidth && box.bottom <= innerHeight;
+        const separate = box => box.right <= bag.left || box.left >= bag.right || box.top >= bag.bottom || box.bottom <= bag.top;
+        const list = panel.querySelector('.combat-attack-control-list');
+        const bounds = list.getBoundingClientRect();
+        const cards = [...list.querySelectorAll('.combat-attack-control-card')];
+        // Priority determines visual order, which can differ from DOM order.
+        const first = Math.min(...cards.map(card => card.offsetLeft));
+        for (const card of cards) {
+          list.scrollLeft = card.offsetLeft - first;
+          const box = card.getBoundingClientRect();
+          if (!fits(box) || !separate(box) || box.left < bounds.left - 1 || box.right > bounds.right + 1
+            || box.top < bounds.top - 1 || box.bottom > bounds.bottom + 1) {
+            throw Error(`Attack card unreachable at ${innerWidth}x${innerHeight} with ${count} attacks`);
+          }
+        }
+        list.scrollLeft = 0;
         const image = new Image();
         image.src = '/media/assets/ui/sacoche-slot.png';
         await image.decode();
         return {
-          fits: rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
-          separate: rect.right <= bag.left || rect.left >= bag.right || rect.top >= bag.bottom || rect.bottom <= bag.top,
-          count: panel.querySelectorAll('.combat-attack-control-card').length,
+          panel: rect.toJSON(), bag: bag.toJSON(),
+          fits: fits(rect) && fits(bag),
+          separate: separate(rect),
+          count: cards.length,
           imageLoaded: image.naturalWidth > 0 && getComputedStyle(document.querySelector('.battle-satchel-slot')).backgroundImage.includes('sacoche-slot.png'),
           title: panel.querySelector('.combat-attack-control-title').textContent,
         };
       }, count);
       if (!result.fits || !result.separate || result.count !== count || !result.imageLoaded || result.title !== 'La Vigie') {
-        throw Error(`Invalid panel layout ${width}px/${count} attacks: ${JSON.stringify(result)}`);
+        throw Error(`Invalid panel layout ${viewport}/${count} attacks: ${JSON.stringify(result)}`);
       }
-      await page.screenshot({ path: resolve(output, `${width}-${count}-attacks.png`) });
-      reports.push(`${count} attacks at ${width}px: panel fits, bag stays separate, nickname and bag asset render`);
+      await view.screenshot({ path: resolve(output, `${viewport}-${count}-attacks.png`) });
+      reports.push(`${count} attacks at ${viewport}: all cards reachable, separate satchel, nickname and bag asset render`);
     }
   }
+  await touchPage.close();
   const closeReport = await page.evaluate(() => {
     document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     return !document.querySelector('.combat-attack-control-panel');

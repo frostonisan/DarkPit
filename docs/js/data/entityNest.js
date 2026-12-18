@@ -340,7 +340,7 @@ level: 35,
 		sprite:"./media/sprites/jeune-salamandron.png",
 		portrait:"./media/portrait/jeune-salamandron.jpg",
 		DeadSprite: null, 
-         attacks: ['autoAttack'],
+		attacks: ['piqure'],
 		stuff:[],
 		baseStats: {
   "strength": 14,
