@@ -162,14 +162,15 @@ const impactPoses = new WeakMap();
 const impactShakes = new WeakMap();
 const brokenMagicImpacts = new WeakMap();
 
-// Concurrent hit effects share the pose from BEFORE the first hit. A later hit
-// must never save another shake's temporary rotation as its resting position.
-function acquireImpactPose(node, saved = {}) {
+// Hits share the resting rotation. The container's transform belongs to the
+// camp mirror, even if the facing changes mid-hit. Dodges move the inner frame.
+function acquireImpactPose(node, property, saved = {}) {
     if (!node) return null;
     let pose = impactPoses.get(node);
     if (!pose) {
         pose = {
-            previousTransform: saved.previousTransform ?? node.style.transform,
+            property,
+            previous: (property === 'rotate' ? saved.previousRotate : saved.previousTransform) ?? node.style[property],
             previousTop: saved.previousTop ?? node.style.top,
             previousTransition: saved.previousTransition ?? node.style.transition,
             previousWillChange: saved.previousWillChange ?? node.style.willChange,
@@ -183,7 +184,7 @@ function acquireImpactPose(node, saved = {}) {
 
 function releaseImpactPose(node, pose) {
     if (!pose || impactPoses.get(node) !== pose || --pose.users > 0) return;
-    node.style.transform = pose.previousTransform;
+    node.style[pose.property] = pose.previous;
     node.style.top = pose.previousTop;
     node.style.transition = pose.previousTransition;
     node.style.willChange = pose.previousWillChange;
@@ -1187,7 +1188,7 @@ export function brokenMagicImpact(targetId, saved = null) {
   }
 
   brokenMagicImpacts.get(canvas)?.();
-  const pose = acquireImpactPose(spriteContainer, saved?.state);
+  const pose = acquireImpactPose(spriteContainer, 'rotate', saved?.state);
   let animationFrame = null;
 
   if (!saved) showMeleeOriginalForImpact(targetId, 350);
@@ -1199,13 +1200,13 @@ export function brokenMagicImpact(targetId, saved = null) {
   let startTime = saved?.state?.startTime ?? (clockNow());
   let stopped = false;
 
-  const previousTransform = pose?.previousTransform ?? "";
+  const previousRotate = pose?.previous ?? "";
   const previousTransition = pose?.previousTransition ?? "";
   const previousWillChange = pose?.previousWillChange ?? "";
 
   if (spriteContainer) {
-    spriteContainer.style.transition = "transform 0.08s ease-in-out";
-    spriteContainer.style.willChange = "transform";
+    spriteContainer.style.transition = "rotate 0.08s ease-in-out";
+    spriteContainer.style.willChange = "rotate";
   }
 
   function restoreAndStop() {
@@ -1245,26 +1246,11 @@ export function brokenMagicImpact(targetId, saved = null) {
 
     applyEntityTint(canvas, "brokenMagicImpact", opacity);
 
-if (spriteContainer) {
-  const isSideB =
-    spriteContainer.classList.contains("side-B") ||
-    spriteContainer.classList.contains("B") ||
-    spriteContainer.classList.contains("sideB");
-
-  const rotateA = 0.08;
-  const rotateB = 0;
-
-  const rotationDirection = isSideB ? -1 : 1;
-
-  const rotateValue =
-    Math.sin(progress * Math.PI * 4) > 0
-      ? rotateA * rotationDirection
-      : rotateB;
-
-  spriteContainer.style.transform = isSideB
-    ? `rotate(${rotateValue}turn) scaleX(-1)`
-    : `rotate(${rotateValue}turn)`;
-}
+    if (spriteContainer) {
+      const direction = spriteContainer.matches('.side-B, .B, .sideB') ? -1 : 1;
+      const angle = Math.sin(progress * Math.PI * 4) > 0 ? 0.08 * direction : 0;
+      spriteContainer.style.rotate = `${angle}turn`;
+    }
     if (progress >= 1) {
       restoreAndStop();
       return;
@@ -1275,7 +1261,7 @@ if (spriteContainer) {
 
   brokenMagicImpacts.set(canvas, restoreAndStop);
   visualRun.stop = restoreAndStop;
-  visualRun.capture = () => ({ startTime, previousTransform, previousTop: pose?.previousTop,
+  visualRun.capture = () => ({ startTime, previousRotate, previousTop: pose?.previousTop,
     previousTransition, previousWillChange });
   animationFrame = requestAnimationFrame(animate);
 }
@@ -1545,7 +1531,7 @@ export function shakeImpact(targetId, saved = null) {
     }
 
     impactShakes.get(spriteContainer)?.();
-    const pose = acquireImpactPose(spriteContainer, saved?.state);
+    const pose = acquireImpactPose(spriteContainer, 'rotate', saved?.state);
     let stopped = false, timer = null;
 
     const duration = 200;
@@ -1553,14 +1539,14 @@ export function shakeImpact(targetId, saved = null) {
     const intensity = 2;
     const jumpHeight = 2;
 
-    const { previousTransform, previousTop, previousTransition, previousWillChange } = pose;
+    const { previous: previousRotate, previousTop, previousTransition, previousWillChange } = pose;
 
     const isSideB = spriteContainer.classList.contains("B");
 
     let direction = saved?.state?.direction ?? (isSideB ? -1 : 1);
     let jumpDirection = saved?.state?.jumpDirection ?? (1);
 
-    spriteContainer.style.willChange = "transform, top";
+    spriteContainer.style.willChange = "rotate, top";
 
     function stopShakeImpact() {
         if (stopped) return;
@@ -1592,9 +1578,7 @@ export function shakeImpact(targetId, saved = null) {
         const angle = direction * intensity;
         const jumpOffset = jumpDirection * jumpHeight;
 
-        spriteContainer.style.transform = isSideB
-            ? `rotate(${angle}deg) scaleX(-1)`
-            : `rotate(${angle}deg)`;
+        spriteContainer.style.rotate = `${angle}deg`;
 
         spriteContainer.style.top = `${jumpOffset}px`;
 
@@ -1607,7 +1591,7 @@ export function shakeImpact(targetId, saved = null) {
         timer = setTimeout(animate, timeStep);
     }
 
-  visualRun.capture = () => ({ startTime, previousTransform, previousTop, previousTransition, previousWillChange, direction, jumpDirection });
+  visualRun.capture = () => ({ startTime, previousRotate, previousTop, previousTransition, previousWillChange, direction, jumpDirection });
     impactShakes.set(spriteContainer, stopShakeImpact);
     visualRun.stop = stopShakeImpact;
     if (saved) timer = setTimeout(animate, Math.max(0, saved.nextAt - clockNow()));
@@ -1873,8 +1857,8 @@ export function animateDodge(entityId, saved = null) {
     const sprite = document.getElementById(`Animationsprite_${entityId}`);
     if (!sprite) { finishCanvasRun(visualRun); return; }
 
-    const pose = acquireImpactPose(sprite, saved?.state);
-    const { previousTransition, previousTransform } = pose;
+    const pose = acquireImpactPose(sprite, 'transform', saved?.state);
+    const { previousTransition, previous: previousTransform } = pose;
     pose.lastDodge = startedAt;
     visualRun.capture = () => ({ startedAt, previousTransition, previousTransform });
     if (!saved) {
@@ -3155,7 +3139,7 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
         : sprite.style.opacity);
     sprite.style.willChange = "transform, opacity";
 
-    const isSideB = spriteFacesLeft(sprite);
+    const isSideB = saved?.facesLeft ?? spriteFacesLeft(sprite);
 
     let fxContainer = document.querySelector(".BattleFX");
 
@@ -3333,8 +3317,18 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
             height: `${trailHeight}px`,
         });
     }
-    let deltaX = initialDeltaX;
-    let deltaY = initialDeltaY;
+    // Keep the two faces distinguishable at contact. Only the clone and its
+    // trail stop short of the centre. The burst still lands on the target.
+    let targetX = initialDeltaX, targetY = initialDeltaY;
+    let deltaX, deltaY;
+    const aimCharge = (rect, distance) => {
+        const extent = Math.abs(targetX) >= Math.abs(targetY) ? 'width' : 'height';
+        const size = Math.min(attackerRect[extent], rect[extent]);
+        const advance = isCloseRangeCharge || !distance ? 1 : Math.max(0.62, 1 - 0.55 * size / distance);
+        deltaX = targetX * advance;
+        deltaY = targetY * advance;
+    };
+    aimCharge(initialTargetRect, initialDistance);
     let chargeAnimation = null;
     let cloneAnimation = null;
     let cloneFadeAnimation = null;
@@ -3624,7 +3618,7 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
         flightId: options.flightId,
         snapshot: () => ({ attacker: attacker.id, target: target.id, isAmbidextry,
             options: { duration: baseDuration, flightId: options.flightId, attacknature: trailNatures },
-            resume: { startedAt: visualStartedAt, cloneId: clone?.id, trailId: trail?.id,
+            resume: { startedAt: visualStartedAt, cloneId: clone?.id, trailId: trail?.id, facesLeft: isSideB,
                 previousSpriteTransform, previousSpriteTransition, previousSpriteWillChange,
                 previousSpriteOpacity, visibleSpriteOpacity, isCloseRangeCharge, impactOutcome,
                 attackerRect: { left: attackerRect.left, top: attackerRect.top, width: attackerRect.width, height: attackerRect.height },
@@ -3716,23 +3710,23 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
             );
 
             const targetMoved =
-                Math.abs(nextDeltaX - deltaX) > 0.5 ||
-                Math.abs(nextDeltaY - deltaY) > 0.5;
+                Math.abs(nextDeltaX - targetX) > 0.5 ||
+                Math.abs(nextDeltaY - targetY) > 0.5;
 
-            deltaX = nextDeltaX;
-            deltaY = nextDeltaY;
+            targetX = nextDeltaX;
+            targetY = nextDeltaY;
+            aimCharge(currentTargetRect, Math.hypot(targetX, targetY));
 
             if (targetMoved && chargeAnimation && chargeAnimationEndAt > timestamp) {
-                const currentStyle = getComputedStyle(sprite);
+                // Computed styles are live. Read the pose before cancelling
+                // the animation, or the next segment starts at the origin.
+                const { transform, opacity } = getComputedStyle(sprite);
                 const remainingDuration = Math.max(16, chargeAnimationEndAt - timestamp);
 
                 chargeAnimation.cancel();
                 chargeAnimation = animate(sprite,
                     [
-                        {
-                            transform: currentStyle.transform,
-                            opacity: currentStyle.opacity,
-                        },
+                        { transform, opacity },
                         {
                             transform: getChargeEndTransform(),
                             opacity: isCloseRangeCharge
@@ -3751,16 +3745,13 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
             if (targetMoved && cloneAnimation && cloneAnimationEndAt > timestamp) {
                 const trajectoryElement = isCloseRangeCharge ? sprite : clone;
                 if (!trajectoryElement) return false;
-                const currentStyle = getComputedStyle(trajectoryElement);
+                const { transform, opacity } = getComputedStyle(trajectoryElement);
                 const remainingDuration = Math.max(16, cloneAnimationEndAt - timestamp);
 
                 cloneAnimation.cancel();
                 const frames =
                     [
-                        {
-                            transform: currentStyle.transform,
-                            opacity: currentStyle.opacity,
-                        },
+                        { transform, opacity },
                         {
                             transform: isCloseRangeCharge
                                 ? getCloseRangeImpactTransform()
@@ -3780,14 +3771,11 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
                         "cubic-bezier(0.12, 0.7, 0.18, 1)");
 
                 if (trailAnimation) {
-                    const currentTrailStyle = getComputedStyle(trail);
+                    const { transform, opacity } = getComputedStyle(trail);
                     trailAnimation.cancel();
                     trailAnimation = animateCloneTravel(trail,
                         [
-                            {
-                                transform: currentTrailStyle.transform,
-                                opacity: currentTrailStyle.opacity,
-                            },
+                            { transform, opacity },
                             {
                                 transform: getTrailTransform(1, 0.82),
                                 opacity: "0.42",
@@ -4020,8 +4008,8 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
             impactFxLayer = playMeleeImpactFx(
                 fxContainer,
                 targetImpactElement,
-                startX + deltaX,
-                startY + deltaY,
+                startX + targetX,
+                startY + targetY,
                 unitX,
                 unitY,
                 impactDuration,
@@ -4068,7 +4056,7 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
                     [
                         { transform: getCloneEndTransform(), opacity: "1", offset: 0 },
                         {
-                            transform: `translate3d(${deltaX + unitX * 10}px, ${deltaY + unitY * 10}px, 0) scaleX(${scaleBase * 0.25}) scaleY(${scaleBase * 1.55})`,
+                            transform: `translate3d(${deltaX + unitX * 10}px, ${deltaY + unitY * 10}px, 0) scaleX(${scaleBase * 0.75}) scaleY(${scaleBase * 1.22})`,
                             opacity: "1",
                             offset: 0.14,
                         },
@@ -4138,14 +4126,11 @@ export function animationMelee(attacker, target, isAmbidextry = false, timingOpt
         }
 
         if (trail) {
-            const trailStyleAtImpact = getComputedStyle(trail);
+            const { transform, opacity } = getComputedStyle(trail);
             trailAnimation?.cancel();
             trailFadeAnimation = animate(trail,
                 [
-                    {
-                        transform: trailStyleAtImpact.transform,
-                        opacity: trailStyleAtImpact.opacity,
-                    },
+                    { transform, opacity },
                     {
                         transform: getTrailTransform(1, 0.45),
                         opacity: "0",

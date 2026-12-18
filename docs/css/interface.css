@@ -3229,11 +3229,6 @@ position: fixed;
 
 .menu-map-container.one-menus .codex-entity-scan{width: 98%;}
 
-.menu-map-container.two-menus:has(.section-stats) .codex-entity-scan {
-  width: 90.5%;
-  --codex-right-bleed: calc(var(--game-width) * .015);
-}
-
 .menu-map-container.two-menus:has(.codex-entity-scan) .codex-entite-infos{ display:none;}
 
 .menu-map-container.two-menus:has(.codex-entity-scan) .army-codex-list {
@@ -7657,7 +7652,7 @@ z-index: 2;}
   height: 12px;
 }
 
-.codex-entity-scan.dual-view {width:50%;font-size: 80%;padding: 1%;}
+.codex-entity-scan.dual-view {width:50%;min-width:0;font-size: 80%;padding: 1%;}
 
 .codex-entity-scan.dual-view .codex-scan-image-container{width: 150px;}
 
@@ -10980,7 +10975,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .menu-map-container > :is(.section-profil, .section-attaques, .section-stats, .section-inventaire, .battle-stats-view):not(:has(~ .codex-entity-scan)) > .codex-colomn-4::before {
   content: '';
   position: absolute;
-  inset: var(--codex-menu-height) calc(-1 * var(--codex-right-bleed, var(--codex-bleed))) calc(-1 * var(--codex-bleed)) 0;
+  inset: var(--codex-menu-height) calc(-1 * var(--codex-bleed)) calc(-1 * var(--codex-bleed)) 0;
   pointer-events: none;
   border: 1px solid var(--codex-edge);
   border-right: 0;

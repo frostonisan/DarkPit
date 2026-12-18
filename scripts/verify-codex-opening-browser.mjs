@@ -128,10 +128,32 @@ try {
     card.querySelector('.section-content.stats [data-mode="umbra"]').click();
     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
     check(card.querySelector('.section-content.stats [data-mode="umbra"]').classList.contains('active'),'A quick tab choice is never replaced by deferred navigation restoration');
-    for(const icon of ['codex-profil','codex-attacks','codex-stat','codex-soul','codex-lore']) {
-      card.querySelector('.codex-inner-menu .'+icon).parentElement.click();
-      check(!!card.querySelector('.section-content'),'Section opens: '+icon);
+    // Measure absolute edges with the roster open. Relative tab offsets alone
+    // cannot detect a narrower sheet moving the entire navigation bar.
+    function checkTabAlignment(sheet) {
+      const roster=sheet.parentElement.querySelector('.army-codex-list');
+      check(roster?.offsetWidth>0,'Army list sits beside the Codex');
+      let profile;
+      for(const icon of ['codex-profil','codex-attacks','codex-stat','codex-soul','codex-lore','codex-inventory-icon']) {
+        sheet.querySelector('.codex-inner-menu .'+icon).parentElement.click();
+        check(!!sheet.querySelector('.section-content'),'Section opens: '+icon);
+        const nodes=[sheet,roster,sheet.querySelector(':scope > .codex-colomn-2'),sheet.querySelector('.close-button'),
+          sheet.querySelector('.codex-inner-menu .codex-profil')];
+        if(icon!=='codex-soul' && icon!=='codex-lore') {
+          nodes.push(sheet.querySelector(':scope > .codex-colomn-1'),sheet.querySelector(':scope > .codex-colomn-4'),
+            sheet.querySelector('.codex-profile-portrait'));
+        }
+        const geometry=nodes.flatMap(node=>{
+          const {x,y,width,height}=node.getBoundingClientRect();
+          return [x,y,width,height];
+        });
+        profile ??= geometry;
+        check(geometry.every((v,i)=>Math.abs(v-profile[i])<.1),
+          'Sheet, roster, navigation and shared columns stay aligned: '+icon);
+      }
     }
+    check(card.parentElement.classList.contains('two-menus'),'Single sheet with roster');
+    checkTabAlignment(card);
     card.querySelector('.close-button').click();UI.closePlayerArmyCodex();
     document.querySelector('.army-codex-icon').click();
     const probe=window.__codexProbe;probe.counts={};probe.active=true;click(actor.id);probe.active=false;
@@ -165,6 +187,7 @@ try {
       &&codices().some(node=>node.id===`codex-entity_${otherRecruit.id}`),'Shift-click compares two newly recruited entities');
     const comparison=menu.getBoundingClientRect();
     check(comparison.width>0&&comparison.left===anchor.left&&comparison.top===anchor.top,'Comparison keeps the shortcuts visible and still');
+    checkTabAlignment(codices().find(node=>node.classList.contains('right')));
     document.getElementById(`codex-entity_${recruit.id}`).querySelector('.close-button').click();
     check(codices().length===1&&codices()[0].id===`codex-entity_${otherRecruit.id}`,'Closing one recruited entity preserves the other Codex');
     UI.closePlayerArmyCodex();document.querySelector('.army-codex-icon').click();

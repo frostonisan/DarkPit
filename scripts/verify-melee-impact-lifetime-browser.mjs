@@ -50,6 +50,8 @@ try {
         hex.style.cssText = `position:absolute;left:${i ? 30 + i % 10 * 65 : 1050}px;top:${i ? 50 + Math.floor(i / 10) * 65 : 350}px;width:48px;height:48px`;
         hex.innerHTML = `<div id="Box_Entite_${entity.id}" class="entite-box"><div id="sbire_${entity.id}"><div id="spriteContainer_${entity.id}"><div id="Animationsprite_${entity.id}"><div id="DragSprite_${entity.id}"><canvas id="spriteCanvas_${entity.id}" width="48" height="48"></canvas></div></div></div><div id="effectsContainer_${entity.id}"></div><div id="PopDow_${entity.id}"></div></div></div>`;
         host.append(hex); const ctx = hex.querySelector('canvas').getContext('2d'); ctx.fillStyle = i ? '#f85' : '#5bf'; ctx.fillRect(6, 6, 36, 36);
+        // Mark the left edge before any tint captures the neutral image.
+        if (i < 2) { ctx.fillStyle = '#00ff00'; ctx.fillRect(0, 0, 3, 3); }
         return entity;
       });
       B.rebuildBoardOccupancy(host);
@@ -109,6 +111,69 @@ try {
       return { waiting, end: visuals() };
     });
     results[version] = { burst, timing, retarget, errors };
+    if (!before) {
+      const contact = await page.evaluate(async () => {
+        const [right, left] = entities;
+        const canvas = actor => document.getElementById(`spriteCanvas_${actor.id}`);
+        const center = node => { const r = node.getBoundingClientRect(); return r.left + r.width / 2; };
+        for (const actor of [right, left]) {
+          const frame = document.getElementById(`spriteContainer_${actor.id}`);
+          frame.className = 'sprite-container ' + actor.side;
+          const image = document.createElement('div');
+          image.className = 'img-container';
+          image.append(frame.firstElementChild);
+          frame.append(image);
+        }
+        const samples = [];
+        for (const [actor, target] of [[right, left], [left, right]]) {
+          const sign = actor === right ? -1 : 1;
+          const visual = M.animationMelee(actor, target, false, { duration: 500 });
+          const { cloneId, trailId } = visual.snapshot().resume;
+          const clone = document.getElementById(cloneId), trail = document.getElementById(trailId);
+          for (const node of [clone, trail]) {
+            const travel = node.getAnimations()[0];
+            travel.pause();
+            travel.currentTime = 250;
+          }
+          const halfway = center(clone);
+          const cell = canvas(target).closest('.hex');
+          cell.style.left = (parseFloat(cell.style.left) + 25) + 'px';
+          M.notifyProjectileTargetMoved(target);
+          const jump = Math.abs(center(clone) - halfway);
+          const destination = center(canvas(target)); // Before the hit shakes the target.
+          await visual.resolveImpact(true);
+          const impact = clone.getAnimations().at(-1);
+          impact.pause();
+          const fade = trail.getAnimations().at(-1);
+          fade.pause();
+          fade.currentTime = 0;
+          const trailDirection = sign * new DOMMatrix(getComputedStyle(trail).transform).a;
+          const marker = clone.getContext('2d').getImageData(sign < 0 ? 47 : 0, 0, 1, 1).data[1];
+          const ring = document.querySelector('.melee-impact-fx');
+          const error = Math.abs(center(ring) - destination);
+          let minWidth = Infinity, minGap = Infinity;
+          for (let t = 0; t <= impact.effect.getTiming().duration; t++) {
+            impact.currentTime = t;
+            const style = getComputedStyle(clone);
+            if (Number(style.opacity) < .1) continue;
+            minWidth = Math.min(minWidth, new DOMMatrix(style.transform).a);
+            minGap = Math.min(minGap, sign * (destination - center(clone)));
+          }
+          samples.push({ side: actor.side, marker, error, jump, trailDirection, minWidth, minGap });
+          visual.cancel();
+        }
+        return samples;
+      });
+      results.after.contact = contact;
+      for (const sample of contact) {
+        const detail = JSON.stringify(sample);
+        assert.ok(sample.jump < 1, 'Moving the target must not restart the charge ' + detail);
+        assert.ok(sample.trailDirection > 0, 'The trail keeps the attack direction as it fades ' + detail);
+        assert.ok(sample.marker === 255 && sample.minWidth >= .65 && Number.isFinite(sample.minWidth),
+          'The attacker keeps its facing and silhouette ' + detail);
+        assert.ok(sample.minGap > 0 && sample.error < 1, 'The attacker stays on the approach side and the flash hits the target ' + detail);
+      }
+    }
     await page.close();
     if (version === 'after') {
       assert.equal(burst.waiting.visible, 0, '80 arriving clones fade without awaiting the delayed damage callback');

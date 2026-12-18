@@ -3274,23 +3274,24 @@ width: 15px;
 }
 .section-stats.dual-view .codex-attack-stat-block .stat-section-codex { width: auto; min-width: 0; }
 .section-stats.dual-view .codex-attack-stat-block .stat-title-type { margin-bottom: 4px; }
-.section-stats.dual-view .codex-profile-portrait {
+/* The shared portrait and navigation stay compact across both comparison sheets. */
+.codex-entity-scan.dual-view .codex-profile-portrait {
   --profile-column-width: 38px;
   --profile-slot-max: 36px;
   --profile-equipment-height: 210px;
   grid-template-rows: 225px minmax(60px, auto) auto;
   min-height: 0;
 }
-.section-stats.dual-view .codex-profile-portrait--double { --profile-column-width: 56px; --profile-slot-max: 24px; }
-.section-stats.dual-view .codex-profile-portrait--unequipped { --profile-column-width: 8px; }
-.section-stats.dual-view > .codex-colomn-1 .codex-scan-image-container { width: 100%; }
-.section-stats.dual-view .codex-profile-portrait > .codex-scan-name { grid-column: 1 / -1; font-size: 15px; }
-.section-stats.dual-view .codex-profile-resources > :is(.codex-profile-vitals, .codex-profile-progression) {
+.codex-entity-scan.dual-view .codex-profile-portrait--double { --profile-column-width: 56px; --profile-slot-max: 24px; }
+.codex-entity-scan.dual-view .codex-profile-portrait--unequipped { --profile-column-width: 8px; }
+.codex-entity-scan.dual-view > .codex-colomn-1 .codex-scan-image-container { width: 100%; }
+.codex-entity-scan.dual-view .codex-profile-portrait > .codex-scan-name { grid-column: 1 / -1; font-size: 15px; }
+.codex-entity-scan.dual-view .codex-profile-resources > :is(.codex-profile-vitals, .codex-profile-progression) {
   grid-template-columns: minmax(0, 1fr);
 }
-.section-stats.dual-view .codex-profile-resources .codex-profile-battle-stat { min-height: 21px; padding-block: 0; }
-.codex-entity-scan.section-stats.dual-view > .codex-colomn-2 > .codex-inner-menu { font-size: 11px; }
-.codex-entity-scan.section-stats.dual-view > .codex-colomn-2 > .codex-inner-menu > .codex-picto-menu-entity {
+.codex-entity-scan.dual-view .codex-profile-resources .codex-profile-battle-stat { min-height: 21px; padding-block: 0; }
+.codex-entity-scan.dual-view > .codex-colomn-2 > .codex-inner-menu { font-size: 11px; }
+.codex-entity-scan.dual-view > .codex-colomn-2 > .codex-inner-menu > .codex-picto-menu-entity {
   flex: 0 1 19px;
   height: 22px;
   margin: 0 3px 0 0;

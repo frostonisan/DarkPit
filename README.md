@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.103.3.2-dev — 18 décembre 2026
+## Version actuelle : 0.103.3.3-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,17 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Impacts de mêlée et alignement du Codex — 0.103.3.3-dev — 18 décembre 2026
+
+En mêlée, l’attaquant s’arrête du côté d’où il arrive et garde une silhouette
+lisible au contact. L’éclat reste centré sur la cible. Les secousses laissent
+le miroir du camp B en place, même quand les impacts se superposent.
+
+Avec la liste d’armée ouverte, la fiche garde la même largeur dans les six
+onglets. La barre d’onglets et la croix de fermeture restent en place lors
+du passage à Stats. En comparaison, les icônes et le portrait commun aux
+fiches gardent aussi leurs dimensions.
 
 ### Illustrations des attaques de base — 0.103.3.2-dev — 18 décembre 2026
 

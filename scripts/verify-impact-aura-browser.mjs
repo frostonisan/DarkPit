@@ -31,7 +31,7 @@ async function fixture() {
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;inset:0;background:#111'; document.body.append(host);
     host.innerHTML = actors.map((e, i) => `<div id="Box_Entite_${e.id}" style="position:absolute;left:${150 + i * 440}px;top:150px"><div id="spriteContainer_${e.id}" class="sprite-container ${e.side}" style="position:relative;width:100px;height:100px;top:7px;transform:translate(4px, 6px) ${i ? 'scaleX(-1)' : ''};transition:none"><div id="Animationsprite_${e.id}"><div id="DragSprite_${e.id}"><canvas id="spriteCanvas_${e.id}" width="100" height="100"></canvas></div><div id="auraContainer_${e.id}" class="aura-container" style="inset:0;width:100px;height:100px"></div></div></div><div id="effectsContainer_${e.id}" class="effects-container"></div></div>`).join('');
     for (const canvas of host.querySelectorAll('canvas')) { const ctx = canvas.getContext('2d'); ctx.fillStyle = '#77aacc'; ctx.fillRect(0, 0, 100, 100); }
-    window.pose = e => { const s = document.getElementById(`spriteContainer_${e.id}`); return { transform: s.style.transform, top: s.style.top, transition: s.style.transition, willChange: s.style.willChange }; };
+    window.pose = e => { const s = document.getElementById(`spriteContainer_${e.id}`); return { transform: s.style.transform, rotate: s.style.rotate, top: s.style.top, transition: s.style.transition, willChange: s.style.willChange }; };
     window.runs = () => Clock.captureCombatState()['canvas-visuals'].runs;
     window.rest = actors.map(pose);
   });
@@ -44,6 +44,7 @@ try {
     const page = await fixture(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const impacts = await page.evaluate(async () => {
+      let facingStable = true;
       for (let i = 0; i < 60; i++) {
         for (const e of actors) {
           if (i % 7 === 0) An.brokenMagicImpact(e.id);
@@ -51,11 +52,12 @@ try {
           An.damageImpact(e.id, { randomBloodImpact: false, className: 'blood-impact fx-1', src: './media/assets/effects/blood-impact-1.gif' });
         }
         await sleep(5);
+        facingStable &&= actors.every((e, index) => pose(e).transform === rest[index].transform);
       }
       const active = runs().reduce((out, run) => { out[run.name] = (out[run.name] || 0) + 1; return out; }, {});
       const blood = document.querySelectorAll('img.blood-impact').length;
       await sleep(1100);
-      return { rest, end: actors.map(pose), active, blood, remaining: runs().length,
+      return { rest, end: actors.map(pose), active, blood, facingStable, remaining: runs().length,
         colors: actors.map(e => [...document.getElementById(`spriteCanvas_${e.id}`).getContext('2d').getImageData(50, 50, 1, 1).data]) };
     });
     const auras = await page.evaluate(async () => {
@@ -101,6 +103,7 @@ try {
     });
     results[version] = { impacts, auras, coverage, errors };
     if (version === 'after') {
+      assert.ok(impacts.facingStable, 'Overlapping physical and magic hits preserve the mirror and offsets during the burst');
       assert.deepEqual(impacts.end, impacts.rest, 'Physical and broken-magic bursts restore the initial pose exactly on both sides');
       assert.equal(impacts.remaining, 0); assert.equal(impacts.blood, 2, 'One reusable blood GIF per target/variant');
       for (const name of ['damageImpact', 'shakeImpact', 'brokenMagicImpact']) assert.ok(impacts.active[name] <= 2, 'One active ' + name + ' per target');
@@ -115,7 +118,8 @@ try {
       assert.deepEqual(errors, []);
       // Restore on a fresh page, as F5 would, with the DOM still in the hit pose.
       const saved = await page.evaluate(async () => {
-        An.brokenMagicImpact(actors[0].id); An.shakeImpact(actors[0].id); await sleep(65);
+        for (const actor of actors) { An.brokenMagicImpact(actor.id); An.shakeImpact(actor.id); }
+        await sleep(65);
         Clock.freezeCombatClock();
         return { at: Clock.clockNow(), visual: Clock.captureCombatState()['canvas-visuals'], poses: actors.map(pose) };
       });
