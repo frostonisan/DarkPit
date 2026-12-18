@@ -140,7 +140,7 @@ const { entityBattleBooste } = await import('../docs/js/entities/rules.js');
 const { renderAttackDamagePreview } = await import('../docs/js/data/helpers.js');
 
 const expected = [
-  [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [1,0,0], [1,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
+  [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [1,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
   [1,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
@@ -202,13 +202,35 @@ for (const ratio of [null, [], { armor: '0.5' }, { armor: NaN }, { armor: Infini
   { 'HP.max': 1 }, { constructor: 2 }, { piercingPower: 1, piercingDamage: 2 }]) {
   assert.throws(() => initializeAttackPowerRatios({ ratio }), /Ratio invalide/);
 }
+const quickOwner = { id: 970007, name: 'Frappe vive', attacks: ['quickAttack'],
+  stats: { strength: 10, physicalDamage: 100, magicalDamage: 80, piercingDamage: 40 } };
+ensureEntityAttackInstances(quickOwner, catalog);
+const quick = quickOwner.currentAttack;
+const quickPreview = () => calculateAttackDamagePreview(quickOwner, quick);
+assert.equal(quick.displayName, 'Frappe vive');
+assert.equal(quick.baseDamage, 3);
+assert.deepEqual(quick.ratio, { strength: .3 });
+assert.deepEqual(quick.attacknature, ['piercingDamage']);
+assert.deepEqual(quick.essenceSlots.map(slot => slot.color), ['yellow']);
+assert.deepEqual([quick.preparationTime, quick.executionTime, quick.recoveryTime, quick.cooldown], [500, 500, 500, 3000]);
+assert.equal(isAttackSublime(quick), false);
+assert.equal(quickPreview().totalDamage, 6);
+assert.equal(quickPreview().sources.piercingDamage, 6);
+const strengthBoost = entityBattleBooste(quickOwner, { stat: 'strength', value: 10 });
+assert.equal(quickPreview().sources.piercingDamage, 9, 'Frappe vive reads current Strength, independently of attack powers');
+strengthBoost.remove();
+assert.equal(quickPreview().sources.piercingDamage, 6);
+assert.match(renderAttackDamagePreview(quickPreview()), /data-power-source="strength"/);
+
 const actor = { id: 970004, name: 'Test', attacks: ['quickAttack'], stuff: { slot1: ['e123'] },
   stats: { HP: { current: 60, max: 120 }, armor: { current: 20, max: 20 }, weight: 10,
     physicalDamage: 100, magicalDamage: 80, piercingDamage: 40, speed: 1000, futureStat: 5 } };
 ensureEntityAttackInstances(actor, catalog);
 const patch = ratio => updateEntityAttackDefinition(actor, 'quickAttack', { ratio }, catalog);
 const preview = () => calculateAttackDamagePreview(actor, actor.currentAttack);
-patch({ armor: .5 });
+updateEntityAttackDefinition(actor, 'quickAttack', {
+  baseDamage: 0, ratio: { armor: .5 }, essenceSlots: [{ color: 'red', kind: 'open' }],
+}, catalog);
 assert.deepEqual(getAttackPowerRatios(actor.currentAttack), ratios(0, 0, 0));
 assert.equal(preview().totalDamage, 10, 'No automatic physical remainder');
 syncEntityArmorLayers(actor, { equippedItems: [{ equippedId: 'e123',

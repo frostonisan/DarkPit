@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.103.6.1-dev — 18 décembre 2026
+## Version actuelle : 0.103.7-dev — 18 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Frappe vive — 0.103.7-dev — 18 décembre 2026
+
+Quick Attack devient Frappe vive. Cette attaque au contact inflige 3 dégâts
+fixes plus 30 % de la Force actuelle du porteur. Son essence jaune donne
+des dégâts perçants. La préparation, l’exécution et la récupération durent
+chacune 0,5 s de base. Le délai de réutilisation reste de 3 s.
 
 ### Formation militaire — 0.103.6.1-dev — 18 décembre 2026
 

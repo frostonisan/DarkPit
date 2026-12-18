@@ -153,7 +153,9 @@ try {
     check(priorHud === hud.outerHTML, 'Sbire targeting-HUD update never overwrites Lord aggro HUD');
     actor.type = 'sbire';
     const withoutAsset = attack => ({ ...attack, castingAsset: '' });
-    check(getAttackCastingVisual(withoutAsset(named('quickAttack'))).asset.endsWith('castingfx-base.gif'), 'Physical preparation gets default GIF');
+    const physical = attackDetails.find(attack => attack.functionName === 'autoAttack');
+    check(getAttackCastingVisual(withoutAsset(physical)).asset.endsWith('castingfx-base.gif'), 'Physical preparation gets default GIF');
+    check(getAttackCastingVisual(withoutAsset(named('quickAttack'))).asset.endsWith('castingfx-base.gif'), 'Piercing preparation gets default GIF');
     const magic = { ...withoutAsset(named('soin')), combatFunction: 'Attaquant' };
     check(getAttackCastingVisual(magic).className.includes('cast-tone-magical'), 'Magical preparation uses purple magic circle');
     check(getAttackCastingVisual({ ...magic, attackTarget: ['hexa'] }).className.includes('cast-tone-invocateur'), 'Magical tile preparation uses invocation tone');

@@ -555,6 +555,7 @@ try {
     ratioEntity.attackDetails = [structuredClone(attackDetails.find(attack => attack.functionName === 'quickAttack'))];
     ratioEntity.attacks = ['quickAttack'];
     ratioEntity.attackDetails[0].essenceSlots = [{ color: 'red', active: true }];
+    ratioEntity.attackDetails[0].baseDamage = 0;
     ratioEntity.attackDetails[0].ratio = { piercingDamage: 1 };
     ratioEntity.baseStats = { ...ratioEntity.baseStats, criticalChance: 12 };
     recomputeEntityStats(ratioEntity, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
@@ -632,8 +633,8 @@ try {
     window.dispatchEvent(new CustomEvent('selectedArmyAUpdated', { detail: {
       source: 'essenceur', entityId: ratioEntity.id, entite: matchingEntity, attack: matchingEntity.attackDetails[0],
     } }));
-    check(ratioCodex.querySelector('.attack-details .attack-loot-name').textContent === 'Quick Attack sublime'
-      && ratioCodex.querySelector('.attack-context-name').textContent === 'Quick Attack sublime',
+    check(ratioCodex.querySelector('.attack-details .attack-loot-name').textContent === 'Frappe vive sublime'
+      && ratioCodex.querySelector('.attack-context-name').textContent === 'Frappe vive sublime',
       'Matching essence immediately adds sublime to the detail and context titles');
     const piercingSheet = ratioCodex.querySelector('.attack-property-sheet');
     checkTotalTiming(ratioCodex.querySelector('.attack-details'));
@@ -664,12 +665,12 @@ try {
       'Stat refresh preserves grouping and all displayed attack values');
     window.__piercingPropertyFixture = structuredClone(matchingEntity);
     check(_ui.createAttackLightDescription(matchingEntity.attackDetails[0], matchingEntity)
-      .querySelector('.combat-attack-helper-name').textContent === 'Quick Attack sublime',
+      .querySelector('.combat-attack-helper-name').textContent === 'Frappe vive sublime',
       'The compact combat helper shares the sublime title');
     window.dispatchEvent(new CustomEvent('selectedArmyAUpdated', { detail: {
       source: 'essenceur', entityId: ratioEntity.id, entite: changedRatioEntity, attack: changedRatioEntity.attackDetails[0],
     } }));
-    check(ratioCodex.querySelector('.attack-details .attack-loot-name').textContent === 'Quick Attack'
+    check(ratioCodex.querySelector('.attack-details .attack-loot-name').textContent === 'Frappe vive'
       && !ratioCodex.querySelector('.attack-context-title').textContent.includes('sublime'),
       'A mismatched essence immediately removes sublime');
     const spectralAttack = { ...matchingEntity.attackDetails[0],
@@ -679,10 +680,10 @@ try {
     const spectralTitle = _ui.AttackDetailInfos(spectralAttack, matchingEntity, false, 0, {
       codexLayout: true, showProgression: false, showUmbraPanel: false, showActivation: false,
     }).querySelector('.attack-loot-name');
-    check(spectralTitle.textContent === 'Quick Attack 2 sublime',
+    check(spectralTitle.textContent === 'Frappe vive 2 sublime',
       'A spectral attack with both matching ratios places sublime after the title and mastery');
-    check(spectralAttack.displayName === 'Quick Attack' && spectralAttack.ratio.magicalDamage === 0.8
-      && spectralAttack.ratio.piercingDamage === 0.2 && matchingEntity.attackDetails[0].displayName === 'Quick Attack',
+    check(spectralAttack.displayName === 'Frappe vive' && spectralAttack.ratio.magicalDamage === 0.8
+      && spectralAttack.ratio.piercingDamage === 0.2 && matchingEntity.attackDetails[0].displayName === 'Frappe vive',
       'The suffix does not alter stored names or ratios');
     let stableAttackLayout;
     for (const [colors, key, label, asset, expected] of [
