@@ -20,8 +20,12 @@ import { normalizeEffectValues as normArr } from '../combat/attackNature.js';
 import { bindHelperEntity } from './statistics/helpers.js';
 import { createAttackPowerValue } from './statistics/components.js';
 
+function hasDirectAmount(attack) {
+  return attack.baseDamage > 0 || (attack.ratio && Object.keys(attack.ratio).length > 0);
+}
+
 function showsRatioDamage(attack) {
-  return (attack.ratio || attack.baseDamage > 0) && attack.combatFunction === 'Attaquant'
+  return attack.combatFunction === 'Attaquant' && hasDirectAmount(attack)
     && !normArr(attack.attackTarget).includes('hexa') && !normArr(attack.deadTarget).includes('yes')
     && !normArr(attack.effets).includes('summonProfanation');
 }
@@ -219,7 +223,8 @@ function createAttackLightDescription(attack, entity, { compact = false } = {}) 
     // Keep the full nature and effect explanations available through their helpers.
     description.querySelector('.attack-nature-distribution')?.remove();
   }
-  const preview = !normArr(attack.attackTarget).includes('hexa') && !normArr(attack.deadTarget).includes('yes')
+  const preview = (attack.combatFunction === 'Support' || hasDirectAmount(attack))
+    && !normArr(attack.attackTarget).includes('hexa') && !normArr(attack.deadTarget).includes('yes')
     && !description.querySelector('.attack-damage-summary') ? calculateAttackDamagePreview(view, attack) : null;
   const content = buildAttackLightDescription({
     attackKey: attackSelectionKey(attack),

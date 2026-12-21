@@ -81,7 +81,7 @@ try {
       modifierStats: { durable: { level: { physicalDamage: 5 }, derived: { physicalDamage: 999 } } }, attacks: [] };
     equal(D.calculateEntityPower(example, { equipment: [] }).score, 380, 'Accepted 380 example through production API');
     const prices = {
-      sneeze: 210, autoAttack: 465, impulsion: 435, piqure: 470, quickAttack: 360, asticoterie: 500, venin: 845, incineration: 840,
+      sneeze: 210, autoAttack: 465, impulsion: 435, piqure: 470, quickAttack: 360, asticoterie: 500, venin: 550, incineration: 840,
       soin: 570, resurrection: 1450, lancedejarret: 495, profanation: 1200, deadshot: 575,
       'morsure-goulue': 850, boulassefeu: 500, 'shot-p-r': 785, 'shot-p-c': 535, 'shot-m-c': 490,
       'shot-m-r': 510, 'shot-h-r': 1075, 'shot-h-c': 795, 'shot-b-r': 535,
@@ -106,9 +106,13 @@ try {
     const drain = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'morsure-goulue'));
     equal(drain.reference.hps, 62 / 7.4, 'Coincident damage and theoretical healing per second');
     equal(drain.reference.multiplier, 1.15, 'Lifesteal counts once as healing');
-    const poison = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'venin'));
+    const venin = attackDetails.find(a => a.functionName === 'venin');
+    const poison = D.calculateAttackPower(venin);
+    equal(poison.reference.directDps, 0, 'Venin deals no direct damage');
     check(poison.reference.dps > poison.reference.directDps, 'Poison contributes periodic DPS');
-    equal(poison.reference.multiplier, 1.15, 'Poison contributes one additional effect');
+    equal(poison.reference.multiplier, 1, 'Venin has one consequence, even with multiple ticks');
+    equal(D.calculateAttackPower({ ...venin, baseDamage: 1 }).reference.multiplier, 1.15,
+      'Poison adds a second consequence only alongside direct damage');
     const raw = attackDetails.find(a => a.functionName === 'shot-h-r');
     equal(D.calculateAttackPower({ ...raw, isUndodgeable: true }).score, prices['shot-h-r'], 'No premium for undodgeable attacks');
     const colored = D.calculateAttackPower({ ...raw, essenceSlots: ['red','red','blue','blue','yellow'].map(color=>({color})) });

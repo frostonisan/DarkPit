@@ -141,7 +141,7 @@ const { renderAttackDamagePreview } = await import('../docs/js/data/helpers.js')
 const { defaultEffect, previewAttackEffects } = await import('../docs/js/combat/effectParameters.js');
 
 const expected = [
-  [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,1.2,0], [0,1,0], [0,1,0], [0,1,0],
+  [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,0,0], [0,1,0], [0,1,0], [0,1,0],
   [1,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
@@ -246,6 +246,37 @@ assert.equal(rootDuration(), 8.5);
 bonus.remove();
 assert.equal(rootDuration(), 8);
 assert.equal(defaultEffect('immobilisation', crawler).effectDuration, 5, 'The duration override belongs only to Asticoterie');
+
+const poisoner = { id: 970009, name: 'Venin', attacks: ['venin'],
+  stats: { intelligence: 0, physicalDamage: 100, magicalDamage: 20, piercingDamage: 40 } };
+ensureEntityAttackInstances(poisoner, catalog);
+const venin = poisoner.currentAttack;
+assert.deepEqual(venin.attackRange, ['range']);
+assert.deepEqual(venin.attacknature, ['magicalDamage']);
+assert.deepEqual(venin.essenceSlots.map(slot => slot.color), ['blue']);
+assert.deepEqual([venin.preparationTime, venin.executionTime, venin.recoveryTime, venin.cooldown], [4000, 2000, 3000, 5000]);
+assert.equal(venin.baseDamage, 0);
+assert.deepEqual(venin.ratio, {});
+assert.deepEqual(venin.effets, ['poison']);
+const venomEffect = () => previewAttackEffects(venin, poisoner)[0];
+for (const [intelligence, seconds] of [[0, 10], [10, 7], [12, 6.4], [20, 4], [29, 1.3], [30, 1], [31, 1], [100, 1]]) {
+  poisoner.stats.intelligence = intelligence;
+  assert.equal(calculateAttackDamagePreview(poisoner, venin).totalDamage, 0);
+  const effect = venomEffect();
+  assert.ok(Math.abs(effect.effectDuration - seconds) < 1e-9, `Venin duration at ${intelligence} Intelligence`);
+  assert.equal(effect.effectTickInterval, 1);
+  assert.equal(effect.effectDot, 7);
+  assert.equal(effect.effectPhysicalRatio, 0);
+  assert.equal(effect.effectMagicalRatio, .5);
+}
+poisoner.stats.intelligence = 20;
+const intellectBoost = entityBattleBooste(poisoner, { stat: 'intelligence', value: 15 });
+assert.equal(venomEffect().effectDuration, 1);
+intellectBoost.remove();
+assert.equal(venomEffect().effectDuration, 4);
+const ordinaryPoison = defaultEffect('poison', poisoner);
+assert.deepEqual([ordinaryPoison.effectDuration, ordinaryPoison.effectDot, ordinaryPoison.effectPhysicalRatio], [5, 15, 1]);
+assert.equal(previewAttackEffects({ effets: ['poison'], effectOverrides: { poison: { effectDuration: 0 } } }, poisoner)[0].effectDuration, 0);
 
 const actor = { id: 970004, name: 'Test', attacks: ['quickAttack'], stuff: { slot1: ['e123'] },
   stats: { HP: { current: 60, max: 120 }, armor: { current: 20, max: 20 }, weight: 10,

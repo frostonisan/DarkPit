@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.103.8-dev — 18 décembre 2026
+## Version actuelle : 0.103.9-dev — 21 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Venin — 0.103.9-dev — 21 décembre 2026
+
+Venin devient un projectile magique sans dégâts à l’impact. Le poison inflige
+au total 7 dégâts plus 50 % de la puissance magique, arrondis à l’entier
+supérieur. Chaque point d’Intelligence réduit sa durée de 0,3 s à partir de
+10 s, jusqu’à un minimum de 1 s avant les défenses de la cible.
+La préparation dure 4 s. Le vol de 2 s et la récupération de 3 s commencent
+ensemble au lancement. Le délai de réutilisation de 5 s démarre à la préparation.
 
 ### Asticoterie — 0.103.8-dev — 18 décembre 2026
 

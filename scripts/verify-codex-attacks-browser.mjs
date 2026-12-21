@@ -1300,7 +1300,7 @@ try {
       const { entites, enrichEntityStats } = await import('/js/entities/runtime.js');
       const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
       const owner = enrichEntityStats({ id: 777030, name: 'Altérations', side: 'A', type: 'sbire', level: 1,
-        attacks: ['venin'], baseStats: { HP: 100, will: 1 }, stuff: {} });
+        attacks: ['venin'], baseStats: { HP: 100, will: 1, intelligence: 10, magicalDamage: 20, physicalDamage: 100 }, stuff: {} });
       for (const attack of owner.attackDetails) { attack.essenceSlots = []; attack.attacknature = []; }
       entites.splice(0, entites.length, owner);
       window.selectedArmyA = [owner];
@@ -1310,6 +1310,13 @@ try {
       codex.querySelector('.codex-attacks').parentElement.click();
       const { createAttackLightDescription } = await import('/js/ui/attacks.js');
       const { EFFECT_VISUALS } = await import('/js/data/effectVisuals.js');
+      for (const compact of [false, true]) {
+        const helper = createAttackLightDescription(owner.attackDetails[0], owner, { compact });
+        if (!helper.querySelector('.effect-description[data-effect-name="poison"]')
+          || helper.querySelector('.attack-light-amount, .attack-damage-summary')) {
+          throw Error('Venin helpers should show the poison without a zero-damage impact');
+        }
+      }
       const compact = createAttackLightDescription({ ...owner.attackDetails[0], effets: ['poison', 'brulure', 'silence', 'heal'] }, owner, { compact: true });
       for (const row of compact.querySelectorAll('.effect-description')) {
         const visual = EFFECT_VISUALS[row.dataset.effectName];
@@ -1320,6 +1327,10 @@ try {
       }
     });
     const poison = view.locator('.attack-details--codex .effect-description[data-effect-name="poison"]');
+    assert.match(await poison.innerText(), /7 secondes[\s\S]*Dégâts sur la durée\s*:\s*17\b/,
+      label + ': Venin shows the full poison amount over the duration reduced by Intelligence');
+    assert.equal(await view.locator('.attack-details--codex .attack-description .attack-damage-summary').count(), 0,
+      label + ': a poison-only projectile has no zero-damage impact row');
     const thumbnail = poison.locator('strong > .attack-effect-thumbnail');
     await thumbnail.evaluate(image => image.decode());
     const frame = await thumbnail.evaluate(async image => {

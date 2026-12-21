@@ -17,6 +17,8 @@ export function calculateEffectParameter(value, schema, source) {
     if (!Number.isFinite(coefficient)) continue;
     result += stat * coefficient * (term.curve === 'progressive' ? getProgressiveRatio(stat, term.stat, getUmbraThreshold(source)) : 1);
   }
+  // Apply the attack's floor after its ratios, within the shared parameter bounds.
+  if (Number.isFinite(formula.min)) result = Math.max(formula.min, result);
   result = Math.max(schema.min ?? 0, Math.min(schema.max ?? Infinity, result));
   return schema.integer ? Math.round(result) : result;
 }

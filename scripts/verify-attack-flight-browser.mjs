@@ -39,8 +39,9 @@ try {
     const { getEntityCombatDetails, recordEntityCombatMovement } = await import("/js/storage/entityStorage.js");
     const { checkGameOver, setGameOver, configureBattleActionManager } = await import("/js/app/state.js");
     configureBattleActionManager({ createQuitButton: (await import("/js/app/stages.js")).createQuitButton });
-    const { getAttackNatureRules, getAttackResolutionFlags, setEntityAttackDefinitions, splitAttackNatureAmount } = await import("/js/combat/attackResolution.js");
-    const { getSafe } = await import("/js/entities/rules.js");
+    const { getAttackNatureRules, getAttackResolutionFlags, normalizeAttackDefinitionForEntity, setEntityAttackDefinitions, splitAttackNatureAmount } = await import("/js/combat/attackResolution.js");
+    const { getActiveEffectStates } = await import('/js/combat/effects.js');
+    const { getSafe, entityBattleBooste } = await import("/js/entities/rules.js");
     const { entitesNest } = await import("/js/data/entityNest.js");
     const { attackDetails } = await import('/js/data/attackList.js');
     const { calculateProfanationSummonLevel, calculateLvlMaxEntiteWithWill } = await import("/js/combat/statistics.js");
@@ -183,6 +184,23 @@ try {
         && getEntityCombatDetails(target).procs.dodge === 1,
         'A real dodged projectile records preserved HP separately from its single dodge proc');
     } finally { target.baseStats.dodge = 0; recomputeEntityStats(target); Math.random = dodgeRandom; }
+    const venin = normalizeAttackDefinitionForEntity(structuredClone(attackDetails.find(a => a.functionName === 'venin')),
+      [], { projectEssences: true, readOnly: true });
+    const intellect = entityBattleBooste(attacker, { stat: 'intelligence', value: 34 });
+    const power = entityBattleBooste(attacker, { stat: 'magicalDamage', value: 10 });
+    const venomFlight = createAttackFlight(attacker, target, venin);
+    intellect.remove();
+    power.remove();
+    const beforePoison = target.stats.HP.current;
+    check(await resolveAttackImpact(venomFlight) === 'hit' && target.stats.HP.current === beforePoison,
+      'Venin lands without direct damage');
+    const poison = getActiveEffectStates(target).find(state => state.kind === 'poison');
+    check(poison?.baseDuration === 1 && poison.perSecond === 27,
+      'Venin uses magical power and Intelligence at launch, with a one-second minimum');
+    await sleep(1100);
+    check(target.stats.HP.current === beforePoison - 27 && !getActiveEffectStates(target).some(state => state.kind === 'poison'),
+      'Venin delivers the entire poison once at the minimum duration');
+    target.stats.HP.current = beforePoison;
     const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
     const remnantTexture = parent => {
       const sprite = parent.querySelector('.nature-flight');
@@ -691,7 +709,7 @@ try {
     attacker.baseStats.intelligence = 40;
     recomputeEntityStats(attacker, { persistEquipment: false, skipReverseArchetype: true });
     const spellDescription = createAttackDescriptionContent(profanationSpell, attacker);
-    const lightDescription = createAttackLightDescription(profanationSpell, attacker);
+    const lightDescription = createAttackLightDescription(profanationSpell, attacker, { compact: true });
     host.append(spellDescription, lightDescription);
     check(spellDescription.querySelector('.attack-description .lvl')?.textContent === '80'
       && spellDescription.querySelector('.attack-power-calculation')?.textContent.includes('0.2')
