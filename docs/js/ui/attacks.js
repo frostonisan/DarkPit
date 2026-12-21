@@ -1804,9 +1804,10 @@ function createAttackCriticalPanel(entity, attack, nature, presentation) {
     panel.append(bonus);
   }
   const list = document.createElement('ul');
-  for (const text of presentation.lines) {
+  for (const line of presentation.linesHTML ?? presentation.lines) {
     const item = document.createElement('li');
-    item.textContent = text;
+    if (presentation.linesHTML) item.innerHTML = line;
+    else item.textContent = line;
     list.append(item);
   }
   panel.append(list);

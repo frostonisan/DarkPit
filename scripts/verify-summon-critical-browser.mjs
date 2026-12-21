@@ -17,7 +17,7 @@ try {
   const checks = await page.evaluate(async () => {
     const { entites, enrichEntityStats, recomputeEntityStats } = await import('/js/entities/runtime.js');
     const { getStatContributions } = await import('/js/entities/statProvenance.js');
-    const { getAttackResolutionFlags } = await import('/js/combat/attackNature.js');
+    const { getAttackNatureRules, getAttackResolutionFlags } = await import('/js/combat/attackNature.js');
     const { calculateAttackDamagePreview } = await import('/js/combat/statCalculations.js');
     const { createAttackFlight } = await import('/js/combat/attackFlight.js');
     const { executeAttack, resolveAttackImpact } = await import('/js/combat/attackExecution.js');
@@ -25,6 +25,7 @@ try {
     const { clearAttackNatureEffects } = await import('/js/combat/effects.js');
     const { getEntityCombatDetails } = await import('/js/storage/combatLedger.js');
     const { attackDetails } = await import('/js/data/attackList.js');
+    const { cachedResourceUrl } = await import('/js/data/loaderList.js');
     const { createEntityIngame } = await import('/js/entities/spawn.js');
     const { rebuildBoardOccupancy } = await import('/js/board/controller.js');
     const { setGameOver } = await import('/js/app/state.js');
@@ -104,13 +105,18 @@ try {
     const effects = () => captureCombatState()['nature-effects'].find(row => row.entity === target.id)?.effects || [];
     const buffs = document.getElementById('PopDow_' + owner.id);
     const criticalIcon = () => buffs.querySelector('.BattleText .picto-stat.criticalHit');
+    const showsCriticalIcon = (icon, asset) => {
+      if (!icon || !icon.getBoundingClientRect().width) return false;
+      const path = '/media/assets/ui/picto-crit-' + asset + '.svg';
+      const image = getComputedStyle(icon).backgroundImage;
+      return image.includes(path) || image.includes(cachedResourceUrl(path));
+    };
     const checkLaunch = (nature, support) => {
       const icon = criticalIcon();
       const message = icon?.closest('.BattleText');
       check(icon?.closest('.combat-popup-status') === buffs && message.textContent === 'Invocation critique !'
         && message.classList.contains('support-properties') === support
-        && getComputedStyle(icon).backgroundImage.includes('picto-crit-' + nature + '.svg')
-        && icon.getBoundingClientRect().width > 0, 'Caster buff shows the ' + nature + ' critical icon at launch');
+        && showsCriticalIcon(icon, nature), 'Caster buff shows the ' + nature + ' critical icon at launch');
       check(!document.querySelector('#PopUp_' + owner.id + ' .criticalHit'), 'No damage popup on the caster');
       return icon;
     };
@@ -173,11 +179,33 @@ try {
       check(child?.stats.physicalDamage === 15 && !child.stats.magicalDamage && child.level.current === 1
         && !child.stats.criticalChance && child.summonOrigin.critical.bonus === 100, 'No copied caster stats or corpse mitigation');
       check(document.querySelector('#spriteContainer_' + child.id + '.summon-critical'), 'Critical creature glow');
-      for (const [spell, kind, line] of [
-        [spectral, 'consommable', '+5 de résistance magique'],
-        [{ ...spectral, combatFunction: 'Attaquant' }, 'consommable', '−5 de résistance magique'],
+      const reference = document.createElement('span');
+      host.append(reference);
+      const checkIcons = (root, nature, stats, support, label) => {
+        const icon = root.querySelector('strong .picto-stat.criticalHit.' + nature.stat);
+        const asset = { red: 'physic', blue: 'magic', yellow: 'piercing', hybrid: 'hybrid', prism: 'prismatic',
+          'physical-piercing': 'cinetic', 'magical-piercing': 'spectral' }[nature.key];
+        check(showsCriticalIcon(icon, asset), label + ' shows the ' + asset + ' critical icon');
+        check((getComputedStyle(icon).filter !== 'none') === support, label + ' uses the ' + (support ? 'support' : 'attacker') + ' variant for ' + asset);
+        check(root.querySelectorAll('.summon-critical-stat').length === stats.length && stats.every(key => {
+          reference.className = key;
+          const picto = root.querySelector('.summon-critical-stat .picto-stat.' + key);
+          const text = picto?.nextElementSibling;
+          return text?.classList.contains(key) && getComputedStyle(text).color === getComputedStyle(reference).color
+            && getComputedStyle(picto).backgroundImage !== 'none' && picto.getBoundingClientRect().width > 0;
+        }), label + ' shows matching icons and colors for ' + stats.join(', '));
+      };
+      for (const [spell, kind, line, changedStat] of [
+        [spectral, 'consommable', '+5 de résistance magique', 'magicalResistance'],
+        [{ ...spectral, combatFunction: 'Attaquant' }, 'consommable', '−5 de résistance magique', 'magicalResistance'],
+        [{ ...spectral, essences: ['red', 'yellow'] }, 'consommable', 'de résistance physique', 'physicalResistance'],
+        [{ ...spectral, essences: ['red', 'blue', 'yellow'] }, 'consommable', 'des PV maximum', 'HP'],
         [profane, 'entité', 'Puissance magique +50 %'],
         [{ ...profane, combatFunction: 'Support', essences: ['red'] }, 'entité', 'Puissance physique +50 %'],
+        [{ ...profane, essences: ['yellow'] }, 'entité', 'Précision +25 %'],
+        [{ ...profane, essences: ['red', 'blue'] }, 'entité', 'Puissance magique +35 %'],
+        [{ ...profane, essences: ['blue', 'yellow'] }, 'entité', 'Puissance magique +30 %'],
+        [{ ...profane, essences: ['red', 'blue', 'yellow'] }, 'entité', 'Puissance physique +20 %'],
       ]) {
         const definition = spell.essences
           ? { ...spell, entityAttackId: 'test-' + spell.functionName + spell.combatFunction, mastery: { points: 100 },
@@ -197,6 +225,11 @@ try {
         contextHost.classList.add('codex-entity-scan');
         contextHost.append(card);
         host.append(contextHost);
+        const nature = getAttackNatureRules(spell);
+        const stats = changedStat ? [changedStat] : Object.keys(profiles[nature.key]);
+        const support = spell.combatFunction === 'Support';
+        panel.querySelector('.attack-critical-details summary').click();
+        checkIcons(panel, nature, stats, support, 'Attack details');
         for (const selector of ['.attack-nature', '[data-summon-kind]', '.attack-critical-panel > strong',
           '.attack-critical-metrics [data-stat="criticalChance"]', '.attack-critical-metrics [data-stat="criticalDamage"]']) {
           const source = contextHost.querySelector(selector);
@@ -205,17 +238,20 @@ try {
           const tooltip = document.querySelector('.stat-hover[data-stat="' + source.dataset.stat + '"]');
           check(tooltip?.textContent.includes(label) && tooltip.textContent.includes(line),
             'Visible ' + source.dataset.stat + ' tooltip matches ' + spell.combatFunction);
+          checkIcons(tooltip, nature, stats, support, source.dataset.stat);
           closeOpenHelpers();
         }
         contextHost.remove();
         if (kind === 'consommable') {
-          check(contextHost.querySelector('.attack-nature-signature')?.dataset.helperText.includes('une seule charge'),
-            'Consumable signature describes exactly one stack');
+          const signatureHelp = contextHost.querySelector('.attack-nature-signature')?.dataset.helperText;
+          check(signatureHelp?.includes(changedStat === 'HP' ? 'une seule fois' : 'une seule charge')
+            && signatureHelp.includes('picto-stat ' + changedStat), 'Consumable signature shows one application of ' + changedStat);
           if (spell.combatFunction === 'Support') check(helper.includes('Même foireux'), 'The rotten Jarret keeps its support role');
         }
       }
       const inert = createAttackDescriptionContent({ ...profane, essences: [] }, owner, { compact: true });
-      check(inert.querySelector('[data-summon-kind="entity"]').dataset.helperText.includes('aucun bonus critique'), 'Compact inert entity helper');
+      const inertHelp = inert.querySelector('[data-summon-kind="entity"]').dataset.helperText;
+      check(inertHelp.includes('aucun bonus critique') && !/criticalHit|summon-critical-stat/.test(inertHelp), 'Compact inert entity helper has no critical or boost icons');
       check(!createAttackDescriptionContent(catalog('resurrection'), owner).querySelector('[data-summon-kind]'),
         'Resurrection has no summon details');
     } finally { Math.random = original; }

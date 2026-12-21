@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.2-dev — 21 décembre 2026
+## Version actuelle : 0.105.2.1-dev — 21 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Pictogrammes des invocations critiques — 0.105.2.1-dev — 21 décembre 2026
+
+Les aides des invocations affichent le pictogramme critique de la nature du sort,
+avec la variante de soutien si nécessaire. Chaque statistique renforcée porte
+son icône et sa couleur dans l’aide et le détail du sort. Les effets des
+consommables sur les résistances et les PV reprennent le même code visuel.
 
 ### Sélection des Lords en formation — 0.105.2-dev — 21 décembre 2026
 

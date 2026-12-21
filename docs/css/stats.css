@@ -24,6 +24,31 @@
 
 .attack-critical-panel li + li { margin-top: 6px; }
 
+.summon-critical-boosts {
+  display: inline-grid;
+  gap: 2px;
+  max-width: 100%;
+  text-align: left;
+}
+
+.summon-critical-heading, .summon-critical-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: bold;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+:is(.stat-hover, .attack-critical-panel) :is(.summon-critical-heading, .summon-critical-stat) > .picto-stat {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  background-size: contain;
+  transform: none;
+}
+
 .attack-critical-panel small { display: block; margin-top: 10px; color: #aaa6a0; font-size: 11px; line-height: 1.4; }
 
 .attack-light-amount { display: flex; align-items: center; gap: 8px; margin-top: 8px; }

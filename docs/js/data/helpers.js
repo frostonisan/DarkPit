@@ -2216,14 +2216,20 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
   };
 }
 
-function consumableNatureText(signature, support) {
+function summonStatLabel(key, text) {
+  return `<span class="summon-critical-stat">${helperEffectTitle(key, text)}</span>`;
+}
+
+function consumableNatureHTML(signature, support) {
   if (!signature) return 'Cette nature n’ajoute aucun effet à la consommation.';
   if (signature.key === 'resonance') return 'La Résonance augmente la puissance du consommable si les deux puissances du lanceur sont assez proches.';
   if (signature.resistance) {
     const resistance = signature.resistance === 'physicalResistance' ? 'physique' : 'magique';
-    return `À la consommation, ${signature.label} applique une seule charge (${signature.sign > 0 ? '+' : '−'}${formatStatNumber(signature.amount)} de résistance ${resistance} pendant ${formatStatNumber(signature.durationMs / 1000)} s).`;
+    const change = `${signature.sign > 0 ? '+' : '−'}${formatStatNumber(signature.amount)} de résistance ${resistance}`;
+    return `À la consommation, ${escapeEssenceHTML(signature.label)} applique une seule charge (${summonStatLabel(signature.resistance, change)} pendant ${formatStatNumber(signature.durationMs / 1000)} s).`;
   }
-  return `${signature.label} ${support ? 'rend' : 'retire'} une seule fois ${formatStatNumber(signature.percent)} % des PV maximum du consommateur.`;
+  const health = summonStatLabel('HP', `${formatStatNumber(signature.percent)} % des PV maximum`);
+  return `${escapeEssenceHTML(signature.label)} ${support ? 'rend' : 'retire'} une seule fois ${health} du consommateur.`;
 }
 
 // Shared by the attack description, nature tooltip and critical properties.
@@ -2240,17 +2246,24 @@ function summonCriticalDescription(nature, bonus, { support, canCrit, summonKind
   const summary = !canCrit ? (entity && nature.isInert ? 'Une invocation inerte ne reçoit aucun bonus critique.' : 'Ce sort ne peut pas faire de critique.')
     : entity ? 'Le critique renforce la créature dès son apparition et pour toute sa vie.'
     : `+${percent(bonus)} ${isJarret ? 'au soin ou au total du poison' : support ? 'aux soins' : 'aux dégâts'} à la consommation.`;
-  const lines = !canCrit ? [] : entity
-    ? [`Le calcul utilise le supplément critique au lancement, base comprise (${percent(bonus)}).`,
-      ...summonStats.map(({ name, percent: gain }) => `${name} +${percent(gain)}`)]
-    : [consumableNatureText(nature.signature, support)];
+  const effect = !canCrit ? '' : entity
+    ? `Le calcul utilise le supplément critique au lancement, base comprise (${percent(bonus)}).`
+    : consumableNatureHTML(nature.signature, support);
+  const boosts = entity && canCrit
+    ? summonStats.map(({ key, name, percent: gain }) => summonStatLabel(key, `${name} +${percent(gain)}`)) : [];
   const note = !canCrit ? '' : entity
     ? 'Les attributs et les statistiques à zéro restent inchangés.'
     : 'Le jet critique a lieu une seule fois, au lancement. Un halo orange signale le consommable critique.';
   const header = `<strong class="${role}">${summonLabel} · ${role}</strong>`;
-  const helper = [header, escapeEssenceHTML(detail), `<strong class="${nature.stat}">${title} · ${nature.label}</strong>`,
-    ...[summary, ...lines, note].filter(Boolean).map(escapeEssenceHTML)].join('<br>');
-  return { title, summary, lines, note, summonLabel, detail, helper };
+  const heading = `${title} · ${nature.label}`;
+  const critical = canCrit
+    ? `<strong class="summon-critical-heading${support ? ' support-properties' : ''}">${helperEffectTitle(nature.stat, heading, { icon: 'criticalHit' })}</strong>`
+    : `<strong class="${escapeEssenceAttribute(nature.stat)}">${escapeEssenceHTML(heading)}</strong>`;
+  const list = boosts.length ? `<span class="summon-critical-boosts">${boosts.join('')}</span>` : '';
+  const helper = [header, escapeEssenceHTML(detail), critical, escapeEssenceHTML(summary), effect, list, escapeEssenceHTML(note)]
+    .filter(Boolean).join('<br>');
+  const linesHTML = canCrit ? [effect, ...boosts] : [];
+  return { title, summary, linesHTML, note, summonLabel, detail, helper };
 }
 
 // Presentation only: the UI supplies the same critical plan used by combat.
@@ -2363,7 +2376,7 @@ let descriptionText;
     helper += '<br>Cet effet ne déclenche ni une nouvelle signature, ni un critique, ni un gain supplémentaire de maîtrise.';
   }
   if (summonKind === 'consumable' && !resonance) {
-    helper = consumableNatureText(signature, attack.combatFunction === 'Support');
+    helper = consumableNatureHTML(signature, attack.combatFunction === 'Support');
   } else if (attack.attackTarget?.includes('hexa')) helper += '<br>La propriété est transmise aux effets produits par l’invocation, pas appliquée à la case.';
 
 return { descriptionText, helper };

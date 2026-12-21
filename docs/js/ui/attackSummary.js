@@ -74,7 +74,7 @@ export function getAttackCriticalPresentation(attack, view, nature, { canCrit, s
     support: getAttackCombatFunctionClass(attack) === 'Support',
     canCrit, summonKind, isJarret: summonKind === 'consumable' && normArr(attack.effets).includes('summonJarret'),
     summonStats: summonKind === 'entity' ? Object.entries(summonCriticalPercentages(nature.key, bonus))
-      .map(([key, percent]) => ({ name: statDefinitions.find(stat => stat.key === key)?.name || key, percent })) : [],
+      .map(([key, percent]) => ({ key, name: statDefinitions.find(stat => stat.key === key)?.name || key, percent })) : [],
   });
 }
 
