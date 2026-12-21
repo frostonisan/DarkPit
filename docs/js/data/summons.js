@@ -1,5 +1,9 @@
 // summontype : summon-consommable, summon-balise, summon-presence, summon-esprit, summon-entite
+// Fallback for a consumable placed without a projectile (e.g. admin placement).
 export const JARRET_POWER = 5;
+export const JARRET_GROUND_SECONDS = 15;
+export const JARRET_POISON_SECONDS = 10;
+export const JARRET_ROTTEN_CHANCE = 0.15;
 export const summons = [
     {
         summonDisplayName: 'Jarret juteux',
@@ -13,7 +17,7 @@ export const summons = [
 		summonType: 'consommable',
         summonPower: JARRET_POWER,
         summonHP: 1,
-		summonDuration: 10,
+		summonDuration: JARRET_GROUND_SECONDS,
         summonSide: '',
 		summonLife: 1,
 		summonPosition: '',
@@ -31,7 +35,7 @@ export const summons = [
 		summonType: 'consommable',
         summonPower: JARRET_POWER,
         summonHP: 1,
-		summonDuration: 10,
+		summonDuration: JARRET_GROUND_SECONDS,
         summonSide: '',
 		summonLife: 1,
 		summonPosition: '',

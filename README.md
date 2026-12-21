@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.104.0-dev — 21 décembre 2026
+## Version actuelle : 0.104.1-dev — 21 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Lancé de jarret — 0.104.1-dev — 21 décembre 2026
+
+Lancé de jarret prépare un soin ou un poison de même puissance, calculée au
+lancement avec 10 points fixes et 75 % de la puissance physique effective.
+Le jarret reste 15 s au sol. À la consommation, le jarret juteux soigne
+immédiatement et le jarret foireux inflige son poison en 10 s. Aucun des deux
+ne subit le malus de distance. La fiche indique la puissance avant critique.
 
 ### Invocations critiques — 0.104.0-dev — 21 décembre 2026
 

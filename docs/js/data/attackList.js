@@ -1,4 +1,6 @@
 // Shared attack catalogue constants must not depend on combat/UI initialization.
+import { JARRET_GROUND_SECONDS, JARRET_POISON_SECONDS, JARRET_ROTTEN_CHANCE } from './summons.js';
+
 export const ATTACK_ESSENCE_COLORS = Object.freeze({ RED: "red", BLUE: "blue", YELLOW: "yellow" });
 export const ATTACK_ESSENCE_MAX_SLOTS = 10;
 export const ATTACK_ESSENCE_SLOT_SOURCES = Object.freeze({
@@ -285,24 +287,24 @@ export const attackDetails = [
     attackAsset: './media/assets/spells/resurrection',
     castingAsset: './media/assets/effects/magic-circle.png',
   }, {
-	attackId: 'a8',
-    displayName: 'Lancé de jarret', 
-	attacknature: ['physicalDamage'],
-	baseDamage: 0,
-	ratio: { physicalDamage: 1 },
-	attackTarget: ['hexa'],
-	combatFunction: 'Support',
-	attackRange: ['range'],
-	attackDescription: 'Envoie un jarret juteux sur une case qui soigne toute entité positionnée dessus. Attention cependant à ce qu\'il soit bien frais...',
-    functionName: 'lancedejarret', 
+    attackId: 'a8',
+    displayName: 'Lancé de jarret',
+    attacknature: ['physicalDamage'],
+    baseDamage: 10,
+    ratio: { physicalDamage: 0.75 },
+    attackTarget: ['hexa'],
+    combatFunction: 'Support',
+    attackRange: ['range'],
+    attackDescription: `Lance un jarret qui reste ${JARRET_GROUND_SECONDS} s au sol. Il rend {totalExecutionDamage} PV à la première entité qui le ramasse. Dans ${JARRET_ROTTEN_CHANCE * 100} % des cas, il est foireux et inflige à la place {totalExecutionDamage} dégâts de poison en ${JARRET_POISON_SECONDS} s.`,
+    functionName: 'lancedejarret',
     tacticalConsequence: [],
     preparationTime: 3000,
     executionTime: 2000,
     recoveryTime: 4000,
-    cooldown: 6000, 
-	effets:	['summonJarret'],
-	attackAsset: './media/assets/spells/lance-de-jarret',
-	 },{
+    cooldown: 6000,
+    effets: ['summonJarret'],
+    attackAsset: './media/assets/spells/lance-de-jarret',
+  }, {
 	attackId: 'a9',
     combatFunction: 'Attaquant',
     displayName: 'Profanation', 

@@ -25,8 +25,7 @@ import {
 import { combatNow, combatDelay, scheduleCombatImpactTask, cancelCombatTask } from "./timeline.js";
 
 import { splitDodgeDamageSources, awardAttackMastery, startAttackCooldown } from './attackResolution.js';
-import { getAttackResolutionFlags, getAttackResonance, normArr } from './attackNature.js';
-import { getSafe } from '../entities/statAccess.js';
+import { getAttackResolutionFlags, normArr } from './attackNature.js';
 import {
   attemptAttackerDamages, attemptDodge, attemptInvisibleTargetAccuracy, rollAttackCritical, attemptCriticalHit,
   attemptRangeBrokenSpell, attemptMeleeBrokenSpell, attemptMeleeExecBonus, attemptMysticismTrance,
@@ -407,14 +406,10 @@ function prepareSummonLaunch({ attack, source }) {
   // The flight owns this decision, including a failed roll. A corpse or a hex
   // contributes no critical resistance. Restoring a saved flight never rerolls.
   if (attack.summonCritical) return;
-  const { summonKind, canCrit, isPureHybridal } = getAttackResolutionFlags(attack);
+  const { summonKind, canCrit } = getAttackResolutionFlags(attack);
   if (!summonKind || !canCrit) return;
   const roll = attemptCriticalHit(source, null, 0);
   attack.summonCritical = { isCritical: roll.isCritical, bonus: roll.isCritical ? Math.max(0, roll.critDamageBonus) : 0 };
-  if (summonKind === 'consumable' && isPureHybridal) {
-    attack.summonResonance = getAttackResonance(attack,
-      getSafe(source, 'physicalDamage', 0), getSafe(source, 'magicalDamage', 0)).percent;
-  }
 }
 
 export function resolveAttackImpact(flight, options = {}) {
@@ -478,6 +473,8 @@ function prepareAttackImpact(flight, { secondHit = false, ambidextry = false, br
   const deadTarget = target.isDEAD;
   return async () => {
   if (isHexTarget(target) || deadTarget) {
+    // The flight already includes the launch ratios, resonance and any second-hit scaling.
+    if (flags.summonKind === 'consumable') attack.summonPower = damage;
     const status = deadTarget
       ? await applyDamageToDead(target, damage, flight.source, attack)
       : await applyDamageToHex(target, flight.source, attack);

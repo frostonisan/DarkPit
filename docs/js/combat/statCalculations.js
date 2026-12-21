@@ -12,6 +12,7 @@ import { evaluateAttackEffect } from './effectParameters.js';
 import { DAMAGE_SOURCE_KEYS, roundAttackDamageSources, calculateDamageComposition } from './damageRules.js';
 import { isCombatEnemy, getControlState } from './control.js';
 import { POWER_RATE_HELPER_TEXT, buildPowerRateAssumption } from '../data/helpers.js';
+import { JARRET_ROTTEN_CHANCE } from '../data/summons.js';
 import { withStatReadSnapshot } from '../entities/statReadContext.js';
 import { getStatSystemResult, getDirectingStatResult } from '../entities/statRead.js';
 import { calculateStatSources, getProgressiveRatio, getUmbraThreshold } from '../entities/statFormula.js';
@@ -967,7 +968,7 @@ export function calculateEntityRates(entity, { depth = 0, path = [], budget = { 
         action.approximate = true;
         assumptions.push({ key: action.key, ...estimate });
       } else if (effects.includes('summonJarret')) {
-        action.healing = 5 * 0.85;
+        action.healing = calculateAttackDamagePreview(view, attack).totalDamage * (1 - JARRET_ROTTEN_CHANCE);
         action.approximate = true;
         assumptions.push({ key: action.key, convention: POWER_RATE_HELPER_TEXT.jarret });
       } else if (!rate && !effects.includes('rez')) {

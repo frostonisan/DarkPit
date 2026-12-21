@@ -142,7 +142,7 @@ const { defaultEffect, previewAttackEffects } = await import('../docs/js/combat/
 
 const expected = [
   [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,0,0], [0,1,0], [0,1,0], [0,.5,0],
-  [1,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
+  [.75,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
 assert.equal(new Set(catalog.map(a => a.attackId)).size, catalog.length);
@@ -298,6 +298,26 @@ powerBoost.remove();
 assert.equal(resurrectionHP(), 23);
 mystic.stats.magicalDamage = 0;
 assert.equal(resurrectionHP(), 10);
+
+const thrower = { id: 970011, name: 'Lance-Jarret', attacks: ['lancedejarret'], stats: { physicalDamage: 22, strength: 10 } };
+ensureEntityAttackInstances(thrower, catalog);
+const jarret = thrower.currentAttack;
+assert.equal(jarret.baseDamage, 10);
+assert.deepEqual(jarret.ratio, { physicalDamage: .75 });
+assert.deepEqual([jarret.preparationTime, jarret.executionTime, jarret.recoveryTime, jarret.cooldown],
+  [3000, 2000, 4000, 6000]);
+const jarretPower = () => calculateAttackDamagePreview(thrower, jarret).totalDamage;
+assert.equal(jarretPower(), 27, 'Lance-Jarret uses 23 effective physical power');
+const physicalBoost = entityBattleBooste(thrower, { stat: 'physicalDamage', value: 4 });
+assert.equal(jarretPower(), 30);
+physicalBoost.remove();
+assert.equal(jarretPower(), 27);
+thrower.stats.physicalDamage = 0;
+assert.equal(jarretPower(), 10);
+const { getRangePenaltyDetails } = await import('../docs/js/combat/statCalculations.js');
+assert.equal(getRangePenaltyDetails(thrower, jarret).penalty, 0);
+assert.equal(getRangePenaltyDetails(thrower, { ...jarret, effets: ['none'], attackTarget: ['enemy'] }).penalty, 30,
+  'An ordinary physical projectile keeps the range penalty at the same flight time');
 
 const actor = { id: 970004, name: 'Test', attacks: ['quickAttack'], stuff: { slot1: ['e123'] },
   stats: { HP: { current: 60, max: 120 }, armor: { current: 20, max: 20 }, weight: 10,

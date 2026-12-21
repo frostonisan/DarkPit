@@ -18,6 +18,7 @@ try {
     const { entites, enrichEntityStats, recomputeEntityStats } = await import('/js/entities/runtime.js');
     const { getStatContributions } = await import('/js/entities/statProvenance.js');
     const { getAttackResolutionFlags } = await import('/js/combat/attackNature.js');
+    const { calculateAttackDamagePreview } = await import('/js/combat/statCalculations.js');
     const { createAttackFlight } = await import('/js/combat/attackFlight.js');
     const { executeAttack, resolveAttackImpact } = await import('/js/combat/attackExecution.js');
     const { captureCombatState } = await import('/js/combat/clock.js');
@@ -88,7 +89,7 @@ try {
     const spawn = (index, side, stats) => createEntityIngame({ ...template, baseStats: { HP: 200, ...stats } },
       { side, position: hexes[index].dataset.position });
     const owner = await spawn(0, 'A', { intelligence: 5, physicalDamage: 99, bullsEye: 99, criticalChance: 99, criticalDamage: 50 });
-    const target = await spawn(2, 'A', {});
+    const target = await spawn(2, 'A', { HP: 600 });
     const corpse = await spawn(3, 'B', { criticalResistance: 99 });
     const move = index => {
       const box = document.getElementById('Box_Entite_' + target.id);
@@ -101,7 +102,7 @@ try {
     const effects = () => captureCombatState()['nature-effects'].find(row => row.entity === target.id)?.effects || [];
     const cast = async (attack, random) => {
       Math.random = () => random;
-      const flight = createAttackFlight(owner, hexes[1], attack, {});
+      const flight = createAttackFlight(owner, hexes[1], attack, calculateAttackDamagePreview(owner, attack).sources);
       check(await resolveAttackImpact(flight) === 'hit', 'Summon lands even without direct damage');
       return flight;
     };
@@ -118,13 +119,13 @@ try {
       check(ground && getComputedStyle(ground).filter.includes('255, 108, 0'), 'Critical orange shadow persists on landing');
       move(1);
       await wait(40);
-      check(!ground.isConnected && target.stats.HP.current === 110, 'Full heal supplement, no second roll or critical burn');
+      check(!ground.isConnected && target.stats.HP.current === 268, 'Critical Jarret doubles the 84 launch power exactly once');
       check(effects()[0]?.amounts.join() === '5' && effects()[0].signature.sign === 1, 'One spectral support stack');
       move(2); clearAttackNatureEffects(target);
       const miss = await cast(spectral, .9999);
       Math.random = () => 0;
       move(1); await wait(40);
-      check(!miss.attack.summonCritical.isCritical && target.stats.HP.current === 115, 'A normal Jarret stays normal');
+      check(!miss.attack.summonCritical.isCritical && target.stats.HP.current === 352, 'A normal Jarret restores 84 HP');
       move(2); clearAttackNatureEffects(target);
       await cast({ ...spectral, combatFunction: 'Attaquant' }, .5);
       move(1); await wait(40);
@@ -134,12 +135,13 @@ try {
       Math.random = () => .5;
       move(1); await wait(40);
       const poison = captureCombatState().ground.poisons.find(row => row.entity === target.id);
-      check(poison?.record.power === 10 && effects()[0]?.signature.sign === 1 && effects()[0].amounts.join() === '5',
+      check(poison?.record.power === 168 && poison.record.durationMs === 15000
+        && effects()[0]?.signature.sign === 1 && effects()[0].amounts.join() === '5',
         'Rotten critical Jarret doubles the poison budget and still gives +5 RM');
       const records = Object.values(getEntityCombatDetails(owner).summons.consumables);
       check(records.some(r => r.name === 'Jarret foireux' && r.combatFunction === 'Support'), 'Rotten Jarret remains Support in the ledger');
       await wait(2300);
-      check(effects()[0]?.amounts.join() === '5' && target.stats.HP.current < 125, 'Poison ticks deal damage without stacking the nature effect');
+      check(effects()[0]?.amounts.join() === '5' && target.stats.HP.current < 520, 'Poison ticks deal damage without stacking the nature effect');
       corpse.stats.HP.current = 0; corpse.isDEAD = true;
       const flight = createAttackFlight(owner, corpse, { ...profane, essences: ['red'] });
       check(await resolveAttackImpact(flight) === 'hit', 'Profanation consumes the corpse');

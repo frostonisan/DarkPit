@@ -11,7 +11,7 @@ import {
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { RemoveEntite } from '../entities/lifecycle.js';
 import { entites, removedEntities } from '../entities/battleRoster.js';
-import { summons, JARRET_POWER } from "../data/summons.js";
+import { summons, JARRET_POWER, JARRET_POISON_SECONDS, JARRET_ROTTEN_CHANCE } from "../data/summons.js";
 import { scaleCriticalAmount } from './damageRules.js';
 import { getProfanationTemplate } from "../procedural/proc-bareme.js";
 
@@ -245,7 +245,7 @@ function applyJarretPoison(entity, record, saved = null) {
         return { applied: false, reason: 'dead-target' };
     }
     const totalDamage = record.power;
-    const baseDuration = 10;
+    const baseDuration = JARRET_POISON_SECONDS;
     const durationSeconds = calculateResilienceEffectDuration(entity, { type: ['alteration'], effectDuration: baseDuration, effectDot: totalDamage });
     const source = record.attacker || {
         id: `ground-summon-${record.id}`,
@@ -451,7 +451,7 @@ function relocateGroundSummon(record, destination) {
 
 export function summonJarret(target, effect, attacker, removeEffectCallback) {
  // Déterminer si un Jarret foireux doit être invoqué
-    const isRotten = Math.random() < 0.15;
+    const isRotten = Math.random() < JARRET_ROTTEN_CHANCE;
     const summonEffect = isRotten ? 'rottenjarret-summon' : effect.effectSummon;
 
     const summon = summons.find(s => s.summonEffect === summonEffect);
@@ -690,7 +690,7 @@ export function consommationSummon(
     }
 
     const durationMs = Math.max(0, Number(summon.summonDuration) || 0) * 1000;
-    const basePower = summon.summonPower ?? JARRET_POWER;
+    const basePower = attack?.summonPower ?? summon.summonPower ?? JARRET_POWER;
     const record = {
         id: summonId,
         node,
@@ -698,7 +698,7 @@ export function consommationSummon(
         summon,
         attacker,
         combatFunction: attack && getSummonKind(attack) === 'consumable' ? attack.combatFunction : null,
-        power: scaleCriticalAmount(basePower * (1 + (attack?.summonResonance || 0) / 100), attack?.summonCritical?.bonus || 0),
+        power: scaleCriticalAmount(basePower, attack?.summonCritical?.bonus || 0),
         attack: attack ? cloneCombatSnapshot(attack, 'ground-summon-attack') : null,
         ownerSide: attacker?.side || getHexZone(hexElement),
         createdAt: clockNow(),
@@ -710,6 +710,7 @@ export function consommationSummon(
         status: 'placed',
     };
     groundSummons.set(record.id, record);
+    if (record.attack) record.attack.fromGroundConsumable = true;
     if (record.attack?.summonCritical?.isCritical) node.classList.add('summon-critical');
     if (!itemId && !consumeItem) recordSummonCreated(attacker, record, { kind: 'consumables', template: summon });
     if (itemId) {

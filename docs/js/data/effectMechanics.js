@@ -23,7 +23,7 @@ export const EFFECT_MECHANICS = {
     { id: 'allied-reinforcement', target: 'summoned-ally', tacticalScope: 'summon', quantity: 1,
       tacticalConsequence: ['generation_entite', 'prolongee', 'fixe', 'proportionnel'] },
 ] },
-  summonJarret: { name: 'summonJarret', tacticalConsequence: ['generation_objet', 'differe', 'temporaire', 'fixe'], tacticalScope: 'healing' }
+  summonJarret: { name: 'summonJarret', tacticalConsequence: ['generation_objet', 'differe', 'temporaire', 'fixe', 'proportionnel'], tacticalScope: 'healing' }
 };
 
 export function getAttackEffectMechanics(name, { self = false } = {}) {

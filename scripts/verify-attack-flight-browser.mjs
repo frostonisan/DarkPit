@@ -531,6 +531,7 @@ try {
     hexes.slice(1, 3).forEach((hex, index) => { hex.className = originalZoneClasses[index]; });
     await sleep(150);
     const realJarretAttack = attackDetails.find(detail => detail.functionName === 'lancedejarret');
+    const expectedJarret = calculateAttackDamagePreview(attacker, realJarretAttack).totalDamage;
     const jarretRandom = Math.random;
     Math.random = () => 0.99;
     try {
@@ -547,9 +548,15 @@ try {
     }
     const landedJarret = hexes[1].querySelector('[data-ground-summon="true"]');
     check(landedJarret?.isConnected, 'Real Lance-Jarret projectile leaves consumable on empty aimed hex');
+    const groundRecord = (await import('/js/combat/clock.js')).captureCombatState().ground.records
+      .find(record => record.id === landedJarret.id);
+    check(groundRecord.durationMs === 15000 && groundRecord.power === expectedJarret,
+      'Physical Jarret retains its launch power for 15 seconds on the ground');
+    const hpBeforeJarret = target.stats.HP.current;
     move(target, hexes[1]);
     await sleep(30);
-    check(!landedJarret.isConnected, 'Entity arriving after real Jarret landing consumes it immediately');
+    check(!landedJarret.isConnected && target.stats.HP.current === hpBeforeJarret + expectedJarret,
+      'Entity arriving after Jarret landing consumes it immediately with no range penalty');
     move(target, hexes[3]);
     check(makeRoomForSummon(hexes[3]) && target.position === hexes[2].dataset.position,
       'Occupied summon destination displaces to nearest free hex with deterministic tie');

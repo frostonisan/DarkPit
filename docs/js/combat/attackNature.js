@@ -134,7 +134,8 @@ export function getAttackResolutionFlags(attack = {}) {
 
     canBypassArmorGate: isPurePiercing,
     armorBypassPercent: nature.armorBypassPercent,
-    applyRangeRatio: isRange && nature.key !== 'prism' && (hasPhysicalBehavior || nature.isInert),
+    applyRangeRatio: isRange && summonKind !== 'consumable' && !attack.fromGroundConsumable
+      && nature.key !== 'prism' && (hasPhysicalBehavior || nature.isInert),
     applyRangeRatioToPiercing: isRange && nature.key !== 'prism' && hasPiercing,
     applyRangeRatioToPhysical: isRange && nature.key !== 'prism' && (hasPhysical || hasHybridal || nature.isInert),
     applyRangeRatioToHybridPhysicalHalf: isRange && nature.key !== 'prism' && hasHybridal,
