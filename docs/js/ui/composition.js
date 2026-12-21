@@ -1,6 +1,6 @@
 import { campWidth, medium, dummyCell, dummyLimit, trainingSlot, placeDummy,
     specialRoles, roleLimit, setCellRole, moveUnit,
-    appointCommander, compositionOccupants } from '../board/composition.js';
+    appointCommander, compositionOccupants, createFormation } from '../board/composition.js';
 import { entityOffsets } from '../board/model.js';
 import { requireSafeMenuAccess } from '../app/stageAccess.js';
 import { isEntityAvailableInMode, trainingDummy } from '../data/entityNest.js';
@@ -12,7 +12,7 @@ import { formationArmy } from '../entities/armies.js';
 import { isLord } from '../entities/identity.js';
 import { mountFormationPicker } from './formationPicker.js';
 import { createPlayerMenuButton } from './playerMenu.js';
-import { preparePlayerMenu } from './navigation.js';
+import { preparePlayerMenu, syncCodexShortcut } from './navigation.js';
 import { createEntityCodex, refreshArmyFormationMarks } from './codex/index.js';
 import { ensureGameShell } from './viewport.js';
 import { bindTouchDrag, cancelTouchDrag } from './touchDrag.js';
@@ -138,11 +138,17 @@ function stopPractice(root) {
     frame.remove();
 }
 
-export function closeComposition() {
+// Une consultation conserve le brouillon, sans garder la vue ni les entités.
+// Il est consommé au retour en Formation ou abandonné à la fermeture du niveau.
+let codexReturn = null;
+
+export function closeComposition({ forCodex = false } = {}) {
+    if (!forCodex) codexReturn = null;
     const root = document.getElementById('composition-menu');
     if (!root) return;
     cancelTouchDrag();
     stopPractice(root);
+    if (!forCodex) syncCodexShortcut();
     const menu = root.querySelector(':scope > .player-bar');
     if (menu) document.querySelector('.Game-UI')?.append(menu);
     root.remove();
@@ -284,7 +290,12 @@ function openComposition(menu) {
         refresh();
     });
     const entries = new Map(), tiles = new Map(), enemyTiles = new Map();
-    const dummyCells = new Set([dummyCell.row + ':' + dummyCell.col]);
+    const dummyCells = codexReturn?.dummyCells ?? new Set([dummyCell.row + ':' + dummyCell.col]);
+    if (codexReturn) {
+        Object.assign(draft, createFormation({ ...codexReturn.draft, automatic: false }, army));
+        picker.querySelector('input').value = codexReturn.name;
+        codexReturn = null;
+    }
     const dummyCount = get('.composition-targets b'), removeDummy = get('.composition-targets button');
     const byId = new Map(army.map(unit => [String(unit.id), unit]));
     let selected = null, activeCell = null, dragging = null, hover = null;
@@ -419,6 +430,7 @@ function openComposition(menu) {
         if (selectedEntry?.hidden) {
             selectedEntry.setAttribute('aria-pressed', 'false');
             selected = null;
+            syncCodexShortcut();
         }
         if (!selected) status(hint);
     });
@@ -452,6 +464,7 @@ function openComposition(menu) {
     mark.removeAttribute('aria-pressed');
     function refresh() {
         const occupants = compositionOccupants(draft, army);
+        syncCodexShortcut(entries.has(selected) ? selected : null);
         const count = Object.keys(draft.positions).length;
         setDOMText(get('aside h2 span'), count + ' / ' + army.length);
         const commander = byId.get(String(draft.lordId));
@@ -512,6 +525,7 @@ function openComposition(menu) {
         illuminate(inspected);
     }
     function dismissPicker() {
+        if (activeCell) syncCodexShortcut();
         tiles.get(activeCell)?.classList.remove('editing');
         activeCell = null;
         choices.hidden = true;
@@ -523,6 +537,7 @@ function openComposition(menu) {
         if (previous === cell) return;
         activeCell = cell;
         const tile = tiles.get(cell);
+        syncCodexShortcut(byId.get(tile.dataset.unit));
         tile.classList.add('editing');
         choices.classList.toggle('above', cell.startsWith((medium.rows - 1) + ':'));
         choices.style.left = 'max(0px, ' + tile.style.left + ' + var(--step-x) / 2 - 76px)';
@@ -601,9 +616,9 @@ function openComposition(menu) {
             if (selected?.dataset?.slot) status('Les mannequins restent sur le territoire ennemi.');
             else if (selected) place(selected, tile.dataset.cell);
             else choose(tile.dataset.cell);
-        } else if (entry) {
+        } else if (entry || (command.contains(event.target) && !portrait.hidden)) {
             dismissPicker();
-            const unit = byId.get(entry.dataset.unit);
+            const unit = byId.get((entry || portrait).dataset.unit);
             selected = selected === unit ? null : unit;
             status(selected ? 'Choisissez une case pour ' + name(unit) + '.' : hint);
             refresh();
@@ -734,12 +749,14 @@ function openComposition(menu) {
         });
         get('main').append(frame);
     };
-    // Garder les six boutons d'origine dans le dialogue et son parcours clavier.
+    // Garder les raccourcis d'origine dans le dialogue et son parcours clavier.
     // Le raccourci Formation ferme le dialogue, les autres poursuivent leur action.
     root.addEventListener('click', event => {
         const shortcut = event.target.closest('.menu-player-icons > button');
-        if (!shortcut) return;
-        closeComposition();
+        if (!shortcut || shortcut.disabled) return;
+        const forCodex = shortcut.matches('.entity-codex-icon');
+        if (forCodex) codexReturn = { draft, name: picker.querySelector('input').value, dummyCells };
+        closeComposition({ forCodex });
         if (shortcut.matches('.composition-icon') ||
             (shortcut.matches('.army-codex-icon') && document.querySelector('.army-codex-list'))) {
             event.stopPropagation();

@@ -3034,8 +3034,9 @@ position: fixed;
 .menu-player-icons {
   --menu-gold: brightness(0) invert(81%) sepia(33%) saturate(862%) hue-rotate(344deg) brightness(103%) contrast(99%) drop-shadow(0 0 4px #bf812f75);
   display: grid;
-  grid-template-columns: repeat(6, 132px);
-  justify-content: center;
+  /* Quatre raccourcis à gauche du losange central, trois à droite. */
+  grid-template-columns: repeat(4, 3fr) repeat(3, 4fr);
+  padding-inline: 265px;
   background: #100e0b url("../media/assets/ui/menu-player-frame.svg") center / 100% 100% no-repeat;
   box-shadow: inset 0 0 0 1px #b3975c, inset 0 0 0 3px #100d0b, inset 0 0 0 4px #574324, 0 -3px 8px #000b;
 }
@@ -3058,7 +3059,12 @@ position: fixed;
   cursor: pointer;
   touch-action: manipulation;
 }
-.menu-player-icons > .shop-icon { --icon-size: 26px; }
+.menu-player-icons > :is(.entity-codex-icon, .shop-icon) { --icon-size: 26px; }
+.menu-player-icons > button:disabled {
+  filter: grayscale(1);
+  opacity: .5;
+  cursor: default;
+}
 .menu-player-icons > :is(.army-codex-icon, .essenceur-icon) { --icon-size: 27px; }
 .menu-player-icons > button::after {
   content: attr(data-label);
@@ -3083,7 +3089,8 @@ position: fixed;
 .Game-UI:has(.shop-interface) .shop-icon,
 .Game-UI:has(.inventory-interface) .player-inventory-icon,
 .Game-UI:has(.essenceur-interface) .essenceur-icon,
-.Game-UI:has(.army-codex-list, .codex-entity-scan) .army-codex-icon,
+.Game-UI:has(.army-codex-list) .army-codex-icon,
+.menu-player-icons > .entity-codex-icon[aria-pressed=true],
 #composition-menu .composition-icon,
 #game-shell:has(> :where(.Game-helper) > #battle-book-window) .battle-book-icon {
   color: #ffd47d;
@@ -3091,9 +3098,9 @@ position: fixed;
   box-shadow: inset 0 3px #ffc55c;
   --active-icon: var(--menu-gold);
 }
-.menu-player-icons > button:is(:focus-visible, :active) { --active-icon: var(--menu-gold); color: #ffd47d; }
+.menu-player-icons > button:enabled:is(:focus-visible, :active) { --active-icon: var(--menu-gold); color: #ffd47d; }
 @media (hover: hover) {
-  .menu-player-icons > button:hover { --active-icon: var(--menu-gold); color: #ffd47d; }
+  .menu-player-icons > button:enabled:hover { --active-icon: var(--menu-gold); color: #ffd47d; }
 }
 
 /* Les compteurs reprennent leur emplacement de combat lorsque les menus
@@ -6089,9 +6096,13 @@ body.admin-level-active .scoring-ui #admin-reset-level-button {
   transform: translateY(-50%);
 }
 
+body.admin-level-active .player-bar:has(> .menu-player-icons) > .day-counter {
+  width: 156px;
+}
+
 body.admin-level-active .player-bar:has(> .menu-player-icons) #admin-reset-level-button {
   position: fixed;
-  inset: auto auto calc((var(--player-menu-height) - 32px) / 2) 269px;
+  inset: auto auto calc((var(--player-menu-height) - 32px) / 2) 156px;
   transform: none;
   width: 98px;
   padding: 4px;
@@ -11164,6 +11175,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
   position: relative; display: grid; grid-template-columns: 114px minmax(0, 1fr);
   align-items: center; gap: 10px; padding: 0 8px; background: black;
 }
+.composition-command:has(.composition-commander:not([hidden])) { cursor: pointer; }
 .composition-portrait { position: relative; height: 100%; }
 .composition-portrait .codex-portrait-pedestal { bottom: 7px; }
 .composition-commander {

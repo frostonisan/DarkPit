@@ -121,14 +121,18 @@ try {
     }));
     await assertFitsGame('.menu-player-icons');
     assert.deepEqual(await shortcuts.evaluateAll(nodes => nodes.map(node => node.dataset.label)),
-      ['Boutique', 'Inventaire', 'Essences', 'Vos Entités', 'Formation', 'Journal']);
+      ['Codex', 'Boutique', 'Inventaire', 'Essences', 'Vos Entités', 'Formation', 'Journal']);
+    const codexButton = menu.getByRole('button', { name: 'Codex', exact: true });
+    const codexActive = () => codexButton.evaluate(button =>
+      button.getAttribute('aria-pressed') === 'true' && getComputedStyle(button).boxShadow !== 'none');
+    assert.ok(await codexButton.isDisabled());
     const initialMenu = await positions();
-    assert.equal(initialMenu.length, 16);
+    assert.equal(initialMenu.length, 18);
     const labelsVisible = () => shortcuts.evaluateAll(nodes => nodes.every(node => {
       const label = getComputedStyle(node, '::after');
       return label.content === '"' + node.dataset.label + '"' && label.display !== 'none';
     }));
-    assert.ok(await labelsVisible(), 'The six labels stay visible without hover');
+    assert.ok(await labelsVisible(), 'The seven labels stay visible without hover');
     await assertFitsGame('#game-version');
     assert.equal(await page.locator('#game-version').textContent(), `The Dark Pit v${gameVersion}`);
     const assertDock = async (label, panel) => {
@@ -172,7 +176,7 @@ try {
         const right = Math.min(...margins.map(m => m.right));
         assert.ok(left > -1 && Math.abs(left - right) < 1, `${name}/${label}: left ${left}, right ${right}`);
       }
-      assert.ok(reachable, `${name}/${label}: all six shortcuts and settings accept input`);
+      assert.ok(reachable, `${name}/${label}: all seven shortcuts and settings remain unobstructed`);
     };
     await assertDock('map', '.worldmap');
     assert.ok(await page.locator('.level-button').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length)
@@ -205,7 +209,7 @@ try {
         assert.ok(await labelsVisible());
       }
       await page.mouse.move(0, 0);
-      await shortcuts.first().focus();
+      await menu.locator('.shop-icon').focus();
       await page.keyboard.press('Tab');
       assert.equal(await page.locator('.player-inventory-icon').evaluate(el =>
         el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none'), true);
@@ -225,6 +229,19 @@ try {
       await activate(menu.locator('.composition-icon'));
       await page.evaluate(() => dispatchEvent(new Event('stageAccessChanged')));
       await assertDock('formation', '.composition-settings');
+      const tile = page.locator('.composition-hex[data-unit]').first();
+      const unitId = await tile.getAttribute('data-unit');
+      await activate(tile);
+      assert.ok(await codexButton.isEnabled() && !await codexActive());
+      await assertDock('formation selection', '.composition-settings');
+      await activate(codexButton);
+      assert.equal(await page.locator('.codex-entity-scan').getAttribute('id'), 'codex-entity_' + unitId);
+      assert.ok(await codexActive());
+      await assertDock('Codex from formation', '.codex-entity-scan');
+      await activate(codexButton);
+      assert.equal(await page.locator('.codex-entity-scan').count(), 0);
+      assert.ok(await codexButton.isDisabled());
+      await activate(menu.locator('.composition-icon'));
       await activate(page.locator('.settings-icon'));
       await assertClose('.settings-menu-close');
       await activate(page.locator('.settings-menu-close'));
@@ -259,6 +276,7 @@ try {
     assert.deepEqual(await positions(), initialMenu, 'Opening and closing the menus keeps the shortcuts in place');
     await activate(page.locator('.army-codex-icon'));
     await assertDock('roster', '.army-codex-list');
+    assert.ok(await codexButton.isDisabled(), 'The roster alone is not an open Codex');
     if (!mobile || name === 'portrait') {
       const open = async (shortcut, ctrl = false) => {
         const button = menu.locator('.' + shortcut + '-icon');
@@ -314,6 +332,7 @@ try {
     }
     await activate(page.locator('.codex-entity-list').first());
     await assertFitsGame('.codex-entity-scan');
+    assert.ok(await codexActive(), 'A sheet opened from the roster also highlights Codex');
     await assertDock('Codex', '.army-codex-list');
     if (!mobile || name === 'portrait') {
       for (const section of ['Attaques', 'Stats', 'Soul', 'Informations', 'Inventaire', 'Profil']) {

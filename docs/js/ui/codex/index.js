@@ -13,6 +13,7 @@ import { isAdminEntity, isEntityAvailableInMode } from '../../data/entityNest.js
 import { isAdminMode } from '../../storage/playerState.js';
 import { loadArmyComposition } from '../../storage/gameSession.js';
 import { createFormation } from '../../board/composition.js';
+import { getFootprintOccupant } from '../../board/occupancy.js';
 import { loadFromLocalStorage, purgeStatPreview } from '../../storage/valueStorage.js';
 import { getSafe } from '../../entities/statAccess.js';
 import { getMovementWeightMalus, getStatMalusSources } from '../../entities/statSummary.js';
@@ -35,7 +36,7 @@ import { getStageAccess, requireSafeMenuAccess } from '../../app/stageAccess.js'
 import {
   bindCodexNavigationMemory, getCodexMenuIndex, setCodexMenuIndex, getCodexSubstatMode, setCodexSubstatMode,
   createCodexSubstatTab, activeIndex1Based, toggleWindowInMenuMap, reorderMenuMapChildren,
-  MenuContainerDisplayRules, preparePlayerMenu, closeCodexCards, clearPendingInventoryCodexAttackTarget,
+  MenuContainerDisplayRules, preparePlayerMenu, closeCodexCards, syncCodexShortcut, clearPendingInventoryCodexAttackTarget,
   findInventoryEntityById, setPendingInventoryCodexAttackTarget,
 } from '../navigation.js';
 import { bindHelperEntity, getBoundHelperEntity } from "../statistics/helpers.js";
@@ -65,6 +66,7 @@ import { createPlayerInventoryView } from "../inventory.js";
 // Army and entity Codex navigation, composition and focused attack routing.
 window.addEventListener('adminModeChanged', ({ detail }) => {
     if (!detail.enabled) document.querySelectorAll('[data-admin-entity]').forEach(node => node.remove());
+    syncCodexShortcut();
 });
 
 function escapeInventorySelectorValue(value = '') {
@@ -1450,6 +1452,7 @@ sections.forEach(section => {
 	codexDiv.appendChild(codexColumn1);
 	codexDiv.appendChild(codexColumn4);
     container.appendChild(codexDiv);
+    syncCodexShortcut();
 
 // --- Restauration globale: on ouvre l'onglet n° codexMenu ---
 const menuButtons = Array.from(codexColumn2.querySelectorAll('.codex-inner-menu'));
@@ -1487,6 +1490,27 @@ function closePlayerArmyCodex() {
     armyCodex.remove();
     if (container?.classList.contains('menu-map-container') && !container.children.length) container.remove();
     MenuContainerDisplayRules();
+}
+
+export function mountEntityCodexButton(menuIcons) {
+    const button = createPlayerMenuButton('entity-codex-icon', 'Codex');
+    button.innerHTML = `<svg viewBox="0 0 32 28" fill="currentColor" aria-hidden="true">
+        <path d="M1 6h2v16q7-1 12 3h2q5-4 12-3V6h2v18q-8-1-13 3h-4Q9 23 1 24Z"/>
+        <path fill-rule="evenodd" d="M4.5 2q6-1 11 3v18q-5-3.5-11-2.5ZM10 6l-3.5 5 3.5 5 3.5-5Zm0 3 1.4 2-1.4 2-1.4-2Z"/>
+        <path d="M16.5 5q2-1.6 4-2.3V14l2.5-2 2.5 2V1.8l2 .2v18.5q-6-1-11 2.5ZM22 2.3l2-.4v9l-1-.9-1 .9Z"/>
+    </svg>`;
+    button.addEventListener('click', () => {
+        if (!requireSafeMenuAccess()) return;
+        if (button.getAttribute('aria-pressed') === 'true') {
+            preparePlayerMenu(null);
+        } else if (getStageAccess().admin) {
+            window.dispatchEvent(new CustomEvent('adminEntityCodexRequested', { detail: { entityId: button.value } }));
+        } else {
+            EntityCodexDetails(button.value);
+        }
+    });
+    menuIcons.prepend(button);
+    syncCodexShortcut();
 }
 
 function PlayerArmyCodex(menuIcons) {
@@ -1661,9 +1685,18 @@ export function initializeCodex() {
   document.addEventListener('click', (event) => {
       const targetElement = event.target.closest('[id^="CodexEntityList_"]');
       if (targetElement) {
-          const entiteId = parseInt(targetElement.id.split('_')[1], 10);
-          EntityCodexDetails(entiteId, event.shiftKey); // ← important
+          EntityCodexDetails(targetElement.dataset.armyId, event.shiftKey);
+          return;
       }
+      const target = event.target.closest('.entite-box, .headsup-container, .entite-details, #hexGrid .hex');
+      if (!target || !document.querySelector('.menu-player-icons')) return;
+      const source = target.matches('.hex') ? getFootprintOccupant(target) : target;
+      const id = source?.id.match(/^(?:Box_Entite_|headsup-container_|ScanEntity_)(.+)$/)?.[1];
+      if (!id) return syncCodexShortcut();
+      const entity = getStageAccess().admin
+          ? entites.find(unit => String(unit.id) === id)
+          : loadFromLocalStorage('selectedArmyA', []).find(unit => String(unit.id) === id);
+      syncCodexShortcut(isEntityAvailableInMode(entity, isAdminMode()) ? entity : null);
   });
 }
 

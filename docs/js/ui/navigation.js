@@ -195,6 +195,23 @@ function activeIndex1Based(parent, itemSelector, activeClass='active') {
 
 const stackablePanels = ['shop-interface', 'inventory-interface', 'essenceur-interface'];
 
+// La cible appartient au bouton de la barre courante. Une fiche ouverte
+// (y compris en comparaison) reste prioritaire sur toute autre sélection.
+export function syncCodexShortcut(entity = null) {
+    const button = document.querySelector('.menu-player-icons > .entity-codex-icon');
+    if (!button) return;
+    const open = !!document.querySelector('.menu-map-container > .codex-entity-scan');
+    const id = open ? '' : String(entity?.id ?? '');
+    const title = open ? 'Fermer le Codex' : entity
+        ? 'Consulter le Codex de ' + (entity.nickname || entity.name)
+        : 'Sélectionnez une entité pour consulter son Codex';
+    if (button.value === id && button.title === title) return;
+    button.value = id;
+    button.disabled = !open && !id;
+    button.setAttribute('aria-pressed', String(open));
+    button.title = title;
+}
+
 export function closeCodexCards(container, entityId = null) {
     const cards = container.querySelectorAll('.codex-entity-scan');
     if (!cards.length) return;
@@ -207,6 +224,7 @@ export function closeCodexCards(container, entityId = null) {
     for (const row of container.querySelectorAll('.codex-entity-list.active')) {
         if (entityId == null || row.id === `CodexEntityList_${entityId}`) row.classList.remove('active');
     }
+    syncCodexShortcut();
 }
 
 // La liste de l'armée est indépendante. Seuls les trois panneaux de gestion

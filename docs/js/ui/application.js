@@ -3,7 +3,7 @@ import { detectPageReload, markPageLoaded, getOrCreateWorldMapID } from '../stor
 import { ensureGameShell, layoutGameShell, scheduleGameLayout } from './viewport.js';
 import { mountCompositionButton, closeComposition } from './composition.js';
 import { createPlayerMenuButton } from './playerMenu.js';
-import { preparePlayerMenu } from './navigation.js';
+import { preparePlayerMenu, syncCodexShortcut } from './navigation.js';
 
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { cachedResourceUrl } from '../data/loaderList.js';
@@ -32,7 +32,7 @@ import { getStageAccess, refreshStageAccess, requireSafeMenuAccess } from '../ap
 import { createBattleSatchelView, PlayerInventory, MapShop } from './inventory.js';
 
 import { PlayerEssenceur } from "./essences.js";
-import { PlayerArmyCodex } from './codex/index.js';
+import { mountEntityCodexButton, PlayerArmyCodex } from './codex/index.js';
 
 import { updateExperienceDisplay } from '../rendering/playerCounters.js';
 
@@ -218,6 +218,7 @@ function closeStagePlayerMenus() {
     setLastDraggedItemId(null);
     document.querySelectorAll(`${restrictedMenuSelectors}, .stat-hover`).forEach(node => node.remove());
     document.querySelectorAll('.menu-map-container:empty').forEach(node => node.remove());
+    syncCodexShortcut();
 }
 
 // Formation temporarily owns this same group, including the live counters.
@@ -256,6 +257,7 @@ function syncStagePlayerInterface() {
             icons.setAttribute('aria-label', 'Menu du joueur');
             bar.appendChild(icons);
         }
+        if (!icons.querySelector('.entity-codex-icon')) mountEntityCodexButton(icons);
         if (!icons.querySelector('.shop-icon')) MapShop(icons);
         if (!icons.querySelector('.player-inventory-icon')) PlayerInventory(icons);
         if (!icons.querySelector('.essenceur-icon')) PlayerEssenceur(icons);

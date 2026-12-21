@@ -187,9 +187,12 @@ try {
       &&codices().some(node=>node.id===`codex-entity_${otherRecruit.id}`),'Shift-click compares two newly recruited entities');
     const comparison=menu.getBoundingClientRect();
     check(comparison.width>0&&comparison.left===anchor.left&&comparison.top===anchor.top,'Comparison keeps the shortcuts visible and still');
+    const shortcut=menu.querySelector('.entity-codex-icon');
+    check(shortcut.matches(':enabled[aria-pressed="true"]'),'Codex stays active during comparison');
     checkTabAlignment(codices().find(node=>node.classList.contains('right')));
     document.getElementById(`codex-entity_${recruit.id}`).querySelector('.close-button').click();
     check(codices().length===1&&codices()[0].id===`codex-entity_${otherRecruit.id}`,'Closing one recruited entity preserves the other Codex');
+    check(shortcut.matches(':enabled[aria-pressed="true"]'),'Closing one of two sheets keeps Codex active');
     UI.closePlayerArmyCodex();document.querySelector('.army-codex-icon').click();
     for(const id of [recruit.id,otherRecruit.id,actor.id]) {
       probe.counts={};probe.active=true;click(id);probe.active=false;

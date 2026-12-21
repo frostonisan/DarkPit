@@ -204,8 +204,11 @@ try {
   const resetButton = page.getByRole('button', { name: 'Reset niveau', exact: true });
   const scoreBox = await page.locator('.scoring-ui').boundingBox();
   const resetBox = await resetButton.boundingBox();
-  const shop = await menu.locator('.shop-icon').boundingBox();
-  assert.ok(resetBox.x + resetBox.width < shop.x, 'Reset clears the first player shortcut');
+  const shortcut = menu.locator('.entity-codex-icon');
+  const firstButton = await shortcut.boundingBox();
+  const day = await page.locator('.day-counter').boundingBox();
+  assert.ok(day.x + day.width <= resetBox.x && resetBox.x + resetBox.width < firstButton.x,
+    'Reset fits between the day counter and the first player shortcut');
   assert.ok(resetBox.x + resetBox.width < scoreBox.x && Math.abs(resetBox.y + resetBox.height / 2 - scoreBox.y - scoreBox.height / 2) < 1, 'Reset is centered to the left of the experience display');
   const firstScroll = await setScroll(list, 500);
   assert.ok(firstScroll > 0);
@@ -315,6 +318,14 @@ try {
   await statsTab.click();
   assert.equal(await entityTab.getAttribute('aria-selected'), 'true', 'The last Stats filter survives reopening from General');
   await form.getByRole('button', { name: 'Fermer', exact: true }).click();
+
+  await page.locator('#Box_Entite_991902').dispatchEvent('click', { detail: 1 });
+  assert.equal(await shortcut.getAttribute('value'), '991902');
+  await shortcut.click();
+  await page.locator('#codex-entity_991902').waitFor();
+  assert.equal(await shortcut.getAttribute('aria-pressed'), 'true');
+  await shortcut.click();
+  assert.ok(await shortcut.isDisabled());
 
   await page.setViewportSize({ width: 1536, height: 480 });
   await page.evaluate(async () => {

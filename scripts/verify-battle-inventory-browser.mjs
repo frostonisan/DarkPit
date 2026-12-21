@@ -62,7 +62,8 @@ try {
     store.saveToLocalStorage('selectedArmyA', [actor]);
     init.createGameContainer(); init.GameUi();
     document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove());
-    check(document.querySelectorAll('.menu-player-icons img').length === 5, 'Safe map creates the five normal menu entries');
+    check(document.querySelectorAll('.menu-player-icons > button').length === 7 &&
+      document.querySelectorAll('.menu-player-icons img').length === 5, 'Safe map creates seven shortcuts with five image assets');
     _init.createInventory();
     check(document.querySelectorAll('.inventory-interface [data-battle-slot]').length === 4, 'Inventory contains four stable hexagonal satchel slots');
 
@@ -286,6 +287,15 @@ try {
     state.StopGame();
     enemy.isDEAD = true; enemy.statut = ['dead']; state.refreshStageAccess();
     check(state.getStageAccess().menusAllowed && document.querySelector('.menu-player-icons') && document.querySelector('.battle-satchel--combat'), 'Menus return while the revealed combat satchel remains available after victory');
+    const codex = document.querySelector('.entity-codex-icon');
+    check(codex.disabled, 'A rebuilt bar has no selected entity');
+    actorBox.click();
+    check(!codex.disabled && codex.value === String(actor.id), 'Board selection enables the allied Codex');
+    codex.click();
+    const sheet = document.getElementById('codex-entity_' + actor.id);
+    check(sheet && codex.getAttribute('aria-pressed') === 'true', 'The board shortcut opens the selected sheet');
+    sheet.querySelector('.close-button').click();
+    check(codex.disabled && !sheet.isConnected, 'Closing the sheet clears the selection');
     _init.createInventory();
     enemy.isDEAD = false; enemy.statut = ['alive']; state.refreshStageAccess();
     check(!document.querySelector('.inventory-interface') && document.querySelector('.battle-satchel--combat'), 'A newly appearing threat closes inventory without removing the already revealed combat satchel');

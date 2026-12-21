@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.104.2.1-dev';
+export const GAME_VERSION = '0.104.3-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { syncAdminPhotoControl } from '../ui/display.js';
@@ -71,6 +71,7 @@ import {
 import { getAttackEssenceColorsFromNatures, getAttackNatureRules, normalizeAttackArrayValue } from '../combat/attackNature.js';
 import { syncEntityLinkedEssenceInventory } from "../items/essences.js";
 import { closePlayerArmyCodex } from "../ui/codex/index.js";
+import { syncCodexShortcut } from "../ui/navigation.js";
 import { mountCombatSimulation, unmountCombatSimulation } from "./simulation.js";
 import { clearBattleTargetDisplays } from "../rendering/hud.js";
 import { ADMIN_STATUS_GROUPS, createAdminStatusRows, applyAdminStatusAction } from './entityStatus.js';
@@ -3709,6 +3710,7 @@ export function removeAdminEntityIngame(entityId) {
 
     document.getElementById(`TargetInfos_${entityId}`)?.classList.remove('focused');
     if (selectedAdminEntityId === String(entityId)) setAdminSelectedEntity(null);
+    if (document.querySelector('.entity-codex-icon')?.value === String(entityId)) syncCodexShortcut();
     box?.remove();
 
     const entityIndex = entites.findIndex(entity => String(entity.id) === String(entityId));
@@ -7484,3 +7486,4 @@ export const enableDeleteKeyForFocusedEntity = enableAdminDeleteKey;
 
 window.addEventListener('entityInspectionFocused', ({ detail }) => setAdminSelectedEntity(detail.entityId));
 window.addEventListener('armyCodexOpening', closeAdminEntityFormOnly);
+window.addEventListener('adminEntityCodexRequested', ({ detail }) => openAdminSoulForEntity(detail.entityId));
