@@ -17,19 +17,22 @@ import { createEntityCodex, refreshArmyFormationMarks } from './codex/index.js';
 import { ensureGameShell } from './viewport.js';
 import { bindTouchDrag, cancelTouchDrag } from './touchDrag.js';
 
-const labels = { gueux: 'Gueux', tank: 'Tank', mage: 'Mage', fantassin: 'Fantassin' };
+const labels = { gueux: 'Gueux', tank: 'Tank', mage: 'Mage', fantassin: 'Fantassin', lord: 'Lord' };
+const displayedRole = (unit, cellRole) => isLord(unit) ? 'lord' : cellRole;
 const icons = {
     gueux: './media/assets/ui/picto-gueux.svg',
     tank: './media/assets/ui/picto-tank.svg',
     mage: './media/assets/ui/picto-mage.svg',
     fantassin: './media/assets/ui/picto-fantassin.svg',
+    lord: './media/assets/ui/picto-lord.svg',
     commander: './media/assets/ui/picto-crown.svg'
 };
 const explanations = {
     gueux: 'Les sbires adverses ciblent le Gueux en priorité.',
     tank: 'En première ligne, le Tank attire les attaques des sbires adverses.',
     mage: 'Protégé par la première ligne, le Mage cible les Fantassins.',
-    fantassin: 'Le Fantassin cible d’abord les premières lignes, puis les lignes arrière.'
+    fantassin: 'Le Fantassin cible d’abord les premières lignes, puis les lignes arrière.',
+    lord: 'Le Lord garde son rôle quelle que soit sa case.'
 };
 const commanderMessage = 'Le commandant doit rester dans l’armée.';
 const hint = 'Glissez une entité sur le terrain ou cliquez sur une case pour changer son rôle.';
@@ -113,7 +116,10 @@ function placePiece(view, tile, role) {
     if (view.piece.parentNode !== tile) tile.append(view.piece);
     if (view.badge.dataset.role !== role) {
         view.badge.dataset.role = role;
-        view.badge.firstElementChild.src = icons[role];
+        const icon = view.badge.firstElementChild;
+        icon.src = icons[role];
+        // La teinte de la case ne doit pas recolorer le pictogramme doré du Lord.
+        if (role === 'lord') icon.style.filter = 'none';
     }
 }
 
@@ -390,22 +396,23 @@ function openComposition(menu) {
             status(prefix, tile.dataset.role, occupied ? ' · Mannequin de frappe · Invincible' : ' · Libre', help);
             return;
         }
-        const { cell, role } = tile.dataset;
+        const { cell } = tile.dataset;
         const unit = byId.get(tile.dataset.unit);
+        const role = displayedRole(unit, tile.dataset.role);
         const prefix = 'Case ' + coordinate(cell) + ' · ';
         if (!unit) {
-            status(prefix, role, ' · Libre', 'Placez une entité sur cette case pour lui donner le rôle de ' + labels[role] + '.');
+            status(prefix, role, ' · Libre', 'Placez un sbire sur cette case pour lui donner le rôle de ' + labels[role] + '.');
             return;
         }
         const { cells } = entries.get(unit);
-        const type = isLord(unit) ? 'Lord' : 'Sbire';
         const commandLabel = unit.id === draft.lordId ? ' · Commandant' : '';
         const hp = unit.stats?.HP;
         const health = hp ? ' · ' + hp.current + ' / ' + hp.max + ' PV' : '';
         const help = cells.length > 1
             ? cells.length + ' cases · ' + cells.map(coordinate).join(', ') + ' · Saisissez le jeton sur l’une de ces cases pour le déplacer.'
             : explanations[role];
-        status(prefix, role, ' · ' + name(unit) + ' · ' + type + commandLabel + health, help);
+        if (role === 'lord') status(prefix + name(unit) + ' · ', role, commandLabel + health, help);
+        else status(prefix, role, ' · ' + name(unit) + ' · Sbire' + commandLabel + health, help);
     }
 
     function filterEntries() {
@@ -498,7 +505,7 @@ function openComposition(menu) {
                 if (item.cells.length > 1) item.cells.sort();
                 setDOMText(remove, coordinate(anchor));
                 item.view ??= createPiece(unit);
-                placePiece(item.view, tiles.get(anchor), draft.roles[anchor] || 'gueux');
+                placePiece(item.view, tiles.get(anchor), displayedRole(unit, draft.roles[anchor] || 'gueux'));
                 if (unit === commander && mark.parentNode !== item.view.token) item.view.token.append(mark);
             } else if (item.view) {
                 item.view.piece.remove();
@@ -515,7 +522,7 @@ function openComposition(menu) {
             }
             tile.classList.toggle('occupied', !!unit);
             tile.classList.toggle('multiple', size > 1);
-            tile.setAttribute('aria-label', coordinate(cell) + ' · ' + labels[role] + (unit ? ' · ' + name(unit) : '')
+            tile.setAttribute('aria-label', coordinate(cell) + ' · ' + labels[displayedRole(unit, role)] + (unit ? ' · ' + name(unit) : '')
                 + (size > 1 ? ' · ' + size + ' cases' : '')
                 + (unit && unit === commander ? ' · Commandant' : ''));
             if (unit) tile.dataset.unit = unit.id;
