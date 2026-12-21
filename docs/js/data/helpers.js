@@ -2144,7 +2144,7 @@ export function buildAttackLightDescription({ attackKey, attackClass, attackName
 // Attacks: role, target, nature, properties and controls
 // -----------------------------------------------------------------------------
 
-export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel }, { normArr, balanceData }) {
+export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel, summonKind }, { normArr, balanceData }) {
   const formatPercent = value => Number(value).toFixed(1).replace(/\.0$/, '');
   const share = color => `<span class="${{ red: 'physicalDamage', blue: 'magicalDamage', yellow: 'piercingDamage' }[color]}">${formatPercent(nature.profile.total ? nature.profile[color] / nature.profile.total * 100 : 0)} %</span>`;
   const signature = nature.signature
@@ -2172,6 +2172,18 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
   const range = isMelee
     ? 'Cette compétence nécessite un déplacement de l’attaquant vers sa cible. Elle ne peut fonctionner que si l’attaquant entre en contact avec sa cible.'
     : `Cette compétence nécessite un projectile de l’attaquant vers sa cible. Une fois lancé, le projectile est autonome : l’attaquant n’est pas forcé d’attendre qu’il ait touché sa cible pour lancer une autre attaque.<br><br>${rangeRules[nature.key]}`;
+  if (summonKind) {
+    const support = roleLabel === 'Support';
+    const roleName = support ? 'Support' : 'Attaquant';
+    const purpose = summonKind === 'entity'
+      ? 'Le rôle appartient au sort. La créature combat pour le lanceur avec ses propres attaques.'
+      : `Le rôle du sort détermine l’effet de nature à la consommation, même si le consommable ${support ? 'inflige des dégâts' : 'soigne'}.`;
+    return {
+      role: `<strong class="${roleName}">${roleName}</strong><br>${purpose}`,
+      target, range,
+      nature: `<strong class="${nature.stat}">${nature.label}</strong>`,
+    };
+  }
   const natureRules = {
     red: 'L’attaque est encaissée par la résistance physique de la cible.',
     blue: 'L’attaque est encaissée par la résistance magique de la cible.',
@@ -2204,8 +2216,46 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
   };
 }
 
+function consumableNatureText(signature, support) {
+  if (!signature) return 'Cette nature n’ajoute aucun effet à la consommation.';
+  if (signature.key === 'resonance') return 'La Résonance augmente la puissance du consommable si les deux puissances du lanceur sont assez proches.';
+  if (signature.resistance) {
+    const resistance = signature.resistance === 'physicalResistance' ? 'physique' : 'magique';
+    return `À la consommation, ${signature.label} applique une seule charge (${signature.sign > 0 ? '+' : '−'}${formatStatNumber(signature.amount)} de résistance ${resistance} pendant ${formatStatNumber(signature.durationMs / 1000)} s).`;
+  }
+  return `${signature.label} ${support ? 'rend' : 'retire'} une seule fois ${formatStatNumber(signature.percent)} % des PV maximum du consommateur.`;
+}
+
+// Shared by the attack description, nature tooltip and critical properties.
+function summonCriticalDescription(nature, bonus, { support, canCrit, summonKind, summonStats, isJarret }) {
+  const entity = summonKind === 'entity';
+  const role = support ? 'Support' : 'Attaquant';
+  const summonLabel = entity ? 'Invocation d’entité' : 'Invocation de consommable';
+  const detail = entity
+    ? 'La créature rejoint le camp du lanceur et utilise ses propres statistiques et attaques.'
+    : isJarret && support ? 'Même foireux, le Jarret reste un consommable de soutien.'
+    : 'La première entité qui le ramasse en reçoit les effets.';
+  const title = entity ? 'Invocation critique' : 'Consommable critique';
+  const percent = value => Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' %';
+  const summary = !canCrit ? (entity && nature.isInert ? 'Une invocation inerte ne reçoit aucun bonus critique.' : 'Ce sort ne peut pas faire de critique.')
+    : entity ? 'Le critique renforce la créature dès son apparition et pour toute sa vie.'
+    : `+${percent(bonus)} ${isJarret ? 'au soin ou au total du poison' : support ? 'aux soins' : 'aux dégâts'} à la consommation.`;
+  const lines = !canCrit ? [] : entity
+    ? [`Le calcul utilise le supplément critique au lancement, base comprise (${percent(bonus)}).`,
+      ...summonStats.map(({ name, percent: gain }) => `${name} +${percent(gain)}`)]
+    : [consumableNatureText(nature.signature, support)];
+  const note = !canCrit ? '' : entity
+    ? 'Les attributs et les statistiques à zéro restent inchangés.'
+    : 'Le jet critique a lieu une seule fois, au lancement. Un halo orange signale le consommable critique.';
+  const header = `<strong class="${role}">${summonLabel} · ${role}</strong>`;
+  const helper = [header, escapeEssenceHTML(detail), `<strong class="${nature.stat}">${title} · ${nature.label}</strong>`,
+    ...[summary, ...lines, note].filter(Boolean).map(escapeEssenceHTML)].join('<br>');
+  return { title, summary, lines, note, summonLabel, detail, helper };
+}
+
 // Presentation only: the UI supplies the same critical plan used by combat.
-export function buildAttackCriticalDescription(nature, plan, { support = false, canCrit = true, summonKind, summonStats } = {}) {
+export function buildAttackCriticalDescription(nature, plan, { support = false, canCrit = true, summonKind, summonStats, isJarret } = {}) {
+  if (summonKind) return summonCriticalDescription(nature, plan.bonus, { support, canCrit, summonKind, summonStats, isJarret });
   const adjective = {
     red: 'physique', blue: 'magique', yellow: 'perçant', hybrid: 'hybride',
     'physical-piercing': 'cinétique', 'magical-piercing': 'spectral', prism: 'prismatique', none: 'inerte',
@@ -2213,18 +2263,6 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
   const title = `Coup critique ${adjective}`;
   if (!canCrit) return { title, lines: ['Cette attaque ne peut pas réaliser de coup critique.'], note: '' };
   const number = value => Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
-  if (summonKind === 'entity') return {
-    title: 'Invocation critique',
-    summary: 'Renforce les statistiques propres de la créature dès son apparition.',
-    lines: summonStats.map(({ name, percent }) => `${name} +${number(percent)} %`),
-    note: 'Le renforcement dure toute la vie de la créature. Une valeur nulle reste nulle.',
-  };
-  if (summonKind === 'consumable') return {
-    title: 'Consommable critique',
-    summary: `+${number(plan.bonus)} % de soins ou de dégâts à la consommation.`,
-    lines: ['Le tirage au lancer détermine le halo orange et la puissance du consommable.',
-      `L’effet de nature s’applique une seule fois selon le rôle du sort (${support ? 'Support' : 'Attaquant'}).`],
-  };
   const life = `Vol de vie : ${number(plan.lifesteal)} % des dégâts réellement infligés aux PV`;
   const burn = `Brûlure : le supplément magique est infligé sur ${number(plan.burnSeconds)} s`;
   const stackCap = nature.signature?.cap ?? plan.stacks;
@@ -2302,7 +2340,7 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
     note: 'Valeurs avant protections de la cible. La résistance critique réduit le bonus et ses propriétés ; dégâts, altérations et entraves conservent leurs protections.' };
 }
 
-export function buildAttackSignatureHelper({ resonance, balanceData, signature, getSafe, view, nature, attack }) {
+export function buildAttackSignatureHelper({ resonance, balanceData, signature, getSafe, view, nature, attack, summonKind }) {
 let descriptionText;
   let helper;
   if (resonance) {
@@ -2324,7 +2362,9 @@ let descriptionText;
       : 'Dégât supplémentaire physique, magique ou perçant, tiré à parts égales. Il suit le traitement habituel de cette nature.';
     helper += '<br>Cet effet ne déclenche ni une nouvelle signature, ni un critique, ni un gain supplémentaire de maîtrise.';
   }
-  if (attack.attackTarget?.includes('hexa')) helper += '<br>La propriété est transmise aux effets produits par l’invocation, pas appliquée à la case.';
+  if (summonKind === 'consumable' && !resonance) {
+    helper = consumableNatureText(signature, attack.combatFunction === 'Support');
+  } else if (attack.attackTarget?.includes('hexa')) helper += '<br>La propriété est transmise aux effets produits par l’invocation, pas appliquée à la case.';
 
 return { descriptionText, helper };
 }

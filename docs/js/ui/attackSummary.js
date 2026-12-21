@@ -2,7 +2,7 @@ import { flushCombatDisplay, setDOMText } from '../rendering/displayBatch.js';
 import { previewAttackEffects } from '../combat/effectParameters.js';
 import {
   buildAttackLightDescription, formatStatNumber, formatStatText, renderAttackDescription,
-  buildAttackAttributeHelpers,
+  buildAttackAttributeHelpers, buildAttackCriticalDescription,
 } from '../data/helpers.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { attackDetails } from '../data/attackList.js';
@@ -13,8 +13,10 @@ import { getSafe } from '../entities/statAccess.js';
 import {
   attackSelectionKey, isAttackSublime, readAttackDefinitionsForEntity, resolveAttackDefinitionForEntity,
 } from '../combat/attackResolution.js';
-import { getAttackNatureRules } from '../combat/attackNature.js';
-import { createAttackStatView, calculateAttackDamagePreview, calculateProfanationSummonLevel } from '../combat/statCalculations.js';
+import { getAttackNatureRules, getAttackResolutionFlags, getSummonKind } from '../combat/attackNature.js';
+import { criticalNaturePlan, summonCriticalPercentages } from '../combat/damageRules.js';
+import { stats as statDefinitions } from '../data/statsData.js';
+import { createAttackStatView, calculateAttackDamagePreview, calculateProfanationSummonLevel, calculateCritDamageBonus } from '../combat/statCalculations.js';
 import { resolveAttackEffects, describeAttackEffect, EFFECT_TYPES } from '../data/attackEffects.js';
 import { normalizeEffectValues as normArr } from '../combat/attackNature.js';
 import { bindHelperEntity } from './statistics/helpers.js';
@@ -66,6 +68,16 @@ function getAttackCombatFunctionClass(attack) {
 
 const effectDescriptionOwners = new WeakMap();
 
+export function getAttackCriticalPresentation(attack, view, nature, { canCrit, summonKind }) {
+  const bonus = calculateCritDamageBonus(view);
+  return buildAttackCriticalDescription(nature, summonKind ? { bonus } : criticalNaturePlan(nature, 100, bonus), {
+    support: getAttackCombatFunctionClass(attack) === 'Support',
+    canCrit, summonKind, isJarret: summonKind === 'consumable' && normArr(attack.effets).includes('summonJarret'),
+    summonStats: summonKind === 'entity' ? Object.entries(summonCriticalPercentages(nature.key, bonus))
+      .map(([key, percent]) => ({ name: statDefinitions.find(stat => stat.key === key)?.name || key, percent })) : [],
+  });
+}
+
 function renderAttackEffects(root, attack, entity) {
   effectDescriptionOwners.set(root, entity);
   const source = createAttackStatView(entity, attack);
@@ -83,7 +95,9 @@ function renderAttackEffects(root, attack, entity) {
       row.dataset.effectTypes = effect.type.join(' ');
       row.dataset.effectTarget = self ? 'self' : 'target';
       const heading = document.createElement('strong');
-      heading.textContent = `${effect.effectDisplay}${self ? ' (sur soi)' : ''}`;
+      const flags = effect.summonType && !self && getAttackResolutionFlags(attack);
+      const summon = flags?.summonKind && getAttackCriticalPresentation(attack, source, getAttackNatureRules(attack), flags);
+      heading.textContent = summon ? summon.summonLabel : `${effect.effectDisplay}${self ? ' (sur soi)' : ''}`;
       const visual = EFFECT_VISUALS[effect.effectName];
       if (visual) {
         const thumbnail = document.createElement('img');
@@ -97,6 +111,18 @@ function renderAttackEffects(root, attack, entity) {
       }
       const categories = effect.type.map(type => EFFECT_TYPES[type] || type).join(' · ');
       row.append(heading, document.createTextNode(categories ? ` — ${categories}` : ''));
+      if (summon) {
+        row.dataset.summonKind = flags.summonKind;
+        if (root.dataset.compact !== 'true') {
+          const detail = document.createElement('div');
+          detail.textContent = summon.detail;
+          row.append(detail);
+        }
+        bindAttackAttributeHelper(row, effect.effectName, summon.helper, entity, attack);
+        // Keep nature help in sync with the effect when statistics or sockets change.
+        const natureNode = root.parentElement?.querySelector('.attack-nature');
+        bindAttackAttributeHelper(natureNode, 'attackSummonNature', summon.helper, entity, attack);
+      }
       if (effect.effectDescription) {
         const detail = document.createElement('div');
         detail.textContent = formatStatText(describeAttackEffect(effect));
@@ -108,7 +134,7 @@ function renderAttackEffects(root, attack, entity) {
         }
         row.append(detail);
       }
-      if (root.dataset.compact === 'true') {
+      if (!summon && root.dataset.compact === 'true') {
         const html = row.innerHTML;
         row.replaceChildren(heading);
         bindAttackAttributeHelper(row, effect.effectName, html, entity, attack);
@@ -132,7 +158,8 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
     const isHex = !isNecro && normArr(attack?.attackTarget).includes('hexa');
     const targetLabel = isNecro ? 'Cadavre' : isHex ? 'Terrain' : 'Entité';
     const targetDomain = isNecro ? 'domain-necro' : isHex ? 'domain-invocateur' : 'domain-combattant';
-    const helpers = getAttackAttributeHelpers(attack, natureRules, { roleLabel, targetLabel });
+    const summonKind = getSummonKind(attack);
+    const helpers = getAttackAttributeHelpers(attack, natureRules, { roleLabel, targetLabel, summonKind });
 
     const roleInfoDiv = document.createElement('div');
     roleInfoDiv.className = 'ciblage-attack-detail-infos attack-attribute-row';
@@ -157,7 +184,7 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
     `;
     bindAttackAttributeHelper(attackTypeDiv.querySelector('.attack-nature'), natureStat, helpers.nature, entity, attack);
     attackTextContainer.append(roleInfoDiv, targetingInfoDiv, attackNatureRange(attack, entity, helpers.range), attackTypeDiv);
-    if (attack.combatFunction === 'Attaquant' && natureRules.colors.length > 1) {
+    if (summonKind !== 'entity' && attack.combatFunction === 'Attaquant' && natureRules.colors.length > 1) {
       const distribution = document.createElement('div');
       distribution.className = 'attack-nature-distribution';
       distribution.textContent = natureRules.key === 'hybrid' ? 'Encaissement : 50 % physique / 50 % magique.'
@@ -183,8 +210,8 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
   const effectsList = document.createElement('div');
   effectsList.className = 'attack-effects-list';
   if (compact) effectsList.dataset.compact = 'true';
-  renderAttackEffects(effectsList, attack, entity);
   attackTextContainer.append(effectsList);
+  renderAttackEffects(effectsList, attack, entity);
   return attackTextContainer;
 }
 
@@ -200,8 +227,8 @@ function bindAttackAttributeHelper(node, key, html, entity, attack) {
   node.tabIndex = 0;
 }
 
-function getAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel }) {
-  return buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel }, { normArr, balanceData });
+function getAttackAttributeHelpers(attack, nature, labels) {
+  return buildAttackAttributeHelpers(attack, nature, labels, { normArr, balanceData });
 }
 
 function compactAttackDescription(description) {

@@ -1,6 +1,7 @@
 import { animationProjectile, animationMelee, getMeleeFlightVisual } from "./animations.js";
-import { normArr } from '../combat/attackNature.js';
+import { getAttackNatureRules, normArr } from '../combat/attackNature.js';
 import { attackEffects } from '../data/attackEffects.js';
+import { EffectMessage } from './effectFeedback.js';
 
 function getProjectileEffectClasses(attack = {}) {
   return normArr(attack?.effets)
@@ -10,9 +11,22 @@ function getProjectileEffectClasses(attack = {}) {
     .filter(value => value && value !== "none");
 }
 
+function showSummonCritical(attacker, attack) {
+  const line = document.createDocumentFragment();
+  const icon = document.createElement('span');
+  icon.className = `picto-stat criticalHit ${getAttackNatureRules(attack).stat}`;
+  icon.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.className = 'criticalPower';
+  label.textContent = 'Invocation critique !';
+  line.append(icon, label);
+  EffectMessage(attacker, line, attack.combatFunction === 'Support' ? 'support-properties' : 'normal');
+}
+
 // The combat scheduler supplies the impact promise. Rendering only observes it.
 export async function presentAttackTransport(flight, impact, { duration, isRange, options, restored }) {
   const { attacker, target, attack } = flight;
+  if (!restored && attack.summonCritical?.isCritical) showSummonCritical(attacker, attack);
   if (isRange) {
     // The visual follows the scheduled impact, never the other way round.
     void animationProjectile(attacker, target, () => impact, {

@@ -1,5 +1,5 @@
 import {
-  generateAttackDescription, getAttackCombatFunctionClass, effectDescriptionOwners, renderAttackEffects,
+  generateAttackDescription, getAttackCombatFunctionClass, getAttackCriticalPresentation, effectDescriptionOwners, renderAttackEffects,
   createAttackDescriptionContent, bindAttackAttributeHelper, createAttackLightDescription, attackDisplayName,
   createAttackImageOrnament, attackNatureRange, createEntityAttackDisplay, formatAttackCooldown,
   createCooldownWaitView,
@@ -13,7 +13,7 @@ import { previewAttackEffects } from "../combat/effectParameters.js";
 import { clockNow, requestAnimationFrame, cancelAnimationFrame } from "../combat/clock.js";
 import {
   formatStatNumber, buildAttackRateHelper, HELPER_TEXT, buildAttackActivationHelper,
-  buildAttackSignatureHelper, buildAttackCriticalDescription, buildAttackUmbraCompatibilityHelper,
+  buildAttackSignatureHelper, buildAttackUmbraCompatibilityHelper,
   buildInertEnergyHelper, buildAttackMasteryHelper,
 } from '../data/helpers.js';
 import { cachedResourceUrl } from "../data/loaderList.js";
@@ -21,8 +21,6 @@ import { attackDetails } from "../data/attackList.js";
 import { attackRatioFields, createAttackRatioPicker } from './attackRatios.js';
 
 import { balanceData } from "../data/balanceData.js";
-import { criticalNaturePlan, summonCriticalPercentages } from "../combat/damageRules.js";
-import { stats as statDefinitions } from '../data/statsData.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { getSafe } from '../entities/statAccess.js';
 import { entites } from '../entities/battleRoster.js';
@@ -38,7 +36,7 @@ import { getAttackResolutionFlags, getAttackNatureRules, getAttackResonance } fr
 import {
   createAttackStatView, getAttackPurity, calculateAttackDamagePreview, calculateAttackDps,
   calculateDirectAttackHps, getFinalAttackProjectileSpeed, getEffectiveAttackTimings, calculateCritTotalChance,
-  calculateCritDamageBonus, getRangePenaltyDetails, totalPiercingRecupReductionWithAgi,
+  getRangePenaltyDetails, totalPiercingRecupReductionWithAgi,
   totalTranspiercingRecupReductionWithAgi, calculateMeleeExecBonus, getAttackUmbraAccess,
   getAttackAppliedStats,
 } from '../combat/statCalculations.js';
@@ -1479,13 +1477,19 @@ function appendRangeDamageAdvantage(frag, entite) {
   );
 }
 
-function appendAttackCriticals(frag, entite, attack) {
-  if (!getAttackResolutionFlags(attack).canCrit || calculateCritTotalChance(entite) <= 0) return;
+function appendAttackCriticals(frag, entite, attack, flags) {
+  if (!flags.canCrit || calculateCritTotalChance(entite) <= 0) return;
+  const nature = getAttackNatureRules(attack);
+  const presentation = getAttackCriticalPresentation(attack, entite, nature, flags);
   for (const [stat, label, calculatorName] of [
     ['criticalChance', 'Chance de critique :', 'calculateCritTotalChance'],
     ['criticalDamage', 'Supplément critique :', 'calculateCritDamageBonus'],
-  ]) frag.appendChild(createFullStatDom({ stat, label, value: '${value} %', entite, calculatorName }));
-  frag.append(createAttackCriticalPanel(entite, attack));
+  ]) {
+    const row = createFullStatDom({ stat, label, value: '${value} %', entite, calculatorName });
+    if (presentation.helper && row.dataset) row.dataset.helperSuffix = '<br><br>' + presentation.helper;
+    frag.appendChild(row);
+  }
+  frag.append(createAttackCriticalPanel(entite, attack, nature, presentation));
 }
 
 function appendSharedRangeAdvantages(frag, entite, flags = {}, timingReduc = {}) {
@@ -1519,20 +1523,26 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   if (!bucket) return frag;
 
   const actualAttack = attack || buildAttackSubmenuFallbackAttack(rangeType, natureType);
-  if (getAttackNatureRules(actualAttack).isInert) {
+  const flags = getAttackResolutionFlags(actualAttack);
+  if (flags.summonKind !== 'entity' && getAttackNatureRules(actualAttack).isInert) {
     frag.append(createAttackNatureSignature(entite, actualAttack));
     if (r === 'range') appendRangeDamageAdvantage(frag, createAttackStatView(entite, actualAttack));
-    appendAttackCriticals(frag, createAttackStatView(entite, actualAttack), actualAttack);
+    appendAttackCriticals(frag, createAttackStatView(entite, actualAttack), actualAttack, flags);
     return frag;
   }
   entite = createAttackStatView(entite, actualAttack);
-  const flags = getAttackResolutionFlags(actualAttack);
   const timings = getEffectiveAttackTimings(actualAttack, entite);
   const timingReduc = timings?.reduc || {};
   const damagePreview = calculateAttackDamagePreview(entite, actualAttack);
 
   if (typeof bucket.common === "function") {
     bucket.common(frag, entite, flags, actualAttack, timingReduc, damagePreview);
+  }
+
+  // Keep the cast timing, but a summoned creature does not hit its spawn point.
+  if (flags.summonKind === 'entity') {
+    appendAttackCriticals(frag, entite, actualAttack, flags);
+    return frag;
   }
 
   appendSharedRangeAdvantages(frag, entite, flags, timingReduc);
@@ -1582,9 +1592,9 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
       ? HELPER_TEXT.unusedPhysicalRatio
       : HELPER_TEXT.unusedMagicalRatio;
   });
-  const signature = createAttackNatureSignature(entite, actualAttack);
+  const signature = createAttackNatureSignature(entite, actualAttack, flags.summonKind);
   if (signature) frag.append(signature);
-  appendAttackCriticals(frag, entite, actualAttack);
+  appendAttackCriticals(frag, entite, actualAttack, flags);
   if (getAttackCombatFunctionClass(actualAttack) === 'Support') {
     frag.querySelectorAll('[data-stat="perforation"], [data-stat="physicalPen"], [data-stat="magicalPen"]').forEach(row => row.remove());
   }
@@ -1774,18 +1784,7 @@ function attachHelper(node, key, html, entity, attack) {
   node.tabIndex = 0;
 }
 
-function createAttackCriticalPanel(entity, attack) {
-  const nature = getAttackNatureRules(attack);
-  const view = createAttackStatView(entity, attack);
-  const { canCrit, summonKind } = getAttackResolutionFlags(attack);
-  const bonus = calculateCritDamageBonus(view);
-  const plan = summonKind ? { bonus } : criticalNaturePlan(nature, 100, bonus);
-  const presentation = buildAttackCriticalDescription(nature, plan, {
-    support: getAttackCombatFunctionClass(attack) === 'Support',
-    canCrit, summonKind,
-    summonStats: summonKind === 'entity' ? Object.entries(summonCriticalPercentages(nature.key, bonus))
-      .map(([key, percent]) => ({ name: statDefinitions.find(stat => stat.key === key)?.name || key, percent })) : [],
-  });
+function createAttackCriticalPanel(entity, attack, nature, presentation) {
   const panel = document.createElement('section');
   panel.className = `attack-critical-panel${getAttackCombatFunctionClass(attack) === 'Support' ? ' support-properties' : ''}`;
   panel.dataset.criticalNature = nature.key;
@@ -1796,11 +1795,12 @@ function createAttackCriticalPanel(entity, attack) {
   icon.className = `picto-stat criticalHit ${nature.stat}`;
   icon.setAttribute('aria-hidden', 'true');
   title.append(icon, presentation.title);
+  if (presentation.helper) attachHelper(title, 'attackSummonCritical', presentation.helper, entity, attack);
   panel.append(title);
-  if (presentation.bonus) {
+  if (presentation.bonus || presentation.helper) {
     const bonus = document.createElement('p');
     bonus.className = 'attack-critical-bonus';
-    bonus.textContent = presentation.bonus;
+    bonus.textContent = presentation.bonus || presentation.summary;
     panel.append(bonus);
   }
   const list = document.createElement('ul');
@@ -1818,7 +1818,7 @@ function createAttackCriticalPanel(entity, attack) {
   return panel;
 }
 
-function createAttackNatureSignature(entity, attack) {
+function createAttackNatureSignature(entity, attack, summonKind = null) {
   const nature = getAttackNatureRules(attack);
   const signature = nature.signature;
   if (nature.isInert) {
@@ -1851,7 +1851,7 @@ function createAttackNatureSignature(entity, attack) {
   icon.className = `picto-stat ${signature.stat} attack-signature-picto attack-signature-picto--${signature.key}`;
   title.prepend(icon);
   const description = document.createElement('p');
-  const { descriptionText, helper } = buildAttackSignatureHelper({ resonance, balanceData, signature, getSafe, view, nature, attack });
+  const { descriptionText, helper } = buildAttackSignatureHelper({ resonance, balanceData, signature, getSafe, view, nature, attack, summonKind });
   description.textContent = descriptionText;
   attachHelper(row, `attackNature-${signature.key}`, `${title.textContent}<br>${description.textContent}<br><br>${helper}`, entity, attack);
   row.append(title, description);
