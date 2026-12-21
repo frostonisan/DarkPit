@@ -28,7 +28,7 @@ import { POWER_BAREME } from '../data/powerBareme.js';
 import { getAttackEffectMechanics } from '../data/effectMechanics.js';
 import { inheritSummonEssences } from '../entities/summonTemplate.js';
 import { buildReverseArchetypePlan, getAutoReverseArchetypeCandidates } from '../entities/archetypes.js';
-import { attackDetails as powerAttackCatalog } from '../data/attackList.js';
+import { attackDetails as powerAttackCatalog, PROFANATION_INTELLIGENCE_RATIO } from '../data/attackList.js';
 import { getSafe } from '../entities/statAccess.js';
 import { normalizeStatKey } from '../entities/statModifiers.js';
 import { getAttackPowerRatios, getAttackStatRatios, isAttackPowerStat, initializeAttackPowerRatios,
@@ -1287,17 +1287,14 @@ export function calculateMagicalTotal(entite) {
 }
 
 export function calculateProfanationSummonLevel(entite, attack = entite?.currentAttack) {
-  const rawCasterLevel = Number(entite?.level?.current ?? entite?.level);
-  const casterLevel = Number.isFinite(rawCasterLevel) ? Math.max(1, Math.floor(rawCasterLevel)) : 1;
+  const baseLevel = 1;
   const rawIntelligence = Number(getSafe(entite, 'intelligence', 0));
   const intelligence = Number.isFinite(rawIntelligence) ? Math.max(0, rawIntelligence) : 0;
-  const rawRatio = Number(attack?.summonLevelIntelligenceRatio ?? 0.2);
-  const ratio = Number.isFinite(rawRatio) ? Math.max(0, rawRatio) : 0.2;
+  const rawRatio = Number(attack?.summonLevelIntelligenceRatio ?? PROFANATION_INTELLIGENCE_RATIO);
+  const ratio = Number.isFinite(rawRatio) ? Math.max(0, rawRatio) : PROFANATION_INTELLIGENCE_RATIO;
   const maxLevel = Math.min(balanceData.level.will.hardMaxLevel, balanceData.level.progression.tableMaxLevel);
-  const rawLevel = intelligence > 0 && ratio > 0 ? casterLevel * ratio * intelligence : 0;
-  // Bound before flooring: the reverse-archetype loop must never receive an unbounded budget.
-  const level = Math.max(1, Math.floor(Number(Math.min(maxLevel, rawLevel).toFixed(10))));
-  return { level, casterLevel, intelligence, ratio, maxLevel };
+  const level = Math.min(maxLevel, Math.round(baseLevel + intelligence * ratio));
+  return { level, baseLevel, intelligence, ratio, maxLevel };
 }
 
 export function calculateLvlMaxEntite(entite, config = {}) {

@@ -91,7 +91,8 @@ try {
     });
     const spawn = (index, side, stats) => createEntityIngame({ ...template, baseStats: { HP: 200, ...stats } },
       { side, position: hexes[index].dataset.position });
-    const owner = await spawn(0, 'A', { intelligence: 5, physicalDamage: 99, bullsEye: 99, criticalChance: 99, criticalDamage: 50 });
+    // Keep Profanation at level 1 to isolate the critical bonus from archetype gains.
+    const owner = await spawn(0, 'A', { intelligence: 1, physicalDamage: 99, bullsEye: 99, criticalChance: 99, criticalDamage: 50 });
     const target = await spawn(2, 'A', { HP: 600 });
     const corpse = await spawn(3, 'B', { criticalResistance: 99 });
     const move = index => {

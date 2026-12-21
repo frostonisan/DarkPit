@@ -2072,8 +2072,7 @@ export function renderAttackDescription(attack, preview, powers, summon, evaluat
   let dynamicDescription = attack?.attackDescription || "";
   if (dynamicDescription.includes('{profanationLevel}') || dynamicDescription.includes('{profanationCalculation}')) {
 
-    const format = formatStatNumber;
-    const calculation = `<span class="attack-power-calculation">(<span class="helper-figure"><span class="picto-stat picto-level" aria-hidden="true"></span><span class="neutral">${summon.casterLevel}</span></span> × ${helperFigure('intelligence', format(summon.intelligence))}${summon.ratio === 1 ? '' : ` × ${helperFigure('intelligence', format(summon.ratio))}`})</span>`;
+    const calculation = `<span class="attack-power-calculation">(${summon.baseLevel} + ${helperFigure('intelligence', summon.intelligence)} × ${formatStatNumber(summon.ratio * 100)} %)</span>`;
     dynamicDescription = dynamicDescription.replaceAll('{profanationLevel}', `<span class="lvl">${summon.level}</span>`)
       .replaceAll('{profanationCalculation}', calculation);
   }

@@ -672,28 +672,30 @@ try {
     check(profaner?.level === 1 && profaner.baseStats.HP === 130 && profaner.baseStats.speed === 1600
       && profanationSpell?.attackTarget.includes('enemy') && profanationSpell?.deadTarget.includes('yes'),
       'Profanateur EngoulMort catalogue stats and dead enemy profanation');
-    check(profanationSpell.summonLevelIntelligenceRatio === 0.2,
+    check(profanationSpell.summonLevelIntelligenceRatio === 0.3,
       'Profanation declares its own intelligence coefficient, separate from damage ratios');
     const summonCases = [
-      [10, 8, 16], [3, 7, 4], [1, 1, 1], [10, 0, 1], [10, -8, 1],
-      [10, 40, 80], [50, 20, 200], [250, 100, 250], [10, 7.25, 14],
-      [10, NaN, 1], [10, Infinity, 1], [NaN, 10, 2],
+      [1, 12, 5], [250, 12, 5], [10, 40, 13], [50, 20, 7], [250, 100, 31],
+      [1, 1, 1], [10, 0, 1], [10, -8, 1], [10, 4.99, 2], [10, 5, 3], [10, 7.25, 3],
+      [10, NaN, 1], [10, Infinity, 1], [NaN, 10, 4], [1, 828, 249], [1, 829, 250],
       [Number.MAX_VALUE, Number.MAX_VALUE, 250],
     ];
     for (const [level, intelligence, expected] of summonCases) {
       const fixture = { level: { current: level }, stats: { intelligence, magicalDamage: 99999 } };
       check(calculateProfanationSummonLevel(fixture, profanationSpell).level === expected,
-        `Profanation level ${level} x 0.2 x intelligence ${intelligence} = ${expected}`);
+        `Profanation with ${intelligence} INT summons level ${expected} at caster level ${level}`);
     }
-    check(calculateProfanationSummonLevel({ level: 3, baseStats: { intelligence: 7 } }, profanationSpell).level === 4,
-      'Profanation supports numeric catalogue levels and base intelligence');
+    check(calculateProfanationSummonLevel({ level: 3, baseStats: { intelligence: 7 } }, profanationSpell).level === 3,
+      'Profanation uses base intelligence when current stats are absent');
+    check(calculateProfanationSummonLevel({ stats: { intelligence: 12 } }).level === 5,
+      'Profanation defaults to its catalogue coefficient without a caster level or attack');
     check(calculateProfanationSummonLevel({ level: Number.MAX_VALUE, stats: { intelligence: Number.MAX_VALUE } },
       { ...profanationSpell, summonLevelIntelligenceRatio: 0 }).level === 1,
       'A zero summon coefficient cannot create NaN even with extreme finite stats');
     const boostedCaster = { level: { current: 10 }, stats: { intelligence: 5 }, battleBoosts: {
       intelligence: [{ value: 3, mode: 'flat' }, { value: 50, mode: 'percent' }],
     } };
-    check(calculateProfanationSummonLevel(boostedCaster, profanationSpell).level === 24,
+    check(calculateProfanationSummonLevel(boostedCaster, profanationSpell).level === 5,
       'Profanation includes flat and percentage intelligence buffs exactly once');
     const frozenCaster = Object.freeze({ level: Object.freeze({ current: 10 }),
       stats: Object.freeze({ intelligence: 8, magicalDamage: 99999 }) });
@@ -704,7 +706,7 @@ try {
       const second = calculateProfanationSummonLevel(frozenCaster, {
         ...profanationSpell, attacknature: ['physicalDamage'], magicalRatio: 0, piercingRatio: 3,
       });
-      check(first.level === 16 && second.level === 16,
+      check(first.level === 3 && second.level === 3,
         'Profanation preview is pure and independent of damage powers, damage ratios and essence nature');
     } finally { Math.random = savedRandom; }
     check(calculateLvlMaxEntiteWithWill({ level: { current: 80 } }, 0) === 65,
@@ -718,16 +720,16 @@ try {
     const spellDescription = createAttackDescriptionContent(profanationSpell, attacker);
     const lightDescription = createAttackLightDescription(profanationSpell, attacker, { compact: true });
     host.append(spellDescription, lightDescription);
-    check(spellDescription.querySelector('.attack-description .lvl')?.textContent === '80'
-      && spellDescription.querySelector('.attack-power-calculation')?.textContent.includes('0.2')
+    check(spellDescription.querySelector('.attack-description .lvl')?.textContent === '13'
+      && spellDescription.querySelector('.attack-power-calculation')?.textContent.trim() === '(1 + 40 × 30 %)'
       && spellDescription.querySelector('.picto-stat.intelligence')
       && !spellDescription.textContent.includes('{profanation'),
       'Profanation description shows the actual summon level, coefficient and intelligence icon');
     attacker.baseStats.intelligence = 50;
     recomputeEntityStats(attacker, { persistEquipment: false, skipReverseArchetype: true });
     refreshCodexUmbraPanel(attacker);
-    check(spellDescription.querySelector('.attack-description .lvl')?.textContent === '100'
-      && lightDescription.querySelector('.attack-description .lvl')?.textContent === '100'
+    check(spellDescription.querySelector('.attack-description .lvl')?.textContent === '16'
+      && lightDescription.querySelector('.attack-description .lvl')?.textContent === '16'
       && !lightDescription.querySelector('.attack-power-calculation'),
       'Stat refresh updates both descriptions without expanding the compact combat helper');
     spellDescription.remove(); lightDescription.remove();
@@ -817,18 +819,18 @@ try {
     check(profanedSummon?.side === attacker.side && profanedSummon.isTemporarySummon === true
       && profanedSummon.summonLifetime === 'map-session',
       'Profaned summon belongs to caster and lasts for current map session');
-    check(profanedSummon.level.current === 80 && profanedSummon.summonOrigin.generatedLevel === 80
-      && calculateProfanationSummonLevel(profanationFlight.source).level === 80,
-      'Profanation uses launch-time level and intelligence despite changes during projectile flight');
+    check(profanedSummon.level.current === 13 && profanedSummon.summonOrigin.generatedLevel === 13
+      && calculateProfanationSummonLevel(profanationFlight.source).level === 13,
+      'Profanation uses launch-time intelligence despite changes during projectile flight');
     check(profanedSummon.Archetype?.meta?.source === 'reverseArchetype'
-      && profanedSummon.Archetype.meta.pointsSpent === 79
-      && profanedSummon.stats.HP.max > profanedSummon.baseStats.HP,
-      'Profaned aberration receives 79 real reverse-archetype steps and their generated stats');
+      && profanedSummon.Archetype.meta.pointsSpent === 12
+      && ['strength', 'agility', 'intelligence'].some(stat => profanedSummon.stats[stat] > profanedSummon.baseStats[stat]),
+      'Profaned aberration receives 12 real reverse-archetype steps and their generated stats');
     const generatedStats = JSON.stringify(profanedSummon.modifierStats.durable.archetype);
     recomputeEntityStats(profanedSummon, { persistEquipment: false });
-    check(profanedSummon.level.current === 80
+    check(profanedSummon.level.current === 13
       && generatedStats === JSON.stringify(profanedSummon.modifierStats.durable.archetype)
-      && profanedSummon.Archetype.meta.pointsSpent === 79,
+      && profanedSummon.Archetype.meta.pointsSpent === 12,
       'Recomputation neither clamps the granted summon level nor duplicates archetype gains');
     check(reloadedCorpse.isDEAD && reloadedCorpse.corpseConsumed === undefined
       && reloadedCorpse.runtimeProfanation === undefined,
@@ -845,13 +847,22 @@ try {
       && !document.getElementById(`Box_Entite_${profanedSummon.id}`)?.dataset.corpseLootId,
       'Summoned entity corpse never creates loot');
     attacker.level.current = 250;
-    attacker.baseStats.intelligence = 100;
-    attacker.stats.intelligence = 100;
-    const cappedFlight = createAttackFlight(attacker, profanedSummon, profanationSpell);
-    check(await resolveAttackImpact(cappedFlight) === 'hit', 'A profaned corpse can fuel another profanation');
+    attacker.baseStats.intelligence = 900;
+    attacker.stats.intelligence = 900;
+    // The usual attribute cap applies before the spell's own level cap.
+    const limited = calculateProfanationSummonLevel(attacker, profanationSpell);
+    check(limited.intelligence === 225 && limited.level === 69,
+      'Profanation uses effective intelligence after the ordinary attribute limit');
+    const cappedFlight = createAttackFlight({ ...attacker, seuilUmbra: 900 }, profanedSummon, profanationSpell);
+    // Select the strength archetype deterministically for the high-level HP check.
+    Math.random = () => 0;
+    try {
+      check(await resolveAttackImpact(cappedFlight) === 'hit', 'A profaned corpse can fuel another profanation');
+    } finally { Math.random = profanationRandom; }
     const cappedSummon = entites.find(entity => entity.summonOrigin?.sourceCorpseId === profanedSummon.id);
-    check(cappedSummon?.level.current === 250 && cappedSummon.Archetype?.meta?.pointsSpent === 249,
-      'A capped profanation really spawns level 250 with 249 archetype steps');
+    check(cappedSummon?.level.current === 250 && cappedSummon.Archetype?.meta?.pointsSpent === 249
+      && cappedSummon.stats.HP.max > cappedSummon.baseStats.HP,
+      'A capped profanation really spawns level 250 with 249 archetype steps and increased HP');
     recomputeEntityStats(cappedSummon, { persistEquipment: false });
     check(cappedSummon.level.current === 250 && cappedSummon.Archetype.meta.pointsSpent === 249,
       'The maximum summon level survives later stat recomputation');
@@ -957,7 +968,7 @@ try {
     owner.baseStats.intelligence = 8;
     recomputeEntityStats(owner, { persistEquipment: false, skipReverseArchetype: true });
     const spell = readAttackDefinitionsForEntity(owner).find(attack => attack.functionName === 'profanation');
-    if (spell.summonLevelIntelligenceRatio !== 0.2) throw Error('Owned Profanation lost its summon coefficient');
+    if (spell.summonLevelIntelligenceRatio !== 0.3) throw Error('Owned Profanation lost its summon coefficient');
     const host = document.createElement('div');
     host.id = 'profanation-preview-test';
     host.className = 'section-content attaques';
@@ -983,7 +994,7 @@ try {
         imageLoaded: img.naturalWidth > 0,
       };
     });
-    assert.ok(layout.level === '16' && layout.imageLoaded && !layout.hasDpsOrHps
+    assert.ok(layout.level === '3' && layout.imageLoaded && !layout.hasDpsOrHps
       && layout.calculationVisible && layout.width > 0 && layout.scrollWidth <= layout.width + 1,
       `Profanation description at ${width}px: ${JSON.stringify(layout)}`);
     await page.screenshot({ path: `outputs/combat-tests/profanation-${width}.png` });

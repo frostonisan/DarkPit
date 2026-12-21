@@ -3,6 +3,7 @@ import { JARRET_GROUND_SECONDS, JARRET_POISON_SECONDS, JARRET_ROTTEN_CHANCE } fr
 
 export const ATTACK_ESSENCE_COLORS = Object.freeze({ RED: "red", BLUE: "blue", YELLOW: "yellow" });
 export const ATTACK_ESSENCE_MAX_SLOTS = 10;
+export const PROFANATION_INTELLIGENCE_RATIO = 0.3;
 export const ATTACK_ESSENCE_SLOT_SOURCES = Object.freeze({
   INITIAL_FAMILY: "initial-attack-family",
   MASTERY: "attack-mastery",
@@ -317,7 +318,7 @@ export const attackDetails = [
 	attackDescription: 'Profane le cadavre d\'un ennemi et invoque une Aberration Profanée de niveau {profanationLevel} {profanationCalculation}.',
     functionName: 'profanation', 
     tacticalConsequence: [],
-    summonLevelIntelligenceRatio: 0.2,
+    summonLevelIntelligenceRatio: PROFANATION_INTELLIGENCE_RATIO,
     preparationTime: 3000,
     executionTime: 2000,
     recoveryTime: 4000,

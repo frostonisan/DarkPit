@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.3.2-dev — 21 décembre 2026
+## Version actuelle : 0.105.5-dev — 22 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Niveau de Profanation — 0.105.5-dev — 22 décembre 2026
+
+Le niveau de l’Aberration Profanée vaut 1 plus 30 % de l’Intelligence effective
+du lanceur au départ du projectile. Le résultat est arrondi au niveau le plus
+proche et plafonné à 250. La fiche affiche ce calcul, qui ne dépend plus du
+niveau du lanceur.
 
 ### Cadrage fixe de Torche Noire — 0.105.3.2-dev — 21 décembre 2026
 
