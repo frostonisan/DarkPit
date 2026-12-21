@@ -147,7 +147,7 @@
     .lab-frame { --shown-auras: var(--aura-count, 1); --head-gap: min(calc(var(--sprite-h) * .025), 5px); --halo-height: calc(var(--halo-size) * .38); --halo-ratio: 1; --halo-step: calc(var(--halo-size) * .06); --aura-stack-height: calc(min(1, var(--shown-auras)) * (var(--halo-height) + var(--head-gap)) + max(0, var(--shown-auras) - 1) * var(--halo-step)); --status-size: min(calc(var(--sprite-w) * .48), calc(var(--sprite-h) * .65), 64px); --status-space: 0px; position: relative; width: var(--sprite-w, max-content); height: var(--sprite-h, auto); line-height: 0; }
     .lab[data-auras=false] .lab-frame { --shown-auras: 0; }
     .lab-sprite-facing { line-height: 0; }
-    .lab-frame .sprite { position: relative; display: inline-block; top: 0; line-height: 0; vertical-align: bottom; }
+    .lab-frame .sprite { position: relative; display: inline-block; top: 0; left: 0; line-height: 0; vertical-align: bottom; }
     .lab-frame .sprite > canvas { display: block; position: static; }
     .lab-unified[data-has-status=true] .lab-frame { --status-space: calc(var(--status-size) * .55); }
     .lab[data-status=false] .lab-frame { --status-space: 0px; }
@@ -396,7 +396,7 @@
     { key: 'grouille-doigt', name: 'Grouille-Doigt', sprite: 'grouille-doigt.png' },
     { key: 'escargot-coulissant', name: 'Escargot coulissant', sprite: 'escargot-coulissant.png' },
     { key: 'jeune-salamandron', name: 'Jeune Salamandron', sprite: 'jeune-salamandron.png' },
-    { key: 'torche-noire', name: 'Torche Noire', sprite: 'torche-noire.png' },
+    { key: 'torche-noire', name: 'Torche Noire', sprite: 'media/entites/torche-noire/sprite.png' },
     { key: 'alpha-poulet', name: 'Alpha Poulet', sprite: 'alpha-poulet.png' },
     { key: 'foudre-fange', name: 'Foudre-Fange', sprite: 'foudre-fange.png' },
     { key: 'cockroach-king', name: 'Souverain des Blattes', sprite: 'cockroach-king.png' },
@@ -437,7 +437,7 @@
         const image = new Image();
         image.onload = () => resolve(image);
         image.onerror = () => reject(new Error(`Sprite introuvable : ${file}`));
-        image.src = `media/sprites/${file}`;
+        image.src = file.startsWith('media/') ? file : `media/sprites/${file}`;
       }));
     }
     return images.get(file);

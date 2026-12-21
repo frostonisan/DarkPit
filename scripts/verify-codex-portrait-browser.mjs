@@ -96,7 +96,7 @@ try {
     await page.addStyleTag({ content: '.Game-UI:has(.codex-entity-scan) { display: block !important; }' });
     await page.evaluate(() => document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove()));
     const sizes = {};
-    for (const model of ['mouche-asticoteuse', 'grouille-doigt', 'porc-des-bas-fond', 'torche-noire', 'cockroach-king', 'profanateur-engoulmort']) {
+    for (const model of ['mouche-asticoteuse', 'grouille-doigt', 'porc-bas-fond', 'torche-noire', 'cockroach-king', 'profanateur-engoulmort']) {
       await page.evaluate(async model => {
         const E = await import('/js/entities/runtime.js'), S = await import('/js/storage/gameStorage.js');
         const UI = await import('/js/ui/codex/index.js'), G = await import('/js/app/state.js');

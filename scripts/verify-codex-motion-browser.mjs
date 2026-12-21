@@ -115,8 +115,13 @@ async function check(mobile) {
     assert.ok(await snapshot(canvas) !== initial, 'The rest pose changes');
     const device = mobile ? 'mobile' : 'desktop';
     await page.locator(card).screenshot({ path: resolve(output, model + '-' + device + '.png') });
-    await page.clock.fastForward(7800);
-    assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    // Screenshots take real time. Sample across the 4–8 s start window so
+    // the shortest gesture cannot finish between the capture and the check.
+    await page.clock.fastForward(3800);
+    for (let step = 0; step < 4 && await canvas.getAttribute('data-motion') === 'idle'; step++) {
+      await page.clock.fastForward(1000);
+    }
+    assert.equal(await canvas.getAttribute('data-motion'), 'special', model);
     await verifyCard(page, 501 + i);
     await page.clock.fastForward(6100);
     assert.equal(await canvas.getAttribute('data-motion'), 'idle');

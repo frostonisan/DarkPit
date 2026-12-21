@@ -245,7 +245,7 @@ try {
     if (route.request().resourceType() === 'fetch') optionalAttempts++;
     return route.fulfill({ status: 404, body: 'Missing optional image' });
   });
-  await page.route('**/media/entites/porc-bas-fond/porc-des-bas-fond.jpg?spawn-retry', route => {
+  await page.route('**/media/entites/porc-bas-fond/portrait.jpg?spawn-retry', route => {
     if (route.request().resourceType() === 'fetch' && ++portraitAttempts === 1) {
       return route.fulfill({ status: 503, body: 'Temporary failure' });
     }

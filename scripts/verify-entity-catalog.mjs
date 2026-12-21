@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
 import { installEntityTestEnvironment } from './entity-test-environment.mjs';
 await installEntityTestEnvironment();
 const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/entityNest.js');
@@ -10,6 +11,21 @@ const { POWER_BAREME } = await import('../docs/js/data/powerBareme.js');
 assert.equal(new Set(entitesNest.map(e => e.serial)).size, entitesNest.length, 'Unique catalogue serials');
 assert.equal(new Set(entitesNest.map(e => e.id)).size, entitesNest.length, 'Unique catalogue selection IDs');
 assert.ok(entitesNest.every(e => e.id === e.serial), 'Catalogue identity is its serial, before instantiation');
+
+// Dynamic paths escape the static asset scan. Check exact casing even on Windows.
+for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret']) {
+  const base = `./media/entites/${key}/`;
+  const files = await readdir(new URL(`../docs/${base}`, import.meta.url));
+  for (const file of ['sprite.png', 'portrait.jpg', 'animation.webp']) {
+    assert.ok(files.includes(file), `Missing ${base}${file}`);
+  }
+  const variants = entitesNest.filter(entity => entity.class === key);
+  assert.ok(variants.length, `Missing catalogue class ${key}`);
+  for (const entity of variants) {
+    assert.equal(entity.sprite, base + 'sprite.png', `Sprite of ${entity.serial}`);
+    assert.equal(entity.portrait, base + 'portrait.jpg', `Portrait of ${entity.serial}`);
+  }
+}
 
 // The catalogue can be rebalanced. Check the actual sources of Power at every level.
 function checkPower(entity, label) {

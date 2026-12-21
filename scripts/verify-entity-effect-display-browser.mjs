@@ -58,7 +58,7 @@ try {
       const created = Create.createEntiteInDOM(entity); hex.append(created.element); await created.spriteReady;
     }
     const [a, b] = E.entites;
-    const source2 = { ...a, id: 999930, name: 'Alchimiste', portrait: './media/entites/porc-bas-fond/porc-des-bas-fond.jpg' };
+    const source2 = { ...a, id: 999930, name: 'Alchimiste', portrait: './media/entites/porc-bas-fond/portrait.jpg' };
     let now = Date.now(), next = 0;
     const timers = new Map(); const nativeDate = Date.now, nativeRandom = Math.random;
     const flush = () => new Promise(done => window.__nativeTimeout(done, 0));
