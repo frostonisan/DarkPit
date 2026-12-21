@@ -141,7 +141,7 @@ const { renderAttackDamagePreview } = await import('../docs/js/data/helpers.js')
 const { defaultEffect, previewAttackEffects } = await import('../docs/js/combat/effectParameters.js');
 
 const expected = [
-  [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,0,0], [0,1,0], [0,1,0], [0,1,0],
+  [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,0,0], [0,1,0], [0,1,0], [0,.5,0],
   [1,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
@@ -277,6 +277,27 @@ assert.equal(venomEffect().effectDuration, 4);
 const ordinaryPoison = defaultEffect('poison', poisoner);
 assert.deepEqual([ordinaryPoison.effectDuration, ordinaryPoison.effectDot, ordinaryPoison.effectPhysicalRatio], [5, 15, 1]);
 assert.equal(previewAttackEffects({ effets: ['poison'], effectOverrides: { poison: { effectDuration: 0 } } }, poisoner)[0].effectDuration, 0);
+
+const mystic = { id: 970010, name: 'Mystique éteint', attacks: ['resurrection'], stats: { magicalDamage: 25, intelligence: 14 } };
+ensureEntityAttackInstances(mystic, catalog);
+const resurrection = mystic.currentAttack;
+assert.deepEqual(resurrection.attackTarget, ['ally']);
+assert.deepEqual(resurrection.deadTarget, ['yes']);
+assert.deepEqual(resurrection.attackRange, ['range']);
+assert.deepEqual(resurrection.attacknature, ['magicalDamage']);
+assert.deepEqual(resurrection.effets, ['rez']);
+assert.equal(resurrection.baseDamage, 10);
+assert.deepEqual(resurrection.ratio, { magicalDamage: .5 });
+assert.deepEqual([resurrection.preparationTime, resurrection.executionTime, resurrection.recoveryTime, resurrection.cooldown],
+  [5000, 2000, 3000, 20000]);
+const resurrectionHP = () => calculateAttackDamagePreview(mystic, resurrection).totalDamage;
+assert.equal(resurrectionHP(), 23, 'Mystique éteint has 26 effective magical power');
+const powerBoost = entityBattleBooste(mystic, { stat: 'magicalDamage', value: 10 });
+assert.equal(resurrectionHP(), 28);
+powerBoost.remove();
+assert.equal(resurrectionHP(), 23);
+mystic.stats.magicalDamage = 0;
+assert.equal(resurrectionHP(), 10);
 
 const actor = { id: 970004, name: 'Test', attacks: ['quickAttack'], stuff: { slot1: ['e123'] },
   stats: { HP: { current: 60, max: 120 }, armor: { current: 20, max: 20 }, weight: 10,

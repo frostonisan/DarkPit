@@ -168,7 +168,8 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
 
   const description = document.createElement('div');
   description.className = 'attack-description-wrapper';
-  if (showsRatioDamage(attack) || attack.attackDescription?.includes('{$totalDamage}') || normArr(attack.effets).includes('summonProfanation')) {
+  if (showsRatioDamage(attack) || attack.attackDescription?.includes('{$totalDamage}')
+    || attack.attackDescription?.includes('{totalExecutionDamage}') || normArr(attack.effets).includes('summonProfanation')) {
     description.dataset.entityId = String(entity?.id ?? '');
     description._refreshDescription = owner => {
       const currentAttack = resolveAttackDefinitionForEntity(owner, attackSelectionKey(attack), attackDetails) || attack;

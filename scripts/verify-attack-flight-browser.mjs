@@ -44,7 +44,7 @@ try {
     const { getSafe, entityBattleBooste } = await import("/js/entities/rules.js");
     const { entitesNest } = await import("/js/data/entityNest.js");
     const { attackDetails } = await import('/js/data/attackList.js');
-    const { calculateProfanationSummonLevel, calculateLvlMaxEntiteWithWill } = await import("/js/combat/statistics.js");
+    const { calculateAttackDamagePreview, calculateProfanationSummonLevel, calculateLvlMaxEntiteWithWill } = await import("/js/combat/statistics.js");
     const { createAttackDescriptionContent, createAttackLightDescription } = await import("/js/ui/attacks.js"), { refreshCodexUmbraPanel } = await import("/js/ui/codex/stats.js");
     const { createCorpseLoot } = await import("/js/items/loot.js");
     const { entiteTurn, runTargetSearchWindow } = await import("/js/combat/loop.js");
@@ -643,8 +643,8 @@ try {
 
     target.isDEAD = true; target.stats.HP.current = 0;
     f = createAttackFlight(attacker, target, { ...rezAttack, effets: ['rez'] }, { magical: 30 });
-    check(await resolveAttackImpact(f) === 'hit' && !target.isDEAD && target.stats.HP.current > 0,
-      'Real resurrection restores life despite target camp mismatch');
+    check(await resolveAttackImpact(f) === 'hit' && !target.isDEAD && target.stats.HP.current === 30,
+      'Resurrection uses the projectile amount despite target camp mismatch');
     check(await resolveAttackImpact(f) === 'miss', 'Second resurrection impact cannot resurrect twice');
 
     const previousRandom = Math.random;
@@ -738,12 +738,19 @@ try {
     attacker.stats.ambidextry = 0;
     check(acceptsSelectedTarget(attacker, resurrectionSpell, target),
       'Resurrection selects a dead ally');
+    const expectedHP = calculateAttackDamagePreview(attacker, resurrectionSpell).totalDamage;
     await executeAttack(attacker, target, {
       ...resurrectionSpell, preparationTime: 30, executionTime: 200, recoveryTime: 30, cooldown: 40,
     });
     await sleep(400);
-    check(!target.isDEAD && target.stats.HP.current === 10,
-      'Real resurrection cycle restores a dead ally with 10 HP');
+    check(!target.isDEAD && expectedHP > 10 && target.stats.HP.current === expectedHP,
+      'Resurrection restores the amount shown in the preview, including magical power');
+    target.isDEAD = true;
+    target.stats.HP.current = 0;
+    const cappedRez = createAttackFlight(attacker, target, resurrectionSpell, { magical: target.stats.HP.max + 10 });
+    check(await resolveAttackImpact(cappedRez) === 'hit' && target.stats.HP.current === target.stats.HP.max,
+      'Resurrection cannot exceed the target maximum HP');
+    target.stats.HP.current = expectedHP;
     target.side = attacker.side;
     // A zero roll can break the spell before launch. Stay below the equipped
     // double-cast chance while letting the support projectile reach its ally.

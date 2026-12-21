@@ -1569,13 +1569,16 @@ export function applySelfEffects(attacker, totalReducedDamage, selfEffects = [],
   });
 }
 
-export async function applyDamageToDead(target, damage, attacker, currentAttack) {
+export async function applyDamageToDead(target, amount, attacker, currentAttack) {
     if (!target?.isDEAD || target.corpseConsumed) return 'miss';
     const attack = typeof currentAttack === 'string'
         ? resolveAttackDefinitionForEntity(attacker, currentAttack, attackDetails) : currentAttack;
     if (!attack) return 'miss';
     for (const effect of attack.effets || []) {
-        const result = await applyEffect(target, effect, attacker, attack);
+        // The projectile already carries the rounded amount computed at launch.
+        const evaluated = effect === 'rez' ? evaluateAttackEffect(getAttackEffect(attack, effect), attacker) : null;
+        if (evaluated) evaluated.restoredHP = amount;
+        const result = await applyEffect(target, effect, attacker, attack, evaluated);
         if ((effect === 'rez' || effect === 'summonProfanation') && !result) return 'miss';
     }
     if (attack.combatFunction === 'Support') {

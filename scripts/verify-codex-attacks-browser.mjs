@@ -110,6 +110,9 @@ try {
     check(surface.querySelectorAll('.attack-browser-thumb').length === 2, 'All owned attacks are listed');
     surface.querySelector('.attack-browser-thumb[data-attack-key="resurrection"] img.attack-image').click();
     check(surface.querySelector('.attack-details').dataset.attackKey === 'resurrection', 'Thumbnail opens the chosen attack');
+    const rezDescription = surface.querySelector('.attack-details .attack-description');
+    check(rezDescription.textContent.includes('19 PV') && !rezDescription.textContent.includes('{'),
+      'Resurrection displays 10 base HP plus half the effective magical power');
     const attackAttributes = [...surface.querySelectorAll('.attack-details .attack-text-container > .attack-attribute-row')];
     check(attackAttributes.map(row => row.querySelector('.attack-info-type')?.textContent.trim()).join('|')
       === 'Rôle :|Cible :|Portée :|Nature :'
