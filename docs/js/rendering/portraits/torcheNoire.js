@@ -228,20 +228,13 @@ function createRenderer() {
     [111, 344],
     [120, 379]]);
   const swingAngle = curve([[0, 195], [85, 195], [87, 201], [88, 210], [89, 229], [90, 265], [91, 311], [92, 361], [94, 361], [95, 374], [96, 390], [97, 402], [98, 412], [99, 421], [103, 430], [120, 195]]);
-  // La pointe, la traînée et les étincelles suivent la même ellipse dans le cadre fixe.
-  const arcX = 379, arcY = 414, radiusX = 420, radiusY = 310;
-  const arcPoint = (a, offset = 0) => [arcX + (radiusX + offset) * cos(a * R), arcY + (radiusY + offset) * sin(a * R)];
+  const arcPoint = (a, offset = 0) => [372 + (568 + offset) * cos(a * R), 342 + (518 + offset) * sin(a * R)];
 
-  function pose(t, special = false) {
+  function pose(t) {
     const [x, y, waist, chest, yaw, head, gape] = trunk(t),
       [upper, fore, startEdge, out, free, flow] = action(t),
       [thigh, shin, toe, far, calf, heel] = legs(t);
-    // Recentrer l'élan sur le socle et laisser passer la lame au-dessus de la tête.
-    // Le bassin reste immobile sur les trois poses de l'impact.
-    const approach = special ? 20 * windowed(t, 0, 9, 55, 66) : 0;
-    const swing = 80 * windowed(t, 51, 66, 83, 91) - 70 * windowed(t, 87, 92, 96, 103);
-    const dip = 100 * windowed(t, 79, 89, 94, 99) + 45 * windowed(t, 79, 89, 90, 92);
-    const hip = [x + approach + swing, y + dip],
+    const hip = [x, y],
       rib = shift(hip, 4, -47, waist);
     const neck = shift(rib, 31 - 13 * abs(yaw), -58, chest),
       jaw = shift(neck, 28, -14, head);
@@ -263,8 +256,7 @@ function createRenderer() {
       dx = cos(edge * R),
       dy = sin(edge * R);
     const cap = (u, v, a, b) => abs(v) < .00001 ? 2000 : ((v > 0 ? b : a) - u) / v;
-    const left = special ? mix(60, -20, charge) : -220;
-    let len = min(range(t)[0], cap(hand[0], dx, left, 965), cap(hand[1], dy, -195, 735));
+    let len = min(range(t)[0], cap(hand[0], dx, -220, 965), cap(hand[1], dy, -195, 735));
     let tip = polar(hand, len, edge);
     if (t > 84 && t < 101) {
       const u = windowed(t, 84, 87, 97, 101),
@@ -286,7 +278,7 @@ function createRenderer() {
       gape,
       jaw,
       crest,
-      flow: flow - 5 * windowed(t, 10, 17, 71, 76) - 13 * windowed(t, 88, 92, 100, 105),
+      flow,
       sh,
       el,
       hand,
@@ -322,7 +314,7 @@ function createRenderer() {
   const colors = ['#c93715', '#ff5e13', '#ff9731', '#ffdb71', '#fff6c1'];
   const base = Array.from({
     length: 120
-  }, (_, i) => pose(i, true));
+  }, (_, i) => pose(i));
 
   // Les articulations respirent sur les huit premières poses. Feu, orbite et
   // braises gardent leur sens et leur cadence sur le cycle complet de 120 poses.
@@ -491,8 +483,8 @@ function createRenderer() {
     part(10, ankle, toe - 59);
     part(9, knee, shin - 49.46);
     part(8, hip, thigh - 42.61);
-    // En gros plan, orienter la crinière et ses braises sous le bord supérieur.
-    const wind = flow - head * .13 + 3 * sin(phi * 6) - 21;
+    const restTilt = 21 * (1 - windowed(t, 0, 20, 107, 119));
+    const wind = flow - head * .13 + 3 * sin(phi * 6) - restTilt;
     glow(crest, 171, 126, '#ff4203', .44 + .25 * leap);
     part(flick(15), crest, wind, 1 + .07 * sin(8 * phi) + .045 * cut, 1 + .06 * sin(7 * phi));
     part(3, jaw, head + gape);
@@ -508,7 +500,7 @@ function createRenderer() {
     part(6, sh, upper - 162.32);
     part(7, el, fore - 137.8);
     part(14, sh, 15 + .38 * chest, .64, .65, .96);
-    const burn = 1 - charge;
+    const burn = 1 - .72 * charge;
     const strength = 1 - .28 * charge;
     part(flick(30), hand, edge - 117.8, strength * (.98 + .11 * sin(5 * phi)), len / 415, burn);
     glow(hand, 102, 107, '#ff4605', .44 + .17 * charge);
@@ -566,9 +558,9 @@ function createRenderer() {
         for (let j = 0; j <= n; j++) {
           const v = j / n, angle = mix(j0, j1, v) * R;
           const x = cos(angle), y = sin(angle), width = sin(PI * v) ** .87;
-          c.lineTo(arcX + (radiusX + o * width) * x, arcY + (radiusY + o * width) * y);
-          outer[2 * j] = arcX + (radiusX + (o + w) * width) * x;
-          outer[2 * j + 1] = arcY + (radiusY + (o + w) * width) * y;
+          c.lineTo(372 + (568 + o * width) * x, 342 + (518 + o * width) * y);
+          outer[2 * j] = 372 + (568 + (o + w) * width) * x;
+          outer[2 * j + 1] = 342 + (518 + (o + w) * width) * y;
         }
         for (let j = 2 * n; j >= 0; j -= 2) c.lineTo(outer[j], outer[j + 1]);
         c.closePath();
@@ -616,7 +608,7 @@ function createRenderer() {
       if (age < 0 || age > 15) continue;
       for (let i = 0; i < 36; i++) {
         const [w, b, d, v] = dust[4 + i],
-          dx = (b - .5) * 50,
+          dx = (b - .5) * 53,
           dy = -42 * d - 11;
         const q = [423 + (b - .5) * 210 + age * dx, 674 + age * dy + 2.55 * age * age];
         if (q[1] > 693) continue;
