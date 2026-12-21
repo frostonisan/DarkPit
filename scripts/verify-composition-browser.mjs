@@ -193,6 +193,23 @@ async function checkPracticeDecor(page, count, size) {
   return { zoom, dummyHeight, closerBy };
 }
 
+async function checkRoleBadges(page) {
+  const aligned = await page.locator('.composition-piece').evaluateAll(async pieces => {
+    const { screenEffectRect } = await import('/js/ui/viewport.js');
+    const rect = node => screenEffectRect(node.getBoundingClientRect());
+    const centerX = box => box.left + box.width / 2;
+    return pieces.length > 0 && pieces.every(piece => {
+      const token = rect(piece.querySelector('.composition-token'));
+      const badge = rect(piece.querySelector('.composition-badge'));
+      const crown = piece.querySelector('.composition-crown');
+      const y = (badge.top + badge.height / 2 - token.top) / token.height;
+      return Math.abs(centerX(badge) - centerX(token)) < token.width * .02
+        && y >= .86 && y <= .94 && (!crown || Math.abs(centerX(badge) - centerX(rect(crown))) < 1);
+    });
+  });
+  assert.ok(aligned, 'Role badges sit at the bottom center of portraits, aligned with the crown');
+}
+
 async function checkFormationTokens() {
   const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
   await setup(page);
@@ -238,7 +255,8 @@ async function checkFormationTokens() {
   await checkShape(901, 3, 14);
   await checkShape(902, 2, 10);
   await checkShape(904, 3, 12);
-  assert.ok(await token(901).locator('img').evaluate(async img => {
+  await checkRoleBadges(page);
+  assert.ok(await token(901).locator('.composition-unit').evaluate(async img => {
     await img.decode();
     const { cachedResourceUrl } = await import('/js/data/loaderList.js');
     return img.src === new URL(cachedResourceUrl('./media/portrait/cockroach-king.jpg'), document.baseURI).href;
@@ -255,6 +273,7 @@ async function checkFormationTokens() {
   await cells(901).first().dragTo(page.locator('[data-cell="0:4"]'));
   assert.deepEqual(await cells(901).evaluateAll(tiles => tiles.map(t => t.dataset.cell)), ['0:2', '0:3', '0:4']);
   await checkShape(901, 3, 14);
+  await checkRoleBadges(page);
   await page.locator('.composition-clear').click();
   assert.equal(await page.locator('.composition-outline').count(), 0);
   assert.equal(await page.locator('.multiple').count(), 0);
@@ -945,6 +964,7 @@ try {
   }
   assert.equal(await mobile.locator('[data-cell="5:0"]').getAttribute('data-unit'), '501');
   assert.equal(await mobile.locator('[data-cell="5:0"]').getAttribute('data-role'), 'mage');
+  await checkRoleBadges(mobile);
   const badge = await mobile.locator('.composition-command .composition-crown').boundingBox();
   const recipient = await mobile.locator('.composition-army [data-unit="502"]').boundingBox();
   for (const [type, box] of [['touchStart', badge], ['touchMove', recipient], ['touchEnd', null]]) {

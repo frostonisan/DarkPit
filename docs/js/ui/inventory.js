@@ -157,7 +157,7 @@ function PlayerInventory(menuIcons) {
 
 const PLAYER_INVENTORY_TABS = Object.freeze([
     { key: 'all', label: 'Tout' },
-    { key: 'objects', label: 'Objets' },
+    { key: 'objects', label: 'Consommable' },
     { key: 'equipment', label: 'Équipement' },
     { key: 'essences', label: 'Essences' },
 ]);
@@ -1066,7 +1066,7 @@ function renderPlayerInventoryInterface(inventoryDiv) {
         empty.className = 'empty-msg';
         empty.textContent = searchQuery
             ? '(Aucun résultat)'
-            : '(Aucun objet pour le moment)';
+            : activeTab === 'objects' ? '(Aucun consommable pour le moment)' : '(Aucun objet pour le moment)';
         inventoryContent.appendChild(empty);
     } else {
         entries.forEach((entry, index) => {

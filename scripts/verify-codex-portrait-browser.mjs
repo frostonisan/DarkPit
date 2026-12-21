@@ -60,6 +60,11 @@ async function checkFormationMarks(mobile) {
   assert.equal(marks[2].asset, 'none');
   assert.equal(marks[1].color, marks[2].color);
   await activate('#CodexEntityList_501');
+  const titleFrame = () => page.locator('.codex-profile-title-portrait .portrait-cadre').evaluate(async frame => {
+    const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
+    return persistentMediaMarkup(getComputedStyle(frame).backgroundImage);
+  });
+  assert.match(await titleFrame(), /sbire-cadre\.png/, 'A minion commander keeps the minion frame');
   const portrait = page.locator('.codex-profile-portrait');
   await portrait.locator('[data-portrait-ready=true]').waitFor();
   const caption = portrait.locator('.codex-scan-name');
@@ -72,6 +77,7 @@ async function checkFormationMarks(mobile) {
   });
   assert.ok(await aura());
   await activate('#CodexEntityList_502');
+  assert.match(await titleFrame(), /lord-cadre\.png/, 'Torche Noire uses the Lord frame even without command');
   assert.equal(await aura(), false, 'A Lord does not inherit command');
   await activate('.composition-icon');
   await activate('.composition-command .composition-crown');

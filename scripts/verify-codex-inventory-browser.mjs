@@ -80,6 +80,7 @@ try {
     check(cards().length === 1 && cards()[0].dataset.itemId === potion.itemId, 'Consumables filter excludes equipment and other item types');
     items.moveBattleItem(potion.itemId, 0);
     check(cards().length === 0, 'A consumable moved to the satchel disappears from free items');
+    check(view.querySelector('.empty-msg')?.textContent === '(Aucun consommable pour le moment)', 'Empty consumable tab names its category');
     view.querySelector('[data-inventory-show-used]').click();
     check(cards().length === 1 && cards()[0].classList.contains('inventory-item--used'), 'Equipped filter includes the satchel consumable without duplicating it');
     const drop = new DataTransfer(); drop.setData('application/x-game-item', potion.itemId);
@@ -122,6 +123,7 @@ try {
     check(!view.querySelector(`[data-item-id="${potion.itemId}"]`), 'Consuming an item refreshes the embedded inventory');
     inventory.createInventory();
     const standalone = document.querySelector('.inventory-interface');
+    check(standalone.querySelector('[data-inventory-tab="objects"]').textContent === 'Consommable', 'Standalone inventory labels the consumable filter');
     standalone.querySelector('[data-inventory-tab="all"]').click();
     check(standalone.querySelector('[data-inventory-tab="essences"]') && standalone.querySelector(`[data-item-id="${quest.itemId}"]`), `Standalone inventory retains all its categories and other objects: ${JSON.stringify({ state: { ...standalone.dataset }, ids: [...standalone.querySelectorAll('.inventory-content > [data-item-id]')].map(node => node.dataset.itemId), expected: quest.itemId })}`);
     const extra = acquire('i0');

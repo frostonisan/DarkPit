@@ -78,8 +78,8 @@ function createPiece(unit, enemy = false) {
     const badge = document.createElement('span');
     badge.className = 'composition-badge';
     badge.innerHTML = '<img class="composition-role" alt="" draggable="false">';
-    token.append(image, frame);
-    piece.append(token, badge);
+    token.append(image, frame, badge);
+    piece.append(token);
     const points = entityOffsets(unit).map(([q, r]) => [q + r / 2, r]);
     if (points.length > 1) {
         const outline = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -103,8 +103,7 @@ function createPiece(unit, enemy = false) {
         position(token, center(0), center(1));
         outline.style.transformOrigin = token.style.left + ' ' + token.style.top;
         points.sort(([x, y], [u, v]) => x - u || y - v);
-        const [left, firstRow] = points[0], [right, lastRow] = points.at(-1);
-        position(badge, left - .2, firstRow);
+        const [right, lastRow] = points.at(-1);
         position(count, right + .2, lastRow);
     }
     return { piece, token, badge };

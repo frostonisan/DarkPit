@@ -11186,7 +11186,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 .composition-crown:is(:hover, [aria-pressed=true]) { filter: drop-shadow(0 0 6px #ffc758); }
 .composition-hex .composition-crown { width: 24px; height: 21px; top: -19%; z-index: 3; }
 /* La gemme du cadre Sbire est à 235 px sur les 482 px du dessin. */
-.composition-token .portrait-cadre.sbire + .composition-crown { left: 48.8%; }
+.composition-token .portrait-cadre.sbire ~ :is(.composition-crown, .composition-badge) { left: 48.8%; }
 .composition-grid .composition-crown { pointer-events: auto; }
 .composition-army .commander .codex-entity-sprite-container::after {
   content: ''; position: absolute; inset: -2px auto auto 0; width: 23px; height: 23px;
@@ -11345,11 +11345,11 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 }
 .composition-hex .composition-token .portrait-cadre.lord { inset: -14% -6% -3% -20%; width: 126%; height: 117%; }
 .composition-badge {
-  left: 19%; top: 70%; width: 25%; aspect-ratio: 1; display: grid; place-items: center;
+  left: 50%; top: 90%; width: 25%; aspect-ratio: 1; display: grid; place-items: center;
   background: #090707; border: 1px solid #c8b993; border-radius: 50%; box-shadow: 0 1px 3px black;
 }
 .composition-badge .composition-role { width: 90%; height: 90%; }
-.multiple .composition-badge { width: 30%; border-color: #e7c77f; }
+.multiple .composition-badge { width: 28%; border-color: #e7c77f; }
 .composition-size {
   text-align: center; color: #fff1c8; font: 11px/1 'EB Garamond', serif; text-shadow: 0 1px 2px #000;
 }
