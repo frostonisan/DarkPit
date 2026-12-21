@@ -137,7 +137,11 @@ export function showCodexItemFeedback(entity, { kind, amount }) {
       label: `${heal ? '+' : '−'}${value}${heal ? ' HP' : ''}`, uiTime: true });
     gif(view, kind, heal ? './media/assets/effects/heal-green.gif'
       : `./media/assets/effects/blood-impact-${Math.floor(Math.random() * 4) + 1}.gif`, heal ? 1000 : 800);
-    if (!heal) hit(view.sprite);
+    if (!heal) {
+      hit(view.sprite);
+      const animation = view.parent.querySelector(':scope > .codex-portrait-animation');
+      if (animation) hit(animation);
+    }
   }
   return views.length > 0;
 }

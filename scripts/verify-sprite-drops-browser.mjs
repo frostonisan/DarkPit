@@ -318,8 +318,11 @@ try {
           else if (name === 'unmarked-sprite') delete targetNode.dataset.dropable;
           else if (name === 'unowned-sprite') targetNode.dataset.entityId = '999999999';
           else if (name === 'starter-unowned') {
-            _UI2.EntityNewGameStarter([E.entitesNestUp[0].id], 'drop-build');
-            mountTarget(document.querySelector('.entite-loot-img'));
+            // The first catalogue row is admin-only. Exercise the unowned
+            // starter with a playable pig and its actual portrait asset.
+            const starter = E.entitesNestUp.find(entity => entity.serial === 2);
+            _UI2.EntityNewGameStarter([starter.id], 'drop-build');
+            mountTarget(document.querySelector('#drop-build .entite-loot-img'));
           }
           else if (name === 'dead-target') { actor.stats.HP.current = 0; actor.isDEAD = true; actor.statut = ['dead']; }
           else if (name === 'invalid-payload') { drop('not-an-item'); await wait(); }

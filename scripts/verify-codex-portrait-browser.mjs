@@ -167,14 +167,17 @@ try {
       await page.locator('.codex-profile-portrait > .codex-scan-name').evaluate(node => { node.textContent += ' avec un nom beaucoup plus long sur plusieurs lignes'; });
       assert.deepEqual((await sample()).base, before.base, 'Wrapping the caption does not raise the pedestal');
       await page.screenshot({ path: resolve(output, `${model}-${mobile ? 'mobile' : 'desktop'}.png`) });
-      if (['cockroach-king', 'profanateur-engoulmort'].includes(model)) {
+      if (['cockroach-king', 'profanateur-engoulmort', 'torche-noire'].includes(model)) {
         await page.setViewportSize(mobile ? { width: 915, height: 412 } : { width: 1152, height: 800 });
+        // layoutGameShell publishes the new orientation on the next animation frame.
+        if (mobile) await page.locator('#game-shell[data-rotated="false"]').waitFor();
         const after = await sample();
         assert.equal(after.calibration, before.calibration, 'Resize reuses the measured silhouette without a new pixel scan');
         assert.equal(after.overflow, false);
         assert.ok(after.withinCard && after.slots.every(Boolean), 'Resized portrait keeps the silhouette contained and equipment accessible');
         assert.ok(Math.abs(after.foot - (after.base.top + after.base.height / 2)) <= 1.5, `${model}: support stays centered after resize`);
         await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+        if (mobile) await page.locator('#game-shell[data-rotated="true"]').waitFor();
       }
     }
     assert.ok(sizes['grouille-doigt'] < sizes['mouche-asticoteuse'], 'Pedestal adapts to a narrow silhouette');

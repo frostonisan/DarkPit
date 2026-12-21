@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.103.9-dev — 21 décembre 2026
+## Version actuelle : 0.103.10-dev — 21 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Portraits animés du Codex — 0.103.10-dev — 21 décembre 2026
+
+Dans le Codex, la Torche Noire flotte avant de frapper, le Porc des bas-fonds
+flaire le sol et le Lance-Jarret jongle avant de bondir. Chaque fiche alterne
+repos et gestes spéciaux à intervalles aléatoires, y compris en comparaison.
+Le portrait reste fixe si la réduction des animations est activée.
+
+Pour ces trois classes, le portrait, le sprite et la planche WebP sont regroupés
+dans `docs/media/entites/<classe>/`. Seule une fiche visible charge son module
+de dessin et sa planche. Le PNG reste disponible pendant le chargement ou en
+cas d’erreur. Le jeu ne dépend pas des fichiers sources de `media/animations/`.
 
 ### Venin — 0.103.9-dev — 21 décembre 2026
 

@@ -1,4 +1,5 @@
 import { createMovementDisplay } from '../../rendering/movementCounter.js';
+import { animateCodexPortrait } from '../../rendering/codexPortrait.js';
 import { getOpenViewRoots } from '../viewRoots.js';
 import { createCodexSubstatTab } from '../navigation.js';
 import { ensureMovementState } from '../../combat/movementCharges.js';
@@ -1579,7 +1580,7 @@ function refreshCodexProfileSummary(entite) {
 }
 
 // Measure only when this portrait image loads, at most 256² pixels. No retained
-// canvas, cache, resize observer or animation loop: CSS fits the measured silhouette.
+// measurement canvas or cache. CSS fits the measured silhouette.
 function fitCodexPortrait(image, frame, entity) {
   const fit = () => {
     if (!image.naturalWidth || !image.naturalHeight) return;
@@ -1621,6 +1622,7 @@ function fitCodexPortrait(image, frame, entity) {
       '--portrait-image-bottom': `${-100 * (height - bottom) / bodyHeight}%`,
     })) frame.style.setProperty(key, value);
     frame.dataset.portraitReady = 'true';
+    animateCodexPortrait(frame, entity.class, support.footY);
   };
   if (image.complete) fit();
   else image.addEventListener('load', fit, { once: true });

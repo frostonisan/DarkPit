@@ -115,7 +115,7 @@ function scheduleCacheSweep() {
 export function evictUnusedResources() {
   const now = Date.now();
   const candidates = [...resources].filter(([key, entry]) => IMAGE_RESOURCE.test(key)
-    && entry.value && !levelResources.has(key) && now - entry.lastUsed >= RESOURCE_IDLE_MS);
+    && entry.value && !entry.views && !levelResources.has(key) && now - entry.lastUsed >= RESOURCE_IDLE_MS);
   if (!candidates.length) return 0;
   const references = new Set();
   const collect = value => {
@@ -167,11 +167,31 @@ export function cachedResourceImage(source) {
   return source ? touchResource(source)?.value?.image || null : null;
 }
 
-export function loadResource(source, { timeout = 20000, makeBlob } = {}) {
+// A canvas has no src for the DOM sweep to discover. Visible views hold the
+// same decoded image and only the last one may cancel a view-only transfer.
+function retainForView(key, entry, signal) {
+  entry.views = (entry.views || 0) + 1;
+  signal.addEventListener('abort', () => {
+    entry.lastUsed = Date.now();
+    if (--entry.views || entry.value || !entry.viewRequest || levelResources.has(key)) return;
+    if (resources.get(key) === entry) resources.delete(key);
+    entry.viewRequest.abort();
+  }, { once: true });
+  return entry.promise;
+}
+
+export function loadResource(source, { timeout = 20000, makeBlob, viewSignal } = {}) {
   const key = resourceKey(source);
-  if (resources.has(key)) return touchResource(key).promise;
+  if (viewSignal?.aborted) return Promise.reject(viewSignal.reason);
+  if (resources.has(key)) {
+    const shared = touchResource(key);
+    if (viewSignal) return retainForView(key, shared, viewSignal);
+    if (shared.viewRequest) shared.viewRequest = null;
+    return shared.promise;
+  }
   const entry = { lastUsed: Date.now() };
   const controller = new AbortController();
+  if (viewSignal) entry.viewRequest = controller;
   const timer = setTimeout(() => controller.abort(), timeout);
   entry.promise = (async () => {
     let url;
@@ -193,18 +213,22 @@ export function loadResource(source, { timeout = 20000, makeBlob } = {}) {
         await image.decode();
         value.image = image;
       }
+      if (viewSignal) {
+        controller.signal.throwIfAborted();
+        entry.viewRequest = null;
+      }
       entry.value = value;
       entry.lastUsed = Date.now();
       scheduleCacheSweep();
       return value;
     } catch (error) {
       if (url) URL.revokeObjectURL(url);
-      resources.delete(key);
+      if (resources.get(key) === entry) resources.delete(key);
       throw Object.assign(new Error(`${key}: ${error.message}`, { cause: error }), { resourceKey: key });
     } finally { clearTimeout(timer); }
   })();
   resources.set(key, entry);
-  return entry.promise;
+  return viewSignal ? retainForView(key, entry, viewSignal) : entry.promise;
 }
 
 export async function preloadResources(sources, { onProgress = () => {}, concurrency = 6, allowFailures = false, exclude = new Set() } = {}) {

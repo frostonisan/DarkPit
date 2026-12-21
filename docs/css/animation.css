@@ -2536,6 +2536,19 @@ opacity:1;
   .attack-image-frame--active > .attack-image { animation: none; filter: drop-shadow(0 0 4px var(--glow-slow-color, #ffd8007d)); }
 }
 
+/* Le PNG conserve sa géométrie et reçoit les dépôts pendant la lecture. */
+.codex-portrait-playing > .codex-scan-image.iddle {
+  opacity: 0;
+  animation: none;
+}
+.codex-portrait-animation {
+  position: absolute;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .codex-portrait-sprite > .codex-scan-image.iddle { animation: none; }
+}
+
 @keyframes undergroundMagmaFlow {
   from {
     --magma-progress: 0;
