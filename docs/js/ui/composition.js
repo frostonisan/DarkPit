@@ -35,7 +35,7 @@ const explanations = {
     lord: 'Le Lord garde son rôle quelle que soit sa case.'
 };
 const commanderMessage = 'Le commandant doit rester dans l’armée.';
-const hint = 'Glissez une entité sur le terrain ou cliquez sur une case pour changer son rôle.';
+const hint = 'Glissez une entité sur le terrain. Pour choisir un rôle, cliquez sur une case libre ou sur un sbire.';
 const coordinate = key => String.fromCharCode(65 + Number(key.split(':')[1])) + (Number(key.split(':')[0]) + 1);
 
 // Deux hexagones voisins parcourent leur arête commune en sens inverse.
@@ -544,12 +544,16 @@ function openComposition(menu) {
         if (previous === cell) return;
         activeCell = cell;
         const tile = tiles.get(cell);
-        syncCodexShortcut(byId.get(tile.dataset.unit));
+        const unit = byId.get(tile.dataset.unit);
+        syncCodexShortcut(unit);
+        showCell(tile);
+        choices.replaceChildren();
+        if (isLord(unit)) return;
+
         tile.classList.add('editing');
         choices.classList.toggle('above', cell.startsWith((medium.rows - 1) + ':'));
         choices.style.left = 'max(0px, ' + tile.style.left + ' + var(--step-x) / 2 - 76px)';
         choices.style.top = tile.style.top;
-        choices.replaceChildren();
         choices.hidden = false;
         for (const role of ['gueux', ...specialRoles]) {
             if (role === tile.dataset.role) continue;
@@ -569,7 +573,6 @@ function openComposition(menu) {
             });
             choices.append(button);
         }
-        showCell(tile);
     }
 
     function place(unit, cell) {
