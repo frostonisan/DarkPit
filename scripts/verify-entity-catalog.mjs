@@ -14,7 +14,7 @@ assert.equal(new Set(entitesNest.map(e => e.id)).size, entitesNest.length, 'Uniq
 assert.ok(entitesNest.every(e => e.id === e.serial), 'Catalogue identity is its serial, before instantiation');
 
 // Dynamic paths escape the static asset scan. Check exact casing even on Windows.
-for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asticoteuse',
+for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asticoteuse', 'pleureuse-transcandee',
   'escargot-coulissant', 'grouille-doigt', 'precheur-eteint', 'profanateur-engoulmort', 'jeune-salamandron']) {
   assert.ok(portraits.has(key) && entitesNest.some(entity => entity.class === key), key);
 }
@@ -29,6 +29,8 @@ for (const key of classes) {
   if (key !== 'seller-coquin') assert.ok(files.includes('portrait.jpg'), `Missing ${base}portrait.jpg`);
   const spec = portraits.get(key);
   if (spec) {
+    const idlePages = spec.idlePages ?? 1;
+    assert.ok(Number.isInteger(idlePages) && idlePages >= 1 && idlePages <= (spec.pages ?? 1), key);
     for (let page = 1; page <= (spec.pages ?? 1); page++) {
       const file = page === 1 ? 'animation.webp' : `animation-${page}.webp`;
       assert.ok(files.includes(file), `Missing ${base}${file}`);

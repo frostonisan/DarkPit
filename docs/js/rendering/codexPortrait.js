@@ -138,13 +138,21 @@ async function loadPage(key, number, viewSignal) {
   return image;
 }
 
+// Idle sheets come first. Load the rest only as the first gesture approaches.
+function loadPages(view, offset, count) {
+  const { key, request } = view;
+  return Promise.all(Array.from({ length: count }, (_, i) =>
+    loadPage(key, offset + i + 1, request.signal)));
+}
+
 async function prepareGesture(view) {
-  const { request, spec, images, key } = view;
+  const { request, spec, images } = view;
   view.loading = true;
   try {
-    const pages = Array.from({ length: spec.pages - 1 }, (_, i) => loadPage(key, i + 2, request.signal));
-    images.push(...await Promise.all(pages));
-    if (!request.signal.aborted) view.ready = true;
+    const pages = await loadPages(view, images.length, spec.pages - images.length);
+    if (request.signal.aborted) return;
+    images.push(...pages);
+    view.ready = true;
   } catch (error) {
     if (!request.signal.aborted) fail(view, error);
   }
@@ -154,8 +162,8 @@ async function start(view) {
   const { spec, sprite } = view;
   const request = view.request = new AbortController();
   try {
-    const [image, renderer] = await Promise.all([
-      loadPage(view.key, 1, request.signal), spec.renderer(),
+    const [images, renderer] = await Promise.all([
+      loadPages(view, 0, spec.idlePages ?? 1), spec.renderer(),
     ]);
     if (request.signal.aborted || !sprite.isConnected) return;
     const canvas = view.canvas = document.createElement('canvas');
@@ -163,11 +171,11 @@ async function start(view) {
     canvas.setAttribute('aria-hidden', 'true');
     view.ctx = canvas.getContext('2d');
     if (!view.ctx) throw Error('Canvas 2D indisponible');
-    view.images = [image];
-    view.ready = !spec.pages;
+    view.images = images;
+    view.ready = images.length === (spec.pages ?? 1);
     view.frameAt = renderer.frameAt;
-    view.draw = renderer.createRenderer ? renderer.createRenderer(view.images)
-      : (ctx, frame, special) => renderer.draw(ctx, image, frame, special);
+    view.draw = renderer.createRenderer ? renderer.createRenderer(images)
+      : (ctx, frame, special) => renderer.draw(ctx, images[0], frame, special);
     rest(view, true);
     fit(view);
     update(view);

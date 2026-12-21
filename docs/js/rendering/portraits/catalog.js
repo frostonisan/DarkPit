@@ -54,6 +54,10 @@ export const portraits = new Map([
     renderer: () => import('./mouche.js'), idle: 15, special: 150, pages: 4, fps: 50,
     left: 320, right: 308, above: 608, below: 8, center: -7,
   }],
+  ['pleureuse-transcandee', {
+    renderer: () => import('./pleureuse.js'), idle: 176, special: 384, idlePages: 2, pages: 5, fps: 30,
+    left: 100, right: 116, above: 240, below: 14, center: 2,
+  }],
   ['poisson-macabe', {
     renderer: () => import('./poisson.js'), idle: 225, special: 225,
     left: 148, right: 160, above: 156, below: 28, center: 6,

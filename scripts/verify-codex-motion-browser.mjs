@@ -33,7 +33,7 @@ async function setup(page, all = false) {
     const { enrichEntityStats } = await import('/js/entities/model.js');
     const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
     const { saveArmyComposition } = await import('/js/storage/gameSession.js');
-    const army = [10, 2, 716, 8, 4568773, 1].map((serial, i) => enrichEntityStats({
+    const army = [10, 2, 716, 8, 4568773, 1, 20].map((serial, i) => enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === serial)), id: 501 + i,
       side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {}
     }));
@@ -205,6 +205,18 @@ async function check(mobile) {
   await page.locator(camera).click();
   await verifyCard(page, 506);
   assert.equal(requests.at(-1), '/media/entites/mouche-asticoteuse/animation.webp');
+  await open(page, 507);
+  const prayer = await verifyCard(page, 507);
+  const directory = '/media/entites/pleureuse-transcandee/';
+  assert.deepEqual(requests.filter(path => path.startsWith(directory)).sort(),
+    [directory + 'animation-2.webp', directory + 'animation.webp'], 'Only the two prayer sheets load on opening');
+  const pose = await snapshot(prayer);
+  await page.clock.fastForward(300);
+  assert.notEqual(await snapshot(prayer), pose, 'The prayer is animated');
+  await page.locator(camera).click();
+  await prayer.waitFor({ state: 'detached' });
+  assert.ok(await page.locator('img.codex-scan-image').evaluate(node =>
+    getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'));
   await page.close();
 }
 
@@ -224,7 +236,9 @@ async function checkCollection() {
       await page.waitForTimeout(65);
     }
     assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
-    await page.clock.fastForward(1100);
+    // The full prayer leads into the apparition. Capture the embrace at ~8 s.
+    await page.clock.fastForward(key === 'pleureuse-transcandee' ? 7500 : 1100);
+    if (key === 'pleureuse-transcandee') await verifyCard(page, id);
     await page.locator(card).screenshot({ path: resolve(output, key + '-gesture.png') });
     if (key === 'mouche-asticoteuse') {
       const loaded = () => page.evaluate(async () => {
