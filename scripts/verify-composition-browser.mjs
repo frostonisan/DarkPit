@@ -259,7 +259,7 @@ async function checkFormationTokens() {
   assert.ok(await token(901).locator('.composition-unit').evaluate(async img => {
     await img.decode();
     const { cachedResourceUrl } = await import('/js/data/loaderList.js');
-    return img.src === new URL(cachedResourceUrl('./media/portrait/cockroach-king.jpg'), document.baseURI).href;
+    return img.src === new URL(cachedResourceUrl('./media/entites/cockroach-king/portrait.jpg'), document.baseURI).href;
   }));
   assert.equal(await token(901).locator('.sbire.A').count(), 1);
   assert.equal(await token(903).locator('.lord.A').count(), 1);
@@ -405,7 +405,7 @@ try {
   assert.ok(await dummySprite.evaluate(async img => {
     const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
     await img.decode();
-    return persistentMediaMarkup(img.src).endsWith('/media/portrait/dummy.jpg')
+    return persistentMediaMarkup(img.src).endsWith('/media/entites/training-dummy/portrait.jpg')
       && getComputedStyle(img).transform.startsWith('matrix(-1');
   }));
   for (const [role, col] of [['tank','K'], ['fantassin','L'], ['mage','M']]) {
@@ -659,7 +659,7 @@ try {
     });
     const focus = ['tank','mage'].map(role => sbireFocusEnemy(entites[0], targets, role).role);
     return { positions, focus, valid:targets.every(unit => unit.isTrainingDummy && !unit.totalDamage
-      && !unit.turnCount && unit.sprite.endsWith('/sprites/dummy.png')) };
+      && !unit.turnCount && unit.sprite.endsWith('/media/entites/training-dummy/sprite.png')) };
   });
   assert.deepEqual(targeting, { positions:[['K3','tank'],['K4','tank'],['L2','fantassin'],['L3','fantassin'],['M2','mage'],['M4','mage']],
     focus:['tank','fantassin'], valid:true });

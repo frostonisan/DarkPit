@@ -18,15 +18,24 @@ for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asti
   'escargot-coulissant', 'grouille-doigt', 'precheur-eteint', 'profanateur-engoulmort', 'jeune-salamandron']) {
   assert.ok(portraits.has(key) && entitesNest.some(entity => entity.class === key), key);
 }
-for (const [key, spec] of portraits) {
+const classes = new Set([...portraits.keys(), ...entitesNest.map(entity => entity.class),
+  'aberration-profanee', 'baliseur-soin', 'sangogne-viperine', 'seller-coquin']);
+const folders = await readdir(new URL('../docs/media/entites/', import.meta.url));
+for (const key of classes) {
+  assert.ok(folders.includes(key), `Missing entity folder: ${key}`);
   const base = `./media/entites/${key}/`;
   const files = await readdir(new URL(`../docs/${base}`, import.meta.url));
-  const pages = Array.from({ length: spec.pages ?? 1 }, (_, i) => i ? `animation-${i + 1}.webp` : 'animation.webp');
-  for (const file of ['sprite.png', 'portrait.jpg', ...pages]) {
-    assert.ok(files.includes(file), `Missing ${base}${file}`);
+  assert.ok(files.includes('sprite.png'), `Missing ${base}sprite.png`);
+  if (key !== 'seller-coquin') assert.ok(files.includes('portrait.jpg'), `Missing ${base}portrait.jpg`);
+  const spec = portraits.get(key);
+  if (spec) {
+    for (let page = 1; page <= (spec.pages ?? 1); page++) {
+      const file = page === 1 ? 'animation.webp' : `animation-${page}.webp`;
+      assert.ok(files.includes(file), `Missing ${base}${file}`);
+    }
+    const renderer = await spec.renderer();
+    assert.equal(typeof (renderer.createRenderer ?? renderer.draw), 'function', key);
   }
-  const renderer = await spec.renderer();
-  assert.equal(typeof (renderer.createRenderer ?? renderer.draw), 'function', key);
   const variants = entitesNest.filter(entity => entity.class === key);
   for (const entity of variants) {
     assert.equal(entity.sprite, base + 'sprite.png', `Sprite of ${entity.serial}`);

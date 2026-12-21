@@ -399,7 +399,7 @@
     { key: 'torche-noire', name: 'Torche Noire', sprite: 'media/entites/torche-noire/sprite.png' },
     { key: 'alpha-poulet', name: 'Alpha Poulet', sprite: 'media/entites/alpha-poulet/sprite.png' },
     { key: 'foudre-fange', name: 'Foudre-Fange', sprite: 'media/entites/foudre-fange/sprite.png' },
-    { key: 'cockroach-king', name: 'Souverain des Blattes', sprite: 'cockroach-king.png' },
+    { key: 'cockroach-king', name: 'Souverain des Blattes', sprite: 'media/entites/cockroach-king/sprite.png' },
     { key: 'poisson-macabe', name: 'Poisson macabre', sprite: 'media/entites/poisson-macabe/sprite.png' },
   ];
   const profiles = [
@@ -437,7 +437,7 @@
         const image = new Image();
         image.onload = () => resolve(image);
         image.onerror = () => reject(new Error(`Sprite introuvable : ${file}`));
-        image.src = file.startsWith('media/') ? file : `media/sprites/${file}`;
+        image.src = file;
       }));
     }
     return images.get(file);

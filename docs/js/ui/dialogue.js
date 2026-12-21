@@ -1,3 +1,4 @@
+import { DEFAULT_PORTRAIT_SRC } from '../data/entityVisuals.js';
 import { setTimeout, clearTimeout } from "../combat/clock.js";
 import { cachedResourceUrl } from "../data/loaderList.js";
 const DIALOGUE_ARCH_POSITIONS = [
@@ -10,7 +11,6 @@ const TYPEWRITER_SPEED = 50;
 const CHOICE_FADE_INITIAL_DELAY = 700;
 const CHOICE_FADE_DELAY = 500;
 const CHOICE_FADE_DURATION = 500;
-const DEFAULT_PORTRAIT_SRC = './media/portrait/unknown.jpg';
 const DIALOGUE_INTERACTION_STYLE_ID = 'dialogue-interaction-styles';
 const EVENT_CHOICE_AMBIANT_STYLE_ID = 'event-choice-ambiant-styles';
 const EVENT_CHOICE_AMBIANT_FADE_DURATION = 180;

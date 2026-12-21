@@ -13,7 +13,7 @@ const profiles = entitesNest.filter(isAdminEntity);
 assert.deepEqual(profiles.map(e => e.name), [...Object.keys(originals), 'Mannequin de frappe']);
 const dummy = profiles.find(e => e.name === 'Mannequin de frappe');
 assert.equal(dummy.isTrainingDummy, true);
-assert.equal(dummy.sprite, './media/sprites/dummy.png');
+assert.equal(dummy.sprite, './media/entites/training-dummy/sprite.png');
 for (const entity of profiles.filter(e => e !== dummy)) {
   const hash = createHash('sha256').update(JSON.stringify([
     entity.baseStats, entity.attacks, entity.attackDetails, entity.level, entity.reverseArchetype,

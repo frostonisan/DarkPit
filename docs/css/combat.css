@@ -1106,7 +1106,7 @@ width: 40px;
 }
 
 .role-img-container.lord{
-	background-image: url("../media/portrait/lord-cadre.png");
+	background-image: url("../media/entites/_commun/lord-cadre.png");
   background-position: unset;
   background-size: 50px;
   background-repeat: no-repeat;
@@ -1133,7 +1133,7 @@ left: -1px;
   background-size: 25px;
   background-position-y: 3px;}
 
-.role-img-hud.lord{background-image: url("../media/portrait/lord-cadre.png");
+.role-img-hud.lord{background-image: url("../media/entites/_commun/lord-cadre.png");
   background-position: unset;
   background-size: 55px;
   background-repeat: no-repeat;
@@ -1487,7 +1487,7 @@ transition: width 0.5s ease, background-color 0.5s ease;}
 
 .combat-attack-control-portrait.lord .combat-attack-control-portrait-frame {
   inset: -7px;
-  background-image: url('../media/portrait/lord-cadre.png');
+  background-image: url('../media/entites/_commun/lord-cadre.png');
 }
 
 .combat-attack-control-vitals .atb-container {
@@ -1499,7 +1499,7 @@ transition: width 0.5s ease, background-color 0.5s ease;}
 
 .portrait-cadre.Neutral.sbire{filter: hue-rotate(900deg) grayscale(70%) brightness(170%);}
 
-.portrait-cadre.sbire{background-image: url("../media/portrait/sbire-cadre.png");
+.portrait-cadre.sbire{background-image: url("../media/entites/_commun/sbire-cadre.png");
   background-position: unset;
   background-size: 115px;
   background-repeat: no-repeat;
@@ -1509,7 +1509,7 @@ transition: width 0.5s ease, background-color 0.5s ease;}
 
 .portrait-cadre.A:not(.lord){filter: hue-rotate(-150deg);}
 
-.portrait-cadre.lord{background-image: url("../media/portrait/lord-cadre.png");
+.portrait-cadre.lord{background-image: url("../media/entites/_commun/lord-cadre.png");
   background-position: unset;
   background-size: 135px;
   background-repeat: no-repeat;

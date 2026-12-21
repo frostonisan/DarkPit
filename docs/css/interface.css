@@ -1901,7 +1901,7 @@ body :where(#game-shell):has(> :where(#game-windows) > :where(#game-container) >
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: url('../media/portrait/sbire-cadre.png') center / contain no-repeat;
+  background: url('../media/entites/_commun/sbire-cadre.png') center / contain no-repeat;
   filter: hue-rotate(-150deg);
 }
 

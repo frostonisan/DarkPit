@@ -237,7 +237,7 @@ try {
       reports.push('Preloaded sprite reused and drawn synchronously: ' + id);
       result.element.remove();
       entity.isDEAD = true;
-      if (!getEntitySpriteSource(entity).endsWith('0-dead.png')) throw Error('Dead entity preloads wrong sprite');
+      if (!getEntitySpriteSource(entity).endsWith('/media/entites/_commun/0-dead.png')) throw Error('Dead entity preloads wrong sprite');
     }
     reports.push('Dead entity preloads the actual corpse sprite');
     return reports;

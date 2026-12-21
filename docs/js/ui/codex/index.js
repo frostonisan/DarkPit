@@ -1,3 +1,4 @@
+import { DEFAULT_PORTRAIT_SRC } from '../../data/entityVisuals.js';
 import { updateCurrentAttackDisplay } from "../../rendering/combatProfile.js";
 import { updateBonusLifeCounters } from '../../rendering/vitalFeedback.js';
 import { syncDOMWithStats } from '../statistics/components.js';
@@ -317,7 +318,7 @@ if (!composition) requestAnimationFrame(() => {
 });
 
     const spriteImg = document.createElement('img');
-    spriteImg.src = cachedResourceUrl(entite.sprite || entite.portrait || './media/portrait/unknown.jpg');
+    spriteImg.src = cachedResourceUrl(entite.sprite || entite.portrait || DEFAULT_PORTRAIT_SRC);
     spriteImg.alt = entite.name;
     spriteImg.classList.add('codex-entity-sprite');
     spriteImg.dataset.dropable = 'true';
@@ -720,7 +721,7 @@ if (section === "Informations") {
     portrait.className = `codex-profile-title-portrait portrait-container ${entite.type}`;
     const portraitImage = document.createElement('img');
     portraitImage.className = `portrait-sprite side-${entite.side}`;
-    portraitImage.src = cachedResourceUrl(entite.portrait || './media/portrait/unknown.jpg');
+    portraitImage.src = cachedResourceUrl(entite.portrait || DEFAULT_PORTRAIT_SRC);
     portraitImage.alt = `Portrait de ${entite.name}`;
     portraitImage.draggable = false;
     const portraitFrame = document.createElement('div');

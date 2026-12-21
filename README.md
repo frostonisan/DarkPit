@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.0.1-dev — 21 décembre 2026
+## Version actuelle : 0.105.1-dev — 21 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Images des entités — 0.105.1-dev — 21 décembre 2026
+
+Les entités avec ou sans animation utilisent le même dossier
+`docs/media/entites/<classe>/`. Le jeu y lit `sprite.png` et `portrait.jpg`.
+Le marchand n’utilise que son sprite. Les cadres, le sprite de mort et les
+portraits génériques se trouvent dans `docs/media/entites/_commun/`.
+Les animations restent facultatives et se chargent à l’ouverture du Codex.
 
 ### Ordre des menus — 0.105.0.1-dev — 21 décembre 2026
 
@@ -27,7 +35,7 @@ fixe et son mouvement CSS. La caméra réactive les animations. Ce choix est
 mémorisé et s’applique aux deux fiches en comparaison. Les entités sans
 planche conservent le portrait classique.
 
-Chaque dossier `docs/media/entites/<classe>/` regroupe le sprite, le portrait et
+Pour les entités animées, ce dossier regroupe le sprite, le portrait et
 la planche `animation.webp`. Les fiches visibles chargent les animations à la
 demande. Les planches supplémentaires (`animation-2.webp` et suivantes)
 sont chargées à l’approche du premier geste.
@@ -508,7 +516,7 @@ trois cases Mage. Les cases restantes donnent le rôle Gueux. Dans la Prison,
 les mannequins restent invincibles et passifs. Le bandeau affiche les dégâts
 reçus par case quand plusieurs mannequins sont présents. Leur placement reste
 disponible entre deux essais jusqu’à la fermeture de la composition.
-La composition utilise désormais `media/sprites/dummy.png` pour les mannequins
+La composition utilise `media/entites/training-dummy/portrait.jpg` pour les mannequins
 et `media/assets/ui/picto-crown.svg` pour la couronne du commandant.
 
 ### Vue basse de la caméra 2 — 0.100.1.1-dev — 17 décembre 2026

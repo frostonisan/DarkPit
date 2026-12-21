@@ -1482,7 +1482,7 @@ const imgContainer = document.createElement('div');
 imgContainer.classList.add('sellerimg-container');
 
 const sellerImg = document.createElement('img');
-sellerImg.src = cachedResourceUrl('./media/sprites/seller-coquin.png');
+sellerImg.src = cachedResourceUrl('./media/entites/seller-coquin/sprite.png');
 sellerImg.alt = 'seller';
 sellerImg.classList.add('iddle', 'seller');
 

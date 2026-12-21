@@ -1,3 +1,4 @@
+import { DEFAULT_DEAD_SPRITE, aberrationSprite } from './entityVisuals.js';
 import { readAttackDefinitionsForEntity } from "../combat/attackResolution.js";
 import { getAttackNatureRules, getAttackResolutionFlags } from '../combat/attackNature.js';
 import { flightModeFromFlags, flightRemnantFromFlags } from '../combat/flightRules.js';
@@ -392,7 +393,7 @@ export async function preloadPracticeProjectiles(army) {
 
 export function collectEntityResources(entity, sources = new Set()) {
   collectValues(entity, sources);
-  sources.add(resourceKey('./media/sprites/0-dead.png'));
+  sources.add(resourceKey(DEFAULT_DEAD_SPRITE));
   const attacks = readAttackDefinitionsForEntity(entity, attackDetails);
   for (const attack of attacks) {
     collectValues(attack, sources);
@@ -403,7 +404,7 @@ export function collectEntityResources(entity, sources = new Set()) {
     }
     if (attack.effets?.includes('summonJarret')) collectValues(summons, sources);
     if (attack.effets?.includes('summonProfanation')) {
-      collectEntityResources({ sprite: './media/sprites/aberration-profanee.png', attacks: ['autoAttack'] }, sources);
+      collectEntityResources({ sprite: aberrationSprite, attacks: ['autoAttack'] }, sources);
     }
   }
   return sources;

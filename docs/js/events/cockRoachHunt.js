@@ -1,3 +1,4 @@
+import { cockroachKingVisuals } from '../data/entityVisuals.js';
 const EVENT_KEY = 'cockRoachHunt';
 const EVENT_ID = '78954';
 const COCKROACH_KING_SERIAL = 666;
@@ -718,7 +719,7 @@ const SCENARIO_3_SUCCESS = Object.freeze({
         id: 'cockroach-king',
         type: 'lord',
         side: 'B',
-        src: './media/portrait/cockroach-king.jpg',
+        src: cockroachKingVisuals.portrait,
         alt: 'Souverain des Blattes'
       },
       text: 'L’instant d’après, une immense créature insectoïde se dévoile enfin.<br>Vous aviez raison : le monstre est guidé par les phéromones dégagées par le cancrelat.<br><br>Le Souverain des Blattes se précipite droit vers le cafard écrasé.',
@@ -793,7 +794,7 @@ const SCENARIO_3_MIDDLE = Object.freeze({
         id: 'cockroach-king',
         type: 'lord',
         side: 'B',
-        src: './media/portrait/cockroach-king.jpg',
+        src: cockroachKingVisuals.portrait,
         alt: 'Souverain des Blattes'
       },
       text: 'Une infâme créature insectoïde surgit alors de nulle part.<br><br>Le Souverain des Blattes est instantanément attiré par votre appât. Vous êtes soulagé face à l’efficacité de ce stratagème, qui vous donne de précieuses secondes de répit pour vous permettre de vous cacher et de mettre en place une stratégie.<br><br>Mais quelque chose ne va pas...',

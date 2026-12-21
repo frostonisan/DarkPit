@@ -227,7 +227,7 @@ try {
       campaign: isEntityAvailableInMode({ serial:target.serial }), alive: !target.isDEAD && target.stats.HP.current > 0,
       acted: await entiteTurn(target, []) };
   });
-  assert.deepEqual(dummy, { side:'B', training:true, sprite:'./media/sprites/dummy.png',
+  assert.deepEqual(dummy, { side:'B', training:true, sprite:'./media/entites/training-dummy/sprite.png',
     campaign:false, alive:true, acted:false });
   checks.push('Mannequin de frappe disponible en admin, passif et invincible, exclu de la campagne');
   await reset();

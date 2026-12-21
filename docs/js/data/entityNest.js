@@ -1,12 +1,7 @@
+import { cockroachKingVisuals, entityVisuals } from './entityVisuals.js';
+
 // targetStatut: ' new-target, active-target, last-target',
 // Stats : attackPreparationReduc, attackRecoveryReduc,	attackExecutionReduc, attackRecoveryReduc,	attackProjectileSpeed, attackCooldownReduc, hpBattleRegen
-// Seules les classes ayant leur propre dossier adoptent cette convention.
-// La planche animée est chargée séparément à l’ouverture du Codex.
-function entityVisuals(entityClass) {
-    const base = `./media/entites/${entityClass}/`;
-    return { class: entityClass, sprite: base + 'sprite.png', portrait: base + 'portrait.jpg' };
-}
-
 const porcBasFondVisuals = entityVisuals('porc-bas-fond');
 
 export const entitesNest = [
@@ -854,13 +849,11 @@ level: 35,
 		id: 666,
 		power: 9,
         name: 'Souverain des Blattes',
-		class: 'cockroach-king',
+		...cockroachKingVisuals,
 		gender:'m',
 		type: 'sbire',
 		lore: 'Vous vous êtes attaqué à ses sujets, il arrive à la rescousse.',
 		description:'Une Entité teigneuse qui provoque des dégats importants sur la durée.',
-		sprite:"./media/sprites/cockroach-king.png",
-		portrait:"./media/portrait/cockroach-king.jpg",
 		DeadSprite: null, 
         attacks: ['venin'],
 		stuff:[],
@@ -929,13 +922,11 @@ level: 35,
 		id: 4568773,
 		power: 4,
         name: 'Mimic',
-		class: 'mimic',
+		...entityVisuals('mimic'),
 		gender:'f',
 		type: 'sbire',
 		lore: 'À ce stade, on ne parle plus d\'entité, mais de malédiction vivante. Quoique ce dernier point porte sérieusement à douter.',
 		description:'Vous vous étes fait pieger !',
-		sprite:"./media/sprites/mimic.png",
-		portrait:"./media/portrait/mimic.jpg",
 		DeadSprite: null,
         attacks: ['shot-h-c'],
 		stuff:[],
@@ -967,11 +958,9 @@ level: 35,
         serial: 20,
         id: 20,
         name: 'Martyre Transcandée',
-        class: 'pleureuse-transcandee',
+        ...entityVisuals('pleureuse-transcandee'),
         level: 1,
         type: 'sbire',
-        sprite: './media/sprites/pleureuse-transcandee.png',
-        portrait: './media/portrait/pleureuse-transcandee.jpg',
         DeadSprite: null,
         attacks: ['soin'],
         stuff: [],
@@ -1096,11 +1085,10 @@ level: 35,
 
 // Même profil de ciblage qu'en entraînement. Le moteur ignore les tours du mannequin
 // mais le calcul de cible a besoin d'un profil de sbire complet, attaque comprise.
-const dummySprite = './media/sprites/dummy.png';
 export const trainingDummy = {
     ...structuredClone(entitesNest.find(entity => entity.serial === 2)),
     serial: 900015, id: 900015, adminOnly: true, isTrainingDummy: true, level: 1,
-    name: 'Mannequin de frappe', class: 'training-dummy', sprite: dummySprite, portrait: dummySprite,
+    name: 'Mannequin de frappe', ...entityVisuals('training-dummy'),
     lore: 'Cible d’entraînement du camp.',
     description: 'Invincible et passif. Permet de tester les dégâts et le ciblage.'
 };

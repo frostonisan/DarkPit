@@ -1,3 +1,4 @@
+import { DEFAULT_DEAD_SPRITE } from '../data/entityVisuals.js';
 import { CreateATBEntity } from './timers.js';
 import { createLifeBars } from './lifeBars.js';
 import { createMovementCounter } from './resourceCounters.js';
@@ -116,7 +117,7 @@ export function stabilizeDeadEntityVisual(entite, { playDeathBlood = false } = {
     context.drawImage(deadSprite, 0, 0, canvas.width, canvas.height);
     forceDeadEntityOpacity(entite, entityBox, container, canvas);
   };
-  deadSprite.src = cachedResourceUrl(entite.deadsprite || entite.DeadSprite || './media/sprites/0-dead.png');
+  deadSprite.src = cachedResourceUrl(entite.deadsprite || entite.DeadSprite || DEFAULT_DEAD_SPRITE);
 
   forceDeadEntityOpacity(entite, entityBox, container, canvas);
 
@@ -151,7 +152,7 @@ export function stabilizeDeadEntityVisual(entite, { playDeathBlood = false } = {
 export function getEntitySpriteSource(entite) {
     const dead = entite?.isDEAD === true || entite?.statut?.includes?.('dead')
       || Number(entite?.stats?.HP?.current ?? 0) <= 0;
-    return dead ? entite.deadsprite || entite.DeadSprite || './media/sprites/0-dead.png' : entite.sprite;
+    return dead ? entite.deadsprite || entite.DeadSprite || DEFAULT_DEAD_SPRITE : entite.sprite;
 }
 
 export function createEntiteInDOM(entite, { spriteImage = null } = {}) {

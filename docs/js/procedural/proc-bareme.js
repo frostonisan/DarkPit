@@ -1,3 +1,4 @@
+import { aberrationSprite } from '../data/entityVisuals.js';
 import { POWER_HELPER_LABELS, buildPowerUncertaintyHelper, buildPowerBreakdownHelper } from '../data/helpers.js';
 import { entitySizeInCells } from '../board/model.js';
 import { stats as definitions, STAT_KEY_ALIASES } from '../data/statsData.js';
@@ -548,7 +549,7 @@ export function evaluateActionRates(actions, { horizonMs = null } = {}) {
 export function getProfanationTemplate(level) {
   return {
     name: 'Aberration Profanée', class: 'aberration-profanee', type: 'sbire',
-    sprite: './media/sprites/aberration-profanee.png', level,
+    sprite: aberrationSprite, level,
     baseStats: { HP: 10, strength: 1, agility: 1, intelligence: 1, physicalDamage: 10, speed: 1000 },
     attacks: ['autoAttack'], isTemporarySummon: true, summonLifetime: 'map-session',
   };
