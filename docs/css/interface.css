@@ -3034,8 +3034,8 @@ position: fixed;
 .menu-player-icons {
   --menu-gold: brightness(0) invert(81%) sepia(33%) saturate(862%) hue-rotate(344deg) brightness(103%) contrast(99%) drop-shadow(0 0 4px #bf812f75);
   display: grid;
-  /* Quatre raccourcis à gauche du losange central, trois à droite. */
-  grid-template-columns: repeat(4, 3fr) repeat(3, 4fr);
+  /* Trois raccourcis de gestion à gauche du losange, quatre pour l’armée à droite. */
+  grid-template-columns: repeat(3, 4fr) repeat(4, 3fr);
   padding-inline: 265px;
   background: #100e0b url("../media/assets/ui/menu-player-frame.svg") center / 100% 100% no-repeat;
   box-shadow: inset 0 0 0 1px #b3975c, inset 0 0 0 3px #100d0b, inset 0 0 0 4px #574324, 0 -3px 8px #000b;

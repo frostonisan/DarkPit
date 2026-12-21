@@ -121,7 +121,14 @@ try {
     }));
     await assertFitsGame('.menu-player-icons');
     assert.deepEqual(await shortcuts.evaluateAll(nodes => nodes.map(node => node.dataset.label)),
-      ['Codex', 'Boutique', 'Inventaire', 'Essences', 'Vos Entités', 'Formation', 'Journal']);
+      ['Boutique', 'Inventaire', 'Essences', 'Vos Entités', 'Codex', 'Formation', 'Journal']);
+    assert.ok(await menu.evaluate(nav => {
+      const essences = nav.querySelector('.essenceur-icon');
+      const army = nav.querySelector('.army-codex-icon');
+      const middle = nav.clientWidth / 2;
+      return Math.abs(essences.offsetLeft + essences.offsetWidth - middle) <= 1
+        && Math.abs(army.offsetLeft - middle) <= 1;
+    }), 'The central diamond separates the three management shortcuts from the four army shortcuts');
     const codexButton = menu.getByRole('button', { name: 'Codex', exact: true });
     const codexActive = () => codexButton.evaluate(button =>
       button.getAttribute('aria-pressed') === 'true' && getComputedStyle(button).boxShadow !== 'none');
@@ -234,6 +241,13 @@ try {
       await activate(tile);
       assert.ok(await codexButton.isEnabled() && !await codexActive());
       await assertDock('formation selection', '.composition-settings');
+      if (!mobile) {
+        await menu.locator('.army-codex-icon').focus();
+        await page.keyboard.press('Tab');
+        assert.ok(await codexButton.evaluate(button => button === document.activeElement));
+        await page.keyboard.press('Tab');
+        assert.ok(await menu.locator('.composition-icon').evaluate(button => button === document.activeElement));
+      }
       await activate(codexButton);
       assert.equal(await page.locator('.codex-entity-scan').getAttribute('id'), 'codex-entity_' + unitId);
       assert.ok(await codexActive());

@@ -1509,7 +1509,7 @@ export function mountEntityCodexButton(menuIcons) {
             EntityCodexDetails(button.value);
         }
     });
-    menuIcons.prepend(button);
+    menuIcons.append(button);
     syncCodexShortcut();
 }
 

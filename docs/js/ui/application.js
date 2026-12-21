@@ -257,11 +257,11 @@ function syncStagePlayerInterface() {
             icons.setAttribute('aria-label', 'Menu du joueur');
             bar.appendChild(icons);
         }
-        if (!icons.querySelector('.entity-codex-icon')) mountEntityCodexButton(icons);
         if (!icons.querySelector('.shop-icon')) MapShop(icons);
         if (!icons.querySelector('.player-inventory-icon')) PlayerInventory(icons);
         if (!icons.querySelector('.essenceur-icon')) PlayerEssenceur(icons);
         if (!icons.querySelector('.army-codex-icon')) PlayerArmyCodex(icons);
+        if (!icons.querySelector('.entity-codex-icon')) mountEntityCodexButton(icons);
         if (!icons.querySelector('.composition-icon')) mountCompositionButton(icons);
         if (!icons.querySelector('.battle-book-icon')) createBattleBook(icons);
     }

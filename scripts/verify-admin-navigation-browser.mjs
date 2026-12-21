@@ -205,7 +205,7 @@ try {
   const scoreBox = await page.locator('.scoring-ui').boundingBox();
   const resetBox = await resetButton.boundingBox();
   const shortcut = menu.locator('.entity-codex-icon');
-  const firstButton = await shortcut.boundingBox();
+  const firstButton = await menu.locator(':scope > button').first().boundingBox();
   const day = await page.locator('.day-counter').boundingBox();
   assert.ok(day.x + day.width <= resetBox.x && resetBox.x + resetBox.width < firstButton.x,
     'Reset fits between the day counter and the first player shortcut');
