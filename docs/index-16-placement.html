@@ -464,7 +464,7 @@
   }
   $('reset').addEventListener('click',reset);reset();resize();
   const ready=(async()=>{
-    const image=new Image();image.src='media/sprites/mouche-asticoteuse.png';await image.decode();
+    const image=new Image();image.src='media/entites/mouche-asticoteuse/sprite.png';await image.decode();
     for(const model of models) {
       const actor=$('fly-template').content.firstElementChild.cloneNode(true);actor.dataset.entity=model.id;actor.style.setProperty('--entity-size-scale',sizeFor(model.id).scale);
       actor.querySelector('canvas').getContext('2d').drawImage(image,0,0,500,500);$('actors').append(actor);

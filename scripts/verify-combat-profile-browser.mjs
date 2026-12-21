@@ -222,12 +222,12 @@ try {
     const sprite = new Image();
     await new Promise((resolve, reject) => {
       sprite.onload = resolve; sprite.onerror = reject;
-      sprite.src = './media/sprites/grouille-doigt.png';
+      sprite.src = './media/entites/grouille-doigt/sprite.png';
     });
     const reports = [];
     for (const id of [978801, 978802]) {
       const entity = { id, name: 'Preloaded sprite', type: 'sbire', side: 'A', class: 'grouille-doigt',
-        sprite: './media/sprites/grouille-doigt.png', attacks: ['autoAttack'], level: 1,
+        sprite: './media/entites/grouille-doigt/sprite.png', attacks: ['autoAttack'], level: 1,
         baseStats: { HP: 30, strength: 1, agility: 1, intelligence: 1 } };
       enrichEntityStats(entity);
       const result = createEntiteInDOM(entity, { spriteImage: sprite });

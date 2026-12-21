@@ -81,7 +81,7 @@ try {
     const coverage = await page.evaluate(async () => {
       const e = actors[0], codex = document.createElement('div'); codex.className = 'codex-scan-image-container';
       codex.style.cssText = 'position:absolute;left:300px;top:350px;width:330px;height:240px;display:block;transform:scale(1.4);transform-origin:top left';
-      codex.innerHTML = `<div id="auraContainer_codex_${e.id}" class="aura-container codex" style="inset:0"></div><img class="codex-scan-image" style="position:absolute;left:65px;top:30px;width:200px;height:180px;max-width:none;max-height:none" src="./media/sprites/mouche-asticoteuse.png">`;
+      codex.innerHTML = `<div id="auraContainer_codex_${e.id}" class="aura-container codex" style="inset:0"></div><img class="codex-scan-image" style="position:absolute;left:65px;top:30px;width:200px;height:180px;max-width:none;max-height:none" src="./media/entites/mouche-asticoteuse/sprite.png">`;
       document.body.append(codex); await codex.querySelector('img').decode();
       const container = codex.querySelector('.aura-container'), samples = [], quadrants = new Set();
       await (await import('/js/data/loaderList.js')).loadResource('./media/assets/effects/hp-battle-regen.gif');

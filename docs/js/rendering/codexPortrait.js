@@ -1,30 +1,10 @@
 import { loadResource } from '../data/loaderList.js';
 import { effectViewport } from '../ui/viewport.js';
+import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
+import { portraits } from './portraits/catalog.js';
 
-// Bounds include the full gesture and translucent particles, in the artist's
-// coordinates relative to the ground pivot. Keep a single scale for both clips.
-// These URLs deliberately stay outside the level and army preload manifests.
-const portraits = new Map([
-  ['torche-noire', {
-    texture: './media/entites/torche-noire/animation.webp',
-    renderer: () => import('./portraits/torcheNoire.js'),
-    idle: 120, special: 120, left: 640, right: 640, above: 920, below: 160, center: 0,
-  }],
-  ['porc-bas-fond', {
-    texture: './media/entites/porc-bas-fond/animation.webp',
-    renderer: () => import('./portraits/porc.js'),
-    idle: 60, special: 120, left: 464, right: 316, above: 470, below: 30, center: 14,
-  }],
-  ['lance-jarret', {
-    texture: './media/entites/lance-jarret/animation.webp',
-    renderer: () => import('./portraits/lanceJarret.js'),
-    idle: 75, special: 150, left: 236, right: 312, above: 550, below: 24, center: 34,
-  }],
-]);
-
-// 25 original poses/s. Only visible Codex cards share this UI clock. Combat
-// pause, projectile playback and the game's random rolls are independent.
-const FRAME_MS = 40;
+const preference = 'codexAnimatedPortraits';
+let enabled = true;
 const views = new Map();
 let frameId = null, intersection, resize, reducedMotion;
 
@@ -37,6 +17,17 @@ function schedule() {
   if (frameId === null && !document.hidden) frameId = requestAnimationFrame(tick);
 }
 
+function rest(view, first = false) {
+  const { idle, special } = view.spec;
+  const cycleMs = idle * view.frameMs;
+  // Finish on the artist's loop boundary, including the longer 30 fps clips.
+  const cycles = first ? randomInt(4000, 8000) / cycleMs
+    : randomInt(Math.ceil(10000 / cycleMs), Math.floor(22000 / cycleMs));
+  view.elapsed = -cycles * cycleMs;
+  view.variant = Array.isArray(special) ? randomInt(0, special.length - 1) : 0;
+  view.duration = (Array.isArray(special) ? special[view.variant] : special) * view.frameMs;
+}
+
 function tick(now) {
   frameId = null;
   for (const view of views.values()) {
@@ -44,13 +35,16 @@ function tick(now) {
     const delta = view.lastTime === null ? 0 : Math.max(0, now - view.lastTime);
     view.lastTime = now;
     view.elapsed += delta;
-    const { spec } = view;
-    if (view.elapsed >= spec.special * FRAME_MS) {
-      // Subsequent rests last 10–22 s in whole cycles, ending at the join.
-      const cycles = randomInt(Math.ceil(250 / spec.idle), Math.floor(550 / spec.idle));
-      view.elapsed = (view.elapsed % FRAME_MS) - cycles * spec.idle * FRAME_MS;
+    if (view.elapsed >= view.duration) rest(view);
+    if (!view.ready && view.elapsed >= -3000) {
+      if (!view.loading) void prepareGesture(view);
+      // A slow connection extends the idle loop without freezing the portrait.
+      if (view.elapsed >= 0) {
+        const cycle = view.spec.idle * view.frameMs;
+        view.elapsed = (view.elapsed % cycle) - cycle;
+      }
     }
-    const index = Math.floor(view.elapsed / FRAME_MS);
+    const index = Math.floor(view.elapsed / view.frameMs);
     if (index !== view.index) {
       try {
         paint(view, index);
@@ -64,11 +58,17 @@ function tick(now) {
 }
 
 function paint(view, index) {
-  const { ctx, canvas, image, draw, spec } = view;
+  const { ctx, canvas, draw, spec } = view;
   const special = index >= 0;
-  const frame = special ? index : (index % spec.idle + spec.idle) % spec.idle;
+  const step = special ? index : (index % spec.idle + spec.idle) % spec.idle;
+  const frame = view.frameAt ? view.frameAt(step, special) : step;
+  if (view.index !== null && special === (view.index >= 0) && frame === view.frame) {
+    view.index = index;
+    return;
+  }
   ctx.clearRect(-spec.left, -spec.above, spec.left + spec.right, spec.above + spec.below);
-  draw(ctx, image, frame, special);
+  draw(ctx, frame, special, view.variant);
+  view.frame = frame;
   if (view.index === null || special !== (view.index >= 0)) {
     canvas.dataset.motion = special ? 'special' : 'idle';
   }
@@ -87,7 +87,11 @@ function fit(view) {
   const height = sprite.clientHeight * view.footY;
   if (!height || half <= 0) return;
   const w = spec.left + spec.right, h = spec.above + spec.below;
-  const scale = Math.min(height / spec.above, 2 * half / w);
+  // Keep the heads of long, low creatures between the equipment columns.
+  // Their particles can still travel across the full card.
+  const bodyScale = view.figure ? view.figure.clientWidth / spec.bodyWidth : Infinity;
+  const scale = Math.min(height / spec.above, 2 * half / w, bodyScale);
+  if (!scale) return;
   const pivot = Math.max(spec.left * scale - half, Math.min(half - spec.right * scale, -spec.center * scale));
   // Supersample the thin moving edges on low-density screens. Keep the
   // actual pixel count on high-DPI screens, including the rotated shell.
@@ -116,22 +120,42 @@ function stop(view) {
   view.request = null;
   if (view.canvas) view.sprite.classList.remove('codex-portrait-playing');
   view.canvas?.remove();
-  view.canvas = view.ctx = view.image = view.draw = null;
+  view.canvas = view.ctx = view.images = view.draw = view.frameAt = null;
+  view.loading = false;
+  view.index = null;
   view.scale = null;
 }
 
 function fail(view, error) {
   stop(view);
   view.failed = true;
-  console.warn('Animation de portrait indisponible', view.spec.texture, error);
+  console.warn('Animation de portrait indisponible', view.key, error);
+}
+
+async function loadPage(key, number, viewSignal) {
+  const suffix = number === 1 ? '' : '-' + number;
+  const { image } = await loadResource(`./media/entites/${key}/animation${suffix}.webp`, { viewSignal });
+  return image;
+}
+
+async function prepareGesture(view) {
+  const { request, spec, images, key } = view;
+  view.loading = true;
+  try {
+    const pages = Array.from({ length: spec.pages - 1 }, (_, i) => loadPage(key, i + 2, request.signal));
+    images.push(...await Promise.all(pages));
+    if (!request.signal.aborted) view.ready = true;
+  } catch (error) {
+    if (!request.signal.aborted) fail(view, error);
+  }
 }
 
 async function start(view) {
   const { spec, sprite } = view;
   const request = view.request = new AbortController();
   try {
-    const [{ image }, { draw }] = await Promise.all([
-      loadResource(spec.texture, { viewSignal: request.signal }), spec.renderer(),
+    const [image, renderer] = await Promise.all([
+      loadPage(view.key, 1, request.signal), spec.renderer(),
     ]);
     if (request.signal.aborted || !sprite.isConnected) return;
     const canvas = view.canvas = document.createElement('canvas');
@@ -139,8 +163,12 @@ async function start(view) {
     canvas.setAttribute('aria-hidden', 'true');
     view.ctx = canvas.getContext('2d');
     if (!view.ctx) throw Error('Canvas 2D indisponible');
-    view.image = image;
-    view.draw = draw;
+    view.images = [image];
+    view.ready = !spec.pages;
+    view.frameAt = renderer.frameAt;
+    view.draw = renderer.createRenderer ? renderer.createRenderer(view.images)
+      : (ctx, frame, special) => renderer.draw(ctx, image, frame, special);
+    rest(view, true);
     fit(view);
     update(view);
   } catch (error) {
@@ -149,10 +177,10 @@ async function start(view) {
 }
 
 function update(view) {
-  if (reducedMotion.matches || !view.visible || view.hidden || document.hidden) {
+  if (!enabled || reducedMotion.matches || !view.visible || view.hidden || document.hidden) {
     view.playing = false;
     view.lastTime = null;
-    if (view.request && (reducedMotion.matches || !view.canvas)) stop(view);
+    if (view.request && (!enabled || reducedMotion.matches || !view.canvas)) stop(view);
     return;
   }
   if (!view.request && !view.failed) void start(view);
@@ -162,8 +190,47 @@ function update(view) {
   }
 }
 
+function syncButton(button) {
+  const disabled = reducedMotion.matches;
+  button.disabled = disabled;
+  button.setAttribute('aria-pressed', String(enabled && !disabled));
+  button.title = disabled ? 'Animations désactivées par la réduction des mouvements'
+    : enabled ? 'Revenir aux portraits classiques' : 'Activer les portraits animés';
+}
+
 function refresh() {
-  for (const view of views.values()) update(view);
+  let playing = false;
+  for (const view of views.values()) {
+    syncButton(view.button);
+    update(view);
+    playing ||= view.playing;
+  }
+  if (!playing && frameId !== null) {
+    cancelAnimationFrame(frameId);
+    frameId = null;
+  }
+}
+
+function cameraButton() {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'codex-portrait-camera';
+  button.setAttribute('aria-label', 'Portraits animés du Codex');
+  button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="2" y="6" width="13" height="12" rx="2"/>
+    <path d="M15 10l6-3v10l-6-3"/>
+    <path class="codex-camera-slash" d="M3 3l18 18"/>
+  </svg>`;
+  syncButton(button);
+  button.addEventListener('click', event => {
+    event.stopPropagation();
+    enabled = !enabled;
+    for (const view of views.values()) view.failed = false;
+    refresh();
+    saveToLocalStorage(preference, enabled);
+  });
+  return button;
 }
 
 function layout() {
@@ -181,6 +248,7 @@ function layout() {
 // Watch direct child removals along the two card paths only. This also covers
 // hidden cards, replaced tabs and whole-menu teardown without scanning the DOM.
 function watch() {
+  enabled = loadFromLocalStorage(preference, true) !== false;
   intersection = new IntersectionObserver(entries => {
     for (const entry of entries) {
       const view = views.get(entry.target);
@@ -201,8 +269,10 @@ function watch() {
 function detach(view) {
   stop(view);
   view.removals.disconnect();
+  view.button.remove();
   intersection.unobserve(view.sprite);
   resize.unobserve(view.sprite);
+  if (view.figure) resize.unobserve(view.figure);
   resize.unobserve(view.card);
   views.delete(view.sprite);
   if (views.size) return;
@@ -224,7 +294,10 @@ export function animateCodexPortrait(sprite, entityClass, footY) {
     const card = sprite.closest('.codex-profile-portrait');
     if (!sprite.isConnected || !card || views.has(sprite)) return;
     if (!views.size) watch();
-    const view = { sprite, spec, card, footY, lastTime: null, elapsed: -randomInt(100, 200) * FRAME_MS };
+    const button = cameraButton();
+    card.append(button);
+    const view = { sprite, spec, key: entityClass, card, button, footY, lastTime: null,
+      frameMs: 1000 / (spec.fps ?? 25) };
     views.set(sprite, view);
     view.removals = new MutationObserver(records => {
       if (!sprite.isConnected) return detach(view);
@@ -241,6 +314,10 @@ export function animateCodexPortrait(sprite, entityClass, footY) {
     }
     resize.observe(card);
     resize.observe(sprite);
+    if (spec.bodyWidth) {
+      view.figure = sprite.parentElement;
+      resize.observe(view.figure);
+    }
     intersection.observe(sprite);
   });
 }

@@ -86,7 +86,7 @@ try {
     const makeEntity = (hex, side = 'B') => {
       const entity = { id: ++serial, name: `Flight ${serial}`, type: 'sbire', side, class: 'test-flight', level: 1,
         baseStats: { HP: 200, strength: 1, agility: 1, intelligence: 1, physicalDamage: 30, magicalDamage: 30, will: 0 },
-        attacks: ['autoAttack'], sprite: './media/sprites/mouche-asticoteuse.png', position: hex.dataset.position };
+        attacks: ['autoAttack'], sprite: './media/entites/mouche-asticoteuse/sprite.png', position: hex.dataset.position };
       enrichEntityStats(entity); entity.isDEAD = false; entity.statut = ['alive'];
       entity.stats.dodge = 0;
       entity.stats.criticalChance = 0;
@@ -641,7 +641,7 @@ try {
     target.isDEAD = false;
 
     const template = { name: 'Spawn fixture', type: 'sbire', class: 'test-spawn', level: 1,
-      sprite: './media/sprites/mouche-asticoteuse.png', baseStats: { HP: 20, strength: 1, agility: 1, intelligence: 1 }, attacks: ['autoAttack'] };
+      sprite: './media/entites/mouche-asticoteuse/sprite.png', baseStats: { HP: 20, strength: 1, agility: 1, intelligence: 1 }, attacks: ['autoAttack'] };
     const summoned = await summonEntite(hexes[3], template, attacker, () => {}, 0);
     const summonedEntity = entites.find(e => e.id === summoned.summonId);
     check(summonedEntity?.position === hexes[3].dataset.position && target.position !== summonedEntity.position,

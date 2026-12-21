@@ -1,0 +1,85 @@
+// Poses par cycle aux cadences des planches originales. Les gestes distincts
+// sont tirés au sort. Les marges couvrent aussi les projections et particules.
+// Seuls les modules des fiches visibles sont importés.
+export const portraits = new Map([
+  ['alpha-poulet', {
+    renderer: () => import('./alphaPoulet.js'), idle: 80, special: [120, 100],
+    left: 264, right: 220, above: 448, below: 24, center: -21,
+  }],
+  ['cloporte-commun', {
+    renderer: () => import('./cloporte.js'), idle: 24, special: 120,
+    left: 236, right: 256, above: 264, below: 16, center: 10, bodyWidth: 476,
+  }],
+  ['diarrheux-immortel', {
+    renderer: () => import('./immortel.js'), idle: 160, special: 210,
+    left: 268, right: 268, above: 388, below: 52, center: -8,
+  }],
+  ['domingo-lacte', {
+    renderer: () => import('./domingo.js'), idle: 48, special: 120,
+    left: 100, right: 104, above: 92, below: 24, center: 0,
+  }],
+  ['escargot-coulissant', {
+    renderer: () => import('./escargot.js'), idle: 100, special: 100,
+    left: 236, right: 352, above: 316, below: 28, center: -4,
+  }],
+  ['fireling', {
+    renderer: () => import('./fireling.js'), idle: 63, special: [153, 126], pages: 2, fps: 30,
+    left: 116, right: 136, above: 148, below: 20, center: -2,
+  }],
+  ['foudre-fange', {
+    renderer: () => import('./foudreFange.js'), idle: 88, special: 420, fps: 30,
+    left: 156, right: 180, above: 228, below: 12, center: 6,
+  }],
+  ['goinfre-vase', {
+    renderer: () => import('./goinfre.js'), idle: 75, special: 150,
+    left: 116, right: 124, above: 204, below: 16, center: -12,
+  }],
+  ['grouille-doigt', {
+    renderer: () => import('./grouilleDoigt.js'), idle: 80, special: 900, fps: 100,
+    left: 148, right: 148, above: 200, below: 20, center: -4,
+  }],
+  ['jeune-salamandron', {
+    renderer: () => import('./salamandron.js'), idle: 50, special: 100, pages: 2,
+    left: 484, right: 680, above: 592, below: 192, center: -5,
+  }],
+  ['lance-jarret', {
+    renderer: () => import('./lanceJarret.js'), idle: 75, special: 150,
+    left: 236, right: 312, above: 550, below: 24, center: 34,
+  }],
+  ['lezard-louzeux', {
+    renderer: () => import('./lezard.js'), idle: 150, special: 200,
+    left: 876, right: 536, above: 520, below: 88, center: -170, bodyWidth: 1396,
+  }],
+  ['mouche-asticoteuse', {
+    renderer: () => import('./mouche.js'), idle: 15, special: 150, pages: 4, fps: 50,
+    left: 320, right: 308, above: 608, below: 8, center: -7,
+  }],
+  ['poisson-macabe', {
+    renderer: () => import('./poisson.js'), idle: 225, special: 225,
+    left: 148, right: 160, above: 156, below: 28, center: 6,
+  }],
+  ['porc-bas-fond', {
+    renderer: () => import('./porc.js'), idle: 60, special: 120,
+    left: 464, right: 316, above: 470, below: 30, center: 14,
+  }],
+  ['precheur-eteint', {
+    renderer: () => import('./precheur.js'), idle: 100, special: 360, pages: 3, fps: 30,
+    left: 116, right: 128, above: 224, below: 28, center: 10,
+  }],
+  ['profanateur-engoulmort', {
+    renderer: () => import('./profanateur.js'), idle: 50, special: 250,
+    left: 588, right: 620, above: 800, below: 52, center: 20,
+  }],
+  ['torche-noire', {
+    renderer: () => import('./torcheNoire.js'), idle: 120, special: 120,
+    left: 640, right: 640, above: 920, below: 160, center: 0,
+  }],
+  ['vers-basique', {
+    renderer: () => import('./verCyclope.js'), idle: 100, special: 125,
+    left: 116, right: 116, above: 152, below: 16, center: -4,
+  }],
+  ['versa-soufle', {
+    renderer: () => import('./versaSoufflet.js'), idle: 72, special: 198, fps: 30,
+    left: 184, right: 132, above: 128, below: 12, center: 12, bodyWidth: 226,
+  }],
+]);

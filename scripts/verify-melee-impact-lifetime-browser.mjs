@@ -43,7 +43,7 @@ try {
       window.entities = Array.from({ length: 81 }, (_, i) => {
         const entity = { id: 996000 + i, name: `Melee ${i}`, type: 'sbire', side: i ? 'A' : 'B', level: 1,
           baseStats: { HP: 100000, physicalDamage: 10, strength: 0, agility: 0, intelligence: 0 },
-          attacks: ['autoAttack'], position: String(i), sprite: './media/sprites/mouche-asticoteuse.png' };
+          attacks: ['autoAttack'], position: String(i), sprite: './media/entites/mouche-asticoteuse/sprite.png' };
         E.enrichEntityStats(entity); entity.isDEAD = false; entity.statut = ['alive'];
         entity.stats.dodge = 0; entity.stats.criticalChance = 0; E.entites.push(entity);
         const hex = document.createElement('div'); hex.className = `hex Side${entity.side} occupied`; hex.dataset.position = String(i);

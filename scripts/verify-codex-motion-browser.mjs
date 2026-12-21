@@ -4,7 +4,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { resolve, relative, sep, extname } from 'node:path';
 import { chromium } from 'playwright';
 
-const root = resolve('docs'), output = resolve('outputs/codex-motion-phase1');
+const root = resolve('docs'), output = resolve(process.env.VERIFY_OUTPUT || 'outputs/codex-motion');
 await mkdir(output, { recursive: true });
 const server = createServer(async (req, res) => {
   const file = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
@@ -21,28 +21,44 @@ await new Promise(done => server.listen(0, '127.0.0.1', done));
 const errors = [];
 const base = `http://127.0.0.1:${server.address().port}/index.html`;
 const motion = 'canvas.codex-portrait-animation';
+const camera = 'button.codex-portrait-camera';
 const models = ['torche-noire', 'porc-bas-fond', 'lance-jarret'];
-async function setup(page) {
+async function setup(page, all = false) {
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(10000);
   await page.goto(base);
   await page.locator('.entity-loot').first().waitFor();
-  await page.evaluate(async () => {
+  const keys = await page.evaluate(async all => {
     const { entitesNest } = await import('/js/data/entityNest.js');
     const { enrichEntityStats } = await import('/js/entities/model.js');
     const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
     const { saveArmyComposition } = await import('/js/storage/gameSession.js');
-    const army = [10, 2, 716, 8, 1].map((serial, i) => enrichEntityStats({
+    const army = [10, 2, 716, 8, 4568773, 1].map((serial, i) => enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === serial)), id: 501 + i,
       side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {}
     }));
+    const keys = [];
+    if (all) {
+      const { portraits } = await import('/js/rendering/portraits/catalog.js');
+      for (const key of portraits.keys()) {
+        const model = entitesNest.find(unit => unit.class === key && !unit.adminOnly);
+        const base = './media/entites/' + key + '/';
+        const template = model || { ...entitesNest.find(unit => unit.serial === 1), class: key,
+          name: key, sprite: base + 'sprite.png', portrait: base + 'portrait.jpg' };
+        keys.push(key);
+        army.push(enrichEntityStats({ ...structuredClone(template), id: 600 + keys.length, side: 'A',
+          level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {} }));
+      }
+    }
     saveToLocalStorage('selectedArmyA', army);
     saveToLocalStorage('CodexMenuIndex', 1);
     saveArmyComposition({ name: 'Veille', lordId: 501, roles: {}, positions: { 501: '1:3', 502: '2:4' } });
-  });
+    return keys;
+  }, all);
   await page.reload();
   await page.locator('.army-codex-icon').click();
   await page.locator('#CodexEntityList_501').waitFor();
+  return keys;
 }
 const open = (page, id, dual = false) => page.evaluate(async ([id, dual]) => {
   const { EntityCodexDetails } = await import('/js/ui/codex/index.js');
@@ -88,7 +104,7 @@ async function check(mobile) {
   const requests = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
-    if (path.includes('/media/animations/') || path.endsWith('/animation.webp')) requests.push(path);
+    if (path.includes('/media/animations/') || /\/animation(-\d+)?\.webp$/.test(path)) requests.push(path);
   });
   await setup(page);
   assert.deepEqual(requests, [], 'No animation in the level or army preload');
@@ -99,11 +115,13 @@ async function check(mobile) {
   await open(page, 505);
   await page.locator('[data-portrait-ready=true]').waitFor();
   assert.equal(await page.locator(motion).count(), 0);
+  assert.equal(await page.locator(camera).count(), 0);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 501);
   await page.locator('[data-portrait-ready=true]').waitFor();
   await page.waitForTimeout(100);
   assert.deepEqual(requests, []);
+  assert.equal(await page.locator(camera).isDisabled(), true);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   for (const [i, model] of models.entries()) {
     if (i) await open(page, 501 + i);
@@ -135,6 +153,16 @@ async function check(mobile) {
   await verifyCard(page, 502);
   await verifyCard(page, 504);
   assert.equal(requests.length, 3, 'Comparison reuses the loaded texture');
+  await page.screenshot({ path: resolve(output, mobile ? 'comparison-mobile.png' : 'comparison-desktop.png') });
+  await page.locator(camera).first().click();
+  assert.equal(await page.locator(motion).count(), 0);
+  assert.equal(await page.locator(camera + '[aria-pressed=false]').count(), 2);
+  for (const sprite of await page.locator('img.codex-scan-image').all()) {
+    assert.ok(await sprite.evaluate(node => getComputedStyle(node).opacity === '1'
+      && getComputedStyle(node).animationName !== 'none'), 'Classic CSS idle resumes');
+  }
+  await page.locator(camera).last().press('Enter');
+  await page.locator(motion).nth(1).waitFor();
   const left = page.locator('#codex-entity_502');
   const canvas = left.locator(motion);
   await left.evaluate(node => { node.style.visibility = 'hidden'; });
@@ -165,6 +193,57 @@ async function check(mobile) {
   assert.ok(await snapshot(removed) === before, 'Closed cards stop drawing');
   assert.equal(await page.locator(motion).count(), 0);
   assert.equal(requests.length, 3);
+  await open(page, 501);
+  await page.locator(camera).click();
+  await page.reload();
+  await page.locator('.army-codex-icon').click();
+  await open(page, 506);
+  await page.locator(camera + '[aria-pressed=false]').waitFor();
+  await page.waitForTimeout(120);
+  assert.equal(await page.locator(motion).count(), 0);
+  assert.equal(requests.length, 3, 'Disabled preference survives reload without a download');
+  await page.locator(camera).click();
+  await verifyCard(page, 506);
+  assert.equal(requests.at(-1), '/media/entites/mouche-asticoteuse/animation.webp');
+  await page.close();
+}
+
+async function checkCollection() {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const keys = await setup(page, true);
+  await page.clock.install();
+  for (const [i, key] of keys.entries()) {
+    const id = 601 + i;
+    await open(page, id);
+    const canvas = await verifyCard(page, id);
+    assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
+      node.classList.contains(key), key), key);
+    await page.locator(card).screenshot({ path: resolve(output, key + '-idle.png') });
+    for (let step = 0; step < 18 && await canvas.getAttribute('data-motion') === 'idle'; step++) {
+      await page.clock.fastForward(800);
+      await page.waitForTimeout(65);
+    }
+    assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
+    await page.clock.fastForward(1100);
+    await page.locator(card).screenshot({ path: resolve(output, key + '-gesture.png') });
+    if (key === 'mouche-asticoteuse') {
+      const loaded = () => page.evaluate(async () => {
+        const { cachedResourceImage } = await import('/js/data/loaderList.js');
+        return [2, 3, 4].filter(number =>
+          cachedResourceImage('./media/entites/mouche-asticoteuse/animation-' + number + '.webp')).length;
+      });
+      assert.equal(await loaded(), 3);
+      await page.locator(camera).click();
+      assert.equal(await loaded(), 0, 'Stopping a gesture releases the large sheets');
+      assert.equal(await page.locator(motion).count(), 0);
+      await page.locator(camera).click();
+      await canvas.waitFor();
+      assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+      continue;
+    }
+    await page.clock.fastForward(15000);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle', key);
+  }
   await page.close();
 }
 
@@ -200,6 +279,7 @@ try {
   await check(false);
   await check(true);
   await checkRecovery();
+  await checkCollection();
   assert.deepEqual(errors, []);
   console.log('Animated Codex portraits passed on desktop and rotated mobile, including fallback, teardown and comparison.');
 } finally {

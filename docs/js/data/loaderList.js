@@ -173,7 +173,18 @@ function retainForView(key, entry, signal) {
   entry.views = (entry.views || 0) + 1;
   signal.addEventListener('abort', () => {
     entry.lastUsed = Date.now();
-    if (--entry.views || entry.value || !entry.viewRequest || levelResources.has(key)) return;
+    if (--entry.views || levelResources.has(key)) return;
+    if (entry.value) {
+      // Large canvas-only sheets can occupy tens of MiB per page. Release
+      // those as soon as the last card closes. Small sheets use the usual TTL.
+      const { image, url } = entry.value;
+      if (entry.viewOnly && image && image.naturalWidth * image.naturalHeight > 2_000_000) {
+        URL.revokeObjectURL(url);
+        if (resources.get(key) === entry) resources.delete(key);
+      }
+      return;
+    }
+    if (!entry.viewRequest) return;
     if (resources.get(key) === entry) resources.delete(key);
     entry.viewRequest.abort();
   }, { once: true });
@@ -186,10 +197,11 @@ export function loadResource(source, { timeout = 20000, makeBlob, viewSignal } =
   if (resources.has(key)) {
     const shared = touchResource(key);
     if (viewSignal) return retainForView(key, shared, viewSignal);
+    shared.viewOnly = false;
     if (shared.viewRequest) shared.viewRequest = null;
     return shared.promise;
   }
-  const entry = { lastUsed: Date.now() };
+  const entry = { lastUsed: Date.now(), viewOnly: !!viewSignal };
   const controller = new AbortController();
   if (viewSignal) entry.viewRequest = controller;
   const timer = setTimeout(() => controller.abort(), timeout);

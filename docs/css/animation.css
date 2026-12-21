@@ -2545,6 +2545,41 @@ opacity:1;
   position: absolute;
   pointer-events: none;
 }
+.codex-profile-portrait > .codex-portrait-camera {
+  position: absolute;
+  top: 5px;
+  right: calc(var(--profile-column-width) + 10px);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid #af834f;
+  border-radius: 5px;
+  background: linear-gradient(#412c18ed, #1a1008ed);
+  box-shadow: inset 0 0 0 2px #1a0e07, 0 2px 4px #0008;
+  color: #fed49a;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.dual-view .codex-profile-portrait > .codex-portrait-camera {
+  top: 46px;
+  right: calc(50% - 20px);
+}
+.codex-portrait-camera svg { width: 24px; height: 24px; pointer-events: none; }
+.codex-portrait-camera .codex-camera-slash {
+  stroke-width: 2.4;
+  filter: drop-shadow(1px -1px 0 #251407) drop-shadow(-1px 1px 0 #251407);
+}
+.codex-portrait-camera[aria-pressed="false"] .codex-camera-slash { display: none; }
+.codex-portrait-camera:is(:hover, :focus-visible):enabled {
+  color: #fff3cc;
+  border-color: #ffda84;
+  outline: 1px solid #ffda84;
+  outline-offset: 1px;
+}
+.codex-portrait-camera:disabled { opacity: .55; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .codex-portrait-sprite > .codex-scan-image.iddle { animation: none; }
 }

@@ -40,7 +40,7 @@ try {
     const jarret = catalog('lancedejarret'), profane = catalog('profanation');
     const spectral = { ...jarret, essences: ['blue', 'yellow'], preparationTime: 20, executionTime: 600, recoveryTime: 20 };
     const template = { name: 'Invocation', type: 'sbire', class: 'mouche-asticoteuse', level: 1,
-      attacks: ['autoAttack'], sprite: './media/sprites/mouche-asticoteuse.png', baseStats: { HP: 200, physicalDamage: 100,
+      attacks: ['autoAttack'], sprite: './media/entites/mouche-asticoteuse/sprite.png', baseStats: { HP: 200, physicalDamage: 100,
         magicalDamage: 100, piercingDamage: 100, strength: 10, agility: 10, intelligence: 10, armor: 40,
         physicalResistance: 100, magicalResistance: 100, dodge: 100, precision: 100 } };
     const profiles = {

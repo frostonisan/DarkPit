@@ -31,7 +31,7 @@ try {
       const { entites, enrichEntityStats } = await import('/js/entities/runtime.js');
       const { createCodexEntityScan } = await import('/js/ui/codex/index.js');
       const owner = enrichEntityStats({ id: 777060, name: 'Mouche asticoteuse', class: 'mouche-asticoteuse', gender: 'w',
-        type: 'sbire', sprite: './media/sprites/mouche-asticoteuse.png', portrait: './media/portrait/mouche-asticoteuse.jpg',
+        type: 'sbire', sprite: './media/entites/mouche-asticoteuse/sprite.png', portrait: './media/entites/mouche-asticoteuse/portrait.jpg',
         side, nickname: 'Zéphyr', role: 'tank', level: 1, attacks: ['autoAttack'],
         baseStats: { HP: 80, extraLife: 2, will: 10, strength: 8, intelligence: 8, agility: 6, physicalDamage: 35, magicalDamage: 6, weaponMastery: 30, indestructibility: 80, bloodFury: 20 }, stuff: [] });
       entites.splice(0, entites.length, owner);

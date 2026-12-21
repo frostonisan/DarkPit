@@ -105,7 +105,7 @@ try {
     const nest = (await import("/js/data/entityNest.js")).entitesNest;
     E.entites.length = 0;
     for (const [index, key] of ['mouche-asticoteuse', 'foudre-fange', 'cockroach-king'].entries()) {
-      const template = nest.find(entity => entity.class === key) || { ...nest[0], class: key, sprite: `./media/sprites/${key}.png` };
+      const template = nest.find(entity => entity.class === key) || { ...nest[0], class: key, sprite: `./media/entites/${key}/sprite.png` };
       const side = index === 1 ? 'B' : 'A';
       const hex = document.createElement('div'); hex.className = `hex Side${side} occupied`; hex.dataset.position = String(index + 1);
       hex.style.cssText = `position:absolute;left:${index * 370}px;top:0;width:160px;height:140px`; grid.append(hex);

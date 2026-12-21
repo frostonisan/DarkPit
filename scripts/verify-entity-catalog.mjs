@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
+import { portraits } from '../docs/js/rendering/portraits/catalog.js';
 import { installEntityTestEnvironment } from './entity-test-environment.mjs';
 await installEntityTestEnvironment();
 const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/entityNest.js');
@@ -13,14 +14,20 @@ assert.equal(new Set(entitesNest.map(e => e.id)).size, entitesNest.length, 'Uniq
 assert.ok(entitesNest.every(e => e.id === e.serial), 'Catalogue identity is its serial, before instantiation');
 
 // Dynamic paths escape the static asset scan. Check exact casing even on Windows.
-for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret']) {
+for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asticoteuse',
+  'escargot-coulissant', 'grouille-doigt', 'precheur-eteint', 'profanateur-engoulmort', 'jeune-salamandron']) {
+  assert.ok(portraits.has(key) && entitesNest.some(entity => entity.class === key), key);
+}
+for (const [key, spec] of portraits) {
   const base = `./media/entites/${key}/`;
   const files = await readdir(new URL(`../docs/${base}`, import.meta.url));
-  for (const file of ['sprite.png', 'portrait.jpg', 'animation.webp']) {
+  const pages = Array.from({ length: spec.pages ?? 1 }, (_, i) => i ? `animation-${i + 1}.webp` : 'animation.webp');
+  for (const file of ['sprite.png', 'portrait.jpg', ...pages]) {
     assert.ok(files.includes(file), `Missing ${base}${file}`);
   }
+  const renderer = await spec.renderer();
+  assert.equal(typeof (renderer.createRenderer ?? renderer.draw), 'function', key);
   const variants = entitesNest.filter(entity => entity.class === key);
-  assert.ok(variants.length, `Missing catalogue class ${key}`);
   for (const entity of variants) {
     assert.equal(entity.sprite, base + 'sprite.png', `Sprite of ${entity.serial}`);
     assert.equal(entity.portrait, base + 'portrait.jpg', `Portrait of ${entity.serial}`);

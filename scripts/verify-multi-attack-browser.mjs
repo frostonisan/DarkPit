@@ -56,7 +56,7 @@ try {
     let serial = 980000;
     const make = (side, i) => {
       const e = { id: ++serial, name: `Multi ${i}`, type: 'sbire', side, role: 'gueux', class: 'test', level: 1,
-        attacks: ['autoAttack'], position: hexes[i].dataset.position, sprite: './media/sprites/mouche-asticoteuse.png',
+        attacks: ['autoAttack'], position: hexes[i].dataset.position, sprite: './media/entites/mouche-asticoteuse/sprite.png',
         baseStats: { HP: 100, strength: 1, intelligence: 1, agility: 1, speed: 300, will: 0 } };
       enrichEntityStats(e); e.isDEAD = false; e.statut = ['alive']; e.role = 'gueux'; e.stats.speed = 300;
       const box = document.createElement('div'); box.id = `Box_Entite_${e.id}`; box.className = 'entite-box';
@@ -470,26 +470,32 @@ try {
     'Codex stats explain empty major sections');
     check(!codex.querySelector('.section-content.stats .codex-stat-section-empty:not(.no-stats)'),
       'Empty stat messages expose the no-stats class');
-    codex.querySelector('.codex-picto-menu-entity.picto-attack').click();
-    const statsOverview = codex.querySelector('.codex-colomn-5 .attack-readonly-overview--stats');
+    // Stats keeps the same portrait as Profile. Its former attack selector is
+    // still available as a standalone read-only overview.
+    const portrait = codex.querySelector('.codex-profile-portrait');
+    check(portrait && !codex.querySelector('.codex-colomn-5'), 'Stats keeps the profile portrait');
+    const { createAttackReadOnlyOverview } = await import('/js/ui/attacks.js');
+    const preview = () => createAttackReadOnlyOverview(entity, { variant: 'stats' });
+    const statsOverview = preview();
     check(statsOverview.querySelectorAll('.attack-stats-choice').length === 2
       && statsOverview.querySelectorAll('.attack-stats-detail').length === 1,
-    'Codex attack submenu offers two choices and one lightweight detail');
+    'Read-only overview offers two choices and one lightweight detail');
     statsOverview.querySelector('.attack-stats-choice[data-attack-key="resurrection"]').click();
     check(statsOverview.querySelector('.attack-stats-choice[data-attack-key="resurrection"]').getAttribute('aria-pressed') === 'true'
       && statsOverview.querySelector('.attack-stats-detail .attack-loot-name').textContent.includes('Résurrection'),
-    'Codex attack submenu switches the inspected attack');
+    'Read-only overview switches the inspected attack');
     codex.querySelector('.codex-attacks').parentElement.click();
     check(codex.querySelector('.section-content.attaques .entite-attack-container.multi-attacks')?.dataset.focusedAttackKey === 'resurrection',
-      'Main attack tab restores the attack focused in Stats');
+      'Main attack tab restores the attack focused in the overview');
+    check(codex.querySelector('.codex-profile-portrait') === portrait,
+      'Opening attacks retains the animated portrait');
     codex.querySelector('.codex-stat').parentElement.click();
-    codex.querySelector('.codex-picto-menu-entity.picto-attack').click();
-    check(codex.querySelector('.attack-readonly-overview--stats .attack-stats-choice[aria-pressed="true"]')?.dataset.attackKey === 'resurrection',
-      'Stats attack submenu restores focus after leaving the section');
+    check(preview().querySelector('.attack-stats-choice[aria-pressed="true"]')?.dataset.attackKey === 'resurrection',
+      'Read-only overview restores focus after leaving the section');
     codex.remove();
     const reopenedCodex = createCodexEntityScan(entity, menu, `codex-entity_${entity.id}`);
-    reopenedCodex.querySelector('.codex-colomn-5 .codex-picto-menu-entity.picto-attack').click();
-    check(reopenedCodex.querySelector('.attack-readonly-overview--stats .attack-stats-choice[aria-pressed="true"]')?.dataset.attackKey === 'resurrection',
+    reopenedCodex.querySelector('.codex-attacks').parentElement.click();
+    check(reopenedCodex.querySelector('.section-content.attaques .entite-attack-container.multi-attacks')?.dataset.focusedAttackKey === 'resurrection',
       'Reopened Codex restores the focused attack for this entity');
     reopenedCodex.querySelector('.codex-profil').parentElement.click();
     reopenedCodex.querySelector('.section-content.profil .attack-details[data-attack-key="soin"] .codex-attack-detail-link').click();
@@ -513,7 +519,7 @@ try {
       && light.textContent.includes('Rôle : Support') && light.textContent.includes('Cible : Cadavre'),
     'Light description separates role, target domain, range and nature');
     checkLight(light, 'Light description');
-    const single = structuredClone(entitesNestUp.find(e => e.attacks?.length === 1 && e.type === 'sbire'));
+    const single = structuredClone(entitesNestUp.find(e => e.serial === 11));
     const one = createEntityAttackDisplay(single, { presentation: 'starter' });
     check(one.querySelectorAll('.attack-light-thumbnail').length === 1 && one.querySelector('.attack-light-description'), 'Single-attack starter shows image and inline light description');
     check(!one.querySelector('button'), 'Single-attack starter has no redundant attack selector');
@@ -539,7 +545,9 @@ try {
     wrapper.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
     other.closest('.entity-loot-colomne').dispatchEvent(new MouseEvent('mouseenter'));
     check(wrapper.classList.contains('is-selected') && !selectButton.hidden, 'Pointer exit preserves selection and its validation control');
-    check(!wrapper.classList.contains('is-previewed') && wrapper.querySelector('.entity-loot-detail').inert, 'Pointer exit closes details even after selection');
+    check(wrapper.classList.contains('is-previewed') && !wrapper.querySelector('.entity-loot-detail').inert, 'The pinned starter stays open during another preview');
+    other.closest('.entity-loot-colomne').dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    check(other.closest('.entity-loot-colomne').querySelector('.entity-loot-detail').inert, 'Pointer exit closes the unpinned preview');
     check(localStorage.getItem('selectedArmyA') === before && !document.getElementById('confirmation-modal'), 'Consulting a starter does not save or open a confirmation');
     other.click();
     check(!wrapper.classList.contains('is-selected') && selectButton.hidden && root.querySelectorAll('.is-selected').length === 1, 'Another click switches selection without validating');
@@ -579,7 +587,7 @@ try {
     const fixture = document.createElement('div');
     fixture.id = 'starter-visual-fixture';
     fixture.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#111 url(/media/worldmap.jpg) center/cover;color:white;';
-    document.body.append(fixture);
+    document.getElementById('game-shell').append(fixture);
     const multi = entitesNestUp.find(e => e.name === 'Grouille-Doigt TEST 2A support');
     const single = entitesNestUp.find(e => e.serial === 11);
     EntityNewGameStarter([multi.id, single.id], fixture.id);
@@ -590,9 +598,9 @@ try {
   await firstStarter.locator('.attack-light-thumbnail[data-attack-key="resurrection"]').click();
   await page.mouse.move(5, 5);
   await page.waitForFunction(() => [...document.querySelectorAll('#starter-visual-fixture .attack-light-thumbnail img')].every(img => img.complete && img.naturalWidth > 0));
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('#starter-visual-fixture .entity-loot-detail')).visibility === 'hidden');
-  assert.equal(await firstStarter.locator('.entity-loot-detail').evaluate(node => getComputedStyle(node).opacity), '0', 'Selected starter fades out after leaving, even with focus on an attack');
-  assert.equal(await starterCard.getAttribute('aria-pressed'), 'true', 'Closing details does not clear the selected starter');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#starter-visual-fixture .entity-loot-detail')).opacity === '1');
+  assert.equal(await starterCard.getAttribute('aria-expanded'), 'true', 'Selected starter stays open after inspecting an attack');
+  assert.equal(await starterCard.getAttribute('aria-pressed'), 'true', 'Leaving the card keeps the selected starter');
   await starterCard.hover();
   await page.waitForFunction(() => [...document.querySelectorAll('#starter-visual-fixture .is-selected .starter-section')].every(node => getComputedStyle(node).opacity === '1'));
   await page.screenshot({ path: 'outputs/combat-tests/starter-light-desktop.png' });
@@ -600,14 +608,17 @@ try {
     await page.setViewportSize({ width, height: 900 });
     await starterCard.hover();
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#starter-visual-fixture .is-selected .entity-loot-detail')).opacity === '1');
-    const geometry = await firstStarter.evaluate(node => {
+    const geometry = await firstStarter.evaluate(async node => {
+      const { screenEffectRect } = await import('/js/ui/viewport.js');
       const card = node.getBoundingClientRect();
       const detail = node.querySelector('.entity-loot-detail');
-      const button = node.querySelector('.starter-select-button').getBoundingClientRect();
-      return { left: card.left, right: card.right, overflow: detail.scrollWidth - detail.clientWidth,
-        buttonBelowDescription: button.top >= node.querySelector('.attack-light-description').getBoundingClientRect().bottom };
+      const button = screenEffectRect(node.querySelector('.starter-select-button').getBoundingClientRect());
+      const description = screenEffectRect(node.querySelector('.attack-light-description').getBoundingClientRect());
+      return { fits: card.left >= -1 && card.right <= innerWidth + 1 && card.top >= -1 && card.bottom <= innerHeight + 1,
+        overflow: detail.scrollWidth - detail.clientWidth, buttonAboveDescription: button.bottom <= description.top };
     });
-    assert(geometry.left >= 0 && geometry.right <= width && geometry.overflow <= 1 && geometry.buttonBelowDescription, `Starter layout fits ${width}px without overlapping the validation button`);
+    assert(geometry.fits && geometry.overflow <= 1 && geometry.buttonAboveDescription,
+      `Starter layout fits ${width}px without overlapping the validation button: ${JSON.stringify(geometry)}`);
   }
   await page.screenshot({ path: 'outputs/combat-tests/starter-light-mobile.png' });
   await page.locator('#starter-visual-fixture .starter-select-button:not([hidden])').click();

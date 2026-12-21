@@ -59,7 +59,7 @@ try {
     const makeEntity = (name, side, hex) => {
       const entity = { id: ++serial, name, side, type: 'sbire', role: ['mage'], class: name, level: 1,
         baseStats: { HP: 100, strength: 1, intelligence: 1, agility: 1, physicalDamage: 10 },
-        attacks: ['autoAttack'], sprite: './media/sprites/mouche-asticoteuse.png', position: hex.dataset.position };
+        attacks: ['autoAttack'], sprite: './media/entites/mouche-asticoteuse/sprite.png', position: hex.dataset.position };
       enrichEntityStats(entity); cleanStats(entity); entites.push(entity);
       const box = document.createElement('div'); box.id = `Box_Entite_${entity.id}`; box.className = 'entite-box';
       box.dataset.position = entity.position;
@@ -115,7 +115,7 @@ try {
     cleanStats(target);
 
     const template = { name: 'Gardien invoque', class: 'stats-guardian', type: 'sbire', level: 1,
-      sprite: './media/sprites/mouche-asticoteuse.png', 'essence-heritage': false,
+      sprite: './media/entites/mouche-asticoteuse/sprite.png', 'essence-heritage': false,
       baseStats: { HP: 100, strength: 1, intelligence: 1, agility: 1 }, attacks: ['autoAttack'] };
     const result = await summonEntite(hexes[3], template, owner, () => {}, 0);
     const summoned = cleanStats(entites.find(entity => entity.id === result.summonId));
