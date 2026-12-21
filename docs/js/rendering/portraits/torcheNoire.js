@@ -371,7 +371,12 @@ function createRenderer() {
       slam = windowed(t, 99, 103, 104, 111),
       cut = windowed(t, 88.8, 91.85, 94, 100);
     const impact = windowed(t, 91.5, 92, 93.5, 97);
+    // Rapprocher le portrait au repos, puis laisser toute la place à la lame.
+    const closeUp = 1 - windowed(t, 0, 20, 107, 119);
+    const zoom = mix(1, 1.352, closeUp);
     c.save();
+    c.translate(-24 * closeUp, -56 * closeUp);
+    c.scale(zoom, zoom);
     c.translate(-380, -687);
     c.imageSmoothingEnabled = true;
     function part(idx, [x, y], angle = 0, sx = 1, sy = sx, alpha = 1) {
@@ -480,7 +485,8 @@ function createRenderer() {
     part(10, ankle, toe - 59);
     part(9, knee, shin - 49.46);
     part(8, hip, thigh - 42.61);
-    const wind = flow - head * .13 + 3 * sin(phi * 6);
+    // En gros plan, orienter la crinière et ses braises sous le bord supérieur.
+    const wind = flow - head * .13 + 3 * sin(phi * 6) - 21 * closeUp;
     glow(crest, 171, 126, '#ff4203', .44 + .25 * leap);
     part(flick(15), crest, wind, 1 + .07 * sin(8 * phi) + .045 * cut, 1 + .06 * sin(7 * phi));
     part(3, jaw, head + gape);
