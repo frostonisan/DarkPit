@@ -260,7 +260,9 @@ try {
       const template=summons.find(s=>s.summonType==='consommable');
       const { spawnConsumableSummon } = await import("/js/combat/summons.js");
       G.startGame();
-      window.groundId=spawnConsumableSummon(hex,{...template,summonDuration:2},{attacker:E.entites[0]}).summonId;
+      const jarret = (await import('/js/data/attackList.js')).attackDetails.find(a => a.functionName === 'lancedejarret');
+      window.groundId=spawnConsumableSummon(hex,{...template,summonDuration:2},{attacker:E.entites[0],
+        attack: { ...jarret, summonCritical: { isCritical:true, bonus:100 } }}).summonId;
       (await import("/js/rendering/animations.js")).animateDodge(E.entites[0].id);
     });
     await page.waitForTimeout(40);await page.evaluate(()=>P.pauseCombat());
@@ -272,6 +274,9 @@ try {
     assert.equal(await page.locator('#Animationsprite_999820').getAttribute('style'),style,'dodge position restored');
     await page.waitForTimeout(2400);
     assert.equal(await page.locator('[id="'+id+'"]').count(),1,'ground lifetime frozen');
+    assert.equal(await page.locator('[id="'+id+'"].summon-critical').count(),1,'critical glow restored on the same Jarret');
+    assert.equal(await page.evaluate(async id => (await import('/js/combat/clock.js')).captureCombatState()
+      .ground.records.find(record => record.id === id)?.power, id),10,'critical power survives reload without scaling twice');
     assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),base,'admin checkpoint never writes ordinary saves');
     await page.keyboard.press('Space');
     await page.waitForTimeout(2300);

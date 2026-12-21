@@ -25,9 +25,10 @@ import {
 import { combatNow, combatDelay, scheduleCombatImpactTask, cancelCombatTask } from "./timeline.js";
 
 import { splitDodgeDamageSources, awardAttackMastery, startAttackCooldown } from './attackResolution.js';
-import { getAttackResolutionFlags, normArr } from './attackNature.js';
+import { getAttackResolutionFlags, getAttackResonance, normArr } from './attackNature.js';
+import { getSafe } from '../entities/statAccess.js';
 import {
-  attemptAttackerDamages, attemptDodge, attemptInvisibleTargetAccuracy, rollAttackCritical,
+  attemptAttackerDamages, attemptDodge, attemptInvisibleTargetAccuracy, rollAttackCritical, attemptCriticalHit,
   attemptRangeBrokenSpell, attemptMeleeBrokenSpell, attemptMeleeExecBonus, attemptMysticismTrance,
   attemptEquilibreAttack, attemptOccultismInvisibility, clearOccultismInvisibleState,
   applyOccultismExitCritBoost, shouldApplyForcedInvisibleTargetAccuracy,
@@ -402,7 +403,22 @@ export function cancelEntityAttackAction(entity) {
   entity.isMysticTrance = false;
 }
 
+function prepareSummonLaunch({ attack, source }) {
+  // The flight owns this decision, including a failed roll. A corpse or a hex
+  // contributes no critical resistance. Restoring a saved flight never rerolls.
+  if (attack.summonCritical) return;
+  const { summonKind, canCrit, isPureHybridal } = getAttackResolutionFlags(attack);
+  if (!summonKind || !canCrit) return;
+  const roll = attemptCriticalHit(source, null, 0);
+  attack.summonCritical = { isCritical: roll.isCritical, bonus: roll.isCritical ? Math.max(0, roll.critDamageBonus) : 0 };
+  if (summonKind === 'consumable' && isPureHybridal) {
+    attack.summonResonance = getAttackResonance(attack,
+      getSafe(source, 'physicalDamage', 0), getSafe(source, 'magicalDamage', 0)).percent;
+  }
+}
+
 export function resolveAttackImpact(flight, options = {}) {
+  if (!options.broken && (isHexTarget(flight.target) || flight.target?.isDEAD)) prepareSummonLaunch(flight);
   const at = options.at ?? combatNow();
   const record = { flight, options, at, promise: null };
   const prepare = () => {
@@ -457,19 +473,17 @@ function prepareAttackImpact(flight, { secondHit = false, ambidextry = false, br
     }));
   }
   const offensive = attack.combatFunction === 'Attaquant';
-  if (flight.mode === 'mixed' && damage <= 0) return 'miss';
+  if (flight.mode === 'mixed' && damage <= 0 && !flags.summonKind) return 'miss';
 
   const deadTarget = target.isDEAD;
   return async () => {
-  if (isHexTarget(target)) {
-    const status = await applyDamageToHex(target, flight.source, attack);
-    if (status === 'hit' && !broken) awardAttackMastery(flight.attacker, attack, { impact: true });
-    return status;
-  }
-  if (deadTarget) {
-    const status = await applyDamageToDead(target, damage, flight.source, attack);
-    if (status === 'hit' && !broken) awardAttackMastery(flight.attacker, attack, { impact: true });
-    refreshTarget(target);
+  if (isHexTarget(target) || deadTarget) {
+    const status = deadTarget
+      ? await applyDamageToDead(target, damage, flight.source, attack)
+      : await applyDamageToHex(target, flight.source, attack);
+    if (status === 'hit' && !broken) awardAttackMastery(flight.attacker, attack,
+      { impact: true, critical: attack.summonCritical?.isCritical });
+    if (deadTarget) refreshTarget(target);
     return status;
   }
   // Invisible allies use the same accuracy rule; support never rolls dodge.

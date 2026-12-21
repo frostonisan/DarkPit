@@ -2496,6 +2496,7 @@ export async function animationProjectile(attackerObj, targetObj, onHit, project
   const projectileChild = document.createElement("div");
 projectileChild.className = `projectile ${attackerPrefix}-projectile`.trim();
 projectileVisualClasses.forEach((cls) => projectileChild.classList.add(cls));
+if (flightContext?.attack?.summonCritical?.isCritical) projectileParent.classList.add('summon-critical');
 
 const projectileFilters = [];
 

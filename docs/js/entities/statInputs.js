@@ -475,6 +475,7 @@ function aggregateDurableModifiers(modifierStats, { includeDerived = true, stuff
   if (modifierStats.durable?.level) accumulateModifier(acc, modifierStats.durable.level);
   if (modifierStats.durable?.adminLevel) accumulateModifier(acc, modifierStats.durable.adminLevel);
   if (modifierStats.durable?.archetype) accumulateModifier(acc, modifierStats.durable.archetype);
+  if (modifierStats.durable?.summonCritical) accumulateModifier(acc, modifierStats.durable.summonCritical);
 
   const byId = stuffByIdOverride ?? modifierStats.durable?.stuff?.byId ?? {};
   for (const itemId of Object.keys(byId)) accumulateModifier(acc, byId[itemId]);
@@ -558,7 +559,7 @@ export function getStatSystemInputs(entity, { preview = true, combat = true } = 
   const mode = (preview ? 1 : 0) + (combat ? 2 : 0);
   const signature = canReuse ? JSON.stringify([
     entity.baseStats, entity.baseStatSources, durable.level, durable.adminLevel,
-    durable.archetype, durable.statLeveled, durable.stuff?.byId, durable.stuff?.orfevre?.effectiveById,
+    durable.archetype, durable.statLeveled, durable.summonCritical, durable.stuff?.byId, durable.stuff?.orfevre?.effectiveById,
     preview ? entity.modifierStats?.preview?.statLeveled : null,
     combat ? entity.battleBoosts : null, entity.Archetype, entity.archetypeFrozen,
     entity.seuilUmbra, entity._statSystemOverrides, balanceData.generatedUmbraStats.progression,

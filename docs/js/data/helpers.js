@@ -2205,7 +2205,7 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
 }
 
 // Presentation only: the UI supplies the same critical plan used by combat.
-export function buildAttackCriticalDescription(nature, plan, { support = false, canCrit = true } = {}) {
+export function buildAttackCriticalDescription(nature, plan, { support = false, canCrit = true, summonKind, summonStats } = {}) {
   const adjective = {
     red: 'physique', blue: 'magique', yellow: 'perçant', hybrid: 'hybride',
     'physical-piercing': 'cinétique', 'magical-piercing': 'spectral', prism: 'prismatique', none: 'inerte',
@@ -2213,6 +2213,18 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
   const title = `Coup critique ${adjective}`;
   if (!canCrit) return { title, lines: ['Cette attaque ne peut pas réaliser de coup critique.'], note: '' };
   const number = value => Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  if (summonKind === 'entity') return {
+    title: 'Invocation critique',
+    summary: 'Renforce les statistiques propres de la créature dès son apparition.',
+    lines: summonStats.map(({ name, percent }) => `${name} +${number(percent)} %`),
+    note: 'Le renforcement dure toute la vie de la créature. Une valeur nulle reste nulle.',
+  };
+  if (summonKind === 'consumable') return {
+    title: 'Consommable critique',
+    summary: `+${number(plan.bonus)} % de soins ou de dégâts à la consommation.`,
+    lines: ['Le tirage au lancer détermine le halo orange et la puissance du consommable.',
+      `L’effet de nature s’applique une seule fois selon le rôle du sort (${support ? 'Support' : 'Attaquant'}).`],
+  };
   const life = `Vol de vie : ${number(plan.lifesteal)} % des dégâts réellement infligés aux PV`;
   const burn = `Brûlure : le supplément magique est infligé sur ${number(plan.burnSeconds)} s`;
   const stackCap = nature.signature?.cap ?? plan.stacks;

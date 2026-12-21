@@ -220,6 +220,7 @@ export function createEntiteInDOM(entite, { spriteImage = null } = {}) {
     spriteContainer.id = `spriteContainer_${entite.id}`;
     const layoutSide = getOriginalCombatSide(entite);
     spriteContainer.className = `sprite-container ${layoutSide}`;
+    if (entite.summonOrigin?.critical) spriteContainer.classList.add('summon-critical');
     spriteContainer.dataset.dropable = 'true';
     spriteContainer.dataset.entityId = entite.id;
 

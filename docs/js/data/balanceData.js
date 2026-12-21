@@ -13,6 +13,18 @@ export const balanceData = {
     gains: { launch: 1, impact: 1, critical: 1 },
   },
   attackPurity: { maxLevel: 10, maxBaseBonus: 15 },
+  // Fraction du supplément critique total appliquée aux stats propres à la naissance.
+  summonCritical: {
+    none: {},
+    red: { physicalDamage: .5, armor: .25 },
+    blue: { magicalDamage: .5, magicalResistance: .25 },
+    yellow: { piercingDamage: .5, precision: .25 },
+    hybrid: { physicalDamage: .35, magicalDamage: .35 },
+    'physical-piercing': { physicalDamage: .3, piercingDamage: .3, physicalResistance: .2 },
+    'magical-piercing': { magicalDamage: .3, piercingDamage: .3, magicalResistance: .2, dodge: .2 },
+    prism: { physicalDamage: .2, magicalDamage: .2, piercingDamage: .2, HP: .2,
+      physicalResistance: .1, magicalResistance: .1 },
+  },
   attackNature: {
     inertRatioReductionPercent: 30,
     armorBypassPerLevel: 10,

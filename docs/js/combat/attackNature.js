@@ -1,12 +1,24 @@
 // Attack nature, essence profiles and resolution flags independent of attack instances.
 import { ATTACK_NATURE_TO_ESSENCE_COLORS, ATTACK_ESSENCE_COLOR_ALIASES } from '../data/attackList.js';
 import { balanceData } from '../data/balanceData.js';
+import { getAttackEffectDefinition } from '../data/attackEffects.js';
 import { ATTACK_ESSENCE_COLORS, ATTACK_ESSENCE_MAX_SLOTS } from '../data/attackList.js';
 
 export function normArr(value) {
   if (Array.isArray(value)) return value.filter(Boolean);
   if (typeof value === "string") return [value].filter(Boolean);
   return [];
+}
+
+// A summon rolls at launch, before a living recipient exists. Resurrection
+// and other terrain effects retain their own resolution rules.
+export function getSummonKind(attack) {
+  for (const name of normArr(attack.effets)) {
+    const type = getAttackEffectDefinition(name)?.summonType;
+    if (type === 'summon-consommable') return 'consumable';
+    if (type === 'summon-presence' || type === 'summon-entite') return 'entity';
+  }
+  return null;
 }
 
 export function getAttackResolutionFlags(attack = {}) {
@@ -50,6 +62,9 @@ export function getAttackResolutionFlags(attack = {}) {
   const hasMagicalBehavior =
     hasMagical ||
     hasHybridal;
+
+  const indirectTarget = attack.deadTarget?.includes('yes') || attack.attackTarget?.includes('hexa');
+  const summonKind = indirectTarget ? getSummonKind(attack) : null;
 
   return {
     ranges,
@@ -102,8 +117,10 @@ export function getAttackResolutionFlags(attack = {}) {
     // =========================
     // APPLY DAMAGE
     // =========================
+    summonKind,
     canCrit: (!attack.natureEffectSecondary || attack.criticalExplosion === true)
-      && !(attack.combatFunction === 'Support' && (normArr(attack.deadTarget).includes('yes') || normArr(attack.attackTarget).includes('hexa')))
+      && !(indirectTarget && !summonKind && attack.combatFunction === 'Support')
+      && !(summonKind === 'entity' && nature.isInert)
       && !normArr(attack.type).includes('alteration'),
 
     canBloodFuryExec:

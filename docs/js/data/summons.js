@@ -1,4 +1,5 @@
 // summontype : summon-consommable, summon-balise, summon-presence, summon-esprit, summon-entite
+export const JARRET_POWER = 5;
 export const summons = [
     {
         summonDisplayName: 'Jarret juteux',
@@ -10,7 +11,7 @@ export const summons = [
 		summonPortrait:"./media/assets/effects/jarret.png",
 		summonId: 1, 
 		summonType: 'consommable',
-        summonPower: 0,
+        summonPower: JARRET_POWER,
         summonHP: 1,
 		summonDuration: 10,
         summonSide: '',
@@ -28,7 +29,7 @@ export const summons = [
 		summonPortrait:"./media/assets/effects/jarret-not-so-good.png",
 		summonId: 1, 
 		summonType: 'consommable',
-        summonPower: 0,
+        summonPower: JARRET_POWER,
         summonHP: 1,
 		summonDuration: 10,
         summonSide: '',

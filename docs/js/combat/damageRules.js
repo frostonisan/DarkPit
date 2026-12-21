@@ -127,9 +127,18 @@ export function reduceCriticalSupplement(damage, normalDamage, reductionPercent)
 export function resolveCriticalDamage(totalDamage, chance, bonusPercent, roll) {
   const isCritical = chance > 0 && roll < chance;
   const baseDamage = Number(totalDamage) || 0;
-  const scaled = baseDamage * (1 + bonusPercent / 100);
   return { isCritical, finalDamage: isCritical
-    ? Math.round(scaled + Number.EPSILON * Math.max(1, scaled) * 4) : baseDamage };
+    ? scaleCriticalAmount(baseDamage, bonusPercent) : baseDamage };
+}
+
+export function scaleCriticalAmount(baseDamage, bonusPercent) {
+  const scaled = baseDamage * (1 + bonusPercent / 100);
+  return Math.round(scaled + Number.EPSILON * Math.max(1, scaled) * 4);
+}
+
+export function summonCriticalPercentages(natureKey, bonusPercent) {
+  return Object.fromEntries(Object.entries(balanceData.summonCritical[natureKey] || {})
+    .map(([stat, ratio]) => [stat, ratio * bonusPercent]));
 }
 
 export function calculateDamageComposition({ attack: atk, natureRules, flags, physicalDamageBase, magicalDamageBase,

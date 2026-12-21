@@ -43,8 +43,9 @@ try {
       if (!resources.some(path => path.endsWith('/' + file))) throw Error('Missing preloaded critical icon: ' + file);
       const image = new Image(); image.src = `/media/assets/ui/${file}`; await image.decode();
     }));
-    window.criticalHelperAudit = { show(key) {
+    window.criticalHelperAudit = { show(key, levelUp = false) {
       H.closeOpenHelpers(); host.replaceChildren();
+      if (levelUp) host.className = 'level-up-section';
       if (key === 'criticalPower') C.createUmbraBlock(host, 'Puissance critique', () => e.stats[key], e, key);
       let row = host.querySelector('.stat-container');
       if (!row) {
@@ -74,6 +75,14 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll('.stat-hover')].every(node => Number(getComputedStyle(node).opacity) >= .99));
     await page.screenshot({ path: resolve(output, `neutral-helper-${width}.png`) });
     assert.ok(await detail.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    await page.keyboard.press('Escape');
+    // The Codex closes the whole consultation with a fade.
+    await detail.waitFor({ state: 'detached' });
+    await card.waitFor({ state: 'detached' });
+    // In the level-up panel Escape dismisses only the last detail.
+    await page.evaluate(() => criticalHelperAudit.show('criticalChance', true));
+    await neutral.click();
+    await detail.waitFor({ state: 'visible' });
     await page.keyboard.press('Escape');
     assert.equal(await detail.count(), 0);
     assert.equal(await card.count(), 1);

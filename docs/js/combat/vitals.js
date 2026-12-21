@@ -706,7 +706,9 @@ function resolveDamage(
       if (!periodic) sources = applyMysticismBonusToSources(sources, attacker, currentAttack).sources;
       const critical = attackDetail.isBrokenSpell ? { isCritical: false }
         : currentAttack?.criticalRoll || rollAttackCritical(attacker, target, attackDetail);
-      const plan = critical.isCritical ? criticalNaturePlan(nature, sumSources(sources), critical.bonus, sources) : null;
+      // An invoked consumable already carries the full supplement in its power.
+      const plan = critical.isCritical && !attackDetail.summonCritical
+        ? criticalNaturePlan(nature, sumSources(sources), critical.bonus, sources) : null;
       if (plan) attackDetail = { ...attackDetail, criticalProperties: plan };
       const criticalEffects = plan ? prepareCriticalImpact(target, attacker, attackDetail, plan) : null;
       const incoming = Object.fromEntries(DAMAGE_SOURCE_KEYS.map(key => [key, sources[key] + (plan?.immediate[key] || 0)]));
@@ -1645,6 +1647,7 @@ export function applyEffect(target, effectName, attacker, attack = null, evaluat
   if (handler) {
     const appliedEffect = { ...prepareResilienceEffect(target, effect, handler), provenance: effectProvenance(attacker, attack, effect),
       sourceLabel: [attacker.name, attack?.displayName].filter(Boolean).join(' · '), sourcePortrait: attacker.portrait };
+    if (effect.summonType) appliedEffect.originAttack = attack;
     const result = handler(target, appliedEffect, attacker, () => toggleEffectClass(target, effectName, 'remove'));
     if (effect.statKey || effectName === 'gigantisme') return result;
     return ['rez', 'summonJarret', 'summonProfanation', 'grab', 'lourdeur', 'immobilisation', 'stun', 'silence', 'interruption', 'bafouillage', 'lenteur', 'folie', 'confusion', 'charme', 'insolence', 'effroi', 'sommeil'].includes(effectName) ? result : undefined;

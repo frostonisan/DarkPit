@@ -21,7 +21,8 @@ import { attackDetails } from "../data/attackList.js";
 import { attackRatioFields, createAttackRatioPicker } from './attackRatios.js';
 
 import { balanceData } from "../data/balanceData.js";
-import { criticalNaturePlan } from "../combat/damageRules.js";
+import { criticalNaturePlan, summonCriticalPercentages } from "../combat/damageRules.js";
+import { stats as statDefinitions } from '../data/statsData.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { getSafe } from '../entities/statAccess.js';
 import { entites } from '../entities/battleRoster.js';
@@ -1776,10 +1777,14 @@ function attachHelper(node, key, html, entity, attack) {
 function createAttackCriticalPanel(entity, attack) {
   const nature = getAttackNatureRules(attack);
   const view = createAttackStatView(entity, attack);
-  const plan = criticalNaturePlan(nature, 100, calculateCritDamageBonus(view));
+  const { canCrit, summonKind } = getAttackResolutionFlags(attack);
+  const bonus = calculateCritDamageBonus(view);
+  const plan = summonKind ? { bonus } : criticalNaturePlan(nature, 100, bonus);
   const presentation = buildAttackCriticalDescription(nature, plan, {
     support: getAttackCombatFunctionClass(attack) === 'Support',
-    canCrit: getAttackResolutionFlags(attack).canCrit,
+    canCrit, summonKind,
+    summonStats: summonKind === 'entity' ? Object.entries(summonCriticalPercentages(nature.key, bonus))
+      .map(([key, percent]) => ({ name: statDefinitions.find(stat => stat.key === key)?.name || key, percent })) : [],
   });
   const panel = document.createElement('section');
   panel.className = `attack-critical-panel${getAttackCombatFunctionClass(attack) === 'Support' ? ' support-properties' : ''}`;

@@ -18,6 +18,7 @@ import { calculateStatSources, getUmbraThreshold } from './statFormula.js';
 import { removeFromEquippedItemsStorage } from '../storage/equipmentStorage.js';
 import { loadFromLocalStorage, getEquippedItemById, loadEquippedItems } from '../storage/valueStorage.js';
 import { ensureEntityAttackInstances } from '../combat/attackResolution.js';
+import { summonCriticalPercentages } from '../combat/damageRules.js';
 import { syncEntityEssenceRewards } from '../items/essenceInventory.js';
 import { attackDetails } from '../data/attackList.js';
 import {
@@ -1149,6 +1150,17 @@ else delete basePlusMods.hpBattleRegen;
   );
 
   applyStatSystemTotals(entite, computed, getStatSystemInputs(entite, { preview: false, combat: false }));
+  // Capture the summon’s own generated stats once, before initializing HP and
+  // armor layers. A later recomputation must not multiply already granted gains.
+  const critical = entite.summonOrigin?.critical;
+  if (critical && !entite.modifierStats.durable.summonCritical) {
+    const gains = entite.modifierStats.durable.summonCritical = {};
+    for (const [stat, percent] of Object.entries(summonCriticalPercentages(critical.nature, critical.bonus))) {
+      const base = statCapacityValue(computed[stat]);
+      if (base > 0) addFlatModifierDelta(gains, stat, base * percent / 100);
+    }
+    if (Object.keys(gains).length) return recomputeEntityStats(entite, { ...recomputeOptions, skipReverseArchetype: true });
+  }
   // A blank admin test entity has no implicit daily regeneration; explicit gains still apply.
   if (entite.adminZeroBaseline && !basePlusMods.vitality && !basePlusMods.dayHpRegen && !basePlusMods.dayHpRegenPlus) {
     computed.dayHpRegen = 0;

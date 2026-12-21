@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.103.11-dev — 21 décembre 2026
+## Version actuelle : 0.104.0-dev — 21 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Invocations critiques — 0.104.0-dev — 21 décembre 2026
+
+Le jet critique a lieu au lancement. Le halo orange du jarret critique reste visible
+en vol et au sol. À la consommation, le supplément entier augmente le soin ou le
+total du poison. Le rôle du sort détermine le sens de l’effet de nature, appliqué
+une fois. Même foireux, un jarret spectral de soutien accorde de la résistance magique.
+
+Une créature invoquée reçoit à sa naissance un bonus calculé sur ses propres
+statistiques après génération. Les coefficients de sa nature s’appliquent aux
+dégâts critiques du lanceur, base de 50 % comprise. Les attributs et le niveau
+restent inchangés. Une statistique nulle reste nulle. L’invocation inerte ne
+reçoit aucun bonus. La fiche de l’attaque détaille les bonus de chaque nature.
 
 ### Résurrection — 0.103.11-dev — 21 décembre 2026
 

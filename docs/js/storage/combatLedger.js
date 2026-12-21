@@ -91,7 +91,9 @@ export function recordSummonCreated(owner, subject, { kind = 'entities', templat
     if (previous) return previous;
     const functions = new Set((subject.attackDetails || []).map(attack => attack.combatFunction)
         .filter(value => value === 'Attaquant' || value === 'Support'));
-    if (kind === 'consumables') {
+    if (kind === 'consumables' && subject.combatFunction) {
+        functions.add(subject.combatFunction);
+    } else if (kind === 'consumables') {
         if (template.summonEffet?.includes('poisonConsommable')) functions.add('Attaquant');
         if (template.summonEffet?.includes('healConsommable')) functions.add('Support');
     }

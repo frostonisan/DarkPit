@@ -11,7 +11,8 @@ import {
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { RemoveEntite } from '../entities/lifecycle.js';
 import { entites, removedEntities } from '../entities/battleRoster.js';
-import { summons } from "../data/summons.js";
+import { summons, JARRET_POWER } from "../data/summons.js";
+import { scaleCriticalAmount } from './damageRules.js';
 import { getProfanationTemplate } from "../procedural/proc-bareme.js";
 
 import { applyDamage } from './impactDispatch.js';
@@ -29,7 +30,7 @@ import {
 import { showHealingFeedback } from '../rendering/effectFeedback.js';
 import { applyAttackNatureEffect, scheduleAlterationTicks } from './effects.js';
 import { splitAttackNatureAmount } from './attackResolution.js';
-import { getAttackNatureRules } from './attackNature.js';
+import { getAttackNatureRules, getSummonKind } from './attackNature.js';
 
 import { glitterLoot, disperseLootGlitter } from "../biome/meteo.js";
 import { attemptResilienceCancel } from './statistics.js';
@@ -217,15 +218,16 @@ function applyJarretHeal(entity, record) {
     }
     if (record.attack && record.attacker) {
         const attack = { ...record.attack, combatFunction: 'Support', attackTarget: ['ally'], effets: [], selfEffects: [],
+            criticalRoll: record.attack.summonCritical || { isCritical: false }, natureSignatureSuppressed: true,
             summonStatsOrigin: record.summonStatsOrigin,
             launchContextId: `${record.id}:heal`, displayName: record.summon.summonDisplayName };
-        const outcome = applyDamage(entity, 5, record.attacker, attack, splitAttackNatureAmount(attack, 5));
+        const outcome = applyDamage(entity, record.power, record.attacker, attack, splitAttackNatureAmount(attack, record.power));
         recordEntityCombatAmount(entity, 'consumableHealingReceived', outcome?.healedHP || 0);
         return { applied: Boolean(outcome?.hit), restored: outcome?.healedHP || 0 };
     }
     const before = Number(entity.stats?.HP?.current) || 0;
     const maximum = Number(entity.stats?.HP?.max) || before;
-    entity.stats.HP.current = Math.min(maximum, before + 5);
+    entity.stats.HP.current = Math.min(maximum, before + record.power);
     const restored = Math.max(0, entity.stats.HP.current - before);
     recordSummonOutcome(record.attacker, { healingDone: restored }, record.summonStatsOrigin || null);
     recordEntityCombatAmount(entity, 'consumableHealingReceived', restored);
@@ -242,7 +244,7 @@ function applyJarretPoison(entity, record, saved = null) {
         playWastedConsumableVfx(entity);
         return { applied: false, reason: 'dead-target' };
     }
-    const totalDamage = 5;
+    const totalDamage = record.power;
     const baseDuration = 10;
     const durationSeconds = calculateResilienceEffectDuration(entity, { type: ['alteration'], effectDuration: baseDuration, effectDot: totalDamage });
     const source = record.attacker || {
@@ -262,8 +264,6 @@ function applyJarretPoison(entity, record, saved = null) {
     if (getAttackNatureRules(attack).profile.total) {
         for (let index = 0; index < remainder; index++) totals[ordered[index % ordered.length]]++;
     }
-    // Consumption applies the signature once. Periodic poison never reapplies it or grants mastery.
-    if (!saved) applyAttackNatureEffect(entity, source, attack);
     if (!saved && attemptResilienceCancel(source, entity, 'poisonConsommable')) {
         recordEntityCombatProc(entity, 'resilienceCancel');
         return { applied: false, reason: 'alteration_canceled' };
@@ -324,6 +324,11 @@ function applyGroundConsumableEffect(record, entity) {
         console.warn(`Effet de consommable non géré : ${effect}`);
         return { applied: false, reason: 'unknown-effect' };
     });
+    // Keep the spell's role even when its payload has the opposite sign.
+    // Apply once, after the direct heal so its own RM gain cannot weaken it.
+    if (record.attacker && record.attack) {
+        applyAttackNatureEffect(entity, record.attacker, record.attack);
+    }
     return results;
 }
 
@@ -355,8 +360,9 @@ async function applyGroundConsumption(record) {
     settleGroundSummon(record, 'consumed');
     record.effectResults = applyGroundConsumableEffect(record, occupant);
     recordEntityConsumable(occupant, {
-        source: 'ground', inCombat: gameStarted, hostile: record.summon.summonEffet.includes('poisonConsommable'),
-        support: record.summon.summonEffet.includes('healConsommable'),
+        source: 'ground', inCombat: gameStarted,
+        hostile: record.combatFunction ? record.combatFunction === 'Attaquant' : record.summon.summonEffet.includes('poisonConsommable'),
+        support: record.combatFunction ? record.combatFunction === 'Support' : record.summon.summonEffet.includes('healConsommable'),
     });
     return true;
 }
@@ -454,7 +460,7 @@ export function summonJarret(target, effect, attacker, removeEffectCallback) {
         removeEffectCallback?.();
         return { ok: false, status: 'missing-template' };
     }
-    return spawnConsumableSummon(target, summon, { attacker, effectClass: effect.effectName }, removeEffectCallback);
+    return spawnConsumableSummon(target, summon, { attacker, attack: effect.originAttack, effectClass: effect.effectName }, removeEffectCallback);
 }
 
 export function spawnConsumableSummon(target, summon, options = {}, removeEffectCallback) {
@@ -474,7 +480,7 @@ export async function summonProfanation(target, effect, attacker, removeEffectCa
     const hex = getEntityHex(target);
     const corpseBox = document.getElementById(`Box_Entite_${target.id}`);
     if (!hex || !corpseBox || !entites.includes(target)) return null;
-    const { level } = calculateProfanationSummonLevel(attacker);
+    const { level } = calculateProfanationSummonLevel(attacker, effect?.originAttack);
 
     const previousConsumed = Object.getOwnPropertyDescriptor(target, 'corpseConsumed');
     const previousProfanation = Object.getOwnPropertyDescriptor(target, 'runtimeProfanation');
@@ -520,7 +526,7 @@ export async function summonProfanation(target, effect, attacker, removeEffectCa
         },
     };
     try {
-        const result = await summonEntite(hex, template, attacker, removeEffectCallback, null);
+        const result = await summonEntite(hex, template, attacker, removeEffectCallback, null, effect?.originAttack);
         if (!result) {
             rollbackCorpseClaim();
             return null;
@@ -542,11 +548,11 @@ bindEffectMechanics(summonProfanation, 'summonProfanation');
 
 bindEffectMechanics(summonJarret, 'summonJarret');
 
-export async function summonEntite(target, template, attacker, removeEffectCallback, duration) {
+export async function summonEntite(target, template, attacker, removeEffectCallback, duration, attack = attacker?.currentAttack) {
     const hex = getEntityHex(target);
     if (!hex) return null;
     const summonTemplate = {
-        ...inheritSummonEssences(template, attacker?.currentAttack),
+        ...inheritSummonEssences(template, attack),
         isSummonedEntity: true,
         lootPolicy: 'none',
         summonLifetime: template.summonLifetime || (Number.isFinite(duration) && duration > 0 ? 'timed' : 'map-session'),
@@ -558,6 +564,11 @@ export async function summonEntite(target, template, attacker, removeEffectCallb
         },
     };
     delete summonTemplate.summonOrigin.statistics;
+    delete summonTemplate.summonOrigin.critical;
+    if (attack?.summonCritical?.isCritical) {
+        const nature = getAttackNatureRules(attack);
+        if (!nature.isInert) summonTemplate.summonOrigin.critical = { nature: nature.key, bonus: attack.summonCritical.bonus };
+    }
     const entity = await createEntityIngame(summonTemplate, {
         side: attacker.side, position: hex.dataset.position, displaceOccupant: true,
     });
@@ -654,7 +665,7 @@ export function consommationSummon(
     hexElement,
     summonId,
     removeEffectCallback,
-    { attacker = null, effectClass = null, expiresAt = null, consumeItem = null, onSettled = null, onMoved = null, itemId = null,
+    { attacker = null, attack = attacker?.currentAttack, effectClass = null, expiresAt = null, consumeItem = null, onSettled = null, onMoved = null, itemId = null,
         infinite = false, adminSpawn = false, adminId = null } = {}
 ) {
     const node = document.getElementById(summonId);
@@ -679,13 +690,16 @@ export function consommationSummon(
     }
 
     const durationMs = Math.max(0, Number(summon.summonDuration) || 0) * 1000;
+    const basePower = summon.summonPower ?? JARRET_POWER;
     const record = {
         id: summonId,
         node,
         hex: hexElement,
         summon,
         attacker,
-        attack: attacker?.currentAttack ? cloneCombatSnapshot(attacker.currentAttack, 'ground-summon-attack') : null,
+        combatFunction: attack && getSummonKind(attack) === 'consumable' ? attack.combatFunction : null,
+        power: scaleCriticalAmount(basePower * (1 + (attack?.summonResonance || 0) / 100), attack?.summonCritical?.bonus || 0),
+        attack: attack ? cloneCombatSnapshot(attack, 'ground-summon-attack') : null,
         ownerSide: attacker?.side || getHexZone(hexElement),
         createdAt: clockNow(),
         expiresAt: infinite ? null : expiresAt ?? clockNow() + durationMs,
@@ -696,6 +710,7 @@ export function consommationSummon(
         status: 'placed',
     };
     groundSummons.set(record.id, record);
+    if (record.attack?.summonCritical?.isCritical) node.classList.add('summon-critical');
     if (!itemId && !consumeItem) recordSummonCreated(attacker, record, { kind: 'consumables', template: summon });
     if (itemId) {
         node.dataset.itemId = itemId;

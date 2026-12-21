@@ -480,6 +480,10 @@ animation:
 }
 .effect-vfx.stun { width: 60px; height: auto; top: 0; transform: translate(-50%, -75%); pointer-events: none; }
 .effect-vfx{margin: auto; position: absolute; top: 50%; left: 50%; transform: translate(-50%, 50%);}
+.summon-critical {
+  --summon-glow: var(--color-criticalPower, #ff6c00);
+  filter: drop-shadow(0 0 5px var(--summon-glow));
+}
 .effect-jarret{height: 70px;
   margin-left: 10px;
   animation: Consommablepulse 1s infinite ease-in-out, grow 0.4s ease-in-out;

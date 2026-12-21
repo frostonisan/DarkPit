@@ -190,7 +190,7 @@ try {
       const double = actor({ physicalDamage: 100, ambidextryChance: 100, ambidextryDamage: 50 }), doubleTarget = actor();
       const catalog = (await import('/js/data/attackList.js')).attackDetails;
       const doubleDef = { ...catalog.find(a => a.functionName === 'soin'), ...spell(['red']),
-        preparationTime: 0, executionTime: 100, recoveryTime: 0, cooldown: 0, physicalRatio: 1, magicalRatio: 0, piercingRatio: 0 };
+        preparationTime: 0, executionTime: 100, recoveryTime: 0, cooldown: 0, ratio: { physicalDamage: 1 } };
       Math.random = () => 0;
       const doubleTask = F.executeAttack(double, doubleTarget, doubleDef); await advance(2500); await doubleTask;
       ok(doubleTarget.stats.HP.current > 200, 'Ambidextry executes a second support impact');

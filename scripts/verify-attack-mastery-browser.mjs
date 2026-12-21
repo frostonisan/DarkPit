@@ -248,12 +248,12 @@ try {
     const requirementAttack = requirementOwner.attackDetails[0];
     const requirementCard = _ui.AttackDetailInfos(requirementAttack, requirementOwner);
     surface.append(requirementCard);
-    const requirementRow = requirementCard.querySelector('.attack-umbra-entry[data-stat="bloodFury"]');
+    const requirementRow = requirementCard.querySelector('.attack-umbra-entry[data-stat="attackUmbraAccess-bloodFury"]');
     const openRequirements = async () => {
       closeOpenHelpers();
       requirementRow.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
       await sleep(100);
-      const helper = document.querySelector('.stat-hover[data-stat="bloodFury"]');
+      const helper = document.querySelector('.stat-hover[data-stat="attackUmbraAccess-bloodFury"]');
       check(helper?.textContent.includes('Nécessite :'), 'The actually displayed player helper retains requirements after its description is rebuilt');
       return [...helper.querySelectorAll('[data-requirement-route="mixed"] [data-requirement-state]')].map(node => node.dataset.requirementState);
     };
@@ -404,8 +404,10 @@ try {
       && _damage.calculateStatsDisplay('physicalDamage', { stats: { physicalDamage: 20 }, currentAttack: null }, 20),
       'Nature helpers remain safe when no attack is selected');
     check(resolution.getAttackResolutionFlags(rawAttack(['blue'])).canBrokenSpell
-      && !resolution.getAttackResolutionFlags(rawAttack(['blue'], true)).canBrokenSpell,
-      'Surcharge belongs only to offensive living-target attacks');
+      && resolution.getAttackResolutionFlags(rawAttack(['blue'], true)).canBrokenSpell
+      && !resolution.getAttackResolutionFlags({ ...rawAttack(['blue']), deadTarget: ['yes'] }).canBrokenSpell
+      && !resolution.getAttackResolutionFlags({ ...rawAttack(['blue'], true), deadTarget: ['yes'] }).canBrokenSpell,
+      'Surcharge applies to pure magic attacks and heals, excluding spells on corpses');
     check(yellowMixed.combinationLevel === 1 && yellowMixed.profile.yellow === 2 && yellowMixed.recoveryExtra > 0,
       'Recovery uses yellow count, while signature uses complete combinations');
     const mapping = [
@@ -473,7 +475,8 @@ try {
     try {
       const outcome = attributes.applyDamage(victim, 100, affinity.createAttackStatView(casterNature, magic), magic, { magical: 100 });
       check(outcome.critical, 'Magic can critically hit using an autonomous contribution');
-      const supported = rawAttack(['red', 'yellow'], true);
+      // Isolate the ordinary single stack from the guaranteed critical caster above.
+      const supported = { ...rawAttack(['red', 'yellow'], true), criticalRoll: { isCritical: false } };
       const result = attributes.applyDamage(victim, 0, casterNature, supported);
       check(result.hit && getComputedStyle(document.body) && !resolution.getAttackResolutionFlags(magic).canBeDodged,
         'Successful zero heal and pure magic immunity to dodge');
@@ -526,7 +529,7 @@ try {
           `Convergent discharge keeps the existing ${key} damage pipeline without recursive procs`);
       }
       Math.random = () => 0.5;
-      const light = _ui.createAttackLightDescription(rawAttack(['blue', 'yellow']), bare);
+      const light = _ui.createAttackLightDescription(rawAttack(['blue', 'yellow']), bare, { compact: true });
       check(light.querySelector('.attack-damage-summary .picto-stat')?.nextElementSibling?.classList.contains('magicalPiercingDamage')
         && !light.querySelector('.attack-umbra-panel, .attack-nature-signature, .attack-damage-preview'),
         'Light helper has typed icon before amount, without bonus panels or expanded calculation');
@@ -573,9 +576,9 @@ try {
       await page.setViewportSize(viewport);
       await page.mouse.move(10, 10);
       await page.evaluate(() => document.querySelectorAll('.stat-hover').forEach(node => node.remove()));
-      await page.locator('#umbra-requirement-card .attack-umbra-entry[data-stat="bloodFury"]').hover();
-      const helper = page.locator('.stat-hover[data-stat="bloodFury"]');
-      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover[data-stat="bloodFury"]')).opacity) >= 0.99);
+      await page.locator('#umbra-requirement-card .attack-umbra-entry[data-stat="attackUmbraAccess-bloodFury"]').hover();
+      const helper = page.locator('.stat-hover[data-stat="attackUmbraAccess-bloodFury"]');
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.stat-hover[data-stat="attackUmbraAccess-bloodFury"]')).opacity) >= 0.99);
       const box = await helper.boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= viewport.width + 1
         && box.y >= 0 && box.y + box.height <= viewport.height + 1, `${name}: requirement helper stays on screen`);
