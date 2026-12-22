@@ -142,11 +142,27 @@ const { defaultEffect, previewAttackEffects } = await import('../docs/js/combat/
 
 const expected = [
   [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,0,0], [0,1,0], [0,1,0], [0,.5,0],
-  [.75,0,0], [0,1,0], [1,0,0], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
+  [.75,0,0], [0,1,0], [0,0,1.5], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
 assert.equal(new Set(catalog.map(a => a.attackId)).size, catalog.length);
 assert.equal(new Set(catalog.map(a => a.functionName)).size, catalog.length);
+
+const archer = { id: 970012, attacks: ['deadshot'], stats: { physicalDamage: 100, magicalDamage: 80, piercingDamage: 40 } };
+ensureEntityAttackInstances(archer, catalog);
+const shot = archer.currentAttack;
+assert.deepEqual(shot.attacknature, ['piercingDamage']);
+assert.deepEqual(shot.essenceSlots.map(slot => slot.color), ['yellow']);
+assert.deepEqual(shot.ratio, { piercingDamage: 1.5 });
+assert.deepEqual([shot.preparationTime, shot.executionTime, shot.recoveryTime, shot.cooldown], [16000, 500, 1000, 4000]);
+assert.equal(shot.baseDamage, 20);
+assert.equal(calculateAttackDamagePreview(archer, shot).sources.piercingDamage, 80);
+archer.stats.piercingDamage = 0;
+assert.equal(calculateAttackDamagePreview(archer, shot).totalDamage, 20);
+archer.stats.piercingDamage = 20;
+updateEntityAttackDefinition(archer, 'deadshot', { essenceSlots: [{ color: 'blue', kind: 'open' }] });
+assert.equal(calculateAttackDamagePreview(archer, archer.attackDetails[0]).sources.magical, 50);
+assert.deepEqual(archer.attackDetails[0].projectileSprite, shot.projectileSprite);
 
 const sneezer = { id: 970006, attacks: ['sneeze'], stats: { physicalDamage: 100, magicalDamage: 80, piercingDamage: 60 } };
 ensureEntityAttackInstances(sneezer, catalog);

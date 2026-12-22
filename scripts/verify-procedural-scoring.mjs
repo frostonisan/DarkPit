@@ -82,7 +82,7 @@ try {
     equal(D.calculateEntityPower(example, { equipment: [] }).score, 380, 'Accepted 380 example through production API');
     const prices = {
       sneeze: 210, autoAttack: 465, impulsion: 435, piqure: 470, quickAttack: 360, asticoterie: 500, venin: 550, incineration: 840,
-      soin: 570, resurrection: 1450, lancedejarret: 495, profanation: 1200, deadshot: 575,
+      soin: 570, resurrection: 1450, lancedejarret: 495, profanation: 1200, deadshot: 545,
       'morsure-goulue': 850, boulassefeu: 500, 'shot-p-r': 785, 'shot-p-c': 535, 'shot-m-c': 490,
       'shot-m-r': 510, 'shot-h-r': 1075, 'shot-h-c': 795, 'shot-b-r': 535,
     };

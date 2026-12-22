@@ -115,21 +115,48 @@ try {
       if(count===10&&width===1536)await page.screenshot({path:resolve(output,'projectiles.png')});
       const speed=await page.evaluate(async()=>{
         const {colorMeleeTrail}=await import('/js/rendering/attackAppearance.js');
-        const control=renderer.createSpeedTrail();colorMeleeTrail(control,['physicalDamage']);
-        void renderer.animationProjectile(actors[0],actors[actors.length/2],null,{id:'illustrated',
-          attacknature:['physicalDamage'],effectProjectile:'deadshot-fx',executionTime:2000});
+        const {attackDetails}=await import('/js/data/attackList.js');
+        const {presentAttackTransport}=await import('/js/rendering/attackTransport.js');
+        const {collectEntityResources}=await import('/js/data/loaderList.js');
+        const shot=attackDetails.find(a=>a.functionName==='deadshot');
+        const sources=collectEntityResources({attacks:['deadshot']});
+        const attacker=actors[0], target=actors[actors.length/2];
+        const launch=(id,attack,mode,reverse=false)=>{
+          const a=reverse?target:attacker,b=reverse?attacker:target;
+          const aimedHex=document.getElementById('sbire_'+b.id);
+          const visual={x:660,y:250,dx:reverse?-1:1,dy:0,travelDistance:900,startTime:clock.clockNow()-250,
+            ...(mode==='physical'?{curve:{x:210,y:190,at:0,height:60}}:{})};
+          void presentAttackTransport({id,attacker:a,target:b,attack,mode,aimedHex},new Promise(()=>{}),
+            {isRange:true,duration:500,options:{},restored:{visual}});
+          const parent=document.getElementById(id);
+          const head=parent.querySelector('.projectile'),trail=parent.querySelector('.projectile-speed-trail');
+          const control=renderer.createSpeedTrail(),tone=colorMeleeTrail(control,attack.attacknature);
+          const style=getComputedStyle(head),direction=Math.sign(new DOMMatrix(style.transform).a);
+          const color=document.createElement('span');color.style.color=tone.color;
+          return {
+            sprite:style.backgroundImage.includes('projectile-deadshot.png')&&style.width==='54px'&&style.height==='11px',
+            glow:style.filter.includes('drop-shadow')&&style.filter.includes(color.style.color)&&getComputedStyle(parent).filter==='none',
+            ribbon:trail.style.background===control.style.background&&getComputedStyle(trail).opacity!=='0',
+            filaments:trail.children.length===3&&[...trail.children].every((n,i)=>n.style.cssText===control.children[i].style.cssText),
+            oriented:direction===(reverse?-1:1)&&Math.sign(new DOMMatrix(trail.style.transform).a)===direction,
+            exclusive:!parent.querySelector('.nature-flight,.projectile-magic-trail')
+          };
+        };
+        const illustrated=launch('illustrated',shot,'physical');
+        const magical=launch('custom-sprite',{attacknature:['magicalDamage'],projectileSprite:shot.projectileSprite},'magical',true);
         void renderer.animationProjectile(actors[0],actors[actors.length/2],null,{id:'burn',
           attacknature:['magicalDamage'],effectProjectile:'brulure-fx',executionTime:2000});
-        const physical=document.querySelector('#illustrated .projectile-speed-trail');
         const parent=document.querySelector('#curve-0');
         return {burn:document.querySelector('#burn .brulure-fx .nature-flight')?.style.backgroundImage.includes('nature-blue.webp'),
-          ribbon:physical.style.background===control.style.background,
-          filaments:physical.children.length===3&&[...physical.children].every((n,i)=>n.style.cssText===control.children[i].style.cssText),
+          preload:sources.has(new URL(shot.projectileSprite.src,document.baseURI).href)
+            && ![...sources].some(path=>path.endsWith('nature-yellow.webp')),
+          illustrated,magical,
           parentFilter:getComputedStyle(parent).filter,
           headFilter:getComputedStyle(parent.querySelector('.projectile')).filter,
           headShadow:getComputedStyle(parent.querySelector('.projectile')).boxShadow};
       });
-      assert.deepEqual(speed,{burn:true,ribbon:true,filaments:true,parentFilter:'none',headFilter:'none',headShadow:'none'});
+      const illustrated={sprite:true,glow:true,ribbon:true,filaments:true,oriented:true,exclusive:true};
+      assert.deepEqual(speed,{burn:true,preload:true,illustrated,magical:illustrated,parentFilter:'none',headFilter:'none',headShadow:'none'});
       const endpoints=await page.evaluate(async()=>{
         makePoses(0);const a=readPoses();makePoses(1);const b=readPoses();
         const V=await import('/js/ui/viewport.js');
@@ -150,7 +177,7 @@ try {
       assert.deepEqual(errors,[]);assert.deepEqual(missing,[]);
       reports.push({count,width,...initial,image:undefined});await context.close();
     }
-    console.log(`PASS ${count}: curved endpoints, shared texture poses, illustrated filaments, no physical blur, pause, fresh/resized/rotated mobile`);
+    console.log(`PASS ${count}: curves, shared textures, sprite filaments and glows, pause, fresh/resized/rotated mobile`);
   }
   await writeFile(resolve(output,'report.json'),JSON.stringify(reports,null,2));
 } finally {await fixture.close()}

@@ -78,7 +78,7 @@ export function applyEnergyProjectile(parent, child, natures, flightMode, useShe
   const magical = ['magicalDamage', 'hybridalDamage', 'magicalPiercingDamage', 'hybridalPiercingDamage'].includes(tone.nature)
     || flightMode === 'magical';
   // These attacks own an explicit illustrated projectile, not the default orb.
-  if (!magical || ['jarret-fx', 'deadshot-fx', 'profanation-fx'].some(c => child.classList.contains(c))) return false;
+  if (!magical || ['jarret-fx', 'profanation-fx'].some(c => child.classList.contains(c))) return false;
   if (useSheet) parent.classList.add('energy-projectile');
   else applyProjectileCore(parent, child, projectileColor(child, natures));
   child.dataset.attackNature = tone.nature;

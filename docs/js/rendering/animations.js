@@ -2498,6 +2498,13 @@ projectileChild.className = `projectile ${attackerPrefix}-projectile`.trim();
 projectileVisualClasses.forEach((cls) => projectileChild.classList.add(cls));
 if (flightContext?.attack?.summonCritical?.isCritical) projectileParent.classList.add('summon-critical');
 
+const sprite = (flightContext?.attack ?? projectileData ?? attackerObj.currentAttack)?.projectileSprite;
+const hasSprite = Boolean(sprite?.src);
+if (hasSprite) {
+  projectileChild.style.backgroundImage = `url("${cachedResourceUrl(sprite.src)}")`;
+  projectileChild.style.setProperty('--shot-width', `${sprite.width ?? 32}px`);
+  projectileChild.style.setProperty('--shot-height', `${sprite.height ?? 32}px`);
+}
 const projectileFilters = [];
 
 if (projectile.aura === "ambidextry") {
@@ -2521,21 +2528,21 @@ if (projectile.isLaunchedUnderMysticism) {
 }
 
 if (projectileFilters.length > 0) {
-  projectileChild.style.filter = projectileFilters.join(" ");
+  projectileChild.style.setProperty(hasSprite ? '--shot-aura' : 'filter', projectileFilters.join(' '));
 }
 
 projectileParent.appendChild(projectileChild);
 // Illustrated attacks and support retain their artwork. Offensive status
 // effects still play on the target, with the attack's nature visible in flight.
-const natureShot = !projectileChild.matches('.deadshot-fx,.jarret-fx,.profanation-fx,.heal-fx,.rez-fx');
+const natureShot = !hasSprite && !projectileChild.matches('.jarret-fx,.profanation-fx,.heal-fx,.rez-fx');
 let sheet = natureShot && projectileSheetUrl(natures);
 projectileChild.classList.toggle('nature-projectile', Boolean(sheet));
-const energyVisual = applyEnergyProjectile(projectileParent, projectileChild, natures, flightContext?.mode, Boolean(sheet));
+const energyVisual = !hasSprite && applyEnergyProjectile(projectileParent, projectileChild, natures, flightContext?.mode, Boolean(sheet));
 const magicalFlight = energyVisual || ['magical', 'mixed', 'triple'].includes(flightContext?.mode)
     || ['magicalDamage', 'hybridalDamage', 'magicalPiercingDamage', 'hybridalPiercingDamage'].includes(attackTone(natures).nature);
 let trail = null;
-function usePhysicalSpeedTrail(trailNatures = natures) {
-    projectileParent.classList.add('physical-projectile');
+function useSpeedTrail(trailNatures = natures) {
+    projectileParent.classList.add(hasSprite ? 'sprite-projectile' : 'physical-projectile');
     if (natureShot && trailNatures !== natures) {
         sheet = projectileSheetUrl(trailNatures);
         projectileChild.classList.toggle('nature-projectile', Boolean(sheet));
@@ -2554,21 +2561,21 @@ function usePhysicalSpeedTrail(trailNatures = natures) {
         trail = createProjectileTrail(projectileParent, visual);
     }
     const tone = colorMeleeTrail(trail.visual, trailNatures);
+    if (hasSprite) projectileChild.style.setProperty('--shot-glow', tone.color);
     if (natureShot) applyProjectileCore(projectileParent, projectileChild, tone.color);
 }
-if (magicalFlight && !flightContext?.guidanceLost && !restoredVisual?.curve) {
+if (!hasSprite && magicalFlight && !flightContext?.guidanceLost && !restoredVisual?.curve) {
     trail = sheet ? createNatureTrail(projectileChild, sheet)
         : createProjectileTrail(projectileParent, createMagicProjectileTrail(projectileChild, natures));
 } else {
     if (flightContext?.guidanceLost) convertMixedProjectileToRemnant(projectileParent, flightContext.remnantNature);
-    usePhysicalSpeedTrail(flightContext?.guidanceLost
+    useSpeedTrail(flightContext?.guidanceLost
         ? [flightContext.remnantNature === 'piercing' ? 'piercingDamage' : 'physicalDamage'] : natures);
 }
-const orientHead = projectileChild.classList.contains('deadshot-fx');
 let energyDirectionX = null, energyDirectionY = null;
 function orientProjectileHead(x, y) {
     // Round cores do not need a transform write. Preserve illustrated spins.
-    if (!orientHead) return;
+    if (!hasSprite) return;
     if (x === energyDirectionX && y === energyDirectionY) return;
     energyDirectionX = x; energyDirectionY = y;
     setDecorativeStyle(projectileChild, 'transform', `matrix(${x}, ${y}, ${-y}, ${x}, 0, 0)`);
@@ -2726,7 +2733,7 @@ function orientProjectileHead(x, y) {
             refreshTargetPosition(timestamp, renderFrameStamp);
             curve = { x: paintedX, y: paintedY, at: Math.max(0, timestamp - (startTime ?? timestamp)),
                 height: Math.min(60, Math.hypot(cachedTargetX - paintedX, cachedTargetY - paintedY) * .12) };
-            usePhysicalSpeedTrail([flight.remnantNature === 'piercing' ? 'piercingDamage' : 'physicalDamage']);
+            useSpeedTrail([flight.remnantNature === 'piercing' ? 'piercingDamage' : 'physicalDamage']);
         }
 
         if (flight?.cancelled()) {

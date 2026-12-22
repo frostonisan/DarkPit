@@ -547,7 +547,7 @@ animation:
 .projectile-parent.hybrid-physical-remnant {
   filter: drop-shadow(0 0 12px rgba(236, 0, 0, .95));
 }
-.projectile-parent.hybrid-physical-remnant > .projectile:not(.nature-projectile) {
+.projectile-parent.hybrid-physical-remnant:not(.sprite-projectile) > .projectile:not(.nature-projectile) {
   background-color: #b00000 !important;
   box-shadow: 0 0 5px 2px #f00000 !important;
   filter: sepia(1) saturate(8) hue-rotate(320deg) brightness(.78) drop-shadow(0 0 5px #f00000) !important;
@@ -555,7 +555,7 @@ animation:
 .projectile-parent.mixed-piercing-remnant {
   filter: drop-shadow(0 0 12px rgba(255, 218, 36, .95));
 }
-.projectile-parent.mixed-piercing-remnant > .projectile:not(.nature-projectile) {
+.projectile-parent.mixed-piercing-remnant:not(.sprite-projectile) > .projectile:not(.nature-projectile) {
   background-color: #b99a00 !important;
   box-shadow: 0 0 5px 2px #ffda24 !important;
   filter: sepia(1) saturate(8) hue-rotate(2deg) brightness(.9) drop-shadow(0 0 5px #ffda24) !important;
@@ -576,21 +576,6 @@ animation:
   top: -45px;
   left: -45px;
 }	
-.projectile.deadshot-fx{
-background-color: inherit;
-  background-color: none;
-  background-repeat: no-repeat;
-  background-image: url('../media/assets/projectiles/projectile-deadshot.png');
-  border-radius: 0%;
-  width: 54px;
-  height: 11px;
-  background-size: 54px 11px;
-  background-position: center;
-  box-shadow: none;
-  position: absolute;
-  top: -5px;
-  left: -27px;
-}
 .projectile.jarret-fx{background-color: inherit;
   background-color: none;
   background-repeat: no-repeat;
@@ -822,7 +807,23 @@ filter: drop-shadow(0 0 5px rgba(235, 237, 255, 0.30));}
   height: 76px;
 }
 
-/* Illustrated physical attacks retain their speed filaments. */
+/* Keep the glow on the sprite's alpha contour, away from the long CSS trail. */
+.projectile-parent.sprite-projectile {
+  filter: none;
+  pointer-events: none;
+}
+.projectile-parent.sprite-projectile > .projectile {
+  width: var(--shot-width);
+  height: var(--shot-height);
+  left: calc(var(--shot-width) / -2);
+  top: calc(var(--shot-height) / -2);
+  background: transparent center / contain no-repeat;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 0 4px var(--shot-glow)) var(--shot-aura, );
+}
+
+/* Standard physical shots keep the glow baked into their texture. */
 .projectile-parent.physical-projectile,
 .projectile-parent.physical-projectile > .projectile {
   filter: none !important;

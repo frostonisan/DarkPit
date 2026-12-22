@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.7.1-dev — 22 décembre 2026
+## Version actuelle : 0.105.8-dev — 22 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Dead-shot — 0.105.8-dev — 22 décembre 2026
+
+Dead-shot inflige 20 dégâts fixes plus 150 % de la puissance perçante.
+La préparation dure 16 s, le vol 0,5 s et la récupération 1 s. La recharge
+de 4 s commence dès la préparation.
+
+Le champ `projectileSprite` du catalogue indique la source, la largeur et la
+hauteur du projectile. La flèche de Dead-shot suit sa trajectoire avec une
+traînée CSS à trois filaments et un halo de la couleur de sa nature active.
 
 ### Barre du bas — 0.105.7.1-dev — 22 décembre 2026
 

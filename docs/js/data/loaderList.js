@@ -355,6 +355,10 @@ export function projectileSheetUrl(natures) {
 }
 
 function collectProjectileResources(attack, sources) {
+  if (attack.projectileSprite?.src) {
+    sources.add(resourceKey(attack.projectileSprite.src));
+    return;
+  }
   const flags = getAttackResolutionFlags(attack);
   if (!flags.isRange || attack.combatFunction === 'Support') return;
   sources.add(resourceKey(projectileSheet(flags.natures)));
@@ -384,7 +388,7 @@ export async function restoreLevelProjectiles(army, markup) {
 
 export async function preloadPracticeProjectiles(army) {
   const sources = collectArmyProjectiles(army, new Set());
-  // At most eight sheets, owned by this practice frame until its removal.
+  // Shared nature sheets and explicit sprites belong to the practice frame.
   for (const source of sources) levelResources.add(source);
   const failures = await preloadResources(sources, { allowFailures: true, concurrency: 8 });
   if (failures.length) console.warn('[Formation] Projectiles en affichage de secours', failures);
