@@ -316,8 +316,12 @@ thrower.stats.physicalDamage = 0;
 assert.equal(jarretPower(), 10);
 const { getRangePenaltyDetails } = await import('../docs/js/combat/statCalculations.js');
 assert.equal(getRangePenaltyDetails(thrower, jarret).penalty, 0);
-assert.equal(getRangePenaltyDetails(thrower, { ...jarret, effets: ['none'], attackTarget: ['enemy'] }).penalty, 30,
-  'An ordinary physical projectile keeps the range penalty at the same flight time');
+assert.equal(getRangePenaltyDetails(thrower, { ...jarret, effets: ['none'], attackTarget: ['enemy'] }).penalty, 0,
+  'Pure physical projectiles ignore range');
+const mixedJarret = { ...jarret, essenceSlots: [{color:'red'}, {color:'yellow'}] };
+assert.equal(getRangePenaltyDetails(thrower, mixedJarret).penalty, 0, 'Mixed consumables still ignore range');
+assert.equal(getRangePenaltyDetails(thrower, { ...mixedJarret, effets: ['none'], attackTarget: ['enemy'] }).penalty, 30,
+  'An ordinary kinetic projectile keeps the range penalty at the same flight time');
 
 const actor = { id: 970004, name: 'Test', attacks: ['quickAttack'], stuff: { slot1: ['e123'] },
   stats: { HP: { current: 60, max: 120 }, armor: { current: 20, max: 20 }, weight: 10,

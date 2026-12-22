@@ -136,9 +136,10 @@ export function scaleCriticalAmount(baseDamage, bonusPercent) {
   return Math.round(scaled + Number.EPSILON * Math.max(1, scaled) * 4);
 }
 
-export function summonCriticalPercentages(natureKey, bonusPercent) {
-  return Object.fromEntries(Object.entries(balanceData.summonCritical[natureKey] || {})
-    .map(([stat, ratio]) => [stat, ratio * bonusPercent]));
+export function summonCriticalProfile(natureKey, bonusPercent) {
+  const pools = balanceData.summonCritical[natureKey] || [];
+  const bonus = pools.length ? Math.max(0, Number(bonusPercent) || 0) : 0;
+  return { pools, percent: bonus / 3 };
 }
 
 export function calculateDamageComposition({ attack: atk, natureRules, flags, physicalDamageBase, magicalDamageBase,

@@ -140,10 +140,10 @@ try{
       }
       // Piercing exploits physical resistance and suffers magical resistance;
       // inert critical damage is reduced by both defenses, including its bonus.
-      for(const [physicalResistance,magicalResistance,multiplier]of [[200,0,1.8],[0,200,.4],[100,100,1]]){
+      for(const [physicalResistance,magicalResistance,multiplier]of [[200,0,1.8],[0,200,.4],[100,100,1-.495*100/170],[70,70,.7525]]){
         const attacker=actor('A'),victim=actor('B',{physicalResistance,magicalResistance});
         hit(attacker,victim,['yellow'],100,50);
-        eq(victim.stats.HP.current,1000-Math.round(150*multiplier),'Pure piercing critical uses the resistance differential');
+        eq(victim.stats.HP.current,1000-Math.round(150*multiplier),'Piercing critical pays the common defense exactly once');
       }
       const inertSource=actor('A'),inertTarget=actor('B',{physicalResistance:50,magicalResistance:50});
       const inertReduction=E.calculateResistances(inertTarget,{physical:150},inertSource,{inert:true}).reducedPhysicalDamage;

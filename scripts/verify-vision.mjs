@@ -76,18 +76,27 @@ const attack = (colors, duration = 10000, range = 'range') => ({ functionName: '
   essenceSlots: colors.map((color, index) => ({ slotId: `vision-${index}`, kind: 'open', color, essenceSource: 'test' })) });
 const base = entity({});
 for (const [ms, expected] of [[0,25],[500,26.25],[1000,27.5],[5000,37.5],[10000,50],[20000,50]]) {
-  eq(D.calculateRangeRatio(base, attack(['red'], ms)), expected, 'Duration raises the base penalty');
+  eq(D.calculateRangeRatio(base, attack(['yellow'], ms)), expected, 'Duration raises the base penalty');
+  eq(D.calculateRangeRatio(base, attack(['red'], ms)), 0, 'Powerful physical projectile ignores flight duration');
 }
-for (const colors of [['red'], ['yellow'], [], ['red','yellow'], ['red','blue'], ['blue','yellow']]) eq(D.calculateRangeRatio(base, attack(colors)), 50, 'Affected ranged nature');
-for (const colors of [['blue'], ['red','blue','yellow']]) eq(D.calculateRangeRatio(base, attack(colors)), 0, 'Magic and prism have no ranged penalty');
+for (const colors of [['yellow'], [], ['red','yellow'], ['red','blue'], ['blue','yellow']]) eq(D.calculateRangeRatio(base, attack(colors)), 50, 'Affected ranged nature');
+for (const colors of [['red'], ['blue'], ['red','blue','yellow']]) eq(D.calculateRangeRatio(base, attack(colors)), 0, 'Pure physical, magic and balanced prism ignore range');
+for (const [red, blue, yellow, expected] of [[1,1,8,20],[2,2,6,10],[3,3,4,0],[4,3,3,0],[1,4,1,15],[2,2,2,0],[1,1,1,0]]) {
+  const a = attack([...Array(red).fill('red'), ...Array(blue).fill('blue'), ...Array(yellow).fill('yellow')], 2000);
+  eq(D.calculateRangeRatio(base,a),expected,'Prism discounts by available complete trios');
+  eq(D.calculateRangeRatio(entity({bullsEye:50}),a),expected/2,'Bull’s Eye only discounts the remaining penalty');
+}
+const inactive = attack(['red','blue','yellow','yellow','yellow','yellow'],2000);
+inactive.essenceSlots.at(-1).active = false;
+eq(D.calculateRangeRatio(base,inactive),0,'Inactive slots do not increase the trio requirement');
 eq(D.calculateRangeRatio(base, attack(['red'],10000,'melee')),0,'Melee has no distance penalty');
-eq(D.calculateRangeRatio(base, { ...attack(['red']), combatFunction:'Support' }),50,'Ranged physical support keeps the distance penalty');
+eq(D.calculateRangeRatio(base, { ...attack(['red']), combatFunction:'Support' }),0,'Ranged physical support ignores distance');
 eq(D.calculateRangeRatio(base, { ...attack(['blue']), combatFunction:'Support' }),0,'Pure magical support has no distance penalty');
 eq(D.calculateRangeRatio(base, { ...attack(['red'],10000,'melee'), combatFunction:'Support' }),0,'Melee support has no distance penalty');
-eq(D.calculateRangeRatio(entity({ bullsEye:50 }), { ...attack(['red']), combatFunction:'Support' }),25,'Bull’s Eye reduces the support distance penalty');
+eq(D.calculateRangeRatio(entity({ bullsEye:50 }), { ...attack(['yellow']), combatFunction:'Support' }),25,'Bull’s Eye reduces the support distance penalty');
 eq(entity({ vision:99 }).stats.bullsEye,50,'99 Vision without Agility gives 50% directly');
-eq(D.calculateRangeRatio(entity({ bullsEye:50 }),attack(['red'])),25,'Manual Bull’s Eye is directly a percentage');
-eq(D.calculateRangeRatio(entity({ bullsEye:99 }),attack(['red'])),.5,'99% reduces a 50% penalty to 0.5%');
+eq(D.calculateRangeRatio(entity({ bullsEye:50 }),attack(['yellow'])),25,'Manual Bull’s Eye is directly a percentage');
+eq(D.calculateRangeRatio(entity({ bullsEye:99 }),attack(['yellow'])),.5,'99% reduces a 50% penalty to 0.5%');
 for(const vision of [0,10,200]) {
   const passive=entity({vision,bullsEye:999,bullsEyePlus:999});
   const generated=entity({vision}).stats.bullsEye || 0, expected=99;
@@ -111,10 +120,10 @@ ok(!getPermanentStatChoices().some(choice=>choice.key==='bullsEyePlus'),'The uni
 ok(getPermanentStatChoices().filter(choice=>choice.key.startsWith('bullsEye')).every(choice=>choice.unit===' %'),'Admin grants show percentage units');
 const swift = entity({ attackExecutionReduc:20, attackProjectileSpeed:30 });
 eq(D.getRangePenaltyDetails(swift,attack(['red'])).executionMs,6154,'Execution and projectile speed applied once: 10000 × .8 / 1.3');
-eq(D.calculateRangeRatio(swift,attack(['red'])),25 + 25 * 6154 / 10000,'Speed reduces the ranged penalty');
-eq(D.calculateRangeRatio(swift,{...attack(['red'],5000),effectiveExecutionTime:5000}),37.5,'Launch duration is not reduced twice');
+eq(D.calculateRangeRatio(swift,attack(['yellow'])),25 + 25 * 6154 / 10000,'Speed reduces the ranged penalty');
+eq(D.calculateRangeRatio(swift,{...attack(['yellow'],5000),effectiveExecutionTime:5000}),37.5,'Launch duration is not reduced twice');
 const hasty = entity({ haste:20, strength:150 });
-ok(D.calculateRangeRatio(hasty,attack(['red'])) < 50,'Haste helps ranged damage via execution duration');
+ok(D.calculateRangeRatio(hasty,attack(['yellow'])) < 50,'Haste helps ranged damage via execution duration');
 for(const key of ['vision','precision','bullsEye','occultism','criticalPower','criticalDamage','rangeAttack','rangeAttackPhysical']) {
   const r=_D.calculateStatsDisplay(key,entity({vision:10,agility:10,precisionPlus:5,occultism:1}));
   ok(!/undefined|NaN/.test(r.helpContent),`${key} helper has valid figures`);

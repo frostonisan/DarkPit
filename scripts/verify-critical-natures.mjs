@@ -11,13 +11,23 @@ const eq = (actual, expected, label) => { assert.ok(Math.abs(actual-expected)<1e
 for (const [physical, magical, expected] of [[0,200,.4],[20,100,.6],[50,100,.7],[50,50,1],[100,50,1.4],[100,20,1+96/180],[200,0,1.8],[500,0,2]]) {
   eq(D.piercingResistanceMultiplier(physical,magical),expected,'Original piercing differential');
   const target={stats:{physicalResistance:physical,magicalResistance:magical}};
-  eq(E.calculateResistances(target,{piercingDamage:100}).reducedpiercingDamage,expected*100,'Production resistance pipeline');
+  const common = Math.min(physical, magical);
+  const expectedDamage = expected*100*(1 - .5*.99*common/(common+70));
+  const result = E.calculateResistances(target,{piercingDamage:100});
+  eq(result.reducedpiercingDamage,expectedDamage,'Damage also takes half the common reduction');
+  eq(result.details.piercingMultiplier,expectedDamage/100,'Resistance details match applied damage');
+}
+for (const [points,expected] of [[0,100],[20,89],[70,75.25]]) {
+  const target = {stats:{physicalResistance:points,magicalResistance:points}};
+  eq(E.calculateResistances(target,{piercingDamage:100}).reducedpiercingDamage,expected,'Balanced defenses scale with their actual strength');
+  eq(D.piercingResistanceMultiplier(points,points),1,'Piercing heals retain the original differential');
 }
 const actor=baseStats=>{const e={id:88110,side:'A',type:'sbire',level:1,baseStats,stuff:{},attacks:['autoAttack']};
   E.recomputeEntityStats(e,{equippedItems:[],persistEquipment:false,skipReverseArchetype:true});return e;};
 const source=actor({physicalPen:100,magicalPen:50}),target=actor({physicalResistance:200,magicalResistance:100});
 const resisted=E.calculateResistances(target,{piercingDamage:100},source);
-eq(resisted.reducedpiercingDamage,100*D.piercingResistanceMultiplier(resisted.details.physicalResistance,resisted.details.magicalResistance),'Differential uses both effective resistances after penetration');
+const common = Math.max(0, Math.min(resisted.details.physicalResistance,resisted.details.magicalResistance));
+eq(resisted.reducedpiercingDamage,100*D.piercingResistanceMultiplier(resisted.details.physicalResistance,resisted.details.magicalResistance)*(1-.495*common/(common+70)),'Differential and common reduction both use post-penetration defenses');
 const nature=colors=>R.getAttackNatureRules({combatFunction:'Attaquant',essenceSlots:colors.map(color=>({color,active:true}))});
 const hybrid=D.criticalNaturePlan(nature(['red','red','red','blue']),100,55);
 eq(hybrid.immediate.physical,27.5,'Hybrid physical half');eq(hybrid.burn,27.5,'Hybrid magic half');

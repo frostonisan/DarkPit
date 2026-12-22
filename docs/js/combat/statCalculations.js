@@ -549,8 +549,9 @@ export function getRangePenaltyDetails(entite, attack = entite?.currentAttack) {
   const basePenalty = cfg.basePercent + (cfg.maxPercent - cfg.basePercent) * durationRatio;
   const bullsEyePercent = calculateBullsEyePercent(entite);
   const applicable = !!flags?.applyRangeRatio;
-  return { executionMs, basePenalty, bullsEyePercent, applicable,
-    penalty: applicable ? basePenalty * (1 - bullsEyePercent / 100) : 0 };
+  const rangeImmunity = flags?.rangeImmunity ?? 0;
+  return { executionMs, basePenalty, bullsEyePercent, applicable, rangeImmunity,
+    penalty: applicable ? basePenalty * (1 - rangeImmunity) * (1 - bullsEyePercent / 100) : 0 };
 }
 
 export function calculateRangeRatio(entite, attack = entite?.currentAttack) {

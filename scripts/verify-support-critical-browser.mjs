@@ -108,7 +108,9 @@ try {
       hit(source, target, plain); eq(source.stats.HP.current, before, 'Overhealing does not feed life steal');
       const physical = spell(['red'], { attackRange: ['range'], executionTime: 800, criticalRoll: { isCritical: false } });
       target.stats.HP.current = 100;
-      eq(hit(source, target, physical).healedHP, Math.round(100 * (1 - Stats.calculateRangeRatio(source, physical) / 100)), 'Physical support keeps distance penalty');
+      eq(hit(source, target, physical).healedHP, 100, 'Pure physical healing ignores distance');
+      const balanced = actor({ physicalResistance: 70, magicalResistance: 70 });
+      eq(hit(source, balanced, plain).healedHP, 100, 'Balanced defenses do not diminish piercing heals');
       const master = actor({ bloodThirsty: 20 }), summon = actor(), enemy = actor({}, 'B'); summon.casterId = master.id;
       const harm = spell(['red'], { combatFunction: 'Attaquant', attackTarget: ['enemy'], criticalRoll: { isCritical: false } });
       hit(summon, enemy, harm, 50);

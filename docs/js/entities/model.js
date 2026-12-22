@@ -18,7 +18,7 @@ import { calculateStatSources, getUmbraThreshold } from './statFormula.js';
 import { removeFromEquippedItemsStorage } from '../storage/equipmentStorage.js';
 import { loadFromLocalStorage, getEquippedItemById, loadEquippedItems } from '../storage/valueStorage.js';
 import { ensureEntityAttackInstances } from '../combat/attackResolution.js';
-import { summonCriticalPercentages } from '../combat/damageRules.js';
+import { summonCriticalProfile, scaleCriticalAmount } from '../combat/damageRules.js';
 import { syncEntityEssenceRewards } from '../items/essenceInventory.js';
 import { attackDetails } from '../data/attackList.js';
 import {
@@ -50,6 +50,37 @@ const EXTRA_LIFE_REGEN_BASE = balanceData.regeneration.extraLife.baseMaxRegen;
 const EXTRA_LIFE_REGEN_STEP = balanceData.regeneration.extraLife.step;
 
 const ATTACK_TIME_REDUC_CAP = balanceData.attackTime.reductionCapPercent;
+
+function drawSummonStats(pools) {
+  if (pools.length < 2) return pools[0] || [];
+  const pick = stats => stats[Math.floor(Math.random() * stats.length)];
+  const selected = pools.map(pick);
+  if (pools.length === 2) selected.push(pick(pools.flat().filter(stat => !selected.includes(stat))));
+  return selected;
+}
+
+function grantSummonCritical(entite, critical, computed, basePlusMods) {
+  const { pools, percent } = summonCriticalProfile(critical.nature, critical.bonus);
+  const gains = entite.modifierStats.durable.summonCritical = {};
+  if (!percent) return false;
+  for (const stat of drawSummonStats(pools)) {
+    // Speed is stored as a delay, preparation as a reduction of the base time.
+    // Increasing either rate by x % divides its remaining delay by 1 + x/100.
+    if (stat === 'speed') {
+      const delay = basePlusMods.speed ?? 1000;
+      if (basePlusMods.speed == null) entite.baseStats = { ...entite.baseStats, speed: delay };
+      if (delay > 0) addFlatModifierDelta(gains, stat, Math.max(1, Math.round(delay / (1 + percent / 100))) - delay);
+    } else if (stat === 'attackPreparationReduc') {
+      const reduction = statCapacityValue(computed[stat]);
+      const gain = Math.min(ATTACK_TIME_REDUC_CAP - reduction, (100 - reduction) * percent / (100 + percent));
+      if (gain > 0) addFlatModifierDelta(gains, stat, gain);
+    } else {
+      const base = statCapacityValue(computed[stat]);
+      if (base > 0) addFlatModifierDelta(gains, stat, scaleCriticalAmount(base, percent) - base);
+    }
+  }
+  return Object.keys(gains).length > 0;
+}
 
 function getGameDaySafe() {
   const raw = localStorage.getItem("gameDay");
@@ -1153,13 +1184,9 @@ else delete basePlusMods.hpBattleRegen;
   // Capture the summon’s own generated stats once, before initializing HP and
   // armor layers. A later recomputation must not multiply already granted gains.
   const critical = entite.summonOrigin?.critical;
-  if (critical && !entite.modifierStats.durable.summonCritical) {
-    const gains = entite.modifierStats.durable.summonCritical = {};
-    for (const [stat, percent] of Object.entries(summonCriticalPercentages(critical.nature, critical.bonus))) {
-      const base = statCapacityValue(computed[stat]);
-      if (base > 0) addFlatModifierDelta(gains, stat, base * percent / 100);
-    }
-    if (Object.keys(gains).length) return recomputeEntityStats(entite, { ...recomputeOptions, skipReverseArchetype: true });
+  if (critical && !entite.modifierStats.durable.summonCritical
+      && grantSummonCritical(entite, critical, computed, basePlusMods)) {
+    return recomputeEntityStats(entite, { ...recomputeOptions, skipReverseArchetype: true });
   }
   // A blank admin test entity has no implicit daily regeneration; explicit gains still apply.
   if (entite.adminZeroBaseline && !basePlusMods.vitality && !basePlusMods.dayHpRegen && !basePlusMods.dayHpRegenPlus) {

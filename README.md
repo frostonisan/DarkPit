@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.5.2-dev — 22 décembre 2026
+## Version actuelle : 0.105.6-dev — 22 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Invocations critiques et équilibre des natures — 0.105.6-dev — 22 décembre 2026
+
+Une entité invoquée en critique gagne un tiers du supplément critique sur
+chacune de trois statistiques propres. Les couleurs du sort déterminent les
+choix affichés dans le Codex. Les natures mixtes tirent les statistiques
+une seule fois à la naissance. Les gains de PV sont arrondis au plus proche.
+Seules les durées de vie limitées augmentent du supplément critique entier.
+
+Projectile puissant annule le malus de distance du physique pur. En prismatique,
+chaque trio complet d’essences réduit ce malus selon le nombre de trios possibles.
+Après pénétration, la plus faible des deux résistances applique la moitié de sa
+réduction aux dégâts perçants. Les soins perçants gardent leur calcul.
 
 ### Bouton caméra du Codex — 0.105.5.2-dev — 22 décembre 2026
 

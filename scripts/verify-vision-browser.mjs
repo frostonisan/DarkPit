@@ -56,7 +56,7 @@ try {
     try {
       const attacker=actor('A');
       const cases=[
-        ['physical',['physicalDamage'],{physical:100},50], ['piercing',['piercingDamage'],{piercingDamage:100},50],
+        ['physical',['physicalDamage'],{physical:100},100], ['piercing',['piercingDamage'],{piercingDamage:100},50],
         ['inert',[],{physical:100},50], ['kinetic',['physicalDamage','piercingDamage'],{physical:60,piercingDamage:40},50],
         ['magical',['magicalDamage'],{magical:100},100], ['hybrid',['hybridalDamage'],{hybridalDamage:100},75],
         ['spectral',['magicalDamage','piercingDamage'],{magical:60,piercingDamage:40},80],
@@ -70,7 +70,7 @@ try {
       }
       const visionary=actor('A',{vision:99});
       eq(D.calculateBullsEyePercent(visionary),50,'Vision generates 50% Bull’s Eye for combat');
-      const improvedDamage={physical:75,piercing:75,inert:75,kinetic:75,magical:100,hybrid:88,spectral:90,prismatic:100};
+      const improvedDamage={physical:100,piercing:75,inert:75,kinetic:75,magical:100,hybrid:88,spectral:90,prismatic:100};
       for(const [label,natures,sources] of cases) {
         const target=actor('B'); Math.random=()=>.9;
         const a=attack('range',natures,label==='inert'?{natureEffectSecondary:false}:{});
@@ -111,10 +111,18 @@ try {
       visible.isInvisible=false;
       check(await F.resolveAttackImpact(visibleFlight)==='hit','No invisibility penalty after target becomes visible');
       const buffed=actor('A',{bullsEye:50}), victim=actor('B');
-      const frozen=F.createAttackFlight(buffed,victim,attack('range',['physicalDamage']),{physical:100});
+      const frozen=F.createAttackFlight(buffed,victim,attack('range',['piercingDamage']),{piercingDamage:100});
+      const prismTarget=actor('B');
+      const prism=attack('range',['physicalDamage','magicalDamage','piercingDamage'],{
+        effectiveExecutionTime:2000,essences:['red','blue',...Array(8).fill('yellow')],
+      });
+      const partial=F.createAttackFlight(buffed,prismTarget,prism,{physical:10,magical:10,piercingDamage:80});
+      prism.essences=['red','blue','yellow'];
       buffed.baseStats.bullsEye=0; E.recomputeEntityStats(buffed,{equippedItems:[],persistEquipment:false});
       Math.random=()=>.9; await F.resolveAttackImpact(frozen);
       eq(1000-victim.stats.HP.current,75,'Projectile keeps launch-time Bull’s Eye');
+      await F.resolveAttackImpact(partial);
+      eq(1000-prismTarget.stats.HP.current,91,'Prism locks trios and Bull’s Eye at launch and spares the magic share');
       const fallen=actor('A'), survivor=actor('B');
       const remnant=F.createAttackFlight(fallen,survivor,attack('range',['hybridalDamage']),{hybridalDamage:100});
       fallen.isDEAD=true;fallen.stats.HP.current=0;Math.random=()=>.9;
@@ -151,23 +159,32 @@ try {
       baseStats:{HP:100,vision:10,agility:10,precision:7,precisionPlus:5}};
     E.recomputeEntityStats(e,{equippedItems:[],persistEquipment:false,skipReverseArchetype:true});
     localStorage.setItem('selectedArmyA',JSON.stringify([e]));
-    const host=document.createElement('main');host.id='vision-test';host.style.cssText='position:fixed;inset:0;overflow:auto;background:#001024;z-index:1';document.body.append(host);
+    const host=document.createElement('main');host.id='vision-test';host.className='menu-map-container';
+    const gameUI=document.querySelector('#game-windows .Game-UI');
+    gameUI.style.cssText='position:fixed;inset:0;display:block;background:#001024;z-index:1000';
+    gameUI.replaceChildren(host);
+    document.querySelector('[data-browser-test-fixture="starter-hidden"]')?.remove();
     UI.createCodexEntityScan(e,host,`codex-entity_${e.id}`);
     host.querySelector('.codex-inner-menu:has(.codex-stat)').click();host.querySelector('.section-content.stats [data-mode="stat"]').click();
     const row=S.getStatSystemResult(e,'precision');
     return [row.progression.source,row.bonuses[0]].map(p=>({ratio:String(p.coefficient),raw:String(p.raw)}));
   });
   const helper=page.locator('[data-umbra-pinned="true"]');
+  // The Codex delays opening the next detail while the previous one fades out.
+  const waitDetail = async anchor => page.waitForFunction(source => {
+    const details = document.querySelectorAll('[data-umbra-detail]');
+    return details.length === 1 && details[0]._sourceAnchor === source && !details[0].hasAttribute('data-helper-closing');
+  }, await anchor.elementHandle(), { timeout: 5000 });
   const waitHelper=async()=>{await helper.waitFor({state:'visible'});await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('[data-umbra-pinned="true"]')).opacity)>=.99);};
   const precision=page.locator('#vision-test .stat-container[data-stat="precision"]').first();
-  assert.match(await precision.innerText(),/51\s*%/);
+  assert.match(await precision.innerText(),/50\.99\s*%/);
   await precision.click();await waitHelper();
-  assert.match((await helper.innerText()).replace(/\s+/g,' '),/Score de Précision : 39 points/);
+  assert.match((await helper.innerText()).replace(/\s+/g,' '),/Valeur actuelle : 39\. Réduction de l.esquive adverse : 50\.99 %/);
   await page.screenshot({path:resolve(output,'precision-helper.png')});await page.keyboard.press('Escape');
   const bull=page.locator('#vision-test .stat-container[data-stat="bullsEye"]').first();
   assert.match(await bull.innerText(),/10\.3\s*%/);
   assert.match(await bull.locator('.picto-stat.bullsEye').first().evaluate(el=>getComputedStyle(el).backgroundImage),/picto-bulls-eye\.svg/);
-  await bull.click();await waitHelper();assert.match((await helper.innerText()).replace(/\s+/g,' '),/Réduction du malus à distance : 10\.3 %/);
+  await bull.click();await waitHelper();assert.match((await helper.innerText()).replace(/\s+/g,' '),/malus.*distance.*Valeur actuelle : 10\.3 %/i);
   assert.equal(await helper.locator('.umbra-description').innerText(),'Passive exclusive de Vision : Bull’s Eye');
   assert.doesNotMatch(await helper.innerText(),/Score de Bull|Conversion :/);
   await page.keyboard.press('Escape');
@@ -175,68 +192,80 @@ try {
   for(const width of [1280,390]) {
     await page.setViewportSize({width,height:900});
     await page.locator('#vision-test .stat-container[data-stat="vision"]').first().click();await waitHelper();
+    const expand=helper.locator('[data-umbra-info-toggle]');
+    if(await expand.getAttribute('aria-expanded')==='false') await expand.click();
     await page.mouse.move(width-1,1);
     const body=(await helper.innerText()).replace(/\s+/g,' ');
     for(const p of expected) {
       const ratio = helper.locator(`[data-helper-ratio][data-ratio-value="${p.ratio}"]`).first();
       assert.equal(await ratio.innerText(), Number(p.ratio).toLocaleString('fr-FR', { minimumFractionDigits:1, maximumFractionDigits:1 }));
       await ratio.focus();
+      await waitDetail(ratio);
       const detail = page.locator('[data-umbra-detail]');
       await detail.waitFor({state:'visible'});
-      assert.equal(await detail.locator('.helper-figure').innerText(), Number(p.ratio).toLocaleString('fr-FR', { maximumFractionDigits: 4, useGrouping: false }));
+      assert.equal(await detail.locator('.helper-figure').innerText(), Number(p.ratio).toLocaleString('en-US', { maximumFractionDigits: 2, useGrouping: false }));
     }
     assert.ok(!body.includes('avant arrondi'));
     assert.match(body,/Bull’s Eye/);assert.ok(!/critique|undefined|NaN/i.test(body));
-    assert.match(await helper.locator('[data-stat-description="vision"]').innerText(),/Confère\s*\+10/);
+    assert.match(await helper.locator('.short-descri').innerText(),/Confère\s*\+\s*10/);
     assert.equal(await helper.locator('[data-umbra-inline-detail]').count(),2,'Both Vision abilities use the shared calculation layout');
-    const passiveDetail=helper.locator('[data-umbra-inline-detail="bullsEyeRatio"]');
+    const passiveDetail=helper.locator('[data-umbra-passive="bullsEye"] [data-umbra-inline-detail]');
     assert.equal((await passiveDetail.innerText()).replace(/\s+/g,' '),'10 × 1,1');
     assert.equal(await passiveDetail.locator('.picto-stat.vision').count(),1);
     assert.equal(await passiveDetail.locator('.picto-stat.agility').count(),1);
     const passiveRatio=passiveDetail.locator('[data-helper-ratio]');
     assert.equal(await passiveRatio.evaluate(node=>getComputedStyle(node).borderBottomStyle),'dotted');
-    await passiveRatio.locator('.picto-stat').hover();
-    assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),'10 × 0,114');
+    await passiveRatio.locator('.helper-figure > span:not(.picto-stat)').hover();
+    await waitDetail(passiveRatio);
+    assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),'10 × 0.11');
     await page.mouse.move(width-1,1);
     await passiveRatio.focus();
-    assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),'10 × 0,114');
+    await waitDetail(passiveRatio);
+    assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),'10 × 0.11');
     await page.screenshot({path:resolve(output,`passive-ratio-${width}.png`)});
-    const totals = helper.locator('[data-umbra-section="total"] .helper-calculation-result');
-    assert.deepEqual((await totals.allInnerTexts()).map(text => text.trim()), ['+ 27', '+ 10.3 %']);
+    const totals = helper.locator('.umbra-card-total [data-helper-value], [data-umbra-passive="bullsEye"] [data-helper-value]');
+    assert.deepEqual((await totals.allInnerTexts()).map(text => text.trim()), ['+ 27', '10.3 %']);
     assert.equal(await helper.locator('.umbra-header-name').innerText(), 'Vision');
     assert.equal(await helper.locator('.umbra-card-totals [data-umbra-section="total"]').count(), 1);
-    assert.deepEqual(await helper.locator('[data-umbra-layout="card"] > [data-umbra-capacity], [data-umbra-layout="card"] > .umbra-card-totals, [data-umbra-layout="card"] > [data-umbra-passive]').evaluateAll(nodes => nodes.map(node =>
-      node.dataset.umbraPassive ? `passive:${node.dataset.umbraPassive}` : node.dataset.umbraCapacity ? `capacity:${node.dataset.umbraCapacity}` : `total:${node.querySelector('[data-umbra-summary-for]').dataset.umbraSummaryFor}`)),
-      ['capacity:generatedUmbraRatio', 'total:generatedUmbraRatio', 'passive:bullsEye']);
+    assert.deepEqual(await helper.locator('[data-umbra-capacity], .umbra-card-totals').evaluateAll(nodes => nodes.map(node =>
+      node.dataset.umbraPassive || node.dataset.umbraCapacity || node.dataset.umbraCombinedTotal)),
+      ['precisionUmbraGrant', 'precisionUmbraGrant', 'bullsEye']);
     assert.doesNotMatch(body,/Bull’s Eye X/);
     await page.evaluate(() => document.activeElement?.blur());
     await page.mouse.move(width-1,1);
     await helper.locator('.umbra-passive-icon').hover();
+    const passiveLabel=helper.locator('[data-helper-entry="bullsEyeUmbraGrant"]');
+    await waitDetail(passiveLabel);
     const bullDescription=page.locator('[data-umbra-detail]');
     await page.waitForFunction(() => document.querySelector('[data-umbra-detail] .umbra-description')?.textContent === 'Passive exclusive de Vision : Bull’s Eye');
     assert.equal(await bullDescription.locator('.umbra-description').innerText(),'Passive exclusive de Vision : Bull’s Eye');
-    assert.match(await bullDescription.locator('.stat-hover-body').innerText(),/Réduit la réduction des dégâts due au Malus distance sur les parties non magiques des attaques à distance/);
+    assert.match(await bullDescription.locator('.stat-hover-body').innerText(),/Atténue le Malus distance sur les dégâts physiques et perçants.*trios d’essences/);
     assert.equal(await bullDescription.locator('span.rangeAttack:not(.picto-stat)').innerText(),'Malus distance');
     assert.match(await bullDescription.locator('.picto-stat.rangeAttack').evaluate(node=>getComputedStyle(node).backgroundImage),/picto-range\.svg/);
     assert.equal(await bullDescription.locator('span.rangeAttack:not(.picto-stat)').evaluate(node=>getComputedStyle(node).color),'rgb(255, 232, 157)');
     await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-umbra-detail]')).opacity) >= 0.99);
     await page.screenshot({path:resolve(output,`bull-description-${width}.png`)});
-    await helper.locator('.umbra-passive-icon').focus();
+    await passiveLabel.focus();
+    await waitDetail(passiveLabel);
     assert.equal(await bullDescription.locator('.umbra-description').innerText(),'Passive exclusive de Vision : Bull’s Eye');
     assert.equal(await helper.locator('[data-helper-picto-stat="bullsEye"][data-helper-stat-state="X"], [data-helper-picto-stat="bullsEye"][data-helper-stat-state="+"]').count(),0);
     assert.equal(await helper.locator('.umbra-passive-heading').innerText(),'Passive exclusive');
     await helper.locator('.umbra-passive-heading [data-helper-source]').hover();
-    assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),'Capacité passive exclusive à l’Umbra.');
+    await waitDetail(helper.locator('.umbra-passive-heading [data-helper-source]'));
+    assert.match(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),/accordées par l’Umbra Vision.*Bull’s Eye/);
     await page.mouse.move(width-1,1);
     await helper.locator('.umbra-passive-heading [data-helper-source]').focus();
-    assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),'Capacité passive exclusive à l’Umbra.');
+    await waitDetail(helper.locator('.umbra-passive-heading [data-helper-source]'));
+    assert.match(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),/accordées par l’Umbra Vision.*Bull’s Eye/);
     assert.match(await helper.locator('.umbra-passive-corner').first().evaluate(el=>getComputedStyle(el).backgroundImage),/exclu-passiv-corner-agi\.png/);
     await totals.first().focus();
+    await waitDetail(totals.first());
     assert.match(await page.locator('[data-umbra-detail] .helper-score-total').innerText(), /Total de l’entité\s*:\s*39\s*$/);
-    assert.match(await page.locator('[data-umbra-detail] .helper-total-effect').innerText(), /51 %/);
+    assert.match(await page.locator('[data-umbra-detail] .helper-total-effect').innerText(), /50\.99 %/);
     await totals.nth(1).focus();
+    await waitDetail(totals.nth(1));
     assert.match(await page.locator('[data-umbra-detail] .helper-score-total').innerText(), /Total de l’entité\s*:\s*10\.3 %\s*$/);
-    assert.match(await page.locator('[data-umbra-detail] .helper-total-effect').innerText(), /10\.3 %/);
+    assert.match(await page.locator('[data-umbra-detail] .helper-player-value').innerText(), /10\.3 %/);
     await page.evaluate(() => document.activeElement?.blur());
     assert.match(await helper.locator('.picto-stat.vision').first().evaluate(el=>getComputedStyle(el).backgroundImage),/picto-vision\.svg/);
     assert.match(await helper.locator('.picto-stat.bullsEye').first().evaluate(el=>getComputedStyle(el).backgroundImage),/picto-bulls-eye\.svg/);

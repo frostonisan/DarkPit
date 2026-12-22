@@ -407,6 +407,20 @@ const GENERATED_UMBRA_HELPERS = Object.fromEntries(Object.values(GENERATED_STAT_
 const partitive = name => /^[aeiouhàâäéèêëîïôöùûü]/i.test(name) ? "de l'" : 'de la ';
 const possessive = name => /^[aeiouhàâäéèêëîïôöùûü]/i.test(name) ? 'son' : 'sa';
 const RANGE_PENALTY_EFFECT = { name: 'Malus distance', icon: 'rangeAttack' };
+const RANGE_EXEMPTIONS = 'Le physique pur et les parts magiques ne subissent aucun malus. Les trios d’essences réduisent le malus prismatique avant Bull’s Eye. L’Inerte reste soumis au malus.';
+const POWERFUL_PROJECTILE = 'Projectile puissant. La force du lanceur préserve toute la puissance du projectile physique pur, quelle que soit sa durée de vol.';
+
+export function buildRangeImmunityHelper(nature) {
+  if (nature.key === 'red') return POWERFUL_PROJECTILE;
+  if (nature.key !== 'prism') return '';
+  const percent = (nature.rangeImmunity * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  return `Chaque trio rouge, bleu et jaune réduit le malus de distance. Avec ${nature.combinationLevel} trio${nature.combinationLevel > 1 ? 's' : ''} sur ${nature.profile.total} essences actives, les parts physique et perçante évitent ${percent} % du malus. La part magique y échappe toujours.`;
+}
+
+function piercingDefenseText(balanceData) {
+  const percent = formatStatNumber(balanceData.resistance.piercing.sharedReductionRatio * 100);
+  return `Après pénétration, les dégâts perçants augmentent si la résistance physique dépasse la résistance magique et diminuent dans le cas inverse. La plus faible des deux résistances applique ensuite ${percent} % de sa réduction habituelle, même à égalité.`;
+}
 
 export const STAT_HELPER_DESCRIPTIONS = {
   criticalHit: 'Permet à l’entité de réaliser des coups critiques !<br><br>Les coups critiques améliorent grandement les effets des attaques. Voir dans chaque attaque.',
@@ -482,7 +496,7 @@ export const STAT_HELPER_DESCRIPTIONS = {
   "occultism": `L’${helperEffectTitle('occultism', 'Occultisme')} accorde la maîtrise des arts occultes de l’assassinat. L’entité a une chance de devenir invisible afin de préparer une attaque puissante.`,
   "vision": `Confère de la ${helperEffectTitle('vision', 'Vision')} et la capacité d'utiliser ${helperEffectTitle('precision', 'Précision', { state: 'X' })} et ${helperEffectTitle('bullsEye', 'Bull’s Eye')}.`,
   "precision": "Améliore la capacité à toucher en réduisant l’esquive adverse et l’évitement dû à l’invisibilité. Concerne les attaques physiques, perçantes, cinétiques, hybrides, spectrales, prismatiques et inertes.",
-  "bullsEye": `Réduit la réduction des dégâts due au ${helperEffectTitle(RANGE_PENALTY_EFFECT.icon, RANGE_PENALTY_EFFECT.name)} sur les parties non magiques des attaques à distance. Les attaques prismatiques sont exemptées de ce malus.`,
+  "bullsEye": `Atténue le ${helperEffectTitle(RANGE_PENALTY_EFFECT.icon, RANGE_PENALTY_EFFECT.name)} sur les dégâts physiques et perçants. ${RANGE_EXEMPTIONS}`,
   "movement": `Le ${helperEffectTitle('movement', 'Mouvement')} améliore les capacités de ${helperEffectTitle('shift', 'déplacement')} de l'entité pendant les combats.`,
   "physicalDamage": `La ${helperEffectTitle('physicalDamage', 'Puissance Physique')} détermine les dégâts physiques des attaques. Réduits par la ${helperEffectTitle('physicalResistance', 'résistance physique')}.`,
   "magicalDamage": `La ${helperEffectTitle('magicalDamage', 'Puissance Magique')} détermine les dégâts magiques des attaques. Réduits par la ${helperEffectTitle('magicalResistance', 'résistance magique')}.`,
@@ -1105,7 +1119,8 @@ function buildGeneratedUmbraTargetSourceLine(result) {
       ] : [ratioProduct(getDisplayStatKey(value.source), value.sourceValue, getDisplayStatKey(value.attribute), value.ratio)]),
   ])}`;
 }
-const overloadPurityReduction = getAttackNatureRules(entite?.currentAttack).overloadReduction;
+const currentNature = getAttackNatureRules(entite?.currentAttack);
+const overloadPurityReduction = currentNature.overloadReduction;
 const overloadChance = percent('brokenSpell', result.brokenSpellChanceTotal, product([
   `( ${figure('brokenSpell', result.baseBrokenSpellChance, ' %')} − ${figure('intelligence', result.intelBrokenSpellChanceReduc, ' %')} )`,
   overloadPurityReduction ? figure('intelligence', (1 - overloadPurityReduction / 100).toFixed(3)) : '',
@@ -1150,7 +1165,7 @@ rangeAttackPiercing: `${piercingRecupHelperBlock}Le projectile perçant vise la 
 // ( <div class="picto-stat agility"></div><span class="agility">${result.piercingRecupAgiBonus}%</span> agilité + <div class="picto-stat rangeAttack piercing"></div><span class="rangeAttack piercing">${result.piercingRecupBaseBonus}%</span> piercing + <div class="picto-stat haste"></div><span class="haste">${result.piercingRecupHasteReduc}%</span> hâte )<br>
 // • Dégâts de l'attaque : <span class="neutral">100%</span>.`,
 
-	rangeAttackPhysical: `Tire un projectile physique en direction d'une cible qui peut se déplacer pour ne pas prendre les dégâts du projectile.<br><br>Le tir reste dirigé vers la case visée au lancement : une autre entité qui prend sa place peut être touchée, quel que soit son camp. Une case vide ne subit aucun dégât.<br>Le projectile continue après la mort du tireur. La dernière cible admissible invisible peut éviter le tir : 50 % × (1 − Précision / 100).<br><br>La récupération commence dès le départ du projectile.<br>Réduction des dégâts à distance : ${helperFigure('rangeAttack', result.calculateRangeRatioTotal, ' %', { precise: true })}.`,
+	rangeAttackPhysical: `Tire un projectile physique en direction d'une cible qui peut se déplacer pour ne pas prendre les dégâts du projectile.<br><br>Le tir reste dirigé vers la case visée au lancement : une autre entité qui prend sa place peut être touchée, quel que soit son camp. Une case vide ne subit aucun dégât.<br>Le projectile continue après la mort du tireur. La dernière cible admissible invisible peut éviter le tir : 50 % × (1 − Précision / 100).<br><br>La récupération commence dès le départ du projectile.<br>${POWERFUL_PROJECTILE}`,
 	
 	rangeAttackMagical: `Lance un projectile magique qui suit sa cible. Si le lanceur meurt avant l'impact, le sort se dissipe.<br>La récupération commence dès le départ du projectile.<br><br>L'effet conserve sa fonction : un soin exige une cible vivante, une résurrection une cible morte. Un changement de camp pendant le vol ne l'annule pas.<br><br>Surcharge magique : <span class="brokenSpell">${result.brokenSpellChanceTotal} %</span> de risque sur les attaques offensives. En cas d'échec, le lanceur subit <span class="magicalDamage">${result.brokenSpellDamageTotal} %</span> des dégâts de son sort.`,
 
@@ -1200,12 +1215,12 @@ recoveryTimeDetail: recoveryTimeDetailHelper,
   executionTime: `La durée d'exécution des attaques de l'entité est réduite de ${autonomous(attackExecutionReducDetailLine)}.`,
   recuperationTime: `La durée de récupération des attaques de l'entité est réduite de ${autonomous(attackRecoveryReducDetailLine)}.`,
   projectileTime: `Les projectiles de l'entité sont ${autonomous(attackProjectileSpeedDetailLine)} plus rapides.`,
-  piercingDamage: `Renforce les dégâts des attaques qui utilisent la puissance perçante de ${autonomous(calculation('piercingDamage', safe('piercingDamage', 0)))}.`,
+  piercingDamage: `Renforce les dégâts des attaques qui utilisent la puissance perçante de ${autonomous(calculation('piercingDamage', safe('piercingDamage', 0)))}.<br><br>${piercingDefenseText(balanceData)}`,
   transpiercingDamage: `Réduction de récupération : ${percent('recuperationTime', result.transpiercingRecupTotalReduc, [percentPart('transpiercingDamage', result.transpiercingRecupBaseBonus), percentPart('agility', result.transpiercingRecupAgiBonus)])}.`,
   dayHpRegen: `L'entité récupère ${autonomous(calculation('dayHpRegen', result.dayHpRegenTotal, '', [contribution('dayHpRegen', result.dayHpRegenBase), contribution('vitality', result.dayHpRegenFromVitality)]))} HP au début de chaque nouvelle journée.`,
   dodge: `Chance d’esquive : ${helperFigure('dodge', result.calculateTotalDodgeBonus, ' %', { precise: true })}.<br><br>Score d’esquive total : ${helperFigure('dodge', result.statSystem?.value ?? result.dodgeValue, '', { precise: true })} points.<br>Conversion : 99 × score / (score + 98).<br>La Précision adverse réduit cette chance. Les dégâts magiques sont inesquivables, y compris dans une attaque composite.`,
   precision: `${helperStatIntroduction('precision')}<br><br>Réduction de l’esquive adverse : ${helperFigure('precision', result.statSystem?.chancePercent ?? result.precisionBonus, ' %', { precise: true })}.<br>Score de Précision : ${helperFigure('precision', result.statSystem?.value ?? statValue ?? safe('precision', 0), '', { precise: true })} points.<br>Contre la dernière cible admissible invisible : 50 % d’évitement × (1 − Précision / 100). Les attaques magiques pures sont exemptées.`,
-  bullsEye: `${helperStatIntroduction('bullsEye')}<br><br>Réduction du malus à distance : ${helperFigure('bullsEye', result.statSystem?.value ?? result.bullsEyePercent, ' %')}.<br>L’Agilité améliore la progression de Bull’s Eye.<br><br>Le malus dépend de la durée d’exécution effective, après Hâte et vitesse de projectile.<br>Malus final = malus lié à la durée × (1 − Bull’s Eye / 100).<br>Les parties magiques et les attaques prismatiques sont exemptées. Les attaques inertes sont concernées.`,
+  bullsEye: `${helperStatIntroduction('bullsEye')}<br><br>Réduction du malus à distance : ${helperFigure('bullsEye', result.statSystem?.value ?? result.bullsEyePercent, ' %')}.<br>L’Agilité améliore la progression de Bull’s Eye.<br><br>Le malus dépend de la durée d’exécution effective, après Hâte et vitesse de projectile.<br>Bull’s Eye réduit le malus restant après la protection de la nature.<br>${RANGE_EXEMPTIONS}`,
   hpBattleRegen: `Au début de son tour, à partir du deuxième, l’entité restaure ${autonomous(battleRegen)} de ses HP maximum, soit ${figure('HP', result.hpBattleRegenAmount, ' HP')}, dans la limite des HP manquants.`,
 	armor:`L'${effectTitle('armor', 'armure')} protège les points de vie de l'entité de presque toutes les sources de dégâts.<br>L'armure fournie par la ${effectTitle('robustness', 'robustesse')} se régénère à chaque ${dayStart}, seulement si l'entité est vivante à cet instant.`,
   bloodThirsty: `L’entité récupère ${autonomous(nonlinear('bloodThirsty', result.bloodThirstyLifestealBonus, 'bloodThirsty', result.bloodThirstyValue, ' %'))} des dégâts et soins effectués par ses attaques, ainsi que des dégâts de ses invocations. Seuls les PV réellement retirés ou restaurés comptent. Cette récupération ne se déclenche pas elle-même.`,
@@ -1218,7 +1233,7 @@ recoveryTimeDetail: recoveryTimeDetailHelper,
   extraLife: `L'entité gagne ${autonomous(figure('extraLife', result.extraLifeMax))} vies transcendées supplémentaires.`,
 	rangeAttackTranspiercing: `Tire un projectile transperçant vers la case visée au lancement. La cible peut se déplacer pour l'éviter ; une autre entité prenant sa place peut être touchée.<br>Aucun jet aléatoire de ratage. Le projectile continue après la mort du tireur.<br>La récupération commence dès son départ.`,
   transpiercingPower: `Bonus de l'attaque pure : ${calculation('transpiercingDamage', result.transpiercingPowerTotal, '', [contribution('piercingDamage', result.transpiercingPowerPiercing), ratioProduct('agility', result.transpiercingPowerAgility, 'agility', result.transpiercingPowerRatio)])}.`,
-	rangeAttack: `Les attaques à distance commencent leur récupération dès le lancement, sans attendre l'impact.<br><br>Physique et Perçante : projectiles balistiques persistants.<br>Cinétique : physique + perçant, sans aucune part magique ; projectile balistique persistant.<br>Magique : suit la cible, mais se dissipe si le lanceur meurt.<br>Hybride : suit la cible tant que le lanceur vit ; à sa mort, la magie se dissipe et le noyau physique continue vers la dernière case verrouillée.<br>Spectrale : suit la cible tant que le lanceur vit ; à sa mort, la magie se dissipe et la part perçante continue vers la dernière case verrouillée.<br>Prismatique : guidage et persistance de toutes les contributions.<br><br>Réduction des dégâts physiques et perçants à distance : ${helperFigure('rangeAttack', result.calculateRangeRatioTotal, ' %', { precise: true })}. Le malus augmente avec la durée d’exécution effective, après Hâte et vitesse de projectile. Bull’s Eye réduit ce malus. Les parties magiques et les attaques prismatiques en sont exemptées. Les attaques inertes sont concernées.`,
+	rangeAttack: `Les attaques à distance commencent leur récupération dès le lancement, sans attendre l'impact.<br><br>Physique et Perçante : projectiles balistiques persistants.<br>Cinétique : physique + perçant, sans aucune part magique ; projectile balistique persistant.<br>Magique : suit la cible, mais se dissipe si le lanceur meurt.<br>Hybride : suit la cible tant que le lanceur vit ; à sa mort, la magie se dissipe et le noyau physique continue vers la dernière case verrouillée.<br>Spectrale : suit la cible tant que le lanceur vit ; à sa mort, la magie se dissipe et la part perçante continue vers la dernière case verrouillée.<br>Prismatique : guidage et persistance de toutes les contributions.<br><br>Réduction des dégâts physiques et perçants à distance : ${helperFigure('rangeAttack', result.calculateRangeRatioTotal, ' %', { precise: true })}. Le malus augmente avec la durée d’exécution effective, après Hâte et vitesse de projectile. Bull’s Eye réduit ce malus. ${buildRangeImmunityHelper(currentNature) || RANGE_EXEMPTIONS}`,
   psionic: `L'attaque est si chargée en magie qu'elle devient ${effectTitle('psionic', 'psionique')}. L'intelligence du porteur est telle qu'elle frappe directement l'esprit de la cible.<br><br>Elle exploite ${percent('psionic', result.psionicPercantBonus, [constant(psionicPiercingBasePercent, ' %'), percentPart('psionic', attackPurityBonus), percentPart('intelligence', result.psionicBonus)])} de la puissance magique de l'attaquant.<br><br>Bonus obtenu : ${figure('psionic', result.psionicPMBonus, '', { signed: true })}.<br>Puissance magique après bonus : ${calculation('magicalDamage', result.psionicTotalBonus, '', [contribution('magicalDamage', result.psionicMagicalPower), contribution('psionic', result.psionicPMBonus)])}.`,
   fracass: `L'attaque est pure force physique : ${effectTitle('fracass', 'Fracassante')}. Elle fracasse littéralement sa cible en exploitant ${percent('fracass', result.brutalityPercantBonus, [constant(brutalityPiercingBasePercent, ' %'), percentPart('fracass', attackPurityBonus), percentPart('strength', result.brutalityBonus)])} de la puissance physique de l'attaquant.<br><br>Bonus obtenu : ${figure('fracass', result.brutalityPhysicalPowerBonus, '', { signed: true })}.<br>Puissance physique après bonus : ${calculation('physicalDamage', result.brutalityTotalBonus, '', [contribution('physicalDamage', result.brutalityPhysicalPower), contribution('fracass', result.brutalityPhysicalPowerBonus)])}.`,
   brokenSpell: `Risque de surcharge : ${overloadChance}.<br>En cas d'échec, le projectile est annulé et le lanceur subit ${figure('magicalDamage', result.brokenSpellDamageTotal, ' %')} des dégâts de son attaque. Le retour de dégâts n'est pas réduit par la pureté.`,
@@ -2164,13 +2179,14 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
     hybrid: 'Projectile guidé tant que le lanceur vit. À sa mort, sa partie magique se dissipe et sa partie physique poursuit sa trajectoire.',
     'physical-piercing': 'Projectile balistique cinétique, sans composante magique. Il persiste après la mort du lanceur.',
     'magical-piercing': 'Projectile guidé tant que le lanceur vit. À sa mort, sa partie magique se dissipe et sa partie perçante poursuit sa trajectoire.',
-    prism: 'Projectile guidé et persistant après la mort du lanceur. Ignore le malus de dégâts à distance, quelle que soit la durée d’exécution du projectile.',
+    prism: 'Projectile guidé et persistant après la mort du lanceur.',
     none: 'Projectile balistique. Il persiste après la mort du lanceur.',
   };
   const isMelee = normArr(attack?.attackRange).includes('melee');
+  const immunity = !isMelee && !summonKind ? buildRangeImmunityHelper(nature) : '';
   const range = isMelee
     ? 'Cette compétence nécessite un déplacement de l’attaquant vers sa cible. Elle ne peut fonctionner que si l’attaquant entre en contact avec sa cible.'
-    : `Cette compétence nécessite un projectile de l’attaquant vers sa cible. Une fois lancé, le projectile est autonome : l’attaquant n’est pas forcé d’attendre qu’il ait touché sa cible pour lancer une autre attaque.<br><br>${rangeRules[nature.key]}`;
+    : `Cette compétence nécessite un projectile de l’attaquant vers sa cible. Une fois le projectile lancé, l’attaquant peut préparer une autre attaque sans attendre l’impact.<br><br>${rangeRules[nature.key]}${immunity ? '<br>' + immunity : ''}`;
   if (summonKind) {
     const support = roleLabel === 'Support';
     const roleName = support ? 'Support' : 'Attaquant';
@@ -2186,11 +2202,11 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
   const natureRules = {
     red: 'L’attaque est encaissée par la résistance physique de la cible.',
     blue: 'L’attaque est encaissée par la résistance magique de la cible.',
-    yellow: 'L’attaque retourne la force de l’adversaire contre lui. Elle exploite sa résistance physique. Après pénétration, une résistance physique supérieure à la résistance magique amplifie les dégâts perçants ; l’inverse les réduit. À égalité, ils sont inchangés.',
+    yellow: piercingDefenseText(balanceData),
     hybrid: 'Les dégâts sont encaissés comme <span class="physicalDamage">50 %</span> physiques et <span class="magicalDamage">50 %</span> magiques.',
     'physical-piercing': `Les dégâts sont répartis entre physique et perçant selon les essences actives : ${share('red')} physique / ${share('yellow')} perçant.`,
     'magical-piercing': `Les dégâts sont répartis entre magique et perçant selon les essences actives : ${share('blue')} magique / ${share('yellow')} perçant.`,
-    prism: `Les trois natures participent aux dégâts selon les essences actives : ${share('red')} physique / ${share('blue')} magique / ${share('yellow')} perçant. Ignore le malus de dégâts à distance, quelle que soit la durée d’exécution du projectile.`,
+    prism: `Les trois natures participent aux dégâts selon les essences actives : ${share('red')} physique / ${share('blue')} magique / ${share('yellow')} perçant.`,
     none: `Les attaques Inertes sont dépouillées de toute forme d’essence. Leurs ratios sont réduits de <span class="inerte">${balanceData.attackNature.inertRatioReductionPercent} %</span>. Cette attaque est ensuite réduite par toutes les résistances du jeu : physique puis magique sur la totalité des dégâts restants. Aucune Umbra offensive ni propriété de nature ne s’applique. À distance, le malus lié à la durée d’exécution s’applique et Bull’s Eye le réduit.`,
   };
   const criticalRules = {
@@ -2208,8 +2224,10 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
     target,
     range,
     nature: `<span class="${nature.stat}">${nature.label}</span><br>${roleLabel === 'Support'
-      ? 'La puissance influence les PV restaurés. Les résistances ordinaires, pénétrations et esquives sont ignorées ; le perçant conserve le rapport des résistances physique et magique. Les composantes physiques et perçantes à distance conservent leur malus et son atténuation. L’invisibilité conserve ses règles de ciblage et de précision. La surcharge magique soigne le lanceur : à distance le sort échoue, au contact le montant réduit soigne aussi la cible.'
+      ? 'La puissance influence les PV restaurés. Le soin ignore les pénétrations et l’esquive. Seul l’écart entre les résistances modifie le soin perçant. L’invisibilité conserve ses règles de ciblage et de précision. La surcharge magique soigne le lanceur. À distance, le sort échoue. Au contact, le montant réduit soigne aussi la cible.'
       : natureRules[nature.key]}${signature}`
+      + (roleLabel !== 'Support' && nature.profile.yellow && !nature.pure ? '<br>' + piercingDefenseText(balanceData) : '')
+      + (immunity ? '<br><br>' + immunity : '')
       + (roleLabel === 'Support' ? '' : `<br><br>Critique : ${criticalRules[nature.key]} La résistance critique réduit d’abord le bonus utilisé. Les ticks de brûlure ne critiquent jamais.<br><br>${attack.isUndodgeable === true || nature.key === 'blue' ? 'Cette attaque est inesquivable.'
         : ['hybrid', 'magical-piercing', 'prism'].includes(nature.key) ? 'L’esquive évite les parties physiques et perçantes. La partie magique reste inesquivable.' : 'Cette attaque est esquivable.'}`),
   };
@@ -2243,22 +2261,29 @@ function summonCriticalDescription(nature, bonus, { support, canCrit, summonKind
   const title = entity ? 'Invocation critique' : 'Consommable critique';
   const percent = value => Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' %';
   const summary = !canCrit ? (entity && nature.isInert ? 'Une invocation inerte ne reçoit aucun bonus critique.' : 'Ce sort ne peut pas faire de critique.')
-    : entity ? 'Le critique renforce la créature dès son apparition et pour toute sa vie.'
+    : entity ? `À l’apparition, trois statistiques de la créature gagnent chacune +${percent(summonStats.percent)}.`
     : `+${percent(bonus)} ${isJarret ? 'au soin ou au total du poison' : support ? 'aux soins' : 'aux dégâts'} à la consommation.`;
+  const draw = nature.colors.length === 3 ? 'Une statistique est tirée au hasard par couleur.'
+    : nature.colors.length === 2 ? 'Une statistique est tirée par couleur, puis une troisième parmi les restantes.'
+    : 'Les trois statistiques sont fixes.';
   const effect = !canCrit ? '' : entity
-    ? `Le calcul utilise le supplément critique au lancement, base comprise (${percent(bonus)}).`
+    ? `${draw} Le bonus critique de ${percent(bonus)} est réparti en trois.`
     : consumableNatureHTML(nature.signature, support);
-  const boosts = entity && canCrit
-    ? summonStats.map(({ key, name, percent: gain }) => summonStatLabel(key, `${name} +${percent(gain)}`)) : [];
+  const boosts = entity && canCrit ? summonStats.pools.map((pool, index) => {
+    const color = { red: 'Rouge', blue: 'Bleu', yellow: 'Jaune' }[nature.colors[index]];
+    const labels = pool.map(({ key, name }) =>
+      summonStatLabel(key, nature.pure ? `${name} +${percent(summonStats.percent)}` : name));
+    return `<span class="summon-critical-boosts">${nature.pure ? '' : '<b>' + color + '</b>'}${labels.join('')}</span>`;
+  }) : [];
   const note = !canCrit ? '' : entity
-    ? 'Les attributs et les statistiques à zéro restent inchangés.'
+    ? `Si la durée de vie est limitée, elle augmente de ${percent(bonus)}. Une durée illimitée reste inchangée. Les attributs et les statistiques à zéro restent inchangés.`
     : 'Le jet critique a lieu une seule fois, au lancement. Un halo orange signale le consommable critique.';
   const header = `<strong class="${role}">${summonLabel} · ${role}</strong>`;
   const heading = `${title} · ${nature.label}`;
   const critical = canCrit
     ? `<strong class="summon-critical-heading${support ? ' support-properties' : ''}">${helperEffectTitle(nature.stat, heading, { icon: 'criticalHit' })}</strong>`
     : `<strong class="${escapeEssenceAttribute(nature.stat)}">${escapeEssenceHTML(heading)}</strong>`;
-  const list = boosts.length ? `<span class="summon-critical-boosts">${boosts.join('')}</span>` : '';
+  const list = boosts.length ? `<span class="summon-critical-pools">${boosts.join('')}</span>` : '';
   const helper = [header, escapeEssenceHTML(detail), critical, escapeEssenceHTML(summary), effect, list, escapeEssenceHTML(note)]
     .filter(Boolean).join('<br>');
   const linesHTML = canCrit ? [effect, ...boosts] : [];
@@ -2309,7 +2334,7 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
     ],
     yellow: [
       'Supplément de dégâts perçants à l’impact.',
-      'Exploite la résistance physique de la cible : plus elle est élevée, plus le perçant est efficace. La résistance magique le réduit.',
+      'Le supplément suit le même écart de résistances et la même réduction commune que les dégâts perçants ordinaires.',
     ],
     hybrid: [
       'Supplément partagé à parts égales : 50 % physique à l’impact, 50 % magique en brûlure.',
@@ -2585,8 +2610,8 @@ export const ESSENCE_EFFECT_HELPERS = {
   },
   "range-penalty": {
     ...RANGE_PENALTY_EFFECT,
-    "condition": "Distance et source physique/percante",
-    "description": "Les projectiles physiques ou percants subissent le ratio distance.",
+    "condition": "Part physique ou perçante soumise au malus de distance",
+    "description": RANGE_EXEMPTIONS,
     "ratio": "calculateRangeRatio"
   },
   "accuracy": {

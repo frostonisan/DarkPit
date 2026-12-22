@@ -65,6 +65,8 @@ export function getAttackResolutionFlags(attack = {}) {
 
   const indirectTarget = attack.deadTarget?.includes('yes') || attack.attackTarget?.includes('hexa');
   const summonKind = indirectTarget ? getSummonKind(attack) : null;
+  const applyRangeRatio = isRange && summonKind !== 'consumable' && !attack.fromGroundConsumable
+    && nature.rangeImmunity < 1 && (hasPhysicalBehavior || nature.isInert);
 
   return {
     ranges,
@@ -134,11 +136,11 @@ export function getAttackResolutionFlags(attack = {}) {
 
     canBypassArmorGate: isPurePiercing,
     armorBypassPercent: nature.armorBypassPercent,
-    applyRangeRatio: isRange && summonKind !== 'consumable' && !attack.fromGroundConsumable
-      && nature.key !== 'prism' && (hasPhysicalBehavior || nature.isInert),
-    applyRangeRatioToPiercing: isRange && nature.key !== 'prism' && hasPiercing,
-    applyRangeRatioToPhysical: isRange && nature.key !== 'prism' && (hasPhysical || hasHybridal || nature.isInert),
-    applyRangeRatioToHybridPhysicalHalf: isRange && nature.key !== 'prism' && hasHybridal,
+    rangeImmunity: nature.rangeImmunity,
+    applyRangeRatio,
+    applyRangeRatioToPiercing: applyRangeRatio && hasPiercing,
+    applyRangeRatioToPhysical: applyRangeRatio && (hasPhysical || hasHybridal || nature.isInert),
+    applyRangeRatioToHybridPhysicalHalf: applyRangeRatio && hasHybridal,
 
     applyEsoterismToMagical: hasMagical,
     applyEsoterismToHybridMagicalHalf: hasHybridal,
@@ -273,6 +275,8 @@ export function getAttackNatureRules(attack = {}) {
   }
   return { profile, colors, pure, level, combinationLevel, key, label, stat, natures, signature,
     isInert: !secondary && colors.length === 0,
+    // Each complete RGB trio protects a share of the non-magical range penalty.
+    rangeImmunity: key === 'red' ? 1 : key === 'prism' ? combinationLevel / Math.floor(profile.total / 3) : 0,
     purityBonus: !secondary && pure && pure !== 'yellow'
       ? Math.ceil(progress * balanceData.attackPurity.maxBaseBonus)
       : 0,

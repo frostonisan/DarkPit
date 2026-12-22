@@ -66,6 +66,10 @@ export function calculateResistances(target, totalDamageSources = {}, attacker =
   // the unlocked floor precede the single shared (signed) conversion.
   const physicalRatio = physical.reduction;
   const magicalRatio = magical.reduction;
+  // Only damage pays the shared defense. Piercing heals use the raw differential.
+  const sharedReduction = Math.max(0, Math.min(physicalRatio, magicalRatio));
+  const piercingMultiplier = piercingResistanceMultiplier(physicalResistance, magicalResistance)
+    * (1 - sharedReduction * balanceData.resistance.piercing.sharedReductionRatio);
   const round = precise ? value => value : Math.floor;
   const physicalDamageAfter = damage => round(toPositiveNumber(damage) * (1 - physicalRatio));
   const magicalDamageAfter = damage => round(toPositiveNumber(damage) * (1 - magicalRatio));
@@ -90,7 +94,7 @@ export function calculateResistances(target, totalDamageSources = {}, attacker =
   const afterPhysical = physicalDamageAfter(physicalDamage);
   const afterMagical = inert ? magicalDamageAfter(afterPhysical) : afterPhysical;
   return {
-    reducedpiercingDamage: piercingDamage * piercingResistanceMultiplier(physicalResistance, magicalResistance),
+    reducedpiercingDamage: piercingDamage * piercingMultiplier,
     reducedPhysicalDamage: afterMagical,
     reducedMagicalDamage: magicalDamageAfter(magicalDamage),
     reducedHybridalDamage: reducedHybrid,
@@ -104,7 +108,7 @@ export function calculateResistances(target, totalDamageSources = {}, attacker =
       magicalResistance,
       physicalResistanceFloor: physicalPen.floor,
       magicalResistanceFloor: magicalPen.floor,
-      piercingMultiplier: piercingResistanceMultiplier(physicalResistance, magicalResistance),
+      piercingMultiplier,
       physicalReductionPercent: Number((physicalRatio * 100).toFixed(2)),
       magicalReductionPercent: Number((magicalRatio * 100).toFixed(2)),
     },

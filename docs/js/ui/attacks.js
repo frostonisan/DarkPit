@@ -14,7 +14,7 @@ import { clockNow, requestAnimationFrame, cancelAnimationFrame } from "../combat
 import {
   formatStatNumber, buildAttackRateHelper, HELPER_TEXT, buildAttackActivationHelper,
   buildAttackSignatureHelper, buildAttackUmbraCompatibilityHelper,
-  buildInertEnergyHelper, buildAttackMasteryHelper,
+  buildInertEnergyHelper, buildAttackMasteryHelper, buildRangeImmunityHelper,
 } from '../data/helpers.js';
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { attackDetails } from "../data/attackList.js";
@@ -1545,10 +1545,22 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
     return frag;
   }
 
-  appendSharedRangeAdvantages(frag, entite, flags, timingReduc);
-  if (flags.isRange && getAttackNatureRules(actualAttack).key === 'prism') {
-    frag.appendChild(createFullStatDom({ stat: 'rangeAttack', label: 'Malus de distance :', value: 'Aucun', entite }));
+  const natureRules = getAttackNatureRules(actualAttack);
+  if (flags.isRange && !flags.summonKind && flags.rangeImmunity > 0) {
+    const physical = natureRules.key === 'red';
+    const row = createFullStatDom({
+      stat: 'rangeAttack', label: physical ? 'Projectile puissant' : 'Malus de distance évité',
+      value: physical ? 'Aucun malus' : `${formatStatNumber(flags.rangeImmunity * 100)} %`, entite,
+    });
+    // The value and the label share this nature helper, including on touch.
+    row.removeAttribute('data-autonomous-helper');
+    const value = row.querySelector('.entite-stat');
+    value.removeAttribute('data-stat');
+    value.removeAttribute('data-hover');
+    attachHelper(row, 'attackRangeImmunity', buildRangeImmunityHelper(natureRules), entite, actualAttack);
+    frag.appendChild(row);
   }
+  appendSharedRangeAdvantages(frag, entite, flags, timingReduc);
 
   const resolvedNatureType =
     timingReduc.isTranspiercing || flags.isTranspiercing
@@ -1570,7 +1582,6 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
     }, actualAttack, timingReduc, damagePreview);
   }
 
-  const natureRules = getAttackNatureRules(actualAttack);
   const purity = getAttackPurity(actualAttack);
   if (natureRules.profile.total) {
     frag.querySelectorAll('.stat-container').forEach(row => {
@@ -1633,7 +1644,7 @@ function groupAttackPropertyRows(fragment, nature, support = false) {
   ]);
   const metrics = document.createElement('div');
   metrics.className = 'attack-critical-metrics';
-  const natureStats = new Set(['fracass', 'psionic', 'transpiercingPower', 'perforation', 'brokenSpell', 'messedSpell']);
+  const natureStats = new Set(['fracass', 'psionic', 'transpiercingPower', 'perforation', 'brokenSpell', 'messedSpell', 'attackRangeImmunity']);
   for (const row of [...fragment.children]) {
     if (row.matches('.stat-container')) {
       const name = row.querySelector('.stat-name');

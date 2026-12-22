@@ -14,7 +14,8 @@ import {
   attackSelectionKey, isAttackSublime, readAttackDefinitionsForEntity, resolveAttackDefinitionForEntity,
 } from '../combat/attackResolution.js';
 import { getAttackNatureRules, getAttackResolutionFlags, getSummonKind } from '../combat/attackNature.js';
-import { criticalNaturePlan, summonCriticalPercentages } from '../combat/damageRules.js';
+import { criticalNaturePlan, summonCriticalProfile } from '../combat/damageRules.js';
+import { getDisplayStatKey } from '../entities/statModifiers.js';
 import { stats as statDefinitions } from '../data/statsData.js';
 import { createAttackStatView, calculateAttackDamagePreview, calculateProfanationSummonLevel, calculateCritDamageBonus } from '../combat/statCalculations.js';
 import { resolveAttackEffects, describeAttackEffect, EFFECT_TYPES } from '../data/attackEffects.js';
@@ -70,11 +71,16 @@ const effectDescriptionOwners = new WeakMap();
 
 export function getAttackCriticalPresentation(attack, view, nature, { canCrit, summonKind }) {
   const bonus = calculateCritDamageBonus(view);
+  const profile = summonKind === 'entity' ? summonCriticalProfile(nature.key, bonus) : null;
   return buildAttackCriticalDescription(nature, summonKind ? { bonus } : criticalNaturePlan(nature, 100, bonus), {
     support: getAttackCombatFunctionClass(attack) === 'Support',
     canCrit, summonKind, isJarret: summonKind === 'consumable' && normArr(attack.effets).includes('summonJarret'),
-    summonStats: summonKind === 'entity' ? Object.entries(summonCriticalPercentages(nature.key, bonus))
-      .map(([key, percent]) => ({ key, name: statDefinitions.find(stat => stat.key === key)?.name || key, percent })) : [],
+    summonStats: profile && { percent: profile.percent, pools: profile.pools.map(pool => pool.map(stat => {
+      const key = getDisplayStatKey(stat);
+      const name = key === 'preparationTime' ? 'Vitesse de préparation'
+        : statDefinitions.find(definition => definition.key === key)?.name || key;
+      return { key, name };
+    })) },
   });
 }
 

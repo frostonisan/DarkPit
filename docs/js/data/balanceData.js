@@ -1,5 +1,9 @@
 import './umbraProgression.js';
 
+const redSummonStats = ['physicalDamage', 'HP', 'physicalResistance'];
+const blueSummonStats = ['magicalDamage', 'attackPreparationReduc', 'magicalResistance'];
+const yellowSummonStats = ['piercingDamage', 'dodge', 'speed'];
+
 export const balanceData = {
   loot: {
     // Development baseline. Collectionneur adds percentage points to this roll.
@@ -13,17 +17,14 @@ export const balanceData = {
     gains: { launch: 1, impact: 1, critical: 1 },
   },
   attackPurity: { maxLevel: 10, maxBaseBonus: 15 },
-  // Fraction du supplément critique total appliquée aux stats propres à la naissance.
+  // Chaque couleur fournit trois statistiques propres à l'invocation.
   summonCritical: {
-    none: {},
-    red: { physicalDamage: .5, armor: .25 },
-    blue: { magicalDamage: .5, magicalResistance: .25 },
-    yellow: { piercingDamage: .5, precision: .25 },
-    hybrid: { physicalDamage: .35, magicalDamage: .35 },
-    'physical-piercing': { physicalDamage: .3, piercingDamage: .3, physicalResistance: .2 },
-    'magical-piercing': { magicalDamage: .3, piercingDamage: .3, magicalResistance: .2, dodge: .2 },
-    prism: { physicalDamage: .2, magicalDamage: .2, piercingDamage: .2, HP: .2,
-      physicalResistance: .1, magicalResistance: .1 },
+    none: [],
+    red: [redSummonStats], blue: [blueSummonStats], yellow: [yellowSummonStats],
+    hybrid: [redSummonStats, blueSummonStats],
+    'physical-piercing': [redSummonStats, yellowSummonStats],
+    'magical-piercing': [blueSummonStats, yellowSummonStats],
+    prism: [redSummonStats, blueSummonStats, yellowSummonStats],
   },
   attackNature: {
     inertRatioReductionPercent: 30,
@@ -167,7 +168,7 @@ export const balanceData = {
   },
 
   resistance: {
-    piercing: { constant: 100, increase: 1.2, decrease: 0.9 },
+    piercing: { constant: 100, increase: 1.2, decrease: 0.9, sharedReductionRatio: 0.5 },
     // Pilote calculateResistanceReductionPercent/calculateResistances :
     // formule de réduction type r / (r + constante), puis split hybride.
     reductionCurve: globalThis.umbraProgression.resistanceCurve,

@@ -34,10 +34,11 @@ try {
     e.baseStats = { HP: 1000, physicalDamage: 100, magicalDamage: 100, piercingDamage: 100, vision: 99, agility: 0 };
     E.recomputeEntityStats(e, { equippedItems: [], persistEquipment: false, skipReverseArchetype: true });
     const cases = [
-      ['physical', ['red'], true], ['piercing', ['yellow'], true], ['kinetic', ['red', 'yellow'], true],
+      ['piercing', ['yellow'], true], ['physical', ['red'], false], ['kinetic', ['red', 'yellow'], true],
       ['hybrid', ['red', 'blue'], true], ['spectral', ['blue', 'yellow'], true], ['inert', [], true],
       ['magical', ['blue'], false], ['prismatic', ['red', 'blue', 'yellow'], false],
-      ['melee', ['red'], false], ['support', ['red'], false], ['fast', ['red'], true],
+      ['melee', ['red'], false], ['support', ['red'], false], ['fast', ['yellow'], true],
+      ['partial', ['red','blue',...Array(8).fill('yellow')], true],
     ];
     const template = structuredClone(e.attackDetails[0]);
     e.attackDetails = cases.map(([name, colors], index) => ({ ...structuredClone(template),
@@ -45,7 +46,7 @@ try {
       attackRange: [name === 'melee' ? 'melee' : 'range'], combatFunction: name === 'support' ? 'Support' : 'Attaquant',
       attacknature: [], physicalRatio: .4, magicalRatio: .3, piercingRatio: .3,
       attackTarget: ['enemy'], deadTarget: ['no'], effets: [], selfEffects: [],
-      preparationTime: 0, executionTime: name === 'fast' ? 0 : 10000, recoveryTime: 0, cooldown: 0,
+      preparationTime: 0, executionTime: name === 'fast' ? 0 : name === 'partial' ? 2000 : 10000, recoveryTime: 0, cooldown: 0,
       essenceSlots: colors.map((color, slot) => ({ slotId: `slot-${slot}`, kind: 'open', color, essenceSource: 'test' })),
     }));
     e.attacks = e.attackDetails.map(attack => attack.functionName); e.currentAttack = e.attackDetails[0];
@@ -54,15 +55,23 @@ try {
     document.body.innerHTML = '<div class="Game-helper"></div><main class="Game-UI" style="position:fixed;inset:0;background:#180606"><div class="menu-map-container"></div></main>';
     const codex = UI.createCodexEntityScan(e, document.querySelector('.menu-map-container'), `codex-entity_${e.id}`);
     const attacks = R.readAttackDefinitionsForEntity(e);
+    const { closeOpenHelpers } = await import('/js/ui/statistics/helpers.js');
     const inspect = (panel, index, surface) => {
       const [name, , expected] = cases[index];
       const bull = panel.querySelector('.stat-container[data-stat="bullsEye"]');
+      const immunity = panel.querySelector('[data-stat="attackRangeImmunity"]');
+      if (name === 'physical') check(immunity?.textContent.includes('Projectile puissant')
+        && !panel.querySelector('[data-stat="rangeAttack"]'), 'Powerful physical projectile has no penalty');
+      if (name === 'prismatic' || name === 'partial') {
+        check(immunity?.textContent.includes(name === 'partial' ? '33.33' : '100') && immunity.dataset.helperText.includes('trio'),
+          surface + ' shows the prism exemption for ' + name);
+      }
       check(Boolean(bull) === expected, `${surface}/${name}: Bull’s Eye eligibility (nature ${R.getAttackNatureRules(attacks[index]).key}, current ${panel.textContent})`);
       if (!expected) return;
       check(Number(bull.querySelector('.entite-stat').textContent.replace('%', '').trim()) === 50, `${surface}/${name}: applied passive percentage (${bull.textContent})`);
       check(bull.querySelector('.stat-name').textContent === 'Bull’s Eye :' && bull.querySelector('.picto-stat.bullsEye'), `${surface}/${name}: passive label and pictogram`);
       const penalty = bull.nextElementSibling;
-      const expectedPenalty = name === 'fast' ? 12.5 : 25;
+      const expectedPenalty = name === 'fast' ? 12.5 : name === 'partial' ? 10 : 25;
       check(penalty?.dataset.stat === 'rangeAttack' && parseFloat(penalty.querySelector('.entite-stat').textContent) === expectedPenalty, `${surface}/${name}: reduced penalty follows the passive`);
     };
     codex.querySelector('.codex-attacks').parentElement.click();
@@ -70,14 +79,31 @@ try {
       const button = codex.querySelector(`.section-content.attaques .attack-browser-thumb[data-attack-key="${R.attackSelectionKey(attacks[i])}"]`);
       if (!button) throw Error(`Missing attack ${R.attackSelectionKey(attacks[i])}; available: ${[...codex.querySelectorAll('.attack-browser-thumb')].map(node => node.dataset.attackKey).join(',')}`);
       button.querySelector('.attack-image').click();
-      inspect(codex.querySelector('.codex-attack-context .attack-submenu-infos'), i, 'Attack tab');
+      const current = codex.querySelector('.codex-attack-context .attack-submenu-infos');
+      inspect(current, i, 'Attack tab');
+      const immunity = current.querySelector('[data-stat="attackRangeImmunity"]');
+      if (immunity) {
+        immunity.querySelector('.entite-stat').click();
+        await new Promise(resolve => setTimeout(resolve, 55));
+        const popup = document.querySelector('.stat-hover[data-stat="attackRangeImmunity"]:not([data-helper-closing])');
+        check(popup?.textContent.includes(immunity.dataset.helperText), 'Distance helper opens on the value for ' + cases[i][0]);
+        closeOpenHelpers();
+      }
     }
-    codex.querySelector('.codex-stat').parentElement.click();
-    codex.querySelector('.codex-colomn-5 .picto-attack').click();
+    // The current Codex no longer mounts the compact overview in the Stats rail.
+    const { createAttackReadOnlyOverview } = await import('/js/ui/attacks.js');
+    const openOverview = () => {
+      codex.querySelector('.codex-stat').parentElement.click();
+      const overview = createAttackReadOnlyOverview(e, { variant: 'stats' });
+      codex.querySelector('.section-content.stats').append(overview);
+      return overview;
+    };
+    const overview = openOverview();
     for (let i = 0; i < attacks.length; i++) {
       codex.querySelector(`.attack-stats-choice[data-attack-key="${R.attackSelectionKey(attacks[i])}"]`).click();
       inspect(codex.querySelector('.attack-stats-detail .attack-submenu-infos'), i, 'Stats attack view');
     }
+    overview.remove();
     codex.querySelector('.codex-attacks').parentElement.click();
     codex.querySelector(`.section-content.attaques .attack-browser-thumb[data-attack-key="${R.attackSelectionKey(attacks[0])}"] .attack-image`).click();
     const panel = codex.querySelector('.codex-attack-context .attack-submenu-infos');
@@ -105,14 +131,14 @@ try {
     changeStats({ vision: 1 });
     check(parseFloat(fastPanel.querySelector('[data-stat="rangeAttack"] .entite-stat').textContent) === 24.75,
       'Live penalty uses the displayed fast attack, not the entity’s active slow attack');
-    codex.querySelector('.codex-stat').parentElement.click();
-    codex.querySelector('.codex-colomn-5 .picto-attack').click();
+    const liveOverview = openOverview();
     codex.querySelector(`.attack-stats-choice[data-attack-key="${R.attackSelectionKey(attacks[fastIndex])}"]`).click();
     changeStats({ vision: 99 });
     const statsPanel = codex.querySelector('.attack-stats-detail .attack-submenu-infos');
     check(parseFloat(statsPanel.querySelector('[data-stat="rangeAttack"] .entite-stat').textContent) === 12.5,
       'The open Stats attack view refreshes its displayed attack');
     changeStats({ vision: 1 });
+    liveOverview.remove();
     codex.querySelector('.codex-attacks').parentElement.click();
     codex.querySelector(`.section-content.attaques .attack-browser-thumb[data-attack-key="${R.attackSelectionKey(attacks[0])}"] .attack-image`).click();
     check(parseFloat(codex.querySelector('.codex-attack-context [data-stat="bullsEye"] .entite-stat').textContent) === 1,
@@ -124,7 +150,7 @@ try {
   const helper = page.locator('.Game-helper .stat-hover');
   await helper.waitFor({ state: 'visible' });
   assert.equal(await helper.locator('.umbra-description').innerText(), 'Passive exclusive de Vision : Bull’s Eye');
-  assert.match(await helper.innerText(), /Réduction du malus à distance :\s*1 %/);
+  assert.match(await helper.innerText(), /malus.*distance[\s\S]*Valeur actuelle :\s*1 %/i);
   await page.keyboard.press('Escape');
   await page.mouse.move(1430, 990);
   await helper.waitFor({ state: 'hidden' });

@@ -583,7 +583,9 @@ export async function summonEntite(target, template, attacker, removeEffectCallb
             .catch(error => console.error('[SummonTurn]', entity.id, error));
     }
     if (Number.isFinite(duration) && duration > 0) {
-        entity.summonExpiresAt = clockNow() + duration;
+        // Only the three stat gains are split. Restoration reuses this deadline.
+        const critical = entity.summonOrigin.critical;
+        entity.summonExpiresAt = clockNow() + (critical ? scaleCriticalAmount(duration, critical.bonus) : duration);
         bindSummonExpiry(entity, removeEffectCallback);
     }
     return { summonId: entity.id, targetElement: box };

@@ -692,7 +692,7 @@ try {
     for (const [colors, key, label, asset, expected] of [
       [['red'], 'red', 'physique', 'physic', 'Précision'],
       [['blue'], 'blue', 'magique', 'magic', 'Chaque explosion peut critiquer à partir de ses propres dégâts'],
-      [['yellow'], 'yellow', 'perçant', 'piercing', 'Exploite la résistance physique'],
+      [['yellow'], 'yellow', 'perçant', 'piercing', 'même écart de résistances et la même réduction commune'],
       [['red', 'red', 'red', 'blue'], 'hybrid', 'hybride', 'hybrid', '50 % physique'],
       [['red', 'red', 'red', 'yellow'], 'physical-piercing', 'cinétique', 'cinetic', 'Exaust'],
       [['blue', 'blue', 'blue', 'yellow'], 'magical-piercing', 'spectral', 'spectral', 'sans rattrapage'],

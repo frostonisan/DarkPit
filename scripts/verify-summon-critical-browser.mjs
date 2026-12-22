@@ -21,7 +21,9 @@ try {
     const { calculateAttackDamagePreview } = await import('/js/combat/statCalculations.js');
     const { createAttackFlight } = await import('/js/combat/attackFlight.js');
     const { executeAttack, resolveAttackImpact } = await import('/js/combat/attackExecution.js');
-    const { captureCombatState } = await import('/js/combat/clock.js');
+    const { captureCombatState, freezeCombatClock, resumeCombatClock, restoreCombatClock, restoreCombatState,
+      clockNow } = await import('/js/combat/clock.js');
+    const { summonEntite } = await import('/js/combat/summons.js');
     const { clearAttackNatureEffects } = await import('/js/combat/effects.js');
     const { getEntityCombatDetails } = await import('/js/storage/combatLedger.js');
     const { attackDetails } = await import('/js/data/attackList.js');
@@ -43,19 +45,25 @@ try {
     const template = { name: 'Invocation', type: 'sbire', class: 'mouche-asticoteuse', level: 1,
       attacks: ['autoAttack'], sprite: './media/entites/mouche-asticoteuse/sprite.png', baseStats: { HP: 200, physicalDamage: 100,
         magicalDamage: 100, piercingDamage: 100, strength: 10, agility: 10, intelligence: 10, armor: 40,
-        physicalResistance: 100, magicalResistance: 100, dodge: 100, precision: 100 } };
+        physicalResistance: 100, magicalResistance: 100, dodge: 100, precision: 100, speed: 1000, attackPreparationReduc: 20 } };
     const profiles = {
-      red: { physicalDamage: 150, armor: 50 }, blue: { magicalDamage: 150, magicalResistance: 125 },
-      yellow: { piercingDamage: 150, precision: 125 }, hybrid: { physicalDamage: 135, magicalDamage: 135 },
-      'physical-piercing': { physicalDamage: 130, piercingDamage: 130, physicalResistance: 120 },
-      'magical-piercing': { magicalDamage: 130, piercingDamage: 130, magicalResistance: 120, dodge: 120 },
-      prism: { physicalDamage: 120, magicalDamage: 120, piercingDamage: 120, HP: 240, physicalResistance: 110, magicalResistance: 110 },
+      red: { physicalDamage: 133, HP: 267, physicalResistance: 133 },
+      blue: { magicalDamage: 133, attackPreparationReduc: 40, magicalResistance: 133 },
+      yellow: { piercingDamage: 133, dodge: 133, speed: 750 },
+      hybrid: { physicalDamage: 133, magicalDamage: 133, HP: 267 },
+      'physical-piercing': { physicalDamage: 133, piercingDamage: 133, HP: 267 },
+      'magical-piercing': { magicalDamage: 133, piercingDamage: 133, attackPreparationReduc: 40 },
+      prism: { physicalDamage: 133, magicalDamage: 133, piercingDamage: 133 },
       none: {},
     };
     for (const [nature, expected] of Object.entries(profiles)) {
-      const e = enrichEntityStats({ ...structuredClone(template), id: 'check-' + nature, side: 'A',
+      Math.random = () => 0;
+      const spawned = enrichEntityStats({ ...structuredClone(template), id: 'check-' + nature, side: 'A',
         summonOrigin: { critical: { nature, bonus: 100 } } });
+      Math.random = () => .9999;
+      const e = JSON.parse(JSON.stringify(spawned));
       recomputeEntityStats(e);
+      Math.random = original;
       for (const [stat, value] of Object.entries({ ...template.baseStats, ...expected })) {
         const got = e.stats[stat]?.current ?? e.stats[stat];
         if (got !== value) throw Error(nature + ' ' + stat + ' expected ' + value + ' got ' + got);
@@ -63,17 +71,27 @@ try {
       check(Object.keys(e.modifierStats.durable.summonCritical).length === Object.keys(expected).length,
         nature + ' uses only its own stats and never doubles on recompute');
       if (nature === 'red') check(getStatContributions(e, 'physicalDamage').some(c =>
-        c.source === 'Invocation critique' && c.value === 50), 'Critical source visible in the stat breakdown');
+        c.source === 'Invocation critique' && c.value === 33), 'Critical source visible in the stat breakdown');
     }
+    Math.random = () => .9999;
+    const mixed = enrichEntityStats({ ...structuredClone(template), id: 'check-mixed', side: 'A',
+      summonOrigin: { critical: { nature: 'physical-piercing', bonus: 50 } } });
+    Math.random = original;
+    check(mixed.stats.physicalResistance === 117 && mixed.stats.speed === 857 && mixed.stats.dodge === 117,
+      'The third roll can also pick a remaining stat from the second color');
     const native = enrichEntityStats({ ...structuredClone(template), id: 'check-base', side: 'A',
       summonOrigin: { critical: { nature: 'red', bonus: 50 } } });
-    check(native.stats.physicalDamage === 125 && native.stats.armor.current === 45,
-      'Native +50% alone grants +25% power and +12.5% armor');
+    check(native.stats.physicalDamage === 117 && native.stats.HP.current === 233 && native.stats.armor.current === 40,
+      'Native +50% is divided by three, rounding each gain only once');
+    const rounded = enrichEntityStats({ ...structuredClone(template), id: 'check-rounded', side: 'A',
+      baseStats: { HP: 10, physicalDamage: 10 }, summonOrigin: { critical: { nature: 'red', bonus: 105 } } });
+    check(rounded.stats.HP.current === 14 && rounded.stats.HP.max === 14 && rounded.stats.physicalDamage === 14,
+      'A gain of 3.5 gives four whole HP and four power');
     const unarmed = enrichEntityStats({ ...structuredClone(template), id: 'check-zero', side: 'A',
       baseStats: { HP: 200, physicalDamage: 100, magicalDamage: 0, magicalResistance: 0 },
       summonOrigin: { critical: { nature: 'blue', bonus: 100 } } });
-    check(!Object.keys(unarmed.modifierStats.durable.summonCritical).length && unarmed.stats.physicalDamage === 100,
-      'No gain on missing stats and no redistribution to the available power');
+    check(!unarmed.stats.magicalDamage && !unarmed.stats.magicalResistance && unarmed.stats.physicalDamage === 100
+      && unarmed.stats.attackPreparationReduc === 25, 'Only preparation speeds up when both magic stats are zero');
     check(!getAttackResolutionFlags({ ...profane, essences: [] }).canCrit
       && !getAttackResolutionFlags(catalog('resurrection')).canCrit, 'Inert creature and resurrection cannot crit');
     window.levelRunning = 'worldmap';
@@ -177,8 +195,9 @@ try {
       for (let i = 0; i < 80 && !findSummon(); i++) await wait(50);
       check(corpse.corpseConsumed, 'Profanation consumes the corpse');
       const child = findSummon();
-      check(child?.stats.physicalDamage === 15 && !child.stats.magicalDamage && child.level.current === 1
+      check(child?.stats.physicalDamage === 13 && child.stats.HP.max === 13 && !child.stats.magicalDamage && child.level.current === 1
         && !child.stats.criticalChance && child.summonOrigin.critical.bonus === 100, 'No copied caster stats or corpse mitigation');
+      check(child.summonLifetime === 'map-session' && child.summonExpiresAt == null, 'Profanation stays untimed');
       check(document.querySelector('#spriteContainer_' + child.id + '.summon-critical'), 'Critical creature glow');
       const reference = document.createElement('span');
       host.append(reference);
@@ -201,12 +220,13 @@ try {
         [{ ...spectral, combatFunction: 'Attaquant' }, 'consommable', '−5 de résistance magique', 'magicalResistance'],
         [{ ...spectral, essences: ['red', 'yellow'] }, 'consommable', 'de résistance physique', 'physicalResistance'],
         [{ ...spectral, essences: ['red', 'blue', 'yellow'] }, 'consommable', 'des PV maximum', 'HP'],
-        [profane, 'entité', 'Puissance magique +50 %'],
-        [{ ...profane, combatFunction: 'Support', essences: ['red'] }, 'entité', 'Puissance physique +50 %'],
-        [{ ...profane, essences: ['yellow'] }, 'entité', 'Précision +25 %'],
-        [{ ...profane, essences: ['red', 'blue'] }, 'entité', 'Puissance magique +35 %'],
-        [{ ...profane, essences: ['blue', 'yellow'] }, 'entité', 'Puissance magique +30 %'],
-        [{ ...profane, essences: ['red', 'blue', 'yellow'] }, 'entité', 'Puissance physique +20 %'],
+        [profane, 'entité', 'Vitesse de préparation +33,33 %'],
+        [{ ...profane, combatFunction: 'Support', essences: ['red'] }, 'entité', 'Puissance physique +33,33 %'],
+        [{ ...profane, essences: ['yellow'] }, 'entité', 'Puissance Perçante +33,33 %'],
+        [{ ...profane, essences: ['red', 'blue'] }, 'entité', 'une troisième parmi les restantes'],
+        [{ ...profane, essences: ['red', 'yellow'] }, 'entité', 'une troisième parmi les restantes'],
+        [{ ...profane, essences: ['blue', 'yellow'] }, 'entité', 'une troisième parmi les restantes'],
+        [{ ...profane, essences: ['red', 'blue', 'yellow'] }, 'entité', 'au hasard par couleur'],
       ]) {
         const definition = spell.essences
           ? { ...spell, entityAttackId: 'test-' + spell.functionName + spell.combatFunction, mastery: { points: 100 },
@@ -227,7 +247,11 @@ try {
         contextHost.append(card);
         host.append(contextHost);
         const nature = getAttackNatureRules(spell);
-        const stats = changedStat ? [changedStat] : Object.keys(profiles[nature.key]);
+        const stats = changedStat ? [changedStat] : nature.colors.flatMap(color => Object.keys(profiles[color]))
+          .map(key => key === 'attackPreparationReduc' ? 'preparationTime' : key);
+        if (!changedStat) check(helper.includes('limitée, elle augmente de 100 %') && helper.includes('33,33 %')
+          && contextHost.querySelectorAll('.attack-critical-panel .summon-critical-boosts').length === nature.colors.length,
+          'Helper distinguishes the full lifetime bonus from the three stat shares');
         const support = spell.combatFunction === 'Support';
         panel.querySelector('.attack-critical-details summary').click();
         checkIcons(panel, nature, stats, support, 'Attack details');
@@ -255,6 +279,39 @@ try {
       check(inertHelp.includes('aucun bonus critique') && !/criticalHit|summon-critical-stat/.test(inertHelp), 'Compact inert entity helper has no critical or boost icons');
       check(!createAttackDescriptionContent(catalog('resurrection'), owner).querySelector('[data-summon-kind]'),
         'Resurrection has no summon details');
+
+      // Successive spawns need distinct IDs. The critical roll is already set.
+      Math.random = original;
+      const spawnTimed = async (index, duration, critical, essences = ['red']) => {
+        const result = await summonEntite(hexes[index], template, owner, null, duration, {
+          ...profane, essences, summonCritical: { isCritical: critical, bonus: critical ? 50 : 0 },
+        });
+        return entites.find(e => e.id === result.summonId);
+      };
+      const timed = await spawnTimed(1, 10000, true);
+      const baseline = await spawnTimed(4, 10000, false);
+      const remaining = timed.summonExpiresAt - clockNow();
+      check(remaining <= 15000 && remaining > 14000 && baseline.summonExpiresAt - clockNow() <= 10000
+        && baseline.summonExpiresAt - clockNow() > 9000, '10 s becomes 15 s only for a critical entity');
+      freezeCombatClock(timed.summonExpiresAt - 250);
+      const deadline = timed.summonExpiresAt;
+      const saved = JSON.parse(JSON.stringify(timed));
+      restoreCombatClock(clockNow());
+      Object.assign(timed, saved);
+      recomputeEntityStats(timed);
+      await restoreCombatState({ ground: { records: [], poisons: [] } }, { entities: [timed, baseline, child] });
+      await wait(300);
+      check(timed.summonExpiresAt === deadline && deadline - clockNow() === 250 && !timed.isDEAD,
+        'Pause and restoration preserve the remaining lifetime without applying a second critical bonus');
+      resumeCombatClock();
+      await wait(450);
+      check(timed.isDEAD && baseline.isDEAD && !child.isDEAD, 'Only the timed entities expire after resume');
+      const permanent = await spawnTimed(1, Infinity, true);
+      const inertTimed = await spawnTimed(4, 10000, true, []);
+      check(permanent.summonExpiresAt == null && permanent.stats.physicalDamage === 117,
+        'Infinite duration stays infinite with the same stat bonus');
+      check(inertTimed.summonExpiresAt - clockNow() <= 10000 && !inertTimed.summonOrigin.critical,
+        'An inert summon never extends its lifetime');
     } finally { Math.random = original; }
     return results;
   });

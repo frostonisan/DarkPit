@@ -437,7 +437,8 @@ try {
     ]) {
       const def = { stats: { physicalResistance, magicalResistance } };
       const mitigation = calculateResistances(def, { physical: 100, magical: 100, piercingDamage: 100, hybridalDamage: 100 });
-      check(Math.abs(mitigation.reducedpiercingDamage - piercing) < 1e-8
+      const common = Math.min(physicalResistance, magicalResistance);
+      check(Math.abs(mitigation.reducedpiercingDamage - piercing * (1 - .495 * common / (common + 70))) < 1e-8
         && mitigation.reducedPhysicalDamage === physical && mitigation.reducedMagicalDamage === magical
         && mitigation.reducedHybridalDamage === hybrid,
         `Approved resistance rules: 99% curve ceiling, proportional piercing differential and hybrid split (${physicalResistance}/${magicalResistance})`);
