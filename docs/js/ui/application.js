@@ -158,9 +158,9 @@ function GameUi() {
     scoringUiDiv.appendChild(xpPic);
     scoringUiDiv.appendChild(scoringDiv);
     if (adminResetLevelButton) scoringUiDiv.appendChild(adminResetLevelButton);
+    createDayCounter(bar);
     bar.appendChild(scoringUiDiv);
     if (document.querySelector('.board-ui')) createBattleLogUi();
-    createDayCounter(bar);
 
     // Groupe unique des contrôles de vue : voir les hex, masquer les hex,
     // restaurer la perspective.
@@ -260,10 +260,10 @@ function syncStagePlayerInterface() {
         if (!icons.querySelector('.shop-icon')) MapShop(icons);
         if (!icons.querySelector('.player-inventory-icon')) PlayerInventory(icons);
         if (!icons.querySelector('.essenceur-icon')) PlayerEssenceur(icons);
-        if (!icons.querySelector('.army-codex-icon')) PlayerArmyCodex(icons);
-        if (!icons.querySelector('.entity-codex-icon')) mountEntityCodexButton(icons);
-        if (!icons.querySelector('.composition-icon')) mountCompositionButton(icons);
         if (!icons.querySelector('.battle-book-icon')) createBattleBook(icons);
+        if (!icons.querySelector('.composition-icon')) mountCompositionButton(icons);
+        if (!icons.querySelector('.entity-codex-icon')) mountEntityCodexButton(icons);
+        if (!icons.querySelector('.army-codex-icon')) PlayerArmyCodex(icons);
     }
 }
 

@@ -115,26 +115,31 @@ try {
       'Both day labels and both XP layers keep their menu dimensions after the starter selection');
     const shortcuts = menu.locator(':scope > button');
     const positions = () => menu.evaluate(bar => [bar, ...bar.querySelectorAll('button, img, svg'),
-      document.querySelector('.day-counter'), document.querySelector('.scoring-ui'), document.querySelector('.settings-icon')].map(node => {
+      document.querySelector('.day-counter'), document.querySelector('.scoring-ui'),
+      document.querySelector('.settings-icon'), document.querySelector('.admin-toggle-button')].map(node => {
       const { x, y, width, height } = node.getBoundingClientRect();
       return [x, y, width, height];
     }));
     await assertFitsGame('.menu-player-icons');
     assert.deepEqual(await shortcuts.evaluateAll(nodes => nodes.map(node => node.dataset.label)),
-      ['Boutique', 'Inventaire', 'Essences', 'Vos Entités', 'Codex', 'Formation', 'Journal']);
-    assert.ok(await menu.evaluate(nav => {
-      const essences = nav.querySelector('.essenceur-icon');
-      const army = nav.querySelector('.army-codex-icon');
-      const middle = nav.clientWidth / 2;
-      return Math.abs(essences.offsetLeft + essences.offsetWidth - middle) <= 1
-        && Math.abs(army.offsetLeft - middle) <= 1;
-    }), 'The central diamond separates the three management shortcuts from the four army shortcuts');
+      ['Boutique', 'Inventaire', 'Essences', 'Journal', 'Formation', 'Codex', 'Vos Entités']);
+    assert.ok(await menu.evaluate(async nav => {
+      const { screenEffectRect } = await import('/js/ui/viewport.js');
+      const box = node => screenEffectRect(node.getBoundingClientRect());
+      const controls = ['.settings-icon', '.admin-toggle-button', '.day-counter', '.scoring-ui']
+        .map(selector => document.querySelector(selector));
+      const row = [...controls, ...nav.children].map(box);
+      return row.every((r, i) => r.width > 0 && (!i || row[i - 1].right <= r.left + 1))
+        && Math.abs(box(nav.querySelector('.essenceur-icon')).right - 936) <= 1
+        && Math.abs(box(nav.querySelector('.battle-book-icon')).left - 936) <= 1
+        && Math.abs(box(nav.querySelector('.army-codex-icon')).right - box(nav).right) <= 1;
+    }), 'Settings, admin, day, XP, management, then Journal through Vos Entités at the right edge');
     const codexButton = menu.getByRole('button', { name: 'Codex', exact: true });
     const codexActive = () => codexButton.evaluate(button =>
       button.getAttribute('aria-pressed') === 'true' && getComputedStyle(button).boxShadow !== 'none');
     assert.ok(await codexButton.isDisabled());
     const initialMenu = await positions();
-    assert.equal(initialMenu.length, 18);
+    assert.equal(initialMenu.length, 19);
     const labelsVisible = () => shortcuts.evaluateAll(nodes => nodes.every(node => {
       const label = getComputedStyle(node, '::after');
       return label.content === '"' + node.dataset.label + '"' && label.display !== 'none';
@@ -168,7 +173,7 @@ try {
           corner: Math.max(Math.abs(game.bottom - box.bottom), Math.abs(game[side] - box[side]),
             Math.abs(rotated ? game.top - box.top : game.left - box.left)),
           gap: edge ? (rotated ? edge.left - box.right : box.top - edge.bottom) : 0,
-          reachable: [...bar.children, document.querySelector('.settings-icon')].every(button => {
+          reachable: [...bar.children, document.querySelector('.settings-icon'), document.querySelector('.admin-toggle-button')].every(button => {
             const r = button.getBoundingClientRect();
             return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
           })
@@ -183,7 +188,7 @@ try {
         const right = Math.min(...margins.map(m => m.right));
         assert.ok(left > -1 && Math.abs(left - right) < 1, `${name}/${label}: left ${left}, right ${right}`);
       }
-      assert.ok(reachable, `${name}/${label}: all seven shortcuts and settings remain unobstructed`);
+      assert.ok(reachable, `${name}/${label}: all seven shortcuts, settings and admin remain unobstructed`);
     };
     await assertDock('map', '.worldmap');
     assert.ok(await page.locator('.level-button').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length)
@@ -193,7 +198,7 @@ try {
       })), 'Visible map markers accept input above the bar');
     await page.evaluate(async () => (await import('/js/rendering/playerCounters.js')).updateExperienceDisplay(1000000000000));
     assert.ok(await page.locator('.scoring-ui').evaluate(counter =>
-      counter.scrollWidth === counter.clientWidth && counter.textContent.includes('XP')), 'Admin XP fits beside settings');
+      counter.scrollWidth === counter.clientWidth && counter.textContent.includes('XP')), 'Long XP fits in the left block');
     await page.evaluate(async () => (await import('/js/rendering/playerCounters.js')).updateExperienceDisplay());
     if (name === 'small-landscape') {
       assert.match(await menu.evaluate(bar => getComputedStyle(bar).boxShadow), /inset/, 'Frame survives a missing SVG');
@@ -236,17 +241,22 @@ try {
       await activate(menu.locator('.composition-icon'));
       await page.evaluate(() => dispatchEvent(new Event('stageAccessChanged')));
       await assertDock('formation', '.composition-settings');
+      const admin = page.locator('.admin-toggle-button');
+      await activate(admin);
+      assert.ok(await page.locator('.admin-buttons').isVisible());
+      await activate(admin);
+      assert.ok(await page.locator('.admin-buttons').isHidden());
       const tile = page.locator('.composition-hex[data-unit]').first();
       const unitId = await tile.getAttribute('data-unit');
       await activate(tile);
       assert.ok(await codexButton.isEnabled() && !await codexActive());
       await assertDock('formation selection', '.composition-settings');
       if (!mobile) {
-        await menu.locator('.army-codex-icon').focus();
+        await menu.locator('.composition-icon').focus();
         await page.keyboard.press('Tab');
         assert.ok(await codexButton.evaluate(button => button === document.activeElement));
         await page.keyboard.press('Tab');
-        assert.ok(await menu.locator('.composition-icon').evaluate(button => button === document.activeElement));
+        assert.ok(await menu.locator('.army-codex-icon').evaluate(button => button === document.activeElement));
       }
       await activate(codexButton);
       assert.equal(await page.locator('.codex-entity-scan').getAttribute('id'), 'codex-entity_' + unitId);

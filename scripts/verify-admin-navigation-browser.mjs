@@ -202,14 +202,17 @@ try {
   assert.equal(await page.evaluate(() => window.__adminInvincibleMode), !checkedBefore, 'Checkbox updates invincibility');
   await invincible.setChecked(checkedBefore);
   const resetButton = page.getByRole('button', { name: 'Reset niveau', exact: true });
-  const scoreBox = await page.locator('.scoring-ui').boundingBox();
+  const scoreBox = await page.locator('#score').boundingBox();
+  const xpIcon = await page.locator('.scoring-experience').boundingBox();
   const resetBox = await resetButton.boundingBox();
   const shortcut = menu.locator('.entity-codex-icon');
   const firstButton = await menu.locator(':scope > button').first().boundingBox();
   const day = await page.locator('.day-counter').boundingBox();
-  assert.ok(day.x + day.width <= resetBox.x && resetBox.x + resetBox.width < firstButton.x,
-    'Reset fits between the day counter and the first player shortcut');
-  assert.ok(resetBox.x + resetBox.width < scoreBox.x && Math.abs(resetBox.y + resetBox.height / 2 - scoreBox.y - scoreBox.height / 2) < 1, 'Reset is centered to the left of the experience display');
+  assert.ok(day.x + day.width <= xpIcon.x && xpIcon.x + xpIcon.width <= scoreBox.x
+    && scoreBox.x + scoreBox.width < resetBox.x && resetBox.x + resetBox.width < firstButton.x,
+    'Day, XP and reset fit before the first player shortcut');
+  assert.ok(Math.abs(resetBox.y + resetBox.height / 2 - scoreBox.y - scoreBox.height / 2) < 1,
+    'Reset stays vertically centered next to XP');
   const firstScroll = await setScroll(list, 500);
   assert.ok(firstScroll > 0);
   await select(991902);

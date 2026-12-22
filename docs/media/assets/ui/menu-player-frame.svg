@@ -21,8 +21,8 @@
   <use href="#corner" transform="translate(1536 0) scale(-1 1)"/>
   <use href="#corner" transform="translate(0 58) scale(1 -1)"/>
   <use href="#corner" transform="translate(1536 58) scale(-1 -1)"/>
-  <path d="M265 9V49M1271 9V49M1442 13V45" fill="none" stroke="#a28551" stroke-opacity=".75" stroke-width=".8"/>
-  <g transform="translate(768 29)">
+  <path d="M486 9V49" fill="none" stroke="#a28551" stroke-opacity=".75" stroke-width=".8"/>
+  <g transform="translate(936 29)">
     <path d="M0 -21V-6M0 6V21M0 -5l3.7 5-3.7 5-3.7-5Z" fill="none" stroke="#ad8c54" stroke-width=".85"/>
     <path d="M0 -2l1.5 2-1.5 2-1.5-2Z" fill="#dcbd79"/>
   </g>
