@@ -2545,6 +2545,10 @@ opacity:1;
   position: absolute;
   pointer-events: none;
 }
+/* Laisser la mâchoire et la main sur le socle pendant tout le cycle. */
+.codex-profile-portrait .codex-scan-image-container:has(.codex-portrait-playing > .aberration-profanee) {
+  --portrait-ground-width: min(124cqw, calc(var(--portrait-body-width) * 1.24));
+}
 .codex-profile-portrait > .codex-portrait-camera {
   position: absolute;
   top: 5px;

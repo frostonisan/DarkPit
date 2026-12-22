@@ -132,17 +132,20 @@ function fail(view, error) {
   console.warn('Animation de portrait indisponible', view.key, error);
 }
 
-async function loadPage(key, number, viewSignal) {
-  const suffix = number === 1 ? '' : '-' + number;
-  const { image } = await loadResource(`./media/entites/${key}/animation${suffix}.webp`, { viewSignal });
+async function loadPage(source, viewSignal) {
+  const { image } = await loadResource(source, { viewSignal });
   return image;
 }
 
-// Idle sheets come first. Load the rest only as the first gesture approaches.
-function loadPages(view, offset, count) {
-  const { key, request } = view;
-  return Promise.all(Array.from({ length: count }, (_, i) =>
-    loadPage(key, offset + i + 1, request.signal)));
+// Drawn portraits can reuse existing game textures. For numbered sheets,
+// load only the idle pages until the first gesture approaches.
+function loadPages({ key, spec, request }, offset = 0, count = spec.idlePages ?? 1) {
+  const sources = spec.sources ?? Array.from({ length: count }, (_, i) => {
+    const number = offset + i + 1;
+    const suffix = number === 1 ? '' : '-' + number;
+    return `./media/entites/${key}/animation${suffix}.webp`;
+  });
+  return Promise.all(sources.map(source => loadPage(source, request.signal)));
 }
 
 async function prepareGesture(view) {
@@ -163,7 +166,7 @@ async function start(view) {
   const request = view.request = new AbortController();
   try {
     const [images, renderer] = await Promise.all([
-      loadPages(view, 0, spec.idlePages ?? 1), spec.renderer(),
+      loadPages(view), spec.renderer(),
     ]);
     if (request.signal.aborted || !sprite.isConnected) return;
     const canvas = view.canvas = document.createElement('canvas');
@@ -172,7 +175,7 @@ async function start(view) {
     view.ctx = canvas.getContext('2d');
     if (!view.ctx) throw Error('Canvas 2D indisponible');
     view.images = images;
-    view.ready = images.length === (spec.pages ?? 1);
+    view.ready = images.length === (spec.sources?.length ?? spec.pages ?? 1);
     view.frameAt = renderer.frameAt;
     view.draw = renderer.createRenderer ? renderer.createRenderer(images)
       : (ctx, frame, special) => renderer.draw(ctx, images[0], frame, special);

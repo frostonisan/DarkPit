@@ -1,7 +1,14 @@
+import { aberrationSprite, DEFAULT_DEAD_SPRITE } from '../../data/entityVisuals.js';
+
 // Poses par cycle aux cadences des planches originales. Les gestes distincts
 // sont tirés au sort. Les marges couvrent aussi les projections et particules.
 // Seuls les modules des fiches visibles sont importés.
 export const portraits = new Map([
+  ['aberration-profanee', {
+    renderer: () => import('./aberration.js'), idle: 100, special: [100, 325],
+    sources: [aberrationSprite, DEFAULT_DEAD_SPRITE],
+    left: 296, right: 336, above: 488, below: 52, center: 32,
+  }],
   ['alpha-poulet', {
     renderer: () => import('./alphaPoulet.js'), idle: 80, special: [120, 100],
     left: 264, right: 220, above: 448, below: 24, center: -21,

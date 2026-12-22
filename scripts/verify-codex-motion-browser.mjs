@@ -33,15 +33,19 @@ async function setup(page, all = false) {
     const { enrichEntityStats } = await import('/js/entities/model.js');
     const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
     const { saveArmyComposition } = await import('/js/storage/gameSession.js');
+    const { getProfanationTemplate } = await import('/js/procedural/proc-bareme.js');
     const army = [10, 2, 716, 8, 4568773, 1, 20].map((serial, i) => enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === serial)), id: 501 + i,
       side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {}
     }));
+    const summon = getProfanationTemplate(1);
+    army.push(enrichEntityStats({ ...summon, id: 508, side: 'A', statut: ['alive'],
+      stats: {}, stuff: {}, resourceStocks: {} }));
     const keys = [];
     if (all) {
       const { portraits } = await import('/js/rendering/portraits/catalog.js');
       for (const key of portraits.keys()) {
-        const model = entitesNest.find(unit => unit.class === key && !unit.adminOnly);
+        const model = key === summon.class ? summon : entitesNest.find(unit => unit.class === key && !unit.adminOnly);
         const base = './media/entites/' + key + '/';
         const template = model || { ...entitesNest.find(unit => unit.serial === 1), class: key,
           name: key, sprite: base + 'sprite.png', portrait: base + 'portrait.jpg' };
@@ -217,6 +221,23 @@ async function check(mobile) {
   await prayer.waitFor({ state: 'detached' });
   assert.ok(await page.locator('img.codex-scan-image').evaluate(node =>
     getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'));
+
+  await open(page, 508);
+  const beforeSummon = requests.length;
+  await page.locator(camera).click();
+  const summon = await verifyCard(page, 508);
+  const breath = await snapshot(summon);
+  await page.clock.fastForward(480);
+  assert.notEqual(await snapshot(summon), breath, 'The profaned summon breathes');
+  for (let i = 0; i < 10 && await summon.getAttribute('data-motion') === 'idle'; i++) {
+    await page.clock.fastForward(850);
+  }
+  assert.equal(await summon.getAttribute('data-motion'), 'special');
+  assert.equal(requests.length, beforeSummon, 'The summon uses the two existing sprites without extra sheets');
+  await page.locator(camera).click();
+  await summon.waitFor({ state: 'detached' });
+  assert.ok(await page.locator('img.codex-scan-image.aberration-profanee').evaluate(node =>
+    getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'));
   await page.close();
 }
 
@@ -224,6 +245,17 @@ async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
   await page.clock.install();
+  const sheetsReady = await page.evaluateHandle(async () => {
+    const { portraits } = await import('/js/rendering/portraits/catalog.js');
+    const { cachedResourceImage } = await import('/js/data/loaderList.js');
+    return key => {
+      const { pages = 1 } = portraits.get(key);
+      for (let n = 2; n <= pages; n++) {
+        if (!cachedResourceImage(`./media/entites/${key}/animation-${n}.webp`)) return false;
+      }
+      return true;
+    };
+  });
   for (const [i, key] of keys.entries()) {
     const id = 601 + i;
     await open(page, id);
@@ -233,6 +265,9 @@ async function checkCollection() {
     await page.locator(card).screenshot({ path: resolve(output, key + '-idle.png') });
     for (let step = 0; step < 18 && await canvas.getAttribute('data-motion') === 'idle'; step++) {
       await page.clock.fastForward(800);
+      // The clock jumps, but transfers and image decoding still take real time.
+      // At 5.6 s even the latest possible prefetch (8 s - 3 s) has started.
+      if (step === 6) await page.waitForFunction(({ ready, key }) => ready(key), { ready: sheetsReady, key });
       await page.waitForTimeout(65);
     }
     assert.equal(await canvas.getAttribute('data-motion'), 'special', key);

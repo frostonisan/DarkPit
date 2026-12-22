@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { portraits } from '../docs/js/rendering/portraits/catalog.js';
+import { DEFAULT_DEAD_SPRITE } from '../docs/js/data/entityVisuals.js';
 import { installEntityTestEnvironment } from './entity-test-environment.mjs';
 await installEntityTestEnvironment();
 const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/entityNest.js');
 const { enrichEntityStats } = await import('../docs/js/entities/runtime.js');
 const { calculateEntityPower, calculateAttackPower, calculateAttackDamagePreview, getAttackUmbraAccess } =
   await import('../docs/js/combat/statistics.js');
-const { evaluateEntityPower } = await import('../docs/js/procedural/proc-bareme.js');
+const { evaluateEntityPower, getProfanationTemplate } = await import('../docs/js/procedural/proc-bareme.js');
 const { POWER_BAREME } = await import('../docs/js/data/powerBareme.js');
 assert.equal(new Set(entitesNest.map(e => e.serial)).size, entitesNest.length, 'Unique catalogue serials');
 assert.equal(new Set(entitesNest.map(e => e.id)).size, entitesNest.length, 'Unique catalogue selection IDs');
@@ -18,8 +19,10 @@ for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asti
   'escargot-coulissant', 'grouille-doigt', 'precheur-eteint', 'profanateur-engoulmort', 'jeune-salamandron']) {
   assert.ok(portraits.has(key) && entitesNest.some(entity => entity.class === key), key);
 }
+const summon = getProfanationTemplate(1);
+assert.deepEqual(portraits.get(summon.class)?.sources, [summon.sprite, DEFAULT_DEAD_SPRITE]);
 const classes = new Set([...portraits.keys(), ...entitesNest.map(entity => entity.class),
-  'aberration-profanee', 'baliseur-soin', 'sangogne-viperine', 'seller-coquin']);
+  'baliseur-soin', 'sangogne-viperine', 'seller-coquin']);
 const folders = await readdir(new URL('../docs/media/entites/', import.meta.url));
 for (const key of classes) {
   assert.ok(folders.includes(key), `Missing entity folder: ${key}`);
@@ -29,11 +32,18 @@ for (const key of classes) {
   if (key !== 'seller-coquin') assert.ok(files.includes('portrait.jpg'), `Missing ${base}portrait.jpg`);
   const spec = portraits.get(key);
   if (spec) {
-    const idlePages = spec.idlePages ?? 1;
-    assert.ok(Number.isInteger(idlePages) && idlePages >= 1 && idlePages <= (spec.pages ?? 1), key);
-    for (let page = 1; page <= (spec.pages ?? 1); page++) {
-      const file = page === 1 ? 'animation.webp' : `animation-${page}.webp`;
-      assert.ok(files.includes(file), `Missing ${base}${file}`);
+    if (spec.sources) {
+      for (const source of spec.sources) {
+        const url = new URL(`../docs/${source}`, import.meta.url);
+        assert.ok((await readdir(new URL('.', url))).includes(url.pathname.split('/').pop()), source);
+      }
+    } else {
+      const idlePages = spec.idlePages ?? 1;
+      assert.ok(Number.isInteger(idlePages) && idlePages >= 1 && idlePages <= (spec.pages ?? 1), key);
+      for (let page = 1; page <= (spec.pages ?? 1); page++) {
+        const file = page === 1 ? 'animation.webp' : `animation-${page}.webp`;
+        assert.ok(files.includes(file), `Missing ${base}${file}`);
+      }
     }
     const renderer = await spec.renderer();
     assert.equal(typeof (renderer.createRenderer ?? renderer.draw), 'function', key);
