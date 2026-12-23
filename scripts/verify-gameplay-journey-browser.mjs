@@ -23,6 +23,7 @@ let browser, page;
 const report = { result: 'running', injectMissingStart, checkpoints: [], errors: [], diagnostics: [] };
 const installProbe = async () => page.evaluate(async () => {
   const E = await import("/js/entities/runtime.js"), S = await import("/js/storage/gameStorage.js");
+  const { loadArmyComposition } = await import('/js/storage/gameSession.js');
   const G = await import("/js/app/stages.js"), State = await import("/js/app/state.js");
   const F = await import("/js/combat/loop.js"), M = await import('/js/items/itemManager.js');
   const Gear = await import('/js/items/equipement.js'), R = await import('/js/items/resourceStocks.js');
@@ -30,6 +31,15 @@ const installProbe = async () => page.evaluate(async () => {
   const UI = await Promise.all([import("/js/ui/application.js"), import("/js/ui/attacks.js"), import("/js/ui/codex/index.js"), import("/js/ui/codex/profile.js"), import("/js/ui/codex/stats.js"), import("/js/ui/dialogue.js"), import("/js/ui/display.js"), import("/js/ui/drag.js"), import("/js/ui/essences.js"), import("/js/ui/inventory.js"), import("/js/ui/navigation.js"), import("/js/ui/statistics/components.js"), import("/js/ui/statistics/details.js"), import("/js/ui/statistics/helpers.js")]).then(parts => Object.defineProperties({}, Object.fromEntries(parts.flatMap(part => Object.keys(part).map(key => [key, { enumerable: true, get: () => part[key] }]))))), D = await Promise.all([import("/js/combat/statistics.js"), import("/js/board/deployment.js"), import("/js/rendering/hud.js"), import("/js/ui/statistics/details.js"), import("/js/rendering/damageFeedback.js"), import("/js/combat/damageRules.js")]).then(parts => Object.defineProperties({}, Object.fromEntries(parts.flatMap(part => Object.keys(part).map(key => [key, { enumerable: true, get: () => part[key] }])))));
   const checks = [];
   const check = (ok, text) => { if (!ok) throw Error(text); checks.push(text); };
+  const checkFormation = () => {
+    const { allyIds } = JSON.parse(sessionStorage.getItem('journeyFixture'));
+    const allies = E.entites.filter(unit => unit.side === 'A');
+    const formation = loadArmyComposition();
+    check(allies.length === allyIds.length && allyIds.every(id => allies.some(unit => unit.id === id && unit.type === 'sbire')),
+      'Both original allies deploy as minions, including the commander');
+    check(formation?.lordId === allyIds[0] && allyIds.every(id => formation.positions[id]),
+      'The first minion commands the full automatic formation');
+  };
   const actor = id => E.entites.find(entity => entity.id === id)
     || window.selectedArmyA?.find(entity => entity.id === id)
     || S.loadFromLocalStorage('selectedArmyA', []).find(entity => entity.id === id);
@@ -43,7 +53,7 @@ const installProbe = async () => page.evaluate(async () => {
       slot: item.slot, resourceStocks: item.resourceStocks })).sort((a, b) => a.id.localeCompare(b.id)),
     turns: E.entites.map(entity => ({ id: entity.id, side: entity.side, turn: entity.turnCount,
       phase: entity.currentPhase, hp: entity.stats.HP?.current, stopped: entity.battleStopped })) });
-  window.__journey = { E, S, G, State, F, M, Gear, R, A, U, UI, D, check, checks, actor, snapshot };
+  window.__journey = { E, S, G, State, F, M, Gear, R, A, U, UI, D, check, checks, checkFormation, actor, snapshot };
 });
 const checkpoint = async name => {
   const result = await page.evaluate(() => ({ state: window.__journey.snapshot(), checks: window.__journey.checks.splice(0) }));
@@ -126,18 +136,17 @@ try {
     check(M.moveBattleItem(resurrection, 2), 'Prepare corpse resurrection consumable');
     check(M.moveBattleItem(heal, 3), 'Prepare post-resurrection healing');
     check(actors[0].stats.shift.current > actors[0].stats.shift.max, 'Map supplies exceed movement maximum');
-    sessionStorage.setItem('journeyFixture', JSON.stringify({ items, faded, combatMovement, resurrection, heal, stageId }));
+    sessionStorage.setItem('journeyFixture', JSON.stringify({
+      items, faded, combatMovement, resurrection, heal, stageId, allyIds: actors.map(unit => unit.id)
+    }));
     document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove());
   });
   await checkpoint('map-equipment-consumable');
   await openLevel();
   await page.evaluate(() => {
-    const { E, check } = window.__journey;
+    const { E, check, checkFormation } = window.__journey;
     check(E.entites.length === 3, 'Same three entities loaded onto real board');
-    const allies = E.entites.filter(unit => unit.side === 'A');
-    check(allies.length === 2 && allies[0].type === 'lord' && allies[1].type === 'sbire',
-      'First combat without opening Composition deploys the entire army under one Lord');
-    sessionStorage.setItem('journeyLord', String(allies[0].id));
+    checkFormation();
     check(E.entites.every(entity => document.getElementById(`Box_Entite_${entity.id}`)?.closest('.hex')), 'Each entity occupies a real board hex');
     check(E.entites.find(entity => entity.id === 995701).stats.shift.current > E.entites.find(entity => entity.id === 995701).stats.shift.max,
       'Entering combat preserves map movement surplus');
@@ -273,12 +282,10 @@ try {
   await startBattle();
   await page.waitForFunction(() => window.__journey.E.entites.every(entity => entity.turnCount >= 2), null, { timeout: 15000 });
   await page.evaluate(() => {
-    const { E, check, actor } = window.__journey;
+    const { E, check, checkFormation, actor } = window.__journey;
     const { items } = JSON.parse(sessionStorage.getItem('journeyFixture'));
     check(E.entites.every(entity => !entity.battleStopped && entity.turnCount >= 2), 'All entities start and continue turns after swap and reload');
-    const lords = E.entites.filter(unit => unit.side === 'A' && unit.type === 'lord');
-    check(lords.length === 1 && String(lords[0].id) === sessionStorage.getItem('journeyLord'),
-      'The same Lord commands the army after returning to the map and reloading');
+    checkFormation();
     check(actor(995702).resourceStocks.shift.stuff[items.DevMovementCurrentFive].current === 4, 'Second combat does not refill transferred movement');
     check(actor(995702).resourceStocks.extraLife.stuff[items.DevExtraLifeSixDays].regen['001'].currentRegen === 1, 'Entering second combat does not advance recharge');
   });
