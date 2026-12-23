@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.11-dev — 23 décembre 2026
+## Version actuelle : 0.105.12-dev — 23 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Venin et Résurrection critique — 0.105.12-dev — 23 décembre 2026
+
+Venin peut empoisonner sa cible même à 0 dégât direct, y compris en nature
+spectrale ou hybride.
+Si le lanceur meurt en vol et qu’aucune composante du projectile mixte ne
+subsiste, le projectile échoue. Les attaques qui appliquent uniquement un
+effet ne font aucun jet critique. Sur une attaque qui inflige aussi des dégâts,
+le critique ne multiplie ni la puissance ni la durée de l’altération associée.
+
+Résurrection peut faire un critique. Le supplément augmente les PV rendus
+en une fois, arrondis à l’entier le plus proche et plafonnés aux PV maximum
+de l’allié. Les aides de nature et de critique précisent ces règles.
 
 ### Tirs de test réservés au mode admin — 0.105.11-dev — 23 décembre 2026
 

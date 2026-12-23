@@ -40,7 +40,7 @@ try {
     const { checkGameOver, setGameOver, configureBattleActionManager } = await import("/js/app/state.js");
     configureBattleActionManager({ createQuitButton: (await import("/js/app/stages.js")).createQuitButton });
     const { getAttackNatureRules, getAttackResolutionFlags, normalizeAttackDefinitionForEntity, setEntityAttackDefinitions, splitAttackNatureAmount } = await import("/js/combat/attackResolution.js");
-    const { getActiveEffectStates } = await import('/js/combat/effects.js');
+    const { getActiveEffectStates, clearCombatEffects } = await import('/js/combat/effects.js');
     const { getSafe, entityBattleBooste } = await import("/js/entities/rules.js");
     const { entitesNest } = await import("/js/data/entityNest.js");
     const { attackDetails } = await import('/js/data/attackList.js');
@@ -201,6 +201,36 @@ try {
     check(target.stats.HP.current === beforePoison - 27 && !getActiveEffectStates(target).some(state => state.kind === 'poison'),
       'Venin delivers the entire poison once at the minimum duration');
     target.stats.HP.current = beforePoison;
+    const { captureCombatState } = await import('/js/combat/clock.js');
+    const critChance = entityBattleBooste(attacker, { stat: 'criticalChance', value: 99 });
+    try {
+      Math.random = () => .5;
+      for (const colors of [['blue'], ['blue', 'yellow'], ['red', 'blue'], ['red', 'yellow']]) {
+        const poisonSpell = { ...venin, essences: colors, essenceSlots: colors.map(color => ({ color, active: true })) };
+        const shot = createAttackFlight(attacker, target, poisonSpell, {});
+        check(!getAttackResolutionFlags(poisonSpell).canCrit && await resolveAttackImpact(shot) === 'hit',
+          'Effect-only Venin lands without a critical for ' + colors);
+        const active = getActiveEffectStates(target);
+        check(target.stats.HP.current === beforePoison && active.length === 1 && active[0].kind === 'poison'
+          && Math.abs(active[0].perSecond * active[0].baseDuration - 22) < 1e-8,
+          'Venin keeps a single unmodified poison budget for ' + colors);
+        if (colors.includes('yellow')) {
+          const signature = captureCombatState()['nature-effects'].find(row => row.entity === target.id)?.effects[0];
+          check(signature?.signature.key === (colors.includes('blue') ? 'dissolution' : 'rupture')
+            && signature.amounts.length === 1, 'Venin applies exactly one ordinary resistance malus for ' + colors);
+        }
+        clearCombatEffects(target);
+      }
+      const lost = createAttackFlight(attacker, target, { ...spectral, effets: ['poison'] }, { magical: 30 });
+      attacker.isDEAD = true;
+      check(await resolveAttackImpact(lost) === 'miss' && !getActiveEffectStates(target).length,
+        'An empty mixed remnant cannot deliver an effect after caster death');
+    } finally {
+      attacker.isDEAD = false;
+      Math.random = dodgeRandom;
+      critChance.remove();
+      clearCombatEffects(target);
+    }
     const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
     const remnantTexture = parent => {
       const sprite = parent.querySelector('.nature-flight');

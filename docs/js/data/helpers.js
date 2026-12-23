@@ -2158,7 +2158,9 @@ export function buildAttackLightDescription({ attackKey, attackClass, attackName
 // Attacks: role, target, nature, properties and controls
 // -----------------------------------------------------------------------------
 
-export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel, summonKind }, { normArr, balanceData }) {
+const resurrectionCriticalRule = 'Le supplément critique augmente uniquement les PV rendus au retour à la vie, dans la limite des PV maximum de l’allié.';
+
+export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel, summonKind, isResurrection, effectOnly }, { normArr, balanceData }) {
   const formatPercent = value => Number(value).toFixed(1).replace(/\.0$/, '');
   const share = color => `<span class="${{ red: 'physicalDamage', blue: 'magicalDamage', yellow: 'piercingDamage' }[color]}">${formatPercent(nature.profile.total ? nature.profile[color] / nature.profile.total * 100 : 0)} %</span>`;
   const signature = nature.signature
@@ -2198,6 +2200,11 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
       target, range,
       nature: `<strong class="${nature.stat}">${nature.label}</strong>`,
     };
+  }
+  if (isResurrection || effectOnly) {
+    const rule = isResurrection ? resurrectionCriticalRule
+      : 'Cette attaque applique son effet même si l’impact inflige 0 dégât. Les effets et les altérations d’état ne peuvent pas critiquer.';
+    return { role, target, range, nature: `<strong class="${nature.stat}">${nature.label}</strong><br>${rule}${signature}` };
   }
   const natureRules = {
     red: 'L’attaque est encaissée par la résistance physique de la cible.',
@@ -2291,7 +2298,7 @@ function summonCriticalDescription(nature, bonus, { support, canCrit, summonKind
 }
 
 // Presentation only: the UI supplies the same critical plan used by combat.
-export function buildAttackCriticalDescription(nature, plan, { support = false, canCrit = true, summonKind, summonStats, isJarret } = {}) {
+export function buildAttackCriticalDescription(nature, plan, { support = false, canCrit = true, summonKind, summonStats, isJarret, isResurrection } = {}) {
   if (summonKind) return summonCriticalDescription(nature, plan.bonus, { support, canCrit, summonKind, summonStats, isJarret });
   const adjective = {
     red: 'physique', blue: 'magique', yellow: 'perçant', hybrid: 'hybride',
@@ -2300,6 +2307,11 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
   const title = `Coup critique ${adjective}`;
   if (!canCrit) return { title, lines: ['Cette attaque ne peut pas réaliser de coup critique.'], note: '' };
   const number = value => Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  if (isResurrection) return {
+    title: 'Résurrection critique',
+    lines: [`+${number(plan.bonus)} % de PV rendus à la résurrection.`],
+    note: resurrectionCriticalRule,
+  };
   const life = `Vol de vie : ${number(plan.lifesteal)} % des dégâts réellement infligés aux PV`;
   const burn = `Brûlure : le supplément magique est infligé sur ${number(plan.burnSeconds)} s`;
   const stackCap = nature.signature?.cap ?? plan.stacks;

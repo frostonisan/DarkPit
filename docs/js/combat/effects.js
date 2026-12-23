@@ -1073,6 +1073,8 @@ export function rez(target, options = {}) {
             syncEntityFootprints(hex.closest('.hex-grid, #hexGrid') || hex.parentElement);
             hex.classList.add('occupied');
             hex.dataset.occupiedBy = target.id;
+            if (options.criticalNature) showHealingFeedback(target, target.stats.HP.current,
+                { critical: true, nature: options.criticalNature });
             const effects = element.querySelector('.effects-container');
             if (effects) {
                 const vfx = document.createElement('img');

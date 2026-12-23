@@ -37,7 +37,7 @@ import {
   calculateOccultismShadowFragilityPercent, calculateResilienceAlterationTotalBonus,
 } from './statCalculations.js';
 
-import { criticalNaturePlan, DAMAGE_SOURCE_KEYS, splitDamageByNature, piercingResistanceMultiplier } from "./damageRules.js";
+import { criticalNaturePlan, DAMAGE_SOURCE_KEYS, splitDamageByNature, piercingResistanceMultiplier, scaleCriticalAmount } from "./damageRules.js";
 import { checkGameOver } from './battleState.js';
 import {
   updateEternalLifeRegenOrders, updateExtraLifeRegenOrders, ensureExtraLifeRegen, ensureEternalLifeRegen,
@@ -704,11 +704,12 @@ function resolveDamage(
         : splitDamageByNature(nature, totalDamage);
       const periodic = attackDetail.criticalBurn === true;
       if (!periodic) sources = applyMysticismBonusToSources(sources, attacker, currentAttack).sources;
-      const critical = attackDetail.isBrokenSpell ? { isCritical: false }
-        : currentAttack?.criticalRoll || rollAttackCritical(attacker, target, attackDetail);
+      const rawHealing = sumSources(sources);
+      const critical = attackDetail.isBrokenSpell || !flags.canCrit || rawHealing <= 0 ? { isCritical: false }
+        : currentAttack?.criticalRoll || rollAttackCritical(attacker, target, attackDetail, flags);
       // An invoked consumable already carries the full supplement in its power.
       const plan = critical.isCritical && !attackDetail.summonCritical
-        ? criticalNaturePlan(nature, sumSources(sources), critical.bonus, sources) : null;
+        ? criticalNaturePlan(nature, rawHealing, critical.bonus, sources) : null;
       if (plan) attackDetail = { ...attackDetail, criticalProperties: plan };
       const criticalEffects = plan ? prepareCriticalImpact(target, attacker, attackDetail, plan) : null;
       const incoming = Object.fromEntries(DAMAGE_SOURCE_KEYS.map(key => [key, sources[key] + (plan?.immediate[key] || 0)]));
@@ -916,13 +917,17 @@ if (hasBloodCrazy) {
   consumeBloodCrazy(attacker);
 }
   const supplied = currentAttack?.forceDamageSources || totalDamageSources;
-  let normalSources = DAMAGE_SOURCE_KEYS.some(key => Number(supplied?.[key]) > 0)
+  // A resolved flight can explicitly carry zero. Recalculating here would
+  // manufacture a second impact from the attacker's powers (e.g. resonance).
+  let normalSources = currentAttack?.forceDamageSources || DAMAGE_SOURCE_KEYS.some(key => Number(supplied?.[key]) > 0)
     ? Object.fromEntries(DAMAGE_SOURCE_KEYS.map(key => [key, Math.max(0, Number(supplied[key]) || 0)]))
     : attemptAttackerDamages(attacker, attackDetail).totalDamageSources;
   const mysticismBonusResult = applyMysticismBonusToSources(normalSources, attacker, currentAttack);
   normalSources = mysticismBonusResult.sources;
-  const critRoll = currentAttack?.criticalRoll || rollAttackCritical(attacker, target, attackDetail);
   const rawImpact = sumSources(normalSources);
+  const canCrit = flags.canCrit && rawImpact > 0;
+  const critRoll = canCrit ? currentAttack?.criticalRoll || rollAttackCritical(attacker, target, attackDetail, flags)
+    : { isCritical: false, bonus: 0 };
   const criticalPlan = critRoll.isCritical
     ? criticalNaturePlan(getAttackNatureRules(attackDetail), rawImpact, critRoll.bonus, normalSources) : null;
   const incomingArmorSources = Object.fromEntries(DAMAGE_SOURCE_KEYS.map(key =>
@@ -935,7 +940,7 @@ if (hasBloodCrazy) {
       effets: [...new Set([...(attackDetail.effets || []), 'criticalHit'])] };
     if (critRoll.reduction > 0) recordEntityCombatProc(target, 'resilienceCrit');
   }
-  finalLog.critical = { attempted: flags.canCrit, isCritical: critRoll.isCritical,
+  finalLog.critical = { attempted: canCrit, isCritical: critRoll.isCritical,
     chance: critRoll.critTotalChance, bonusPercent: critRoll.bonus, rawBonusPercent: critRoll.critDamageBonus,
     before: rawImpact, afterCrit: totalDamage, properties: criticalPlan };
   // Capture adjacency before damage/death can release the victim's footprint.
@@ -1583,7 +1588,11 @@ export async function applyDamageToDead(target, amount, attacker, currentAttack)
     for (const effect of attack.effets || []) {
         // The projectile already carries the rounded amount computed at launch.
         const evaluated = effect === 'rez' ? evaluateAttackEffect(getAttackEffect(attack, effect), attacker) : null;
-        if (evaluated) evaluated.restoredHP = amount;
+        if (evaluated) {
+            const critical = attack.criticalRoll;
+            evaluated.restoredHP = critical?.isCritical ? scaleCriticalAmount(amount, critical.bonus) : amount;
+            if (critical?.isCritical) evaluated.criticalNature = getAttackNatureRules(attack).stat;
+        }
         const result = await applyEffect(target, effect, attacker, attack, evaluated);
         if ((effect === 'rez' || effect === 'summonProfanation') && !result) return 'miss';
     }

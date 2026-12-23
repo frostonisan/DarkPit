@@ -24,7 +24,7 @@ try {
     const { captureCombatState, freezeCombatClock, resumeCombatClock, restoreCombatClock, restoreCombatState,
       clockNow } = await import('/js/combat/clock.js');
     const { summonEntite } = await import('/js/combat/summons.js');
-    const { clearAttackNatureEffects } = await import('/js/combat/effects.js');
+    const { clearAttackNatureEffects, getActiveEffectStates } = await import('/js/combat/effects.js');
     const { getEntityCombatDetails } = await import('/js/storage/combatLedger.js');
     const { attackDetails } = await import('/js/data/attackList.js');
     const { cachedResourceUrl } = await import('/js/data/loaderList.js');
@@ -34,7 +34,7 @@ try {
     const { createAttackSubmenu } = await import('/js/ui/attacks.js');
     const { createAttackDescriptionContent } = await import('/js/ui/attackSummary.js');
     const { closeOpenHelpers } = await import('/js/ui/statistics/helpers.js');
-    const { setEntityAttackDefinitions } = await import('/js/combat/attackResolution.js');
+    const { setEntityAttackDefinitions, getAttackMastery } = await import('/js/combat/attackResolution.js');
     const results = [];
     const check = (v, label) => { if (!v) throw Error(label); results.push(label); };
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -93,14 +93,14 @@ try {
     check(!unarmed.stats.magicalDamage && !unarmed.stats.magicalResistance && unarmed.stats.physicalDamage === 100
       && unarmed.stats.attackPreparationReduc === 25, 'Only preparation speeds up when both magic stats are zero');
     check(!getAttackResolutionFlags({ ...profane, essences: [] }).canCrit
-      && !getAttackResolutionFlags(catalog('resurrection')).canCrit, 'Inert creature and resurrection cannot crit');
+      && getAttackResolutionFlags(catalog('resurrection')).canCrit, 'Inert creature cannot crit but resurrection can');
     window.levelRunning = 'worldmap';
     setGameOver(false);
     entites.length = 0;
     const host = document.createElement('main');
     host.style.cssText = 'position:fixed;inset:0;background:#222;z-index:9000';
     document.body.append(host);
-    const hexes = Array.from({ length: 5 }, (_, i) => {
+    const hexes = Array.from({ length: 6 }, (_, i) => {
       const node = document.createElement('div');
       node.className = 'hex Neutral'; node.dataset.position = 'hex_' + (960 + i);
       node.innerHTML = '<div class="socle neutre"></div>';
@@ -277,8 +277,41 @@ try {
       const inert = createAttackDescriptionContent({ ...profane, essences: [] }, owner, { compact: true });
       const inertHelp = inert.querySelector('[data-summon-kind="entity"]').dataset.helperText;
       check(inertHelp.includes('aucun bonus critique') && !/criticalHit|summon-critical-stat/.test(inertHelp), 'Compact inert entity helper has no critical or boost icons');
-      check(!createAttackDescriptionContent(catalog('resurrection'), owner).querySelector('[data-summon-kind]'),
-        'Resurrection has no summon details');
+      setEntityAttackDefinitions(owner, ['venin'], attackDetails);
+      const venomMenu = document.createElement('section');
+      createAttackSubmenu(owner, attackDetails, { contextHost: venomMenu });
+      check(!venomMenu.querySelector('.attack-critical-panel')
+        && createAttackDescriptionContent(owner.attackDetails[0], owner).querySelector('.attack-nature')
+          .dataset.helperText.includes('ne peuvent pas critiquer'), 'Venin never advertises a magical critical');
+
+      setEntityAttackDefinitions(owner, ['resurrection'], attackDetails);
+      const resurrection = owner.attackDetails[0];
+      const rezCard = createAttackDescriptionContent(resurrection, owner);
+      const rezMenu = document.createElement('section');
+      createAttackSubmenu(owner, attackDetails, { contextHost: rezMenu });
+      const rezPanel = rezMenu.querySelector('.attack-critical-panel');
+      check(!rezCard.querySelector('[data-summon-kind]') && rezCard.querySelector('.attack-nature')
+        .dataset.helperText.includes('PV maximum'), 'Resurrection has a capped HP rule and no summon details');
+      check(rezPanel?.querySelector('.criticalHit.magicalDamage') && rezPanel.textContent.includes('+100 % de PV')
+        && !rezPanel.textContent.includes('adjacents'), 'Resurrection shows only the HP critical bonus');
+
+      Math.random = original;
+      const ally = await spawn(5, 'A', { HP: 100, criticalResistance: 50 });
+      for (const [amount, random, hp, points] of [[21, .9999, 21, 1], [21, .5, 42, 2], [80, .5, 100, 2]]) {
+        ally.stats.HP.current = 0;
+        ally.isDEAD = true;
+        Math.random = () => random;
+        const before = getAttackMastery(owner.attackDetails[0]).points;
+        const shot = createAttackFlight(owner, ally, owner.attackDetails[0], { magical: amount });
+        check(await resolveAttackImpact(shot) === 'hit' && !ally.isDEAD && ally.stats.HP.current === hp
+          && ally.stats.HP.max === 100, 'Resurrection restores ' + hp + ' HP at impact');
+        check(getAttackMastery(owner.attackDetails[0]).points - before === points && !getActiveEffectStates(ally).length,
+          'Resurrection mastery counts one impact and its critical without a regeneration tick');
+        check(Boolean(document.querySelector('#PopDow_' + ally.id + ' .healing-feedback-line .criticalHit.magicalDamage'))
+          === (points === 2), 'Resurrection critical icon matches the roll');
+        check(await resolveAttackImpact(shot) === 'miss' && getAttackMastery(owner.attackDetails[0]).points === before + points,
+          'A living target cannot pay out a second resurrection critical');
+      }
 
       // Successive spawns need distinct IDs. The critical roll is already set.
       Math.random = original;

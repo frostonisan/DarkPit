@@ -468,24 +468,30 @@ function prepareAttackImpact(flight, { secondHit = false, ambidextry = false, br
     }));
   }
   const offensive = attack.combatFunction === 'Attaquant';
-  if (flight.mode === 'mixed' && damage <= 0 && !flags.summonKind) return 'miss';
+  // Losing the caster can leave no projectile component. A guided spell
+  // carrying only an effect still reaches its target while the caster lives.
+  if (flight.mode === 'mixed' && flight.casterLost && damage <= 0 && !flags.summonKind) return 'miss';
 
   const deadTarget = target.isDEAD;
   return async () => {
   if (isHexTarget(target) || deadTarget) {
     // The flight already includes the launch ratios, resonance and any second-hit scaling.
     if (flags.summonKind === 'consumable') attack.summonPower = damage;
+    if (deadTarget && flags.isResurrection && damage > 0 && !broken) {
+      attack.criticalRoll = rollAttackCritical(flight.source, target, attack, flags);
+    }
     const status = deadTarget
       ? await applyDamageToDead(target, damage, flight.source, attack)
       : await applyDamageToHex(target, flight.source, attack);
     if (status === 'hit' && !broken) awardAttackMastery(flight.attacker, attack,
-      { impact: true, critical: attack.summonCritical?.isCritical });
+      { impact: true, critical: attack.summonCritical?.isCritical || attack.criticalRoll?.isCritical });
     if (deadTarget) refreshTarget(target);
     return status;
   }
   // Invisible allies use the same accuracy rule; support never rolls dodge.
   if ((offensive || attack.combatFunction === 'Support') && !broken) {
-    attack.criticalRoll = rollAttackCritical(flight.source, target, attack);
+    attack.criticalRoll = damage > 0
+      ? rollAttackCritical(flight.source, target, attack, flags) : { isCritical: false, precision: 0 };
     if (!(flags.hasMagical && !flags.hasPhysicalBehavior)
       && shouldApplyForcedInvisibleTargetAccuracy({ flags: { forcedInvisibleTargetAccuracy: flight.invisibleTargetAccuracy } }, target)
       && !attemptInvisibleTargetAccuracy(flight.source, target, attack.criticalRoll.precision)) {

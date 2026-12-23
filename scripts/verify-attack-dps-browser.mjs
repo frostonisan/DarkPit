@@ -259,10 +259,15 @@ try {
     const near = (a, b) => Math.abs(a - b) < 1e-9;
     const owner = { id: 990301, name: 'HPS test', side: 'A', type: 'sbire', role: ['mage'], isDEAD: false,
       stats: { HP: { current: 1000, max: 1000 }, armor: { current: 0, max: 0 },
-        magicalDamage: 30, physicalDamage: 10, piercingDamage: 30, strength: 0, intelligence: 0, agility: 0,
+        magicalDamage: 30, physicalDamage: 10, piercingDamage: 30, bullsEye: 99, strength: 0, intelligence: 0, agility: 0,
         criticalPower: 0, criticalChance: 0, ambidextry: 0, speed: 1000, haste: 0 } };
-    const attack = { ...structuredClone(attackDetails.find(entry => entry.functionName === 'soin')),
+    const magicalHeal = { ...structuredClone(attackDetails.find(entry => entry.functionName === 'soin')),
       ratio: { piercingDamage: 1 } };
+    const magicalRate = calc.calculateDirectAttackHps(magicalHeal, owner);
+    check(magicalRate.brokenChance === .3 && near(magicalRate.hps, 3.5),
+      'A ranged magical overload heals the caster instead of delivering the ally heal');
+    // Isolate immediate critical healing from magical regeneration, overload and distance.
+    const attack = { ...magicalHeal, attacknature: ['piercingDamage'] };
     const amount = calc.calculateAttackDamagePreview(owner, attack).totalDamage;
     const rate = calc.calculateDirectAttackHps(attack, owner);
     check(amount === 30 && rate.expectedHealing === 30 && rate.expectedCycle === 6000 && rate.hps === 5,
@@ -270,7 +275,7 @@ try {
     check(rate.healingPerMinute === 300 && rate.projectedCycles === 100 && rate.projectedDuration === 600000,
       '100 expected cycles normalize to a sustained HP-per-second and HP-per-minute rate');
     check(rate.brokenChance === 0 && rate.expectedProcs === 0,
-      'A magical support has no offensive backfire or invented second heal');
+      'A piercing support has no overload or invented second heal');
     const delayed = calc.calculateDirectAttackHps({ ...attack, executionTime: 20000 }, owner);
     check(delayed.hps === rate.hps && delayed.firstImpact > rate.firstImpact,
       'Long healing projectiles delay arrival without slowing the sustained ranged cadence');
@@ -474,9 +479,8 @@ try {
     const { readAttackDefinitionsForEntity, getAttackPowerRatios } = await import("/js/combat/attackResolution.js");
     const reports = [];
     const check = (ok, label) => { if (!ok) throw Error(label); reports.push(label); };
-    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     const settled = async condition => {
-      for (let step = 0; step < 80; step++) {
+      for (let step = 0; step < 120; step++) {
         if (condition()) return;
         await new Promise(resolve => setTimeout(resolve, 25));
       }
@@ -510,14 +514,14 @@ try {
     const spell = entity => readAttackDefinitionsForEntity(entity).find(attack => attack.functionName === 'soin');
     check(value() === formatted(spell(sample), sample), 'The real support attack displays its calculated HPS');
     const row = codex.querySelector('.attack-hps-preview');
-    // Use the immediate pictogram hover; labels and values follow the 3-second delay.
+    // The Codex uses the shared consultation delay for pictograms too.
     closeOpenHelpers();
     const icon = row.querySelector('.picto-stat.healing');
     icon.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, movementX: 1, pointerType: 'mouse' }));
     icon.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
-    await frame();
+    await settled(() => document.querySelector('.Game-helper .stat-hover-body')?.textContent.includes('HPS théorique'));
     check(document.querySelector('.Game-helper .stat-hover-body')?.textContent.includes('HPS théorique'),
-      'Hovering the HPS pictogram immediately opens its dedicated helper');
+      'Hovering the HPS pictogram opens its dedicated helper');
     closeOpenHelpers();
     const before = value();
     const oldStats = structuredClone(sample.stats);

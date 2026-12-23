@@ -34,7 +34,7 @@ import { getSafe, getEntityBattleBoostValue } from '../entities/statAccess.js';
 
 import { getBattleEntityElement } from '../entities/identity.js';
 
-import { getAttackNatureRules, getAttackResolutionFlags } from './attackNature.js';
+import { getAttackResolutionFlags } from './attackNature.js';
 
 import { calculatePrecisionPercent, calculateIndestructibilityPercent } from '../entities/statMath.js';
 
@@ -342,13 +342,13 @@ reportCriticalRoll(attacker, { critTotalChance, randomRoll, isCritical, occultis
 }
 
 // One decision per impact, shared with accuracy and damage. No source stat mutation.
-export function rollAttackCritical(attacker, target, attack) {
-  if (!getAttackResolutionFlags(attack).canCrit) return { isCritical: false, bonus: 0, precision: 0 };
+export function rollAttackCritical(attacker, target, attack, flags = getAttackResolutionFlags(attack)) {
+  if (!flags.canCrit) return { isCritical: false, bonus: 0, precision: 0 };
   const roll = attemptCriticalHit(attacker, target, 0);
   const reduction = attack.combatFunction === 'Support' ? 0
     : Math.max(0, Math.min(100, calculateResilienceCritTotalBonus(target)));
   const bonus = roll.isCritical ? Math.max(0, roll.critDamageBonus) * (1 - reduction / 100) : 0;
-  return { ...roll, bonus, reduction, precision: getAttackNatureRules(attack).key === 'red' ? bonus / 10 : 0 };
+  return { ...roll, bonus, reduction, precision: flags.isPurePhysical ? bonus / 10 : 0 };
 }
 
 // =========================

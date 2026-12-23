@@ -14,7 +14,7 @@ import { getSafe } from '../entities/statAccess.js';
 import {
   attackSelectionKey, isAttackSublime, readAttackDefinitionsForEntity, resolveAttackDefinitionForEntity,
 } from '../combat/attackResolution.js';
-import { getAttackNatureRules, getAttackResolutionFlags, getSummonKind } from '../combat/attackNature.js';
+import { getAttackNatureRules, getAttackResolutionFlags } from '../combat/attackNature.js';
 import { criticalNaturePlan, summonCriticalProfile } from '../combat/damageRules.js';
 import { getDisplayStatKey } from '../entities/statModifiers.js';
 import { stats as statDefinitions } from '../data/statsData.js';
@@ -70,12 +70,12 @@ function getAttackCombatFunctionClass(attack) {
 
 const effectDescriptionOwners = new WeakMap();
 
-export function getAttackCriticalPresentation(attack, view, nature, { canCrit, summonKind }) {
+export function getAttackCriticalPresentation(attack, view, nature, { canCrit, summonKind, isResurrection }) {
   const bonus = calculateCritDamageBonus(view);
   const profile = summonKind === 'entity' ? summonCriticalProfile(nature.key, bonus) : null;
-  return buildAttackCriticalDescription(nature, summonKind ? { bonus } : criticalNaturePlan(nature, 100, bonus), {
+  return buildAttackCriticalDescription(nature, summonKind || isResurrection ? { bonus } : criticalNaturePlan(nature, 100, bonus), {
     support: getAttackCombatFunctionClass(attack) === 'Support',
-    canCrit, summonKind, isJarret: summonKind === 'consumable' && normArr(attack.effets).includes('summonJarret'),
+    canCrit, summonKind, isResurrection, isJarret: summonKind === 'consumable' && normArr(attack.effets).includes('summonJarret'),
     summonStats: profile && { percent: profile.percent, pools: profile.pools.map(pool => pool.map(stat => {
       const key = getDisplayStatKey(stat);
       const name = key === 'preparationTime' ? 'Vitesse de préparation'
@@ -169,8 +169,8 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
     const isHex = !isNecro && normArr(attack?.attackTarget).includes('hexa');
     const targetLabel = isNecro ? 'Cadavre' : isHex ? 'Terrain' : 'Entité';
     const targetDomain = isNecro ? 'domain-necro' : isHex ? 'domain-invocateur' : 'domain-combattant';
-    const summonKind = getSummonKind(attack);
-    const helpers = getAttackAttributeHelpers(attack, natureRules, { roleLabel, targetLabel, summonKind });
+    const { summonKind, isResurrection, effectOnly } = getAttackResolutionFlags(attack);
+    const helpers = getAttackAttributeHelpers(attack, natureRules, { roleLabel, targetLabel, summonKind, isResurrection, effectOnly });
 
     const roleInfoDiv = document.createElement('div');
     roleInfoDiv.className = 'ciblage-attack-detail-infos attack-attribute-row';
@@ -195,7 +195,7 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
     `;
     bindAttackAttributeHelper(attackTypeDiv.querySelector('.attack-nature'), natureStat, helpers.nature, entity, attack);
     attackTextContainer.append(roleInfoDiv, targetingInfoDiv, attackNatureRange(attack, entity, helpers.range), attackTypeDiv);
-    if (summonKind !== 'entity' && attack.combatFunction === 'Attaquant' && natureRules.colors.length > 1) {
+    if (!effectOnly && summonKind !== 'entity' && attack.combatFunction === 'Attaquant' && natureRules.colors.length > 1) {
       const distribution = document.createElement('div');
       distribution.className = 'attack-nature-distribution';
       distribution.textContent = natureRules.key === 'hybrid' ? 'Encaissement : 50 % physique / 50 % magique.'

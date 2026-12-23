@@ -319,11 +319,17 @@ try {
     }
     (await import('/js/board/controller.js')).rebuildBoardOccupancy(combatBoard);
     const cast = caster.attackDetails[0];
-    const running = combat.executeAttack(caster, target, cast);
-    await sleep(35);
-    selection.setAttackEnabled(caster, caster.attackDetails, cast.attackKey, false);
-    await running;
-    for (let attempt = 0; attempt < 20 && cast.mastery.points < 2; attempt++) await sleep(100);
+    // This case needs a single ordinary heal. A magical overload cancels the
+    // projectile before launch and legitimately grants zero mastery.
+    const healRandom = Math.random;
+    try {
+      Math.random = () => .9999;
+      const running = combat.executeAttack(caster, target, cast);
+      await sleep(35);
+      selection.setAttackEnabled(caster, caster.attackDetails, cast.attackKey, false);
+      await running;
+      for (let attempt = 0; attempt < 20 && cast.mastery.points < 2; attempt++) await sleep(100);
+    } finally { Math.random = healRandom; }
     check(cast.mastery.points === 2, `Disabling a selected heal still launches and awards one hit on a full-health target (points: ${cast.mastery.points}, target HP: ${target.stats.HP.current})`);
     check((await selectAttackDecision(caster)).status === 'no-target', 'All disabled attacks enter unsuccessful search, not cooldown wait');
     const hpBefore = target.stats.HP.current;

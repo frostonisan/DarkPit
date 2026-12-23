@@ -65,6 +65,12 @@ export function getAttackResolutionFlags(attack = {}) {
 
   const indirectTarget = attack.deadTarget?.includes('yes') || attack.attackTarget?.includes('hexa');
   const summonKind = indirectTarget ? getSummonKind(attack) : null;
+  const isResurrection = attack.deadTarget?.includes('yes') === true && attack.combatFunction === 'Support'
+    && normArr(attack.effets).includes('rez');
+  // An explicit ratio map defines the entire impact. A poison's own ratios
+  // and a possible resonance bonus do not make it a direct attack.
+  const effectOnly = !attack.baseDamage && !summonKind && !isResurrection && attack.ratio != null
+    && !Object.values(attack.ratio).some(value => value !== 0);
   const applyRangeRatio = isRange && summonKind !== 'consumable' && !attack.fromGroundConsumable
     && nature.rangeImmunity < 1 && (hasPhysicalBehavior || nature.isInert);
 
@@ -119,9 +125,9 @@ export function getAttackResolutionFlags(attack = {}) {
     // =========================
     // APPLY DAMAGE
     // =========================
-    summonKind,
+    summonKind, isResurrection, effectOnly,
     canCrit: (!attack.natureEffectSecondary || attack.criticalExplosion === true)
-      && !(indirectTarget && !summonKind && attack.combatFunction === 'Support')
+      && !effectOnly && (!indirectTarget || Boolean(summonKind) || isResurrection)
       && !(summonKind === 'entity' && nature.isInert)
       && !normArr(attack.type).includes('alteration'),
 
