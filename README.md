@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.16-dev — 24 décembre 2026
+## Version actuelle : 0.105.17-dev — 24 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### La toilette de la Mouche asticoteuse — 0.105.17-dev — 24 décembre 2026
+
+Dans le Codex, la Mouche se frotte les pattes avant, décolle, bat des ailes,
+cligne des yeux, renifle, remue une patte ou s’enrhume. Sa respiration se
+poursuit entre les gestes. Un atlas de pièces articulées remplace les quatre
+planches de poses.
 
 ### Le marchand de la boutique — 0.105.16-dev — 24 décembre 2026
 

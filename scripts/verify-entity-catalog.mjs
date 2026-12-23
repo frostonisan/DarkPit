@@ -21,6 +21,10 @@ for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asti
 }
 const summon = getProfanationTemplate(1);
 assert.deepEqual(portraits.get(summon.class)?.sources, [summon.sprite, DEFAULT_DEAD_SPRITE]);
+const fly = portraits.get('mouche-asticoteuse');
+assert.equal(fly.continuous, true);
+assert.equal(fly.fps, 25);
+assert.deepEqual([fly.left, fly.above, fly.right, fly.below], [320, 600, 320, 40]);
 const sangogne = portraits.get('sangogne-viperine');
 assert.deepEqual(sangogne.sources, ['./media/entites/sangogne-viperine/sprite.png']);
 assert.equal(sangogne.fps, 30);
@@ -36,6 +40,7 @@ for (const key of classes) {
   assert.ok(files.includes('sprite.png'), `Missing ${base}sprite.png`);
   if (key !== 'seller-coquin') assert.ok(files.includes('portrait.jpg'), `Missing ${base}portrait.jpg`);
   const spec = portraits.get(key);
+  if (spec === fly) assert.deepEqual(files.filter(name => name.endsWith('.webp')), ['animation.webp']);
   if (spec) {
     if (spec.sources) {
       for (const source of spec.sources) {

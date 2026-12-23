@@ -67,9 +67,15 @@ function paint(view, index) {
     return;
   }
   ctx.clearRect(-spec.left, -spec.above, spec.left + spec.right, spec.above + spec.below);
-  draw(ctx, frame, special, view.variant);
+  const phase = draw(ctx, frame, special, view.variant);
   view.frame = frame;
-  if (view.index === null || special !== (view.index >= 0)) {
+  if (spec.continuous) {
+    if (phase !== view.phase) {
+      view.phase = phase;
+      canvas.dataset.gesture = phase;
+      canvas.dataset.motion = phase === 'idle' ? 'idle' : 'special';
+    }
+  } else if (view.index === null || special !== (view.index >= 0)) {
     canvas.dataset.motion = view.variant === 'lancer' ? 'lancer' : special ? 'special' : 'idle';
   }
   view.index = index;
@@ -183,8 +189,15 @@ async function start(view) {
     view.ready = images.length === (spec.sources?.length ?? spec.pages ?? 1);
     view.frameAt = renderer.frameAt;
     view.draw = draw;
-    // Un achat peut déjà avoir eu lieu pendant le décodage du sprite.
-    if (view.variant !== 'lancer') rest(view, true);
+    if (spec.continuous) {
+      // Un seul compteur depuis l’ouverture, même quand le geste change.
+      view.elapsed = 0;
+      view.duration = Infinity;
+      view.phase = null;
+    } else if (view.variant !== 'lancer') {
+      // Un achat peut déjà avoir eu lieu pendant le décodage du sprite.
+      rest(view, true);
+    }
     fit(view);
     update(view);
   } catch (error) {

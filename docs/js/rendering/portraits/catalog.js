@@ -58,8 +58,8 @@ export const portraits = new Map([
     left: 876, right: 536, above: 520, below: 88, center: -170, bodyWidth: 1396,
   }],
   ['mouche-asticoteuse', {
-    renderer: () => import('./mouche.js'), idle: 15, special: 150, pages: 4, fps: 50,
-    left: 320, right: 308, above: 608, below: 8, center: -7,
+    renderer: () => import('./mouche.js'), continuous: true, fps: 25,
+    left: 320, right: 320, above: 600, below: 40, center: 0,
   }],
   ['pleureuse-transcandee', {
     renderer: () => import('./pleureuse.js'), idle: 176, special: 384, idlePages: 2, pages: 5, fps: 30,

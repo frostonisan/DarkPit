@@ -216,8 +216,14 @@ async function check(mobile) {
   assert.equal(await page.locator(motion).count(), 0);
   assert.equal(requests.length, 3, 'Disabled preference survives reload without a download');
   await page.locator(camera).click();
-  await verifyCard(page, 506);
+  const fly = await verifyCard(page, 506);
+  const rest = await snapshot(fly);
+  await page.clock.fastForward(480);
+  assert.notEqual(await snapshot(fly), rest, 'Breathing animates the fly before the first gesture');
+  assert.equal(await fly.getAttribute('data-gesture'), 'idle');
   assert.equal(requests.at(-1), '/media/entites/mouche-asticoteuse/animation.webp');
+  await page.clock.fastForward(3500);
+  assert.equal(requests.filter(path => path.includes('/mouche-asticoteuse/')).length, 1, 'No extra sheets for fly gestures');
   await open(page, 507);
   const prayer = await verifyCard(page, 507);
   const directory = '/media/entites/pleureuse-transcandee/';
@@ -274,6 +280,40 @@ async function checkCollection() {
     assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
       node.classList.contains(key), key), key);
     await page.locator(card).screenshot({ path: resolve(output, key + '-idle.png') });
+    if (key === 'mouche-asticoteuse') {
+      const atlas = await page.evaluate(async () => {
+        const { cachedResourceImage } = await import('/js/data/loaderList.js');
+        const image = cachedResourceImage('./media/entites/mouche-asticoteuse/animation.webp');
+        return [image.naturalWidth, image.naturalHeight];
+      });
+      assert.deepEqual(atlas, [1024, 400]);
+      // Même un assez bref clignement doit être observé. Chaque geste est
+      // séparé du suivant par une vraie pause, sans répétition immédiate.
+      const gestures = [];
+      for (let step = 0; step < 75 && gestures.length < 2; step++) {
+        await page.clock.fastForward(200);
+        const phase = await canvas.getAttribute('data-gesture');
+        if (phase === 'idle') continue;
+        assert.ok(['toilette', 'rafale', 'rhume', 'battement', 'regard', 'patte', 'groin'].includes(phase));
+        assert.equal(await canvas.getAttribute('data-motion'), 'special');
+        gestures.push(phase);
+        if (gestures.length === 1) {
+          await page.locator(card).screenshot({ path: resolve(output, key + '-gesture.png') });
+        }
+        for (let n = 0; n < 20 && await canvas.getAttribute('data-motion') === 'special'; n++) {
+          await page.clock.fastForward(200);
+        }
+        assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+      }
+      assert.equal(gestures.length, 2);
+      assert.notEqual(gestures[0], gestures[1]);
+      await page.locator(camera).click();
+      await canvas.waitFor({ state: 'detached' });
+      await page.locator(camera).click();
+      await canvas.waitFor();
+      assert.equal(await canvas.getAttribute('data-gesture'), 'idle');
+      continue;
+    }
     for (let step = 0; step < 18 && await canvas.getAttribute('data-motion') === 'idle'; step++) {
       await page.clock.fastForward(800);
       // The clock jumps, but transfers and image decoding still take real time.
@@ -286,11 +326,11 @@ async function checkCollection() {
     await page.clock.fastForward(key === 'pleureuse-transcandee' ? 7500 : 1100);
     if (key === 'pleureuse-transcandee') await verifyCard(page, id);
     await page.locator(card).screenshot({ path: resolve(output, key + '-gesture.png') });
-    if (key === 'mouche-asticoteuse') {
+    if (key === 'pleureuse-transcandee') {
       const loaded = () => page.evaluate(async () => {
         const { cachedResourceImage } = await import('/js/data/loaderList.js');
-        return [2, 3, 4].filter(number =>
-          cachedResourceImage('./media/entites/mouche-asticoteuse/animation-' + number + '.webp')).length;
+        return [3, 4, 5].filter(number =>
+          cachedResourceImage('./media/entites/pleureuse-transcandee/animation-' + number + '.webp')).length;
       });
       assert.equal(await loaded(), 3);
       await page.locator(camera).click();
