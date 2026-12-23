@@ -1125,6 +1125,10 @@ const overloadChance = percent('brokenSpell', result.brokenSpellChanceTotal, pro
   `( ${figure('brokenSpell', result.baseBrokenSpellChance, ' %')} − ${figure('intelligence', result.intelBrokenSpellChanceReduc, ' %')} )`,
   overloadPurityReduction ? figure('intelligence', (1 - overloadPurityReduction / 100).toFixed(3)) : '',
 ]));
+const overloadReturn = entite?.currentAttack?.combatFunction === 'Support'
+  ? `Seul le lanceur reçoit ${figure('healing', result.brokenSpellDamageTotal, ' %')} du soin prévu.`
+  : `Le lanceur subit ${figure('magicalDamage', result.brokenSpellDamageTotal, ' %')} de la puissance du sort en dégâts magiques.`;
+const rangedOverload = `Le risque de surcharge est de ${overloadChance}.<br>En cas de surcharge, le projectile est annulé. ${overloadReturn}${cancelledSpellEffect(result)}`;
 const helpContent = {
   solarArmor: STAT_HELPER_DESCRIPTIONS.solarArmor,
   criticalResistance: `${STAT_HELPER_DESCRIPTIONS.criticalResistance}<br><br>L’entité réduit ce supplément de ${autonomous(percent('criticalResistance', result.statSystem?.value ?? result.resilienceCritTotalBonus ?? safe('criticalResistance', 0)))}.`,
@@ -1167,7 +1171,7 @@ rangeAttackPiercing: `${piercingRecupHelperBlock}Le projectile perçant vise la 
 
 	rangeAttackPhysical: `Tire un projectile physique en direction d'une cible qui peut se déplacer pour ne pas prendre les dégâts du projectile.<br><br>Le tir reste dirigé vers la case visée au lancement : une autre entité qui prend sa place peut être touchée, quel que soit son camp. Une case vide ne subit aucun dégât.<br>Le projectile continue après la mort du tireur. La dernière cible admissible invisible peut éviter le tir : 50 % × (1 − Précision / 100).<br><br>La récupération commence dès le départ du projectile.<br>${POWERFUL_PROJECTILE}`,
 	
-	rangeAttackMagical: `Lance un projectile magique qui suit sa cible. Si le lanceur meurt avant l'impact, le sort se dissipe.<br>La récupération commence dès le départ du projectile.<br><br>L'effet conserve sa fonction : un soin exige une cible vivante, une résurrection une cible morte. Un changement de camp pendant le vol ne l'annule pas.<br><br>Surcharge magique : <span class="brokenSpell">${result.brokenSpellChanceTotal} %</span> de risque sur les attaques offensives. En cas d'échec, le lanceur subit <span class="magicalDamage">${result.brokenSpellDamageTotal} %</span> des dégâts de son sort.`,
+	rangeAttackMagical: `Le projectile suit sa cible. Si le lanceur meurt avant l’impact, le sort se dissipe. La récupération commence dès le lancement.<br><br>Un soin exige une cible vivante et une résurrection un cadavre. Un changement de camp pendant le vol n’annule pas le sort.<br><br>${rangedOverload}`,
 
 	rangeAttackHybridal: `Le projectile hybride suit sa cible tant que son lanceur est vivant. La dernière cible admissible invisible peut éviter le tir : 50 % × (1 − Précision / 100).<br>Si le lanceur meurt avant l'impact, sa part magique se disperse. Le noyau physique poursuit alors seul sa course vers la case occupée par la cible au moment de la mort : la cible peut l'esquiver en se déplaçant, tandis qu'une autre entité prenant sa place peut être touchée.<br><br>Avec les trois natures (force, intelligence et agilité), le projectile reste guidé et conserve toutes ses contributions même si le lanceur meurt.<br>La récupération commence dès le lancement.`,
 
@@ -1236,9 +1240,7 @@ recoveryTimeDetail: recoveryTimeDetailHelper,
 	rangeAttack: `Les attaques à distance commencent leur récupération dès le lancement, sans attendre l'impact.<br><br>Physique et Perçante : projectiles balistiques persistants.<br>Cinétique : physique + perçant, sans aucune part magique ; projectile balistique persistant.<br>Magique : suit la cible, mais se dissipe si le lanceur meurt.<br>Hybride : suit la cible tant que le lanceur vit ; à sa mort, la magie se dissipe et le noyau physique continue vers la dernière case verrouillée.<br>Spectrale : suit la cible tant que le lanceur vit ; à sa mort, la magie se dissipe et la part perçante continue vers la dernière case verrouillée.<br>Prismatique : guidage et persistance de toutes les contributions.<br><br>Réduction des dégâts physiques et perçants à distance : ${helperFigure('rangeAttack', result.calculateRangeRatioTotal, ' %', { precise: true })}. Le malus augmente avec la durée d’exécution effective, après Hâte et vitesse de projectile. Bull’s Eye réduit ce malus. ${buildRangeImmunityHelper(currentNature) || RANGE_EXEMPTIONS}`,
   psionic: `L'attaque est si chargée en magie qu'elle devient ${effectTitle('psionic', 'psionique')}. L'intelligence du porteur est telle qu'elle frappe directement l'esprit de la cible.<br><br>Elle exploite ${percent('psionic', result.psionicPercantBonus, [constant(psionicPiercingBasePercent, ' %'), percentPart('psionic', attackPurityBonus), percentPart('intelligence', result.psionicBonus)])} de la puissance magique de l'attaquant.<br><br>Bonus obtenu : ${figure('psionic', result.psionicPMBonus, '', { signed: true })}.<br>Puissance magique après bonus : ${calculation('magicalDamage', result.psionicTotalBonus, '', [contribution('magicalDamage', result.psionicMagicalPower), contribution('psionic', result.psionicPMBonus)])}.`,
   fracass: `L'attaque est pure force physique : ${effectTitle('fracass', 'Fracassante')}. Elle fracasse littéralement sa cible en exploitant ${percent('fracass', result.brutalityPercantBonus, [constant(brutalityPiercingBasePercent, ' %'), percentPart('fracass', attackPurityBonus), percentPart('strength', result.brutalityBonus)])} de la puissance physique de l'attaquant.<br><br>Bonus obtenu : ${figure('fracass', result.brutalityPhysicalPowerBonus, '', { signed: true })}.<br>Puissance physique après bonus : ${calculation('physicalDamage', result.brutalityTotalBonus, '', [contribution('physicalDamage', result.brutalityPhysicalPower), contribution('fracass', result.brutalityPhysicalPowerBonus)])}.`,
-  brokenSpell: entite?.currentAttack?.combatFunction === 'Support'
-    ? `Le risque de surcharge est de ${overloadChance}.<br>En cas de surcharge, le projectile est annulé. Seul le lanceur reçoit ${figure('healing', result.brokenSpellDamageTotal, ' %')} du soin prévu.${result.summonKind === 'consumable' ? ' Aucun consommable n’est lancé.' : ''}`
-    : `Risque de surcharge : ${overloadChance}.<br>En cas d'échec, le projectile est annulé et le lanceur subit ${figure('magicalDamage', result.brokenSpellDamageTotal, ' %')} des dégâts de son attaque. Le retour de dégâts n'est pas réduit par la pureté.`,
+  brokenSpell: `${rangedOverload}<br>La pureté réduit le risque de surcharge sans modifier le pourcentage renvoyé.`,
   messedSpell: `Risque de surcharge : ${overloadChance}.<br>En cas d'échec en mêlée, l'attaque inflige ${figure('magicalDamage', result.brokenSpellDamageTotal, ' %')} de ses dégâts à la cible et au lanceur. Le retour de dégâts n'est pas réduit par la pureté.`,
 	undogeable: `L'attaque ne peut pas être <div class="picto-stat dodge"></div><span class="dodge">esquivée</span> par la cible. D'aucune manière.`,
 	perforation: `<span class="piercingDamage">${getAttackNatureRules(entite?.currentAttack).armorBypassPercent} %</span> des dégâts contournent l'<div class="picto-stat armor"></div><span class="armor">armure</span>. La part restante suit le traitement normal. Perforation progresse de 10 % au niveau 1 à 100 % au niveau 10 d'une attaque pure perçante.`,
@@ -2162,6 +2164,13 @@ export function buildAttackLightDescription({ attackKey, attackClass, attackName
 
 const resurrectionCriticalRule = 'Le supplément critique augmente uniquement les PV rendus au retour à la vie, dans la limite des PV maximum de l’allié.';
 
+function cancelledSpellEffect({ summonKind, isResurrection, isJarret }) {
+  if (isResurrection) return ' L’allié reste mort. Aucun critique ne se déclenche.';
+  if (summonKind === 'entity') return ' Aucune créature n’est invoquée. Le cadavre reste disponible.';
+  if (summonKind === 'consumable') return ` Aucun ${isJarret ? 'Jarret' : 'consommable'} n’est lancé.`;
+  return '';
+}
+
 export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel, summonKind, isResurrection, effectOnly }, { normArr, balanceData }) {
   const formatPercent = value => Number(value).toFixed(1).replace(/\.0$/, '');
   const share = color => `<span class="${{ red: 'physicalDamage', blue: 'magicalDamage', yellow: 'piercingDamage' }[color]}">${formatPercent(nature.profile.total ? nature.profile[color] / nature.profile.total * 100 : 0)} %</span>`;
@@ -2284,10 +2293,13 @@ function summonCriticalDescription(nature, bonus, { support, canCrit, summonKind
       summonStatLabel(key, nature.pure ? `${name} +${percent(summonStats.percent)}` : name));
     return `<span class="summon-critical-boosts">${nature.pure ? '' : '<b>' + color + '</b>'}${labels.join('')}</span>`;
   }) : [];
+  const overload = nature.key === 'blue'
+    ? ` En cas de surcharge magique, ${support ? 'seul le lanceur reçoit le soin réduit' : 'le lanceur subit les dégâts de retour'}.${cancelledSpellEffect({ summonKind, isJarret })}`
+    : '';
   const note = !canCrit ? '' : entity
     ? `Si la durée de vie est limitée, elle augmente de ${percent(bonus)}. Une durée illimitée reste inchangée. Les attributs et les statistiques à zéro restent inchangés.`
-    : 'Le jet critique a lieu une seule fois, au lancement. Un halo orange signale le consommable critique.'
-      + (support && nature.key === 'blue' ? ` En cas de surcharge magique, seul le lanceur reçoit le soin réduit. Aucun ${isJarret ? 'Jarret' : 'consommable'} n’est lancé.` : '');
+      + overload
+    : 'Le jet critique a lieu une seule fois, au lancement. Un halo orange signale le consommable critique.' + overload;
   const header = `<strong class="${role}">${summonLabel} · ${role}</strong>`;
   const heading = `${title} · ${nature.label}`;
   const critical = canCrit
@@ -2297,7 +2309,7 @@ function summonCriticalDescription(nature, bonus, { support, canCrit, summonKind
   const helper = [header, escapeEssenceHTML(detail), critical, escapeEssenceHTML(summary), effect, list, escapeEssenceHTML(note)]
     .filter(Boolean).join('<br>');
   const linesHTML = canCrit ? [effect, ...boosts] : [];
-  return { title, summary, linesHTML, note, summonLabel, detail, helper };
+  return { title, summary, linesHTML, note, summonLabel, detail, helper, helperSuffix: '<br><br>' + helper };
 }
 
 // Presentation only: the UI supplies the same critical plan used by combat.
@@ -2313,7 +2325,8 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
   if (isResurrection) return {
     title: 'Résurrection critique',
     lines: [`+${number(plan.bonus)} % de PV rendus à la résurrection.`],
-    note: resurrectionCriticalRule,
+    note: resurrectionCriticalRule + (nature.key === 'blue'
+      ? ' En cas de surcharge magique, seul le lanceur reçoit le soin réduit.' + cancelledSpellEffect({ isResurrection }) : ''),
   };
   const life = `Vol de vie : ${number(plan.lifesteal)} % des dégâts réellement infligés aux PV`;
   const burn = `Brûlure : le supplément magique est infligé sur ${number(plan.burnSeconds)} s`;
@@ -2611,10 +2624,10 @@ export const ESSENCE_EFFECT_HELPERS = {
     "ratio": "chance pilotee par Intelligence"
   },
   "broken-spell": {
-    "name": "Petage magique",
+    "name": "Surcharge magique",
     "icon": "brokenSpell",
     "condition": "Distance pure bleue",
-    "description": "Le sort peut peter pendant son incantation et blesser le lanceur.",
+    "description": "La surcharge annule le projectile, même sur un cadavre. Le lanceur subit des dégâts en attaque ou reçoit un soin en soutien.",
     "ratio": "chance pilotee par Intelligence"
   },
   "undogeable": {

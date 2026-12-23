@@ -1486,7 +1486,7 @@ function appendAttackCriticals(frag, entite, attack, flags) {
     ['criticalDamage', 'Supplément critique :', 'calculateCritDamageBonus'],
   ]) {
     const row = createFullStatDom({ stat, label, value: '${value} %', entite, calculatorName });
-    if (presentation.helper && row.dataset) row.dataset.helperSuffix = '<br><br>' + presentation.helper;
+    if (presentation.helperSuffix && row.dataset) row.dataset.helperSuffix = presentation.helperSuffix;
     frag.appendChild(row);
   }
   frag.append(createAttackCriticalPanel(entite, attack, nature, presentation));

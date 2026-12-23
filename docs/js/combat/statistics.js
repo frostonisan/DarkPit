@@ -415,21 +415,13 @@ const LEVEL_WEIGHTS = balanceData.statGraph.levelWeights;
 
 // === Broken Spell (range magical) ===
 
-export function attemptRangeBrokenSpell(attacker, target, attack) {
+export function attemptRangeBrokenSpell(attacker, target, attack, flags = getAttackResolutionFlags(attack ?? {})) {
   // Garde-fous
   if (!attacker || !attack || !canEntityProc(attacker)) {
     return { success: false, damagePct: 0, roll: 0, chance: 0 };
   }
 
-  // Conditions d’éligibilité : range + magique exclusif
-  const isRange = attack.attackRange && attack.attackRange.includes("range");
-  const n = Array.isArray(attack.attacknature) ? attack.attacknature : [];
-  const isMagicalOnly =
-    n.includes("magicalDamage") &&
-    !n.includes("physicalDamage") &&
-    !n.includes("hybridDamage"); // si tu utilises ce tag
-
-  if (!isRange || !isMagicalOnly) {
+  if (!flags.isRange || !flags.canBrokenSpell) {
     return { success: false, damagePct: 0, roll: 0, chance: 0 };
   }
 
@@ -455,20 +447,12 @@ export function attemptRangeBrokenSpell(attacker, target, attack) {
 
   return { success, damagePct, roll, chance };
 }
-export function attemptMeleeBrokenSpell(attacker, target, attack) {
+export function attemptMeleeBrokenSpell(attacker, target, attack, flags = getAttackResolutionFlags(attack ?? {})) {
   if (!attacker || !attack || !canEntityProc(attacker)) {
     return { success: false, damagePct: 0, roll: 0, chance: 0 };
   }
 
-  // Conditions : melee + magique exclusif
-  const isMelee = attack.attackRange && attack.attackRange.includes("melee");
-  const n = Array.isArray(attack.attacknature) ? attack.attacknature : [];
-  const isMagicalOnly =
-    n.includes("magicalDamage") &&
-    !n.includes("physicalDamage") &&
-    !n.includes("hybridDamage");
-
-  if (!isMelee || !isMagicalOnly) {
+  if (!flags.isMelee || !flags.canBrokenSpell) {
     return { success: false, damagePct: 0, roll: 0, chance: 0 };
   }
 

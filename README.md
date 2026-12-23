@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.13-dev — 23 décembre 2026
+## Version actuelle : 0.105.14-dev — 23 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Surcharge des sorts sur cadavre — 0.105.14-dev — 23 décembre 2026
+
+En magie pure, Profanation et Résurrection risquent désormais une surcharge.
+Profanation inflige alors les dégâts de retour au lanceur et Résurrection
+le soigne. Le cadavre reste disponible. Aucun projectile, critique, retour
+à la vie ou invocation ne se déclenche. Les aides précisent ces conséquences.
+
+Quand Profanation réussit, le projectile termine son animation à l’emplacement
+du cadavre consommé sans signaler à tort une perte de cible.
 
 ### Surcharge du Jarret et consommation critique — 0.105.13-dev — 23 décembre 2026
 

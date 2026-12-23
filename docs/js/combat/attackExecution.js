@@ -667,9 +667,8 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
       const damageContext = attemptAttackerDamages(attacker, attack);
       attacker.currentPhase = flags.isRange ? 'attack_2' : 'attack_3';
       attacker.currentAttack.executionTime = attack.executionTime;
-      const livingTarget = !normArr(attack.deadTarget).includes('yes');
-      const broken = livingTarget && flags.canBrokenSpell
-        ? flags.isRange ? attemptRangeBrokenSpell(attacker, target, attack) : attemptMeleeBrokenSpell(attacker, target, attack)
+      const broken = flags.canBrokenSpell
+        ? flags.isRange ? attemptRangeBrokenSpell(attacker, target, attack, flags) : attemptMeleeBrokenSpell(attacker, target, attack, flags)
         : null;
       state.stage = 'transport';
       if (broken?.success) {

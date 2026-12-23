@@ -689,10 +689,11 @@ function resolveDamage(
       : resolveAttackDefinitionForEntity(attacker, currentAttack, attackDetails) || currentAttack || {};
   }
 
-  // An overload has already redirected the spell from the hex to the caster.
-  // Identify the cancelled summon by its payload, not the redirected target.
-  const cancelledConsumable = attackDetail?.isBrokenSpell && getSummonKind(attackDetail) === 'consumable';
-  if (cancelledConsumable) attackDetail = { ...attackDetail, effets: [] };
+  // The return targets the caster. A corpse or ground spell contributes only
+  // its scaled power, never its original effect, critical or life steal.
+  const cancelledIndirect = attackDetail?.isBrokenSpell
+    && (normArr(attackDetail.deadTarget).includes('yes') || getSummonKind(attackDetail) !== null);
+  if (cancelledIndirect) attackDetail = { ...attackDetail, deadTarget: [], effets: [] };
   const flags = getAttackResolutionFlags(attackDetail);
   if (getAttackNatureRules(attackDetail).isInert) attacker = createAttackStatView(attacker, attackDetail);
 
@@ -737,7 +738,7 @@ function resolveDamage(
         if (healedHP > 0) updateScoreDisplay(updateScore(attacker, healedHP));
         if (attackDetail.effets) attackDetail.effets.forEach((e) => applyEffect(target, e, attacker, attackDetail));
         applyAttackNatureEffect(target, attacker, attackDetail);
-        if (!cancelledConsumable) applyAttackLifeSteal(attacker, target, healedHP, attackDetail, plan, flags);
+        if (!cancelledIndirect) applyAttackLifeSteal(attacker, target, healedHP, attackDetail, plan, flags);
         if (criticalEffects) applyCriticalNatureEffects(target, attacker, attackDetail, criticalEffects, healedHP, hpMax);
         if (periodic && attackDetail.spectralBurn && healedHP > 0) enphasage(target, healedHP / hpMax * 100);
         outcome.healedHP = healedHP;
@@ -929,7 +930,7 @@ if (hasBloodCrazy) {
   const mysticismBonusResult = applyMysticismBonusToSources(normalSources, attacker, currentAttack);
   normalSources = mysticismBonusResult.sources;
   const rawImpact = sumSources(normalSources);
-  const canCrit = flags.canCrit && rawImpact > 0;
+  const canCrit = !cancelledIndirect && flags.canCrit && rawImpact > 0;
   const critRoll = canCrit ? currentAttack?.criticalRoll || rollAttackCritical(attacker, target, attackDetail, flags)
     : { isCritical: false, bonus: 0 };
   const criticalPlan = critRoll.isCritical
@@ -1449,7 +1450,7 @@ const applyImpactLeech = () => {
   const healed = applyAttackLifeSteal(attacker, target, damageApplied, attackDetail, criticalPlan, flags);
   if (healed > 0) finalLog.attackModifiers.bloodThirstyHeal = healed;
 };
-if (!deferCombatEffect(applyImpactLeech)) applyImpactLeech();
+if (!cancelledIndirect && !deferCombatEffect(applyImpactLeech)) applyImpactLeech();
   if (String(attacker.id) !== String(target.id)) {
     attacker.totalDamage += damageCredited;
     if (damageCredited > 0) recordEntityDamageDetails(attacker, combatDamageNature(attackDetail), {

@@ -411,9 +411,11 @@ try {
       'Nature helpers remain safe when no attack is selected');
     check(resolution.getAttackResolutionFlags(rawAttack(['blue'])).canBrokenSpell
       && resolution.getAttackResolutionFlags(rawAttack(['blue'], true)).canBrokenSpell
-      && !resolution.getAttackResolutionFlags({ ...rawAttack(['blue']), deadTarget: ['yes'] }).canBrokenSpell
-      && !resolution.getAttackResolutionFlags({ ...rawAttack(['blue'], true), deadTarget: ['yes'] }).canBrokenSpell,
-      'Surcharge applies to pure magic attacks and heals, excluding spells on corpses');
+      && resolution.getAttackResolutionFlags({ ...rawAttack(['blue']), deadTarget: ['yes'] }).canBrokenSpell
+      && resolution.getAttackResolutionFlags({ ...rawAttack(['blue'], true), deadTarget: ['yes'] }).canBrokenSpell
+      && !resolution.getAttackResolutionFlags({ ...rawAttack(['blue', 'yellow']), deadTarget: ['yes'] }).canBrokenSpell
+      && !resolution.getAttackResolutionFlags({ ...rawAttack([], true), deadTarget: ['yes'] }).canBrokenSpell,
+      'Only pure magic can overload on living targets and corpses, for both roles');
     check(yellowMixed.combinationLevel === 1 && yellowMixed.profile.yellow === 2 && yellowMixed.recoveryExtra > 0,
       'Recovery uses yellow count, while signature uses complete combinations');
     const mapping = [

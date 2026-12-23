@@ -51,8 +51,7 @@ export function getAttackResolutionFlags(attack = {}) {
   const isPureHybridal = hasHybridal && natureCount === 1;
   const isPurePiercing = hasPiercing && natureCount === 1 && hasEssence;
   const canBrokenSpell = isPureMagical
-    && (attack.combatFunction === 'Attaquant' || attack.combatFunction === 'Support')
-    && !normArr(attack.deadTarget).includes('yes');
+    && (attack.combatFunction === 'Attaquant' || attack.combatFunction === 'Support');
 
   const hasPhysicalBehavior =
     hasPhysical ||

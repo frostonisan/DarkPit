@@ -808,10 +808,7 @@ function calculateDirectAttackRate(attack, entity) {
   const critChance = flags.canCrit ? Math.min(1, Math.max(0, calculateCritTotalChance(view) / 100)) : 0;
   const critBonus = flags.canCrit ? calculateCritDamageBonus(view) : 0;
   const expectedCrit = amount => amount + critChance * (Math.round(amount * (1 + critBonus / 100)) - amount);
-  const declaredNatures = normArr(attack.attacknature);
-  const canBreak = flags.canBrokenSpell && declaredNatures.includes('magicalDamage')
-    && !declaredNatures.includes('physicalDamage') && !declaredNatures.includes('hybridDamage');
-  const brokenChance = canBreak ? Math.min(1, Math.max(0, calculateBrokenSpellChance(view) / 100)) : 0;
+  const brokenChance = flags.canBrokenSpell ? Math.min(1, Math.max(0, calculateBrokenSpellChance(view) / 100)) : 0;
   const brokenAmount = flags.isMelee && brokenChance > 0
     ? Math.round(amount * calculateBrokenSpellDamage(view) / 100) : 0;
   const ambidextryChance = flags.canAmbidextry

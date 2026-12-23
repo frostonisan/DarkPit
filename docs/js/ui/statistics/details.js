@@ -1196,25 +1196,16 @@ if (statKey === "rangeAttackPhysical") {
   result.calculateRangeRatioTotal = calculateRangeRatio(entite);
 	result.ProjectilSpeedPercent = calculateProjectilSpeedPercent(entite);
 }
-if (statKey === "rangeAttackMagical") {
-  result.baseBrokenSpellChance = baseBrokenSpellChance();
-  result.intelBrokenSpellChanceReduc = intelBrokenSpellChance(entite);
-  result.brokenSpellChanceTotal = calculateBrokenSpellChance(entite);
-	result.ProjectilSpeedPercent = calculateProjectilSpeedPercent(entite);
-  result.baseBrokenSpellDamage = baseBrokenSpellDamage();
-  result.intelBrokenSpellBaseDamageReduc = intelBrokenSpellBaseDamage(entite);
-  result.magicalBrokenSpellDamageBonus = magicalBrokenSpellDamage(entite);
-  result.brokenSpellDamageTotal = calculateBrokenSpellDamage(entite);
-
-}
 if (statKey === "rangeAttackHybridal") {
 	result.ProjectilSpeedPercent = calculateProjectilSpeedPercent(entite);
       result.calculateRangeRatioBase = balanceData.range.ratio.basePercent;
   result.calculateRangeRatioTotal = calculateRangeRatio(entite);
 	result.ProjectilSpeedPercent = calculateProjectilSpeedPercent(entite);
 }
-if (statKey === "brokenSpell") {
-  result.summonKind = getAttackResolutionFlags(entite?.currentAttack ?? {}).summonKind;
+if (statKey === "brokenSpell" || statKey === "rangeAttackMagical") {
+  const { summonKind, isResurrection } = getAttackResolutionFlags(entite?.currentAttack ?? {});
+  result.summonKind = summonKind;
+  result.isResurrection = isResurrection;
   result.baseBrokenSpellChance = baseBrokenSpellChance();
   result.intelBrokenSpellChanceReduc = intelBrokenSpellChance(entite);
   result.brokenSpellChanceTotal = calculateBrokenSpellChance(entite);
@@ -1222,7 +1213,8 @@ if (statKey === "brokenSpell") {
   result.intelBrokenSpellBaseDamageReduc = intelBrokenSpellBaseDamage(entite);
   result.magicalBrokenSpellDamageBonus = magicalBrokenSpellDamage(entite);
   result.brokenSpellDamageTotal = calculateBrokenSpellDamage(entite);
-  result.displayValue = result.brokenSpellChanceTotal;
+  if (statKey === "rangeAttackMagical") result.ProjectilSpeedPercent = calculateProjectilSpeedPercent(entite);
+  else result.displayValue = result.brokenSpellChanceTotal;
 }
 if (statKey === "messedSpell") {
   result.baseBrokenSpellChance = baseBrokenSpellChance();

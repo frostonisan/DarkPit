@@ -2768,7 +2768,9 @@ function orientProjectileHead(x, y) {
         const elapsedTime = timestamp - startTime;
         const remainingTime = executionTime - elapsedTime;
 
-        if (!cachedTargetElement?.isConnected) {
+        // Profanation removes its corpse before the asynchronous spawn finishes.
+        // Only the projectile that claimed it can finish at its last position.
+        if (!cachedTargetElement?.isConnected && !(flight?.id && targetObj.runtimeProfanation?.impactId === flight.id)) {
             console.error("Cible perdue pendant le vol du projectile !");
             removeProjectile();
             return;

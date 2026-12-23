@@ -6,6 +6,10 @@ const output = process.env.VERIFY_OUTPUT || 'outputs/summon-critical';
 const fixture = await createProjectileFixture(output);
 try {
   const { page, errors } = await fixture.open({ viewport: { width: 1440, height: 900 } });
+  const lostTargets = [];
+  page.on('console', message => {
+    if (message.type() === 'error' && message.text().includes('Cible perdue')) lostTargets.push(message.text());
+  });
   const version = JSON.parse(await readFile('package.json', 'utf8')).gameVersion;
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width, height });
@@ -102,7 +106,7 @@ try {
     const host = document.createElement('main');
     host.style.cssText = 'position:fixed;inset:0;background:#222;z-index:9000';
     document.body.append(host);
-    const hexes = Array.from({ length: 6 }, (_, i) => {
+    const hexes = Array.from({ length: 8 }, (_, i) => {
       const node = document.createElement('div');
       node.className = 'hex Neutral'; node.dataset.position = 'hex_' + (960 + i);
       node.innerHTML = '<div class="socle neutre"></div>';
@@ -357,6 +361,14 @@ try {
         .dataset.helperText.includes('PV maximum'), 'Resurrection has a capped HP rule and no summon details');
       check(rezPanel?.querySelector('.criticalHit.magicalDamage') && rezPanel.textContent.includes('+100 % de PV')
         && !rezPanel.textContent.includes('adjacents'), 'Resurrection shows only the HP critical bonus');
+      for (const [spell, sign, effect] of [[profane, 'Le lanceur subit', 'Le cadavre reste disponible'],
+        [resurrection, 'Seul le lanceur reçoit', 'L’allié reste mort']]) {
+        for (const stat of ['brokenSpell', 'rangeAttackMagical']) {
+          const help = calculateStatsDisplay(stat, { ...owner, currentAttack: spell }, 0).helpContent;
+          check(help.includes(sign) && help.includes(effect) && !help.includes('undefined'),
+            spell.displayName + ' explains the overload return and corpse in ' + stat);
+        }
+      }
 
       Math.random = original;
       const ally = await spawn(5, 'A', { HP: 100, criticalResistance: 50 });
@@ -408,9 +420,59 @@ try {
         'Infinite duration stays infinite with the same stat bonus');
       check(inertTimed.summonExpiresAt - clockNow() <= 10000 && !inertTimed.summonOrigin.critical,
         'An inert summon never extends its lifetime');
+
+      // Exercise preparation and the actual overload roll before any flight or critical decision.
+      const caster = await spawn(6, 'A', { intelligence: 1, magicalDamage: 99, criticalChance: 99,
+        criticalDamage: 50, bloodThirsty: 50, bullsEye: 99 });
+      const enemy = await spawn(7, 'B', {});
+      for (const [key, dead, support] of [['resurrection', ally, true], ['profanation', enemy, false]]) {
+        const spell = { ...catalog(key), essences: ['blue'], preparationTime: 20, executionTime: 400, recoveryTime: 20 };
+        const count = () => getEntityCombatDetails(caster).procs.brokenSpell || 0;
+        const before = count();
+        const summons = () => entites.filter(e => e.summonOrigin?.sourceCorpseId === dead.id);
+        const successes = () => (support ? caster.totalResurrects : caster.totalProfanations) || 0;
+        const previous = successes();
+        dead.isDEAD = true;
+        dead.stats.HP.current = 0;
+        caster.stats.HP.current = 100;
+        Math.random = () => .001;
+        await executeAttack(caster, dead, spell);
+        const power = calculateAttackDamagePreview(caster, spell).totalDamage;
+        const amount = Math.round(power * calculateBrokenSpellDamage(caster) / 100);
+        check(count() === before + 1 && amount > 0 && caster.stats.HP.current === 100 + (support ? amount : -amount),
+          key + ' overload returns only the reduced amount to the caster without a critical or life steal');
+        check(dead.isDEAD && dead.stats.HP.current === 0 && !dead.corpseConsumed && !dead.runtimeProfanation
+          && entites.includes(dead) && successes() === previous && summons().length === 0,
+          key + ' overload leaves the same corpse available without a resurrection or summon');
+        check(!captureCombatState().flights.active.length && !caster.projectiles.some(p => p.status === 'in-flight')
+          && !document.querySelector('#PopDow_' + caster.id + ' .criticalHit'), key + ' overload launches no projectile or critical buff');
+        Math.random = () => .9999;
+        await executeAttack(caster, dead, spell);
+        const active = captureCombatState().flights.active.find(r => r.flight.attack.functionName === key);
+        check(active && !dead.corpseConsumed && dead.isDEAD, key + ' can launch at that corpse on the next cast');
+        const projectile = caster.projectiles.find(p => p.id === active.flight.id);
+        for (let i = 0; i < 80 && projectile?.status === 'in-flight'; i++) await wait(50);
+        check(projectile?.status === 'hit' && count() === before + 1 && successes() === previous + 1,
+          key + ' finishes the projectile as a hit with exactly one successful cast');
+        check(support ? !dead.isDEAD && dead.stats.HP.current === power
+          : dead.corpseConsumed && summons().length === 1 && summons()[0].side === caster.side,
+          key + ' applies its original effect once at impact');
+      }
     } finally { Math.random = original; }
     return results;
   });
+  assert.deepEqual(lostTargets, [], 'Profanation must finish its own projectile when it removes the corpse');
   assert.deepEqual(errors, []);
+  const lost = await fixture.open();
+  const warnings = [];
+  lost.page.on('console', message => { if (message.text().includes('Cible perdue')) warnings.push(message.text()); });
+  const status = await lost.page.evaluate(async () => {
+    const id = window.launchShot({ duration: 700, nature: 'magicalDamage' });
+    document.getElementById('sbire_998002').remove();
+    return window.shots.find(shot => shot.id === id).done;
+  });
+  assert.equal(status, 'removed');
+  assert.equal(warnings.length, 1, 'Real target loss still stops the projectile and reports once');
+  assert.deepEqual(lost.errors, []);
   console.log(checks.join('\n'), '\nPASS', checks.length, 'summon critical checks');
 } finally { await fixture.close(); }

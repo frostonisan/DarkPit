@@ -508,6 +508,7 @@ export async function summonProfanation(target, effect, attacker, removeEffectCa
     Object.defineProperty(target, 'runtimeProfanation', {
         value: {
             state: 'claimed', casterId: attacker.id, casterSide: attacker.side,
+            impactId: effect?.originAttack?.launchContextId,
             position: hex.dataset.position,
         },
         writable: true, configurable: true, enumerable: false,
