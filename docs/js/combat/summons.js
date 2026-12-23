@@ -324,9 +324,9 @@ function applyGroundConsumableEffect(record, entity) {
         console.warn(`Effet de consommable non géré : ${effect}`);
         return { applied: false, reason: 'unknown-effect' };
     });
-    // Keep the spell's role even when its payload has the opposite sign.
-    // Apply once, after the direct heal so its own RM gain cannot weaken it.
-    if (record.attacker && record.attack) {
+    // Only the launch roll grants a nature effect. Keep the spell's role even
+    // for a rotten Jarret and apply once, after the heal and outside the ticks.
+    if (record.attacker && record.attack?.summonCritical?.isCritical) {
         applyAttackNatureEffect(entity, record.attacker, record.attack);
     }
     return results;

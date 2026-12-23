@@ -18,7 +18,8 @@ try {
     const { entites, enrichEntityStats, recomputeEntityStats } = await import('/js/entities/runtime.js');
     const { getStatContributions } = await import('/js/entities/statProvenance.js');
     const { getAttackNatureRules, getAttackResolutionFlags } = await import('/js/combat/attackNature.js');
-    const { calculateAttackDamagePreview } = await import('/js/combat/statCalculations.js');
+    const { calculateAttackDamagePreview, calculateBrokenSpellDamage } = await import('/js/combat/statCalculations.js');
+    const { calculateStatsDisplay } = await import('/js/ui/statistics/details.js');
     const { createAttackFlight } = await import('/js/combat/attackFlight.js');
     const { executeAttack, resolveAttackImpact } = await import('/js/combat/attackExecution.js');
     const { captureCombatState, freezeCombatClock, resumeCombatClock, restoreCombatClock, restoreCombatState,
@@ -42,6 +43,7 @@ try {
     const catalog = key => structuredClone(attackDetails.find(a => a.functionName === key));
     const jarret = catalog('lancedejarret'), profane = catalog('profanation');
     const spectral = { ...jarret, essences: ['blue', 'yellow'], preparationTime: 20, executionTime: 600, recoveryTime: 20 };
+    const magical = { ...spectral, attacknature: ['magicalDamage'], essences: ['blue'] };
     const template = { name: 'Invocation', type: 'sbire', class: 'mouche-asticoteuse', level: 1,
       attacks: ['autoAttack'], sprite: './media/entites/mouche-asticoteuse/sprite.png', baseStats: { HP: 200, physicalDamage: 100,
         magicalDamage: 100, piercingDamage: 100, strength: 10, agility: 10, intelligence: 10, armor: 40,
@@ -110,7 +112,8 @@ try {
     const spawn = (index, side, stats) => createEntityIngame({ ...template, baseStats: { HP: 200, ...stats } },
       { side, position: hexes[index].dataset.position });
     // Keep Profanation at level 1 to isolate the critical bonus from archetype gains.
-    const owner = await spawn(0, 'A', { intelligence: 1, physicalDamage: 99, bullsEye: 99, criticalChance: 99, criticalDamage: 50 });
+    const owner = await spawn(0, 'A', { intelligence: 1, physicalDamage: 99, bullsEye: 99, criticalChance: 99, criticalDamage: 50,
+      bloodThirsty: 50 });
     const target = await spawn(2, 'A', { HP: 600 });
     const corpse = await spawn(3, 'B', { criticalResistance: 99 });
     const move = index => {
@@ -146,6 +149,29 @@ try {
       return flight;
     };
     try {
+      owner.stats.HP.current = 50;
+      const power = calculateAttackDamagePreview(owner, magical).totalDamage;
+      const expectedReturn = Math.round(power * calculateBrokenSpellDamage(owner) / 100);
+      Math.random = () => .001;
+      await executeAttack(owner, hexes[1], magical);
+      const overload = captureCombatState();
+      const details = getEntityCombatDetails(owner);
+      check(details.procs.brokenSpell === 1 && expectedReturn > 0 && owner.stats.HP.current === 50 + expectedReturn,
+        'Magical Jarret overload heals the caster once, without critical or life steal');
+      check(!overload.flights.active.length && !overload.ground.records.length && !overload.ground.poisons.length
+        && !Object.keys(details.summons.consumables).length && !criticalIcon()
+        && !document.querySelector('.projectile-parent .jarret-fx, [data-ground-summon]'),
+        'Overload creates no Jarret, projectile, poison, summon record or critical buff');
+      owner.stats.HP.current = owner.stats.HP.max;
+      Math.random = () => .9999;
+      target.stats.HP.current = 100;
+      await executeAttack(owner, hexes[1], magical);
+      check(captureCombatState().flights.active.some(row => row.flight.attack.functionName === 'lancedejarret'),
+        'The same magical spell launches a Jarret on the next successful cast');
+      await wait(750);
+      move(1); await wait(40);
+      check(target.stats.HP.current === 100 + power && !effects().length, 'A successful magical Jarret still heals on pickup');
+      move(2);
       Math.random = () => .5;
       target.stats.HP.current = 100;
       await executeAttack(owner, hexes[1], spectral);
@@ -172,11 +198,43 @@ try {
       Math.random = () => 0;
       move(1); await wait(40);
       check(!miss.attack.summonCritical.isCritical && target.stats.HP.current === 352, 'A normal Jarret restores 84 HP');
+      check(effects().length === 0, 'Normal spectral Jarret gives no magical resistance even with a low roll at pickup');
+      move(2);
+      for (const role of ['Support', 'Attaquant']) {
+        for (const critical of [false, true]) {
+          const random = critical ? .5 : .9999;
+          target.stats.HP.current = 100;
+          await cast({ ...spectral, combatFunction: role, essences: ['red', 'yellow'] }, random);
+          move(1); await wait(40);
+          const stacks = effects();
+          check(critical ? stacks.length === 1 && stacks[0].signature.resistance === 'physicalResistance'
+            && stacks[0].signature.sign === (role === 'Support' ? 1 : -1) && stacks[0].amounts.join() === '5'
+            : stacks.length === 0, 'Kinetic resistance only on critical pickup, ' + role + ', critical=' + critical);
+          move(2); clearAttackNatureEffects(target);
+          target.stats.HP.current = 100;
+          await cast({ ...spectral, combatFunction: role, essences: ['red', 'blue', 'yellow'] }, random);
+          const groundPower = captureCombatState().ground.records[0].power;
+          move(1); await wait(40);
+          const extra = critical ? (role === 'Support' ? 9 : -9) : 0;
+          check(target.stats.HP.current === 100 + groundPower + extra,
+            'Prismatic pickup changes HP once only on critical, ' + role + ', critical=' + critical);
+          move(2);
+        }
+      }
+      await cast({ ...spectral, combatFunction: 'Attaquant' }, .9999);
+      move(1); await wait(40);
+      check(!effects().length, 'A normal offensive consumable applies no Dissolution');
+      target.stats.HP.current = 352;
       move(2); clearAttackNatureEffects(target);
       await cast({ ...spectral, combatFunction: 'Attaquant' }, .5);
       move(1); await wait(40);
       check(effects()[0]?.signature.sign === -1 && effects()[0].amounts.length === 1, 'Offensive spell keeps its malus even for a heal');
       move(2); clearAttackNatureEffects(target);
+      await cast({ ...spectral, summonCritical: { isCritical: false, bonus: 0 } }, .01);
+      move(1); await wait(40);
+      check(captureCombatState().ground.poisons.find(row => row.entity === target.id)?.record.power === 84
+        && !effects().length, 'Rotten noncritical Jarret poisons without granting resistance');
+      move(2);
       await cast(spectral, .01);
       Math.random = () => .5;
       move(1); await wait(40);
@@ -269,7 +327,8 @@ try {
         contextHost.remove();
         if (kind === 'consommable') {
           const signatureHelp = contextHost.querySelector('.attack-nature-signature')?.dataset.helperText;
-          check(signatureHelp?.includes(changedStat === 'HP' ? 'une seule fois' : 'une seule charge')
+          check(signatureHelp?.includes('Uniquement en cas de critique') && helper.includes('Uniquement en cas de critique')
+            && signatureHelp.includes(changedStat === 'HP' ? 'une seule fois' : 'une seule charge')
             && signatureHelp.includes('picto-stat ' + changedStat), 'Consumable signature shows one application of ' + changedStat);
           if (spell.combatFunction === 'Support') check(helper.includes('Même foireux'), 'The rotten Jarret keeps its support role');
         }
@@ -277,6 +336,10 @@ try {
       const inert = createAttackDescriptionContent({ ...profane, essences: [] }, owner, { compact: true });
       const inertHelp = inert.querySelector('[data-summon-kind="entity"]').dataset.helperText;
       check(inertHelp.includes('aucun bonus critique') && !/criticalHit|summon-critical-stat/.test(inertHelp), 'Compact inert entity helper has no critical or boost icons');
+      const magicHelp = createAttackDescriptionContent(magical, owner).querySelector('.attack-nature').dataset.helperText;
+      const overloadHelp = calculateStatsDisplay('brokenSpell', { ...owner, currentAttack: magical }, 0).helpContent;
+      check(magicHelp.includes('Aucun Jarret') && overloadHelp.includes('Seul le lanceur reçoit')
+        && overloadHelp.includes('Aucun consommable'), 'Magic Jarret and overload helpers describe the heal without a summon');
       setEntityAttackDefinitions(owner, ['venin'], attackDetails);
       const venomMenu = document.createElement('section');
       createAttackSubmenu(owner, attackDetails, { contextHost: venomMenu });

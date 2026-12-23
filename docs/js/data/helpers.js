@@ -1236,7 +1236,9 @@ recoveryTimeDetail: recoveryTimeDetailHelper,
 	rangeAttack: `Les attaques à distance commencent leur récupération dès le lancement, sans attendre l'impact.<br><br>Physique et Perçante : projectiles balistiques persistants.<br>Cinétique : physique + perçant, sans aucune part magique ; projectile balistique persistant.<br>Magique : suit la cible, mais se dissipe si le lanceur meurt.<br>Hybride : suit la cible tant que le lanceur vit ; à sa mort, la magie se dissipe et le noyau physique continue vers la dernière case verrouillée.<br>Spectrale : suit la cible tant que le lanceur vit ; à sa mort, la magie se dissipe et la part perçante continue vers la dernière case verrouillée.<br>Prismatique : guidage et persistance de toutes les contributions.<br><br>Réduction des dégâts physiques et perçants à distance : ${helperFigure('rangeAttack', result.calculateRangeRatioTotal, ' %', { precise: true })}. Le malus augmente avec la durée d’exécution effective, après Hâte et vitesse de projectile. Bull’s Eye réduit ce malus. ${buildRangeImmunityHelper(currentNature) || RANGE_EXEMPTIONS}`,
   psionic: `L'attaque est si chargée en magie qu'elle devient ${effectTitle('psionic', 'psionique')}. L'intelligence du porteur est telle qu'elle frappe directement l'esprit de la cible.<br><br>Elle exploite ${percent('psionic', result.psionicPercantBonus, [constant(psionicPiercingBasePercent, ' %'), percentPart('psionic', attackPurityBonus), percentPart('intelligence', result.psionicBonus)])} de la puissance magique de l'attaquant.<br><br>Bonus obtenu : ${figure('psionic', result.psionicPMBonus, '', { signed: true })}.<br>Puissance magique après bonus : ${calculation('magicalDamage', result.psionicTotalBonus, '', [contribution('magicalDamage', result.psionicMagicalPower), contribution('psionic', result.psionicPMBonus)])}.`,
   fracass: `L'attaque est pure force physique : ${effectTitle('fracass', 'Fracassante')}. Elle fracasse littéralement sa cible en exploitant ${percent('fracass', result.brutalityPercantBonus, [constant(brutalityPiercingBasePercent, ' %'), percentPart('fracass', attackPurityBonus), percentPart('strength', result.brutalityBonus)])} de la puissance physique de l'attaquant.<br><br>Bonus obtenu : ${figure('fracass', result.brutalityPhysicalPowerBonus, '', { signed: true })}.<br>Puissance physique après bonus : ${calculation('physicalDamage', result.brutalityTotalBonus, '', [contribution('physicalDamage', result.brutalityPhysicalPower), contribution('fracass', result.brutalityPhysicalPowerBonus)])}.`,
-  brokenSpell: `Risque de surcharge : ${overloadChance}.<br>En cas d'échec, le projectile est annulé et le lanceur subit ${figure('magicalDamage', result.brokenSpellDamageTotal, ' %')} des dégâts de son attaque. Le retour de dégâts n'est pas réduit par la pureté.`,
+  brokenSpell: entite?.currentAttack?.combatFunction === 'Support'
+    ? `Le risque de surcharge est de ${overloadChance}.<br>En cas de surcharge, le projectile est annulé. Seul le lanceur reçoit ${figure('healing', result.brokenSpellDamageTotal, ' %')} du soin prévu.${result.summonKind === 'consumable' ? ' Aucun consommable n’est lancé.' : ''}`
+    : `Risque de surcharge : ${overloadChance}.<br>En cas d'échec, le projectile est annulé et le lanceur subit ${figure('magicalDamage', result.brokenSpellDamageTotal, ' %')} des dégâts de son attaque. Le retour de dégâts n'est pas réduit par la pureté.`,
   messedSpell: `Risque de surcharge : ${overloadChance}.<br>En cas d'échec en mêlée, l'attaque inflige ${figure('magicalDamage', result.brokenSpellDamageTotal, ' %')} de ses dégâts à la cible et au lanceur. Le retour de dégâts n'est pas réduit par la pureté.`,
 	undogeable: `L'attaque ne peut pas être <div class="picto-stat dodge"></div><span class="dodge">esquivée</span> par la cible. D'aucune manière.`,
 	perforation: `<span class="piercingDamage">${getAttackNatureRules(entite?.currentAttack).armorBypassPercent} %</span> des dégâts contournent l'<div class="picto-stat armor"></div><span class="armor">armure</span>. La part restante suit le traitement normal. Perforation progresse de 10 % au niveau 1 à 100 % au niveau 10 d'une attaque pure perçante.`,
@@ -2194,7 +2196,7 @@ export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetL
     const roleName = support ? 'Support' : 'Attaquant';
     const purpose = summonKind === 'entity'
       ? 'Le rôle appartient au sort. La créature combat pour le lanceur avec ses propres attaques.'
-      : `Le rôle du sort détermine l’effet de nature à la consommation, même si le consommable ${support ? 'inflige des dégâts' : 'soigne'}.`;
+      : `Seul un consommable critique applique un effet de nature à la consommation. Le rôle du sort en détermine le sens, même si le consommable ${support ? 'inflige des dégâts' : 'soigne'}.`;
     return {
       role: `<strong class="${roleName}">${roleName}</strong><br>${purpose}`,
       target, range,
@@ -2246,14 +2248,14 @@ function summonStatLabel(key, text) {
 
 function consumableNatureHTML(signature, support) {
   if (!signature) return 'Cette nature n’ajoute aucun effet à la consommation.';
-  if (signature.key === 'resonance') return 'La Résonance augmente la puissance du consommable si les deux puissances du lanceur sont assez proches.';
+  if (signature.key === 'resonance') return 'La Résonance augmente la puissance au lancement si les deux puissances du lanceur sont assez proches. Elle ne se déclenche pas au ramassage.';
   if (signature.resistance) {
     const resistance = signature.resistance === 'physicalResistance' ? 'physique' : 'magique';
     const change = `${signature.sign > 0 ? '+' : '−'}${formatStatNumber(signature.amount)} de résistance ${resistance}`;
-    return `À la consommation, ${escapeEssenceHTML(signature.label)} applique une seule charge (${summonStatLabel(signature.resistance, change)} pendant ${formatStatNumber(signature.durationMs / 1000)} s).`;
+    return `Uniquement en cas de critique, ${escapeEssenceHTML(signature.label)} applique une seule charge à la consommation (${summonStatLabel(signature.resistance, change)} pendant ${formatStatNumber(signature.durationMs / 1000)} s).`;
   }
   const health = summonStatLabel('HP', `${formatStatNumber(signature.percent)} % des PV maximum`);
-  return `${escapeEssenceHTML(signature.label)} ${support ? 'rend' : 'retire'} une seule fois ${health} du consommateur.`;
+  return `Uniquement en cas de critique, ${escapeEssenceHTML(signature.label)} ${support ? 'rend' : 'retire'} une seule fois ${health} du consommateur.`;
 }
 
 // Shared by the attack description, nature tooltip and critical properties.
@@ -2284,7 +2286,8 @@ function summonCriticalDescription(nature, bonus, { support, canCrit, summonKind
   }) : [];
   const note = !canCrit ? '' : entity
     ? `Si la durée de vie est limitée, elle augmente de ${percent(bonus)}. Une durée illimitée reste inchangée. Les attributs et les statistiques à zéro restent inchangés.`
-    : 'Le jet critique a lieu une seule fois, au lancement. Un halo orange signale le consommable critique.';
+    : 'Le jet critique a lieu une seule fois, au lancement. Un halo orange signale le consommable critique.'
+      + (support && nature.key === 'blue' ? ` En cas de surcharge magique, seul le lanceur reçoit le soin réduit. Aucun ${isJarret ? 'Jarret' : 'consommable'} n’est lancé.` : '');
   const header = `<strong class="${role}">${summonLabel} · ${role}</strong>`;
   const heading = `${title} · ${nature.label}`;
   const critical = canCrit
@@ -2412,6 +2415,7 @@ let descriptionText;
     helper += '<br>Cet effet ne déclenche ni une nouvelle signature, ni un critique, ni un gain supplémentaire de maîtrise.';
   }
   if (summonKind === 'consumable' && !resonance) {
+    descriptionText += ' Cet effet est réservé aux consommables critiques.';
     helper = consumableNatureHTML(signature, attack.combatFunction === 'Support');
   } else if (attack.attackTarget?.includes('hexa')) helper += '<br>La propriété est transmise aux effets produits par l’invocation, pas appliquée à la case.';
 

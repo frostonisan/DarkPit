@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.12-dev — 23 décembre 2026
+## Version actuelle : 0.105.13-dev — 23 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,17 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Surcharge du Jarret et consommation critique — 0.105.13-dev — 23 décembre 2026
+
+En cas de surcharge magique du Lancé de jarret, le lanceur reçoit uniquement
+le soin réduit. Aucun Jarret ne part ni ne se pose au sol.
+
+Seuls les consommables invoqués en critique appliquent un bonus ou un malus
+de nature au ramassage. Le rôle du sort détermine le sens de cet effet unique.
+Un Jarret spectral de soutien accorde donc une seule charge de résistance
+magique en critique, même quand il est foireux. Sans critique, il conserve
+son soin ou son poison habituel.
 
 ### Venin et Résurrection critique — 0.105.12-dev — 23 décembre 2026
 

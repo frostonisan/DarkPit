@@ -1214,6 +1214,7 @@ if (statKey === "rangeAttackHybridal") {
 	result.ProjectilSpeedPercent = calculateProjectilSpeedPercent(entite);
 }
 if (statKey === "brokenSpell") {
+  result.summonKind = getAttackResolutionFlags(entite?.currentAttack ?? {}).summonKind;
   result.baseBrokenSpellChance = baseBrokenSpellChance();
   result.intelBrokenSpellChanceReduc = intelBrokenSpellChance(entite);
   result.brokenSpellChanceTotal = calculateBrokenSpellChance(entite);

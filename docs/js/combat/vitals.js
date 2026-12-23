@@ -78,7 +78,7 @@ import { getSafe } from '../entities/statAccess.js';
 import { getBattleEntityElement } from '../entities/identity.js';
 import { stabilizeDeadEntityVisual } from "../rendering/entities.js";
 import { resolveAttackDefinitionForEntity } from './attackResolution.js';
-import { getAttackResolutionFlags, getAttackNatureRules } from './attackNature.js';
+import { getAttackResolutionFlags, getAttackNatureRules, getSummonKind } from './attackNature.js';
 import { balanceData } from "../data/balanceData.js";
 
 import { battleLogs } from "./journal.js";
@@ -689,6 +689,10 @@ function resolveDamage(
       : resolveAttackDefinitionForEntity(attacker, currentAttack, attackDetails) || currentAttack || {};
   }
 
+  // An overload has already redirected the spell from the hex to the caster.
+  // Identify the cancelled summon by its payload, not the redirected target.
+  const cancelledConsumable = attackDetail?.isBrokenSpell && getSummonKind(attackDetail) === 'consumable';
+  if (cancelledConsumable) attackDetail = { ...attackDetail, effets: [] };
   const flags = getAttackResolutionFlags(attackDetail);
   if (getAttackNatureRules(attackDetail).isInert) attacker = createAttackStatView(attacker, attackDetail);
 
@@ -733,7 +737,7 @@ function resolveDamage(
         if (healedHP > 0) updateScoreDisplay(updateScore(attacker, healedHP));
         if (attackDetail.effets) attackDetail.effets.forEach((e) => applyEffect(target, e, attacker, attackDetail));
         applyAttackNatureEffect(target, attacker, attackDetail);
-        applyAttackLifeSteal(attacker, target, healedHP, attackDetail, plan, flags);
+        if (!cancelledConsumable) applyAttackLifeSteal(attacker, target, healedHP, attackDetail, plan, flags);
         if (criticalEffects) applyCriticalNatureEffects(target, attacker, attackDetail, criticalEffects, healedHP, hpMax);
         if (periodic && attackDetail.spectralBurn && healedHP > 0) enphasage(target, healedHP / hpMax * 100);
         outcome.healedHP = healedHP;
