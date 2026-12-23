@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.14-dev — 23 décembre 2026
+## Version actuelle : 0.105.14.1-dev — 23 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,12 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Attaques du profil — 0.105.14.1-dev — 23 décembre 2026
+
+Dans le profil du Codex, les emplacements d’essence restent séparés du nom
+et des détails de l’attaque jusqu’à la maîtrise 10. Quand le panneau est
+étroit, le texte passe sous l’illustration et ses emplacements.
 
 ### Surcharge des sorts sur cadavre — 0.105.14-dev — 23 décembre 2026
 

@@ -4689,15 +4689,21 @@ padding: 5%;}
 
 .section-profil .attack-readonly-entry { padding: 8px 0; border: 0; background: none; }
 
-.section-profil .attack-details-colomne { display: grid; grid-template-columns: minmax(160px, 22%) minmax(0, 1fr); align-items: center; gap: 16px; margin: 0; }
+.section-profil .attack-details-colomne { display: grid; grid-template-columns: minmax(max-content, 22%) minmax(0, 1fr); align-items: center; gap: 16px; margin: 0; }
 
 .section-profil .attack-details-colomne > .attack-image-container { width: 100%; margin: 0; }
 
 .section-profil .attack-details-colomne > .attack-more-details { width: auto; min-width: 0; margin: 0; font-size: 12px; }
 
-.section-profil .attack-readonly-entry .attack-image-frame { --attack-image-frame-size: 94px; transform: none; margin: 0; }
-.section-profil .attack-readonly-entry .attack-img-complete.with-essence-sockets { grid-template-columns: repeat(2, 22px) max-content repeat(2, 22px); grid-template-rows: repeat(3, 26px); gap: 12px; }
-.section-profil .attack-readonly-entry .attack-essence-socket { width: 22px; height: 22px; }
+/* La grille mesure les colonnes d’essences occupées, y compris l’espace autour du cadre. */
+.section-profil .attack-readonly-entry .attack-image-frame { --attack-image-frame-size: 94px; transform: none; margin: 0 8px; }
+.section-profil .attack-readonly-entry .attack-img-complete.with-essence-sockets {
+  grid-template-columns: repeat(5, max-content);
+  grid-template-rows: repeat(3, 26px);
+  gap: 12px;
+  padding-inline: 6px;
+}
+.section-profil .attack-readonly-entry .attack-essence-socket { --essence-socket-offset: 0px; width: 22px; height: 22px; }
 
 .section-profil .attack-loot-name { font-size: 14px; text-align: left; margin: 0 0 8px; }
 
@@ -4721,7 +4727,6 @@ padding: 5%;}
 .section-profil .codex-attack-detail-link { margin: 8px 0 0; font-size: 12px; }
 
 @container codex-profile (max-width: 520px) {
-  .section-profil .attack-details-colomne { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .section-profil .attack-readonly-entry .attack-more-details-reveal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -4734,7 +4739,7 @@ padding: 5%;}
   .codex-profile-main-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .codex-profile-main-grid > .codex-profile-panel--battle { grid-column: 2; grid-row: 1; }
   .codex-profile-main-grid > .codex-profile-panel--signature { grid-column: 1 / -1; grid-row: 2; }
-  .attack-details-colomne { grid-template-columns: minmax(0, 1fr); }
+  .section-profil .attack-details-colomne { grid-template-columns: minmax(0, 1fr); }
 }
 
 .attack-umbra-panel .attack-contribution-switch { flex-wrap: wrap; }
