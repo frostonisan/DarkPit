@@ -1,3 +1,5 @@
+import { createMeshRenderer, make } from './mesh.js';
+
 // Sangogne vipérine · adaptation de la Dionée V5 fournie pour le Codex.
 // Le PNG du jeu conserve les 896 × 863 pixels et les contours de la source.
 // Chaque phase retrouve la pose de repos. Le Codex choisit le geste et la date.
@@ -222,12 +224,6 @@ function path(c, p) {
   for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
   c.closePath();
 }
-const make = (w, h) => {
-  let c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return c;
-};
 function line(c, a, b, color, w) {
   c.strokeStyle = color;
   c.lineWidth = w;
@@ -1099,101 +1095,6 @@ async function textures(image, signal) {
     c.fill();
   });
   return pieces;
-}
-// Échantillonnage bilinéaire prémultiplié. Le même maillage sert au rendu hors ligne et au tampon 2D.
-function moteur(ctx, parts) {
-  let w, img, buf, sz;
-  function start() {
-    if (w !== ctx.canvas.width) {
-      w = ctx.canvas.width;
-      img = ctx.createImageData(w, w);
-      buf = img.data;
-      sz = w / 1024;
-    } else buf.fill(0);
-  }
-  function dessine(id, fn) {
-    const {
-      vs,
-      xy,
-      ind,
-      array,
-      w: tw,
-      h: th
-    } = parts[id];
-    for (let k = 0, i = 0; k < vs.length; k++, i += 5) {
-      const n = vs[k],
-        pt = fn(n.x, n.y, n);
-      xy[i] = (pt[0] + 52) * sz - .5;
-      xy[i + 1] = (pt[1] + 118) * sz - .5;
-      xy[i + 2] = n.u - .5;
-      xy[i + 3] = n.v - .5;
-      xy[i + 4] = pt[2] ?? 1;
-    }
-    for (let k = 0; k < ind.length; k += 3) {
-      const a = ind[k] * 5,
-        b = ind[k + 1] * 5,
-        c = ind[k + 2] * 5,
-        ax = xy[a],
-        ay = xy[a + 1],
-        bx = xy[b],
-        by = xy[b + 1],
-        cx = xy[c],
-        cy = xy[c + 1];
-      let det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-      if (abs(det) < .00001) continue;
-      let x0 = max(0, ceil(min(ax, bx, cx))),
-        x1 = min(w - 1, floor(max(ax, bx, cx))),
-        y0 = max(0, ceil(min(ay, by, cy))),
-        y1 = min(w - 1, floor(max(ay, by, cy)));
-      let dbx = (cy - ay) / det,
-        dby = (ax - cx) / det,
-        dcx = (ay - by) / det,
-        dcy = (bx - ax) / det;
-      const u0 = xy[a + 2],
-        ub = xy[b + 2] - u0,
-        uc = xy[c + 2] - u0,
-        v0 = xy[a + 3],
-        vb = xy[b + 3] - v0,
-        vc = xy[c + 3] - v0,
-        l0 = xy[a + 4],
-        lb = xy[b + 4] - l0,
-        lc = xy[c + 4] - l0;
-      for (let y = y0; y <= y1; y++) {
-        let B = (x0 - ax) * dbx + (y - ay) * dby,
-          C = (x0 - ax) * dcx + (y - ay) * dcy;
-        for (let x = x0; x <= x1; x++, B += dbx, C += dcx) {
-          if (B < -1e-6 || C < -1e-6 || B + C > 1.000001) continue;
-          let u = u0 + ub * B + uc * C,
-            v = v0 + vb * B + vc * C;
-          const ix = u | 0,
-            iy = v | 0;
-          if (ix < 0 || ix >= tw - 1 || iy < 0 || iy >= th - 1) continue;
-          let f = u - ix,
-            g = v - iy,
-            i = (iy * tw + ix) * 4,
-            j = i + tw * 4,
-            F = (1 - f) * (1 - g),
-            G = f * (1 - g),
-            H = (1 - f) * g,
-            I = f * g;
-          let alpha = F * array[i + 3] + G * array[i + 7] + H * array[j + 3] + I * array[j + 7];
-          if (alpha < 1) continue;
-          const pos = (y * w + x) * 4,
-            inverse = 1 - alpha / 255,
-            output = alpha + buf[pos + 3] * inverse,
-            lum = (l0 + lb * B + lc * C) * 255 / output,
-            prev = buf[pos + 3] * inverse / output;
-          buf[pos] = (F * array[i] + G * array[i + 4] + H * array[j] + I * array[j + 4]) * lum + buf[pos] * prev;
-          buf[pos + 1] = (F * array[i + 1] + G * array[i + 5] + H * array[j + 1] + I * array[j + 5]) * lum + buf[pos + 1] * prev;
-          buf[pos + 2] = (F * array[i + 2] + G * array[i + 6] + H * array[j + 2] + I * array[j + 6]) * lum + buf[pos + 2] * prev;
-          buf[pos + 3] = output;
-        }
-      }
-    }
-  }
-  dessine.start = start;
-  dessine.end = () => ctx.putImageData(img, 0, 0);
-  return dessine;
 }
 // Colonne caudale. Chaque écaille suit le repère tangent/normal de sa vertèbre.
 const centres = [[573, 436], [653, 486], [741, 541], [792, 622], [770, 686], [680, 721], [566, 730], [450, 732], [343, 756], [268, 808], [221, 841]];
@@ -2410,129 +2311,11 @@ function crachat(c, o, rig, jet) {
   }
 }
 
-// Le maillage de la V5 peut être calculé par le GPU. L’affichage, le venin et
-// les détails restent sur le canvas 2D du Codex, à sa densité effective.
-function acceleration(ctx, parts, signal) {
-  const target = make(ctx.canvas.width, ctx.canvas.height);
-  const gl = target.getContext('webgl', {
-    alpha: true,
-    antialias: false,
-    premultipliedAlpha: true,
-    depth: false,
-    stencil: false,
-    failIfMajorPerformanceCaveat: true
-  });
-  if (!gl) return null;
-  const liberer = () => gl.getExtension('WEBGL_lose_context')?.loseContext();
-  try {
-    function shader(kind, src) {
-      const sh = gl.createShader(kind);
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
-      return sh;
-    }
-    const program = gl.createProgram();
-    gl.attachShader(program, shader(gl.VERTEX_SHADER, 'attribute vec2 pos; attribute vec3 uv; varying highp vec3 tex; void main(){gl_Position=vec4((pos.x+52.)/512.-1.,1.-(pos.y+118.)/512.,0.,1.);tex=uv;}'));
-    gl.attachShader(program, shader(gl.FRAGMENT_SHADER, 'precision highp float;uniform sampler2D skin; varying highp vec3 tex;void main(){ vec4 a=texture2D(skin,tex.xy);gl_FragColor=vec4(min(a.rgb*tex.z,vec3(a.a)),a.a);}'));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
-    gl.useProgram(program);
-    const pos = gl.getAttribLocation(program, 'pos'),
-      uv = gl.getAttribLocation(program, 'uv');
-    gl.enableVertexAttribArray(pos);
-    gl.enableVertexAttribArray(uv);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.clearColor(0, 0, 0, 0);
-    const cache = {};
-    for (let [key, piece] of Object.entries(parts)) {
-      let vbo = gl.createBuffer(),
-        idx = gl.createBuffer(),
-        tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, piece.w, piece.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(piece.array.buffer, piece.array.byteOffset, piece.array.byteLength));
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, piece.ind, gl.STATIC_DRAW);
-      cache[key] = {
-        vbo,
-        idx,
-        tex
-      };
-    }
-    if (gl.getError() !== gl.NO_ERROR) throw Error('Textures de la Sangogne indisponibles');
-    function draw(id, fn) {
-      const {
-          vs,
-          xy,
-          w,
-          h,
-          ind
-        } = parts[id],
-        {
-          tex,
-          vbo,
-          idx
-        } = cache[id];
-      for (let i = 0, k = 0; i < vs.length; i++, k += 5) {
-        let n = vs[i],
-          pt = fn(n.x, n.y, n);
-        xy[k] = pt[0];
-        xy[k + 1] = pt[1];
-        xy[k + 2] = n.u / w;
-        xy[k + 3] = n.v / h;
-        xy[k + 4] = pt[2] ?? 1;
-      }
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, xy, gl.STREAM_DRAW);
-      gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 20, 0);
-      gl.vertexAttribPointer(uv, 3, gl.FLOAT, false, 20, 8);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
-      gl.drawElements(gl.TRIANGLES, ind.length, gl.UNSIGNED_SHORT, 0);
-    }
-    draw.start = () => {
-      if (target.width !== ctx.canvas.width) {
-        target.width = target.height = ctx.canvas.width;
-        gl.viewport(0, 0, target.width, target.height);
-      }
-      gl.clear(gl.COLOR_BUFFER_BIT);
-    };
-    draw.end = () => ctx.drawImage(target, 0, 0);
-    draw.lost = () => gl.isContextLost();
-    signal?.addEventListener('abort', liberer, {
-      once: true
-    });
-    return draw;
-  } catch (error) {
-    liberer();
-    console.warn('Sangogne vipérine, repli sur le dessin 2D', error);
-    return null;
-  }
-}
 export async function createRenderer([image], signal) {
   const parts = await textures(image, signal);
   const jet = {};
-  let draw;
-  return (ctx, frame, special, variant) => {
-    if (!draw) draw = acceleration(ctx, parts, signal) || moteur(ctx, parts);
-    if (draw.lost?.()) draw = moteur(ctx, parts);
-    const phase = special ? gestes[variant] : 'idle';
-    const o = pose(frame / 30, phase);
-    // Le maillage couvre tout le carré de 1024 unités, y compris la queue
-    // au premier plan. La vue a déjà dimensionné et effacé sa surface.
-    ctx.save();
-    ctx.resetTransform();
-    const rig = animer(draw, o);
-    const k = ctx.canvas.width / 1024;
-    ctx.scale(k, k);
-    ctx.translate(52, 118);
-    ctx.lineCap = 'round';
-    effets(ctx, rig, o, jet);
-    ctx.restore();
-  };
+  const render = createMeshRenderer(parts, signal, { size: 1024, offsetX: 52, offsetY: 118 },
+    animer, (ctx, rig, o) => effets(ctx, rig, o, jet));
+  return (ctx, frame, special, variant) =>
+    render(ctx, pose(frame / 30, special ? gestes[variant] : 'idle'));
 }

@@ -28,6 +28,7 @@ try {
   const checks = [];
   const check = (condition, label) => { assert.ok(condition, label); checks.push(label); };
   page.on('pageerror', error => errors.push(error.message));
+  await page.clock.install();
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const counts = await page.evaluate(async () => {
     const U = await import("/js/ui/application.js"), _U = await import("/js/ui/inventory.js");
@@ -48,6 +49,18 @@ try {
       entities: [...new Set(entitesNestUp.map(entity => JSON.stringify([entity.type, entity.name])))].sort() };
   });
   const shop = page.locator('.shop-interface');
+  const merchant = shop.locator('canvas.seller-animation');
+  await merchant.waitFor({ state: 'visible' });
+  check(await merchant.getAttribute('data-motion') !== 'lancer', 'Opening the shop does not trigger a sale');
+  await shop.locator('.shop-right').evaluate(node => {
+    node.dataset.sales = '0';
+    node.addEventListener('shopPurchase', () => { node.dataset.sales = String(Number(node.dataset.sales) + 1); });
+  });
+  const sales = () => shop.locator('.shop-right').getAttribute('data-sales');
+  const checkToss = async (count, label) => {
+    await shop.locator('.seller-animation[data-motion="lancer"]').waitFor();
+    check(await sales() === String(count), label);
+  };
   const search = shop.getByRole('searchbox');
   const tiles = shop.locator('.shop-item-mosaic > .item-wrapper');
   const visible = shop.locator('.shop-item-mosaic > .item-wrapper:not([hidden])');
@@ -99,9 +112,15 @@ try {
   await category('stuff');
   await search.fill('déplacements max +2 et déplacements +1');
   check(await visible.count() === 1, 'Mixed movement item is searchable by its name');
+  check(await sales() === '0', 'Searching and selecting do not count as purchases');
   const purchasedId = await visible.first().getAttribute('data-item-id');
   await visible.first().click();
   await shop.locator('.seller-button').dispatchEvent('click');
+  await checkToss(1, 'Buying an item starts the coin toss');
+  await page.clock.fastForward(1250);
+  await shop.screenshot({ path: resolve(output, 'merchant-toss.png') });
+  await page.clock.fastForward(4700);
+  check(await merchant.getAttribute('data-motion') === 'idle', 'The merchant returns to idle after the toss');
   check(await visible.count() === 0 && await shop.locator('.shop-empty').isVisible(), 'Buying the last match updates the empty state');
   check(!(await ids()).includes(purchasedId), 'Purchased offer stays removed');
   check(await search.inputValue() === 'déplacements max +2 et déplacements +1', 'Purchase preserves search text');
@@ -120,6 +139,7 @@ try {
   });
   await visible.first().click();
   await shop.locator('.seller-button').dispatchEvent('click');
+  await checkToss(2, 'Recruitment also starts a coin toss');
   const recruitedVariant = await page.evaluate(() => JSON.parse(localStorage.getItem('selectedArmyA')).at(-1));
   check(recruitedVariant.name === selectedVariant.name && JSON.stringify(recruitedVariant.attacks.map(attack => typeof attack === 'string' ? attack : attack.functionName))
     === JSON.stringify(selectedVariant.attacks.map(attack => typeof attack === 'string' ? attack : attack.functionName)), 'Purchase button recruits the chosen variant rather than another template with the same ID');
@@ -132,9 +152,11 @@ try {
     return BuyItems(item, id) === false && localStorage.getItem('selectedArmyA') === before;
   }), 'The same entity offer cannot be purchased twice');
 
+  check(await sales() === '2', 'A refused purchase never triggers another toss');
   await search.fill('Torche Noire');
   check(await visible.count() === 1, 'Lord is available through the entity filter and search');
   await visible.first().dblclick();
+  await checkToss(3, 'A second purchase by double-click gets its own reaction');
   const recruitedLord = await page.evaluate(() => JSON.parse(localStorage.getItem('selectedArmyA')).at(-1));
   check(recruitedLord.name === 'Torche Noire' && recruitedLord.type === 'lord' && recruitedLord.side === 'A', 'Admin double-click recruits a Lord without converting its type');
   check(await visible.count() === 0, 'Lord also has only one purchasable copy');
@@ -146,6 +168,15 @@ try {
       && JSON.stringify(entitesNestUp) === window.__shopCatalogueBefore;
   }), 'Admin Lord exception stays limited to shop acquisition and never mutates the catalogue');
   await search.fill('');
+  await category('consumable');
+  const dragged = await visible.first().getAttribute('data-item-id');
+  await shop.locator('.seller-button').evaluate((button, id) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('application/x-game-shop-item', id);
+    button.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+  }, dragged);
+  await checkToss(4, 'A drop on the seller also triggers a single reaction');
+  check(!(await ids()).includes(dragged), 'The dropped offer has really been purchased');
   await category('all');
   await page.evaluate(async () => (await import("/js/storage/gameStorage.js")).setAdminMode(false));
   const normal = await ids();
@@ -170,6 +201,7 @@ try {
   check(await visible.locator('[data-shop-price]').evaluateAll(nodes => nodes.every(node => !node.hidden)), 'Normal offers keep their prices');
   await category('consumable');
   await search.fill('souffle de marche');
+  check(await sales() === '4', 'Normal shop restrictions prevent the toss for a forbidden recruitment');
   await page.evaluate(async () => (await import("/js/storage/gameStorage.js")).setAdminMode(true));
   check(await search.inputValue() === 'souffle de marche' && await visible.count() === 4, 'Admin refresh preserves active filters');
 
@@ -191,15 +223,30 @@ try {
       && rect.right <= Math.min(layout.parent.right, layout.closeX) + 1 && rect.y >= layout.parent.y - 1
       && rect.bottom <= layout.parent.bottom + 1), `Controls fit the header without covering close at ${viewport.width}px`);
     check(layout.bodyTop >= layout.parent.bottom - 1, `Header does not overlap offers at ${viewport.width}px`);
+    check(await shop.evaluate(node => {
+      const area = node.getBoundingClientRect();
+      const buy = node.querySelector('.seller-button').getBoundingClientRect();
+      const portrait = node.querySelector('.seller-animation').getBoundingClientRect();
+      return buy.bottom < area.bottom && portrait.bottom < buy.top + 6;
+    }), `The merchant leaves the purchase button visible at ${viewport.width}px`);
     await page.screenshot({ path: resolve(output, `shop-${viewport.width}.png`) });
   }
   await page.setViewportSize({ width: 1400, height: 950 });
+  const previous = await merchant.elementHandle();
   await shop.locator('.close-button').click();
+  check(await previous.evaluate(node => !node.parentNode), 'Closing the shop detaches the canvas');
   await page.evaluate(async () => (await import("/js/ui/inventory.js")).openShopInterface());
   check(await page.locator('.shop-filters').count() === 1, 'Reopening does not duplicate controls');
   check(await page.locator('.shop-search').inputValue() === '', 'New shop session starts with clear search');
   check(await page.locator('[name="shop-category"][value="all"]').isChecked(), 'New shop session starts on All');
   check(await entityOffers.count() === counts.entities.length, 'Reopening admin shop restores one offer per distinct entity');
+  await merchant.waitFor({ state: 'visible' });
+  check(await merchant.count() === 1 && await merchant.getAttribute('data-motion') !== 'lancer',
+    'Reopening starts with one merchant and no replayed purchase');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await merchant.waitFor({ state: 'detached' });
+  check(await shop.locator('.seller').evaluate(node => getComputedStyle(node).opacity === '1'
+    && getComputedStyle(node).animationName === 'none'), 'Reduced motion restores the static merchant');
   assert.deepEqual(errors, []);
   await writeFile(resolve(output, 'report.json'), JSON.stringify({ count: checks.length, entities: counts.entities.length, checks }, null, 2));
   console.log(JSON.stringify({ count: checks.length, entities: counts.entities.length, checks }, null, 2));

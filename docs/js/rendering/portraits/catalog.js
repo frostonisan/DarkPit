@@ -100,3 +100,11 @@ export const portraits = new Map([
     left: 184, right: 132, above: 128, below: 12, center: 12, bodyWidth: 226,
   }],
 ]);
+
+// Le marchand est visible uniquement en boutique. Le jonglage est réservé
+// aux achats, les autres gestes reviennent entre les cycles d’attente.
+export const merchantPortrait = {
+  renderer: () => import('./merchant.js'), sources: [entityVisuals('seller-coquin').sprite],
+  fps: 30, idle: 96, special: [114, 72, 156, 96], purchase: 138,
+  left: 320, right: 320, above: 559, below: 81, center: 0,
+};

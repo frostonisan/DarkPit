@@ -1,7 +1,7 @@
 import { loadResource } from '../data/loaderList.js';
 import { effectViewport } from '../ui/viewport.js';
 import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
-import { portraits } from './portraits/catalog.js';
+import { merchantPortrait, portraits } from './portraits/catalog.js';
 
 const preference = 'codexAnimatedPortraits';
 let enabled = true;
@@ -21,7 +21,7 @@ function rest(view, first = false) {
   const { idle, special } = view.spec;
   const cycleMs = idle * view.frameMs;
   // Finish on the artist's loop boundary, including the longer 30 fps clips.
-  const cycles = first ? randomInt(4000, 8000) / cycleMs
+  const cycles = view.spec.purchase ? randomInt(1, 2) : first ? randomInt(4000, 8000) / cycleMs
     : randomInt(Math.ceil(10000 / cycleMs), Math.floor(22000 / cycleMs));
   view.elapsed = -cycles * cycleMs;
   view.variant = Array.isArray(special) ? randomInt(0, special.length - 1) : 0;
@@ -70,7 +70,7 @@ function paint(view, index) {
   draw(ctx, frame, special, view.variant);
   view.frame = frame;
   if (view.index === null || special !== (view.index >= 0)) {
-    canvas.dataset.motion = special ? 'special' : 'idle';
+    canvas.dataset.motion = view.variant === 'lancer' ? 'lancer' : special ? 'special' : 'idle';
   }
   view.index = index;
   if (!canvas.parentNode) {
@@ -175,7 +175,7 @@ async function start(view) {
       : (ctx, frame, special) => renderer.draw(ctx, images[0], frame, special);
     if (request.signal.aborted || !sprite.isConnected) return;
     const canvas = view.canvas = document.createElement('canvas');
-    canvas.className = 'codex-portrait-animation';
+    canvas.className = view.button ? 'codex-portrait-animation' : 'seller-animation';
     canvas.setAttribute('aria-hidden', 'true');
     view.ctx = canvas.getContext('2d');
     if (!view.ctx) throw Error('Canvas 2D indisponible');
@@ -183,7 +183,8 @@ async function start(view) {
     view.ready = images.length === (spec.sources?.length ?? spec.pages ?? 1);
     view.frameAt = renderer.frameAt;
     view.draw = draw;
-    rest(view, true);
+    // Un achat peut déjà avoir eu lieu pendant le décodage du sprite.
+    if (view.variant !== 'lancer') rest(view, true);
     fit(view);
     update(view);
   } catch (error) {
@@ -192,10 +193,13 @@ async function start(view) {
 }
 
 function update(view) {
-  if (!enabled || reducedMotion.matches || !view.visible || view.hidden || document.hidden) {
+  // La préférence de la caméra ne concerne que les fiches du Codex.
+  const disabled = (view.button && !enabled) || reducedMotion.matches;
+  if (disabled || !view.visible || view.hidden || document.hidden) {
     view.playing = false;
     view.lastTime = null;
-    if (view.request && (!enabled || reducedMotion.matches || !view.canvas)) stop(view);
+    if (disabled) view.variant = null;
+    if (view.request && (disabled || !view.canvas)) stop(view);
     return;
   }
   if (!view.request && !view.failed) void start(view);
@@ -216,7 +220,7 @@ function syncButton(button) {
 function refresh() {
   let playing = false;
   for (const view of views.values()) {
-    syncButton(view.button);
+    if (view.button) syncButton(view.button);
     update(view);
     playing ||= view.playing;
   }
@@ -241,7 +245,7 @@ function cameraButton() {
   button.addEventListener('click', event => {
     event.stopPropagation();
     enabled = !enabled;
-    for (const view of views.values()) view.failed = false;
+    for (const view of views.values()) if (view.button) view.failed = false;
     refresh();
     saveToLocalStorage(preference, enabled);
   });
@@ -284,7 +288,8 @@ function watch() {
 function detach(view) {
   stop(view);
   view.removals.disconnect();
-  view.button.remove();
+  view.button?.remove();
+  view.cleanup?.();
   intersection.unobserve(view.sprite);
   resize.unobserve(view.sprite);
   if (view.figure) resize.unobserve(view.figure);
@@ -313,26 +318,50 @@ export function animateCodexPortrait(sprite, entityClass, footY) {
     card.append(button);
     const view = { sprite, spec, key: entityClass, card, button, footY, lastTime: null,
       frameMs: 1000 / (spec.fps ?? 25) };
-    views.set(sprite, view);
-    view.removals = new MutationObserver(records => {
-      if (!sprite.isConnected) return detach(view);
-      if (view.visible && records.some(record => record.type === 'attributes')) {
-        const hidden = getComputedStyle(sprite).visibility !== 'visible';
-        if (hidden !== view.hidden) {
-          view.hidden = hidden;
-          update(view);
-        }
-      }
-    });
-    for (let parent = sprite; parent; parent = parent.parentElement) {
-      view.removals.observe(parent, { childList: true, attributeFilter: ['class', 'style', 'hidden'] });
-    }
-    resize.observe(card);
-    resize.observe(sprite);
-    if (spec.bodyWidth) {
-      view.figure = sprite.parentElement;
-      resize.observe(view.figure);
-    }
-    intersection.observe(sprite);
+    observePortrait(view);
   });
+}
+
+// Un ordonnanceur et les mêmes observateurs pour les portraits visibles.
+function observePortrait(view) {
+  const { sprite, spec, card } = view;
+  views.set(sprite, view);
+  view.removals = new MutationObserver(records => {
+    if (!sprite.isConnected) return detach(view);
+    if (view.visible && records.some(record => record.type === 'attributes')) {
+      const hidden = getComputedStyle(sprite).visibility !== 'visible';
+      if (hidden !== view.hidden) {
+        view.hidden = hidden;
+        update(view);
+      }
+    }
+  });
+  for (let parent = sprite; parent; parent = parent.parentElement) {
+    view.removals.observe(parent, { childList: true, attributeFilter: ['class', 'style', 'hidden'] });
+  }
+  resize.observe(card);
+  resize.observe(sprite);
+  if (spec.bodyWidth) {
+    view.figure = sprite.parentElement;
+    resize.observe(view.figure);
+  }
+  intersection.observe(sprite);
+}
+
+export function animateShopMerchant(sprite, shopRight) {
+  if (!sprite.isConnected || views.has(sprite) || !globalThis.IntersectionObserver || !globalThis.ResizeObserver) return;
+  if (!views.size) watch();
+  const view = { sprite, spec: merchantPortrait, key: 'seller-coquin', card: sprite,
+    footY: .89, frameMs: 1000 / merchantPortrait.fps, lastTime: null };
+  function purchase() {
+    if (reducedMotion.matches || !sprite.isConnected || view.failed) return;
+    // Un nouvel achat relance le geste immédiatement, même pendant un autre tour.
+    view.variant = 'lancer';
+    view.duration = view.spec.purchase * view.frameMs;
+    view.elapsed = 0;
+    view.index = view.lastTime = null;
+  }
+  shopRight.addEventListener('shopPurchase', purchase);
+  view.cleanup = () => shopRight.removeEventListener('shopPurchase', purchase);
+  observePortrait(view);
 }

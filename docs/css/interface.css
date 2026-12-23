@@ -7067,19 +7067,44 @@ width: 200px;
     overflow-y: auto;
   border: 1px solid #6f6f6f;background-color: #1d0e0061;position: relative;}
 
-.shop-right{width: 30%;}
+.shop-right {
+  width: 30%;
+  height: 92%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
 
-.sellerimg-container{width: 100%;
-  height: 46%;}
-
-.seller{width: 426px;
-  left: -30px;
+/* Le carré transparent inclut la trajectoire de la pièce et le paquetage. */
+.sellerimg-container {
   position: relative;
-  top: -42px;}
+  width: 116%;
+  aspect-ratio: 1;
+  max-height: 80%;
+  pointer-events: none;
+}
 
-.buttons-seller{display: flex;
-  height:222px;z-index: 1;
-  position: relative;}
+.sellerimg-container > .seller {
+  position: absolute;
+  width: 86%;
+  height: 80%;
+  object-fit: contain;
+  object-position: center bottom;
+  left: 8%;
+  bottom: 6%;
+}
+
+.sellerimg-container.codex-portrait-playing > .seller {
+  opacity: 0;
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sellerimg-container > .seller.iddle { animation: none; }
+}
+.seller-animation { position: absolute; }
+.buttons-seller { display: flex; position: relative; min-height: 54px; }
 
 .inventory-content {
 display: grid;

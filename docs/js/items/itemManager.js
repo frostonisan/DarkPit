@@ -1857,6 +1857,8 @@ export function BuyItems(item, sourceId = null) {
         removeItem(sourceId, { from: 'shop' });
     }
     saveCurrentGameData();
+    // Même confirmation pour le bouton, le double-clic et le dépôt.
+    if (activeShop?.shopRight?.isConnected) activeShop.shopRight.dispatchEvent(new Event('shopPurchase'));
     return true;
 }
 export function createEntityDescription(entity, hoveredElement, options = {}) {

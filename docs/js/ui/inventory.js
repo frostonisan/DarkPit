@@ -1,5 +1,7 @@
 // Player inventory, search, sorting, shop and battle satchel.
 import { createPlayerMenuButton } from './playerMenu.js';
+import { animateShopMerchant } from '../rendering/codexPortrait.js';
+import { merchantPortrait } from '../rendering/portraits/catalog.js';
 import { revealHexRole } from '../rendering/hexRoles.js';
 import { buildEssenceInventoryHelperHTML, createItemCategoryIcon } from '../data/helpers.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
@@ -1477,33 +1479,21 @@ function openShopInterface() {
     const shopRight = document.createElement('div');
     shopRight.classList.add('shop-right');
 
-// Conteneur image
-const imgContainer = document.createElement('div');
-imgContainer.classList.add('sellerimg-container');
+    const imgContainer = document.createElement('div');
+    imgContainer.className = 'sellerimg-container';
+    const sellerImg = document.createElement('img');
+    sellerImg.src = cachedResourceUrl(merchantPortrait.sources[0]);
+    sellerImg.alt = 'Marchand';
+    sellerImg.className = 'iddle seller';
+    imgContainer.appendChild(sellerImg);
 
-const sellerImg = document.createElement('img');
-sellerImg.src = cachedResourceUrl('./media/entites/seller-coquin/sprite.png');
-sellerImg.alt = 'seller';
-sellerImg.classList.add('iddle', 'seller');
-
-imgContainer.appendChild(sellerImg);
-shopRight.appendChild(imgContainer);
-
-// Conteneur boutons
-const buttonsContainer = document.createElement('div');
-buttonsContainer.classList.add('buttons-seller');
-
-const buyButton = document.createElement('div');
-buyButton.classList.add('seller-button');
-buyButton.textContent = 'acheter';
-
-// const sellButton = document.createElement('div');
-// sellButton.classList.add('seller-button');
-// sellButton.textContent = 'vendre';
-
-buttonsContainer.appendChild(buyButton);
-// buttonsContainer.appendChild(sellButton);
-shopRight.appendChild(buttonsContainer);
+    const buttonsContainer = document.createElement('div');
+    buttonsContainer.className = 'buttons-seller';
+    const buyButton = document.createElement('div');
+    buyButton.className = 'seller-button';
+    buyButton.textContent = 'acheter';
+    buttonsContainer.appendChild(buyButton);
+    shopRight.append(imgContainer, buttonsContainer);
 
     shopBody.appendChild(shopLeft);
     shopBody.appendChild(shopRight);
@@ -1514,6 +1504,7 @@ shopRight.appendChild(buttonsContainer);
 	reorderMenuMapChildren();
 	MenuContainerDisplayRules();
     // Remplir la mosaïque avec une fonction tierce
+    animateShopMerchant(imgContainer, shopRight);
     displayShopItems(mosaic, shopRight);
 	glitterStuff('.shop-interface .item-wrapper.stuff', 3);
 }
