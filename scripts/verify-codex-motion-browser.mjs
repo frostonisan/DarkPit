@@ -30,6 +30,7 @@ async function setup(page, all = false) {
   await page.locator('.entity-loot').first().waitFor();
   const keys = await page.evaluate(async all => {
     const { entitesNest } = await import('/js/data/entityNest.js');
+    const { entityVisuals } = await import('/js/data/entityVisuals.js');
     const { enrichEntityStats } = await import('/js/entities/model.js');
     const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
     const { saveArmyComposition } = await import('/js/storage/gameSession.js');
@@ -43,10 +44,17 @@ async function setup(page, all = false) {
     army.push(enrichEntityStats({ ...summon, id: 508, side: 'A', statut: ['alive'],
       stats: {}, stuff: {}, resourceStocks: {} }));
     const keys = [];
+    // The portrait exists before a recruitable Sangogne is in the roster.
+    const sangogne = entitesNest.find(unit => unit.class === 'sangogne-viperine') ?? {
+      ...entitesNest.find(unit => unit.serial === 1), ...entityVisuals('sangogne-viperine'), name: 'Sangogne vipérine',
+    };
+    if (!all) army.push(enrichEntityStats({ ...structuredClone(sangogne), id: 509, side: 'A', level: 1,
+      statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {} }));
     if (all) {
       const { portraits } = await import('/js/rendering/portraits/catalog.js');
       for (const key of portraits.keys()) {
-        const model = key === summon.class ? summon : entitesNest.find(unit => unit.class === key && !unit.adminOnly);
+        const model = [summon, sangogne].find(unit => unit.class === key)
+          ?? entitesNest.find(unit => unit.class === key && !unit.adminOnly);
         const base = './media/entites/' + key + '/';
         const template = model || { ...entitesNest.find(unit => unit.serial === 1), class: key,
           name: key, sprite: base + 'sprite.png', portrait: base + 'portrait.jpg' };
@@ -223,22 +231,24 @@ async function check(mobile) {
   assert.ok(await page.locator('img.codex-scan-image').evaluate(node =>
     getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'));
 
-  await open(page, 508);
-  const beforeSummon = requests.length;
-  await page.locator(camera).click();
-  const summon = await verifyCard(page, 508);
-  const breath = await snapshot(summon);
-  await page.clock.fastForward(480);
-  assert.notEqual(await snapshot(summon), breath, 'The profaned summon breathes');
-  for (let i = 0; i < 10 && await summon.getAttribute('data-motion') === 'idle'; i++) {
-    await page.clock.fastForward(850);
+  for (const [id, key] of [[508, 'aberration-profanee'], [509, 'sangogne-viperine']]) {
+    const before = requests.length;
+    await open(page, id);
+    await page.locator(camera).click();
+    const portrait = await verifyCard(page, id);
+    const breath = await snapshot(portrait);
+    await page.clock.fastForward(480);
+    assert.notEqual(await snapshot(portrait), breath, key + ' breathes');
+    for (let i = 0; i < 10 && await portrait.getAttribute('data-motion') === 'idle'; i++) {
+      await page.clock.fastForward(850);
+    }
+    assert.equal(await portrait.getAttribute('data-motion'), 'special', key);
+    assert.equal(requests.length, before, key + ' reuses existing sprites without extra sheets');
+    await page.locator(camera).click();
+    await portrait.waitFor({ state: 'detached' });
+    assert.ok(await page.locator('img.codex-scan-image.' + key).evaluate(node =>
+      getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'));
   }
-  assert.equal(await summon.getAttribute('data-motion'), 'special');
-  assert.equal(requests.length, beforeSummon, 'The summon uses the two existing sprites without extra sheets');
-  await page.locator(camera).click();
-  await summon.waitFor({ state: 'detached' });
-  assert.ok(await page.locator('img.codex-scan-image.aberration-profanee').evaluate(node =>
-    getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'));
   await page.close();
 }
 

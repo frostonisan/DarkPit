@@ -21,8 +21,13 @@ for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asti
 }
 const summon = getProfanationTemplate(1);
 assert.deepEqual(portraits.get(summon.class)?.sources, [summon.sprite, DEFAULT_DEAD_SPRITE]);
+const sangogne = portraits.get('sangogne-viperine');
+assert.deepEqual(sangogne.sources, ['./media/entites/sangogne-viperine/sprite.png']);
+assert.equal(sangogne.fps, 30);
+assert.deepEqual([sangogne.left + sangogne.right, sangogne.above + sangogne.below], [1024, 1024]);
+assert.deepEqual([sangogne.idle, ...sangogne.special], [120, 150, 162, 72, 96]);
 const classes = new Set([...portraits.keys(), ...entitesNest.map(entity => entity.class),
-  'baliseur-soin', 'sangogne-viperine', 'seller-coquin']);
+  'baliseur-soin', 'seller-coquin']);
 const folders = await readdir(new URL('../docs/media/entites/', import.meta.url));
 for (const key of classes) {
   assert.ok(folders.includes(key), `Missing entity folder: ${key}`);

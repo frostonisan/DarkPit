@@ -169,6 +169,11 @@ async function start(view) {
       loadPages(view), spec.renderer(),
     ]);
     if (request.signal.aborted || !sprite.isConnected) return;
+    // A mesh can yield while preparing its pieces. Keep the classic sprite
+    // until the renderer is ready, and discard work for a closed card.
+    const draw = renderer.createRenderer ? await renderer.createRenderer(images, request.signal)
+      : (ctx, frame, special) => renderer.draw(ctx, images[0], frame, special);
+    if (request.signal.aborted || !sprite.isConnected) return;
     const canvas = view.canvas = document.createElement('canvas');
     canvas.className = 'codex-portrait-animation';
     canvas.setAttribute('aria-hidden', 'true');
@@ -177,8 +182,7 @@ async function start(view) {
     view.images = images;
     view.ready = images.length === (spec.sources?.length ?? spec.pages ?? 1);
     view.frameAt = renderer.frameAt;
-    view.draw = renderer.createRenderer ? renderer.createRenderer(images)
-      : (ctx, frame, special) => renderer.draw(ctx, images[0], frame, special);
+    view.draw = draw;
     rest(view, true);
     fit(view);
     update(view);

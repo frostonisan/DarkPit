@@ -1,4 +1,4 @@
-import { aberrationSprite, DEFAULT_DEAD_SPRITE } from '../../data/entityVisuals.js';
+import { aberrationSprite, DEFAULT_DEAD_SPRITE, entityVisuals } from '../../data/entityVisuals.js';
 
 // Poses par cycle aux cadences des planches originales. Les gestes distincts
 // sont tirés au sort. Les marges couvrent aussi les projections et particules.
@@ -80,6 +80,12 @@ export const portraits = new Map([
   ['profanateur-engoulmort', {
     renderer: () => import('./profanateur.js'), idle: 50, special: 250,
     left: 588, right: 620, above: 800, below: 52, center: 20,
+  }],
+  ['sangogne-viperine', {
+    renderer: () => import('./sangogne.js'), idle: 120, special: [150, 162, 72, 96], fps: 30,
+    sources: [entityVisuals('sangogne-viperine').sprite],
+    // Centrer la flaque et laisser la queue déborder devant les griffes.
+    left: 500, right: 524, above: 900, below: 124, center: 20,
   }],
   ['torche-noire', {
     renderer: () => import('./torcheNoire.js'), idle: 120, special: 120,
