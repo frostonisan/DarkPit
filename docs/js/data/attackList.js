@@ -4,6 +4,7 @@ import { JARRET_GROUND_SECONDS, JARRET_POISON_SECONDS, JARRET_ROTTEN_CHANCE } fr
 export const ATTACK_ESSENCE_COLORS = Object.freeze({ RED: "red", BLUE: "blue", YELLOW: "yellow" });
 export const ATTACK_ESSENCE_MAX_SLOTS = 10;
 export const PROFANATION_INTELLIGENCE_RATIO = 0.3;
+const MORSURE_HEAL_MAGICAL_RATIO = 0.1;
 export const ATTACK_ESSENCE_SLOT_SOURCES = Object.freeze({
   INITIAL_FAMILY: "initial-attack-family",
   MASTERY: "attack-mastery",
@@ -350,7 +351,7 @@ export const attackDetails = [
     displayName: 'Morsure goulue',
     attackTarget: ['enemy'],
 	attackRange: ['melee'],
-    attackDescription: 'Mord goulûment l\'adversaire, lui infligeant {$totalDamage}, et soignant l\'attaquant pour un pourcentage des dégats infligés.',
+    attackDescription: `Mord la cible et lui inflige {$totalDamage}. Le lanceur récupère 20 % des PV réellement retirés à la cible, plus ${MORSURE_HEAL_MAGICAL_RATIO * 100} % de sa propre puissance magique.`,
     functionName: 'morsure-goulue',
     tacticalConsequence: [],
     preparationTime: 3000,
@@ -358,12 +359,13 @@ export const attackDetails = [
     recoveryTime: 1000,
     cooldown: 500,
     effets: ['none'],
-    selfEffects: ['lifesteal'], 
+    selfEffects: ['lifesteal'],
+    selfEffectOverrides: { lifesteal: { effectMagicalRatio: MORSURE_HEAL_MAGICAL_RATIO } },
     attackAsset: './media/assets/spells/morsure-goulue',
 	castingAsset: './media/assets/effects/castingfx-base.gif',
 	attacknature: ['hybridalDamage'],
 	baseDamage: 0,
-	ratio: { physicalDamage: 0.2, magicalDamage: 0.3 },
+	ratio: { physicalDamage: 0.3 },
 	
 	 },{
 	attackId: 'a12',

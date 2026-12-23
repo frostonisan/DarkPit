@@ -142,7 +142,7 @@ const { defaultEffect, previewAttackEffects } = await import('../docs/js/combat/
 
 const expected = [
   [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,0,0], [0,1,0], [0,1,0], [0,.5,0],
-  [.75,0,0], [0,1,0], [0,0,1.5], [.2,.3,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
+  [.75,0,0], [0,1,0], [0,0,1.5], [.3,0,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
 assert.equal(new Set(catalog.map(a => a.attackId)).size, catalog.length);
@@ -163,6 +163,23 @@ archer.stats.piercingDamage = 20;
 updateEntityAttackDefinition(archer, 'deadshot', { essenceSlots: [{ color: 'blue', kind: 'open' }] });
 assert.equal(calculateAttackDamagePreview(archer, archer.attackDetails[0]).sources.magical, 50);
 assert.deepEqual(archer.attackDetails[0].projectileSprite, shot.projectileSprite);
+
+const biter = { id: 970013, attacks: ['morsure-goulue'], stats: { physicalDamage: 100, magicalDamage: 20 } };
+ensureEntityAttackInstances(biter, catalog);
+const morsure = biter.currentAttack;
+assert.deepEqual(morsure.attacknature, ['hybridalDamage']);
+assert.deepEqual(morsure.ratio, { physicalDamage: 0.3 });
+assert.equal(morsure.baseDamage, 0);
+assert.deepEqual([morsure.preparationTime, morsure.executionTime, morsure.recoveryTime, morsure.cooldown], [3000, 3000, 1000, 500]);
+assert.equal(calculateAttackDamagePreview(biter, morsure).sources.hybridalDamage, 30);
+biter.stats.magicalDamage = 100;
+assert.equal(calculateAttackDamagePreview(biter, morsure).sources.hybridalDamage, 36, 'Balanced powers still grant hybrid resonance');
+biter.stats.physicalDamage = 0;
+assert.equal(calculateAttackDamagePreview(biter, morsure).totalDamage, 0, 'Magic alone does not deal bite damage');
+assert.deepEqual(morsure.selfEffects, ['lifesteal']);
+assert.equal(morsure.resolvedSelfEffects[0].effectMagicalRatio, 0.1);
+assert.equal(previewAttackEffects(morsure, biter, true)[0].effectMagicalRatio, 0.1);
+assert.equal(defaultEffect('lifesteal', biter).effectMagicalRatio, 0.5, 'The bite leaves the generic lifesteal ratio intact');
 
 const sneezer = { id: 970006, attacks: ['sneeze'], stats: { physicalDamage: 100, magicalDamage: 80, piercingDamage: 60 } };
 ensureEntityAttackInstances(sneezer, catalog);

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.8.1-dev — 22 décembre 2026
+## Version actuelle : 0.105.9-dev — 23 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Morsure goulue — 0.105.9-dev — 23 décembre 2026
+
+Morsure goulue inflige des dégâts hybrides calculés à partir de 30 % de la
+puissance physique du lanceur. La Résonance et les délais restent inchangés.
+Le lanceur récupère 20 % des PV réellement retirés à la cible et 10 % de sa
+puissance magique. Chaque part du soin est arrondie à l’entier inférieur.
+Le Hidden Power de référence de l’attaque passe de 850 à 745.
 
 ### Taille des portraits du Codex — 0.105.8.1-dev — 22 décembre 2026
 

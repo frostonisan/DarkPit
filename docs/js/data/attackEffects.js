@@ -94,7 +94,7 @@ export const attackEffects = [
 	effectProjectile: 'deadshot-fx',
   },{
     effectId: 'ae8',
-    effectDisplay: 'lifesteal',
+    effectDisplay: 'Vol de vie',
     effectName: 'lifesteal',
     tacticalConsequence: ['direct'],
     effectDuration: 0, // en secondes
@@ -102,7 +102,6 @@ export const attackEffects = [
 	effectFlat:0,
 	effectStack: 0,
 	effectProjectile: 'heal-fx',
-	effectMagicalRatio: 0.5 ,
   },{
     effectId: 'ae9',
     effectDisplay: 'itemHeal',
@@ -154,6 +153,7 @@ const percent = (label, value) => ({ label, unit: '%', default: value, min: 0, m
 const count = (label, value) => ({ label, unit: '', default: value, min: 0, integer: true });
 const defaultRecoilPercent = 20;
 export const EFFECT_PARAMETER_SCHEMAS = {
+  lifesteal: { effectMagicalRatio: { label: 'Ratio de puissance magique', unit: '', default: 0.5, min: 0 } },
   gigantisme: { effectDuration: duration(10), effectSize: { label: 'Taille occupée', unit: 'cases', default: 3,
     choices: { 2: '2 cases', 3: '3 cases', 6: '6 cases' } } },
   immobilisation: { effectDuration: duration(5) }, stun: { effectDuration: duration(5) },
