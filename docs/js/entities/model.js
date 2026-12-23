@@ -20,7 +20,7 @@ import { loadFromLocalStorage, getEquippedItemById, loadEquippedItems } from '..
 import { ensureEntityAttackInstances } from '../combat/attackResolution.js';
 import { summonCriticalProfile, scaleCriticalAmount } from '../combat/damageRules.js';
 import { syncEntityEssenceRewards } from '../items/essenceInventory.js';
-import { attackDetails } from '../data/attackList.js';
+import { attackDetails, allAttackDetails } from '../data/attackList.js';
 import {
   toNumber, calculateLvlMaxBaseEntite, calculateLvlMaxEntiteWithWill, calculateVitalityRegenPercent,
   calculateVitalityRegenAmount, calculateTotalRegenAmount, calculateWeaponOrfevreWeaponMastery,
@@ -1010,7 +1010,8 @@ export function recomputeEntityStats(entite, options = {}) {
   removeGeneratedStatsFromDurableLeveled(entite);
 
   ensureEntityLevelObject(entite);
-  ensureEntityAttackInstances(entite, attackDetails);
+  const catalog = entite.adminOnly ? allAttackDetails : attackDetails;
+  ensureEntityAttackInstances(entite, catalog);
   entite.level.baseMax ??= calculateLvlMaxBaseEntite(entite, { baseMaxLevel: BASE_MAX_LEVEL });
 
   const baseStatsRaw = entite.baseStats || {};
@@ -1018,7 +1019,7 @@ export function recomputeEntityStats(entite, options = {}) {
   if (!options.skipReverseArchetype) {
     applyReverseArchetypeGeneration(entite, { maxLevel: entite.level.max });
   }
-  ensureEntityAttackInstances(entite, attackDetails);
+  ensureEntityAttackInstances(entite, catalog);
 
   // ✅ Sources “life pools”
   const baseEternalLifeSrc = baseStatsRaw.eternalLife;

@@ -348,15 +348,25 @@ try {
   await writeFile(resolve(output, 'combat-restarts.json'), JSON.stringify(combatReports, null, 2));
   console.log('Combat restart checks:', JSON.stringify(combatReports));
 
-  await field('magicalRatio').evaluate(node => { window.__staleRatioInput = node; });
-  await page.evaluate(async () => (await import("/js/storage/gameStorage.js")).setAdminMode(false));
+  const afterSwitch = await field('magicalRatio').evaluate(async node => {
+    const E = await import('/js/entities/runtime.js');
+    const S = await import('/js/storage/gameStorage.js');
+    const edited = E.entites.find(e => e.id === 991810);
+    const normal = { ...structuredClone(E.entitesNestUp.find(e => e.serial === 11)), id: 991812, side: 'A' };
+    E.entites.push(normal);
+    window.selectedArmyA.push(normal);
+    S.setAdminMode(false);
+    const before = JSON.stringify(edited.attackDetails);
+    node.value = '9';
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+    return { remaining: E.entites.map(e => e.id), unchanged: JSON.stringify(edited.attackDetails) === before };
+  });
+  assert.deepEqual(afterSwitch.remaining, [991812], 'Both shot carriers leave the board, the playable unit stays');
   assert.equal(await surface.locator('.admin-attack-card-controls').isVisible(), false);
-  const before = JSON.stringify((await checkState()).attack);
-  await page.evaluate(() => { const node = window.__staleRatioInput; node.value = '9'; node.dispatchEvent(new Event('change', { bubbles: true })); });
-  assert.equal(JSON.stringify((await checkState()).attack), before, 'Disabled Admin cannot mutate through stale controls');
+  assert.ok(afterSwitch.unchanged, 'Disabled Admin cannot mutate through stale controls');
   await page.evaluate(async () => { window.levelRunning = 'worldmap'; (await import("/js/debug/admin.js")).cleanupAdminLevel(); });
-  await page.evaluate(() => window.__openCodex(991810));
-  await surface.locator('.attack-details .attack-essence-socket').first().click();
+  await page.evaluate(() => window.__openCodex(991812));
+  await page.locator('#codex-entity_991812 .attack-details .attack-essence-socket').first().click();
   assert.equal(await page.locator('.admin-infinite-essences').count(), 0, 'No unlimited choices outside Admin');
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);

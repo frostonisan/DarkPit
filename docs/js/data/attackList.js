@@ -1,4 +1,5 @@
 // Shared attack catalogue constants must not depend on combat/UI initialization.
+import { adminAttackDetails } from './adminAttacks.js';
 import { JARRET_GROUND_SECONDS, JARRET_POISON_SECONDS, JARRET_ROTTEN_CHANCE } from './summons.js';
 
 export const ATTACK_ESSENCE_COLORS = Object.freeze({ RED: "red", BLUE: "blue", YELLOW: "yellow" });
@@ -118,7 +119,7 @@ function basicMeleeAttack({
 // Dégâts bruts = baseDamage + somme des statistiques actuelles × leurs coefficients.
 // Exemple : baseDamage: 5, ratio: { armor: 0.5 }. La nature répartit le résultat.
 // Une table explicite ne reçoit aucun complément automatique.
-export const attackDetails = [
+const gameplayAttacks = [
   {
     attackId: 'a0',
     combatFunction: 'Attaquant',
@@ -387,146 +388,18 @@ export const attackDetails = [
     effectOverrides: { brulure: { effectImpactPercent: 5, effectDuration: 3 } },
 	attackAsset: './media/assets/spells/flamme-spell',
 	castingAsset: './media/assets/effects/magic-circle.png',
-	
-	},{
-	attackId: 'shot-p-r',
-    combatFunction: 'Attaquant',
-    displayName: 'Tir p r', 
-	attackTarget: ['enemy'],
-	attackRange: ['range'],
-	attackDescription: 'Tire un projectil en direction de la cible.',
-    functionName: 'shot-p-r', 
-    tacticalConsequence: [],
-	attacknature: ['physicalDamage'],
-	baseDamage: 0,
-	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
-    preparationTime: 1000,
-    executionTime: 10000,
-    recoveryTime: 1000,
-    cooldown: 2000, 
-	effets:	['none'],
-	attackAsset: './media/assets/spells/tir',
-	castingAsset: './media/assets/effects/castingfx-base.gif',
-		},{
-	attackId: 'shot-p-c',
-    combatFunction: 'Attaquant',
-    displayName: 'Tir cp', 
-	attackTarget: ['enemy'],
-	attackRange: ['melee'],
-	attackDescription: 'Tire un projectil en direction de la cible.',
-    functionName: 'shot-p-c', 
-    tacticalConsequence: [],
-	attacknature: ['physicalDamage'],
-	baseDamage: 0,
-	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
-    preparationTime: 1000,
-    executionTime: 3000,
-    recoveryTime: 1000,
-    cooldown: 2000, 
-	effets:	['none'],
-	attackAsset: './media/assets/spells/tir',
-	castingAsset: './media/assets/effects/castingfx-base.gif',
-			},{
-	attackId: 'shot-m-c',
-    combatFunction: 'Attaquant',
-    displayName: 'Tir m-c', 
-	attackTarget: ['enemy'],
-	attackRange: ['melee'],
-	attackDescription: 'Tire un projectil en direction de la cible.',
-    functionName: 'shot-m-c', 
-    tacticalConsequence: [],
-	attacknature: ['magicalDamage'],
-	baseDamage: 0,
-	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
-    preparationTime: 1000,
-    executionTime: 3000,
-    recoveryTime: 1000,
-    cooldown: 2000, 
-	effets:	['none'],
-	attackAsset: './media/assets/spells/tir',
-	castingAsset: './media/assets/effects/castingfx-base.gif',
-			},{
-	attackId: 'shot-m-r',
-    combatFunction: 'Attaquant',
-    displayName: 'Tir range magi', 
-	attackTarget: ['enemy'],
-	attackRange: ['range'],
-	attackDescription: 'Tire un projectil en direction de la cible.',
-    functionName: 'shot-m-r', 
-    tacticalConsequence: [],
-	attacknature: ['magicalDamage'],
-	baseDamage: 0,
-	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
-    preparationTime: 10000,
-    executionTime: 10000,
-    recoveryTime: 1000,
-    cooldown: 2000, 
-	effets:	['none'],
-	attackAsset: './media/assets/spells/tir',
-	castingAsset: './media/assets/effects/castingfx-base.gif',
-	},{
-	attackId: 'shot-h-r',
-    combatFunction: 'Attaquant',
-    displayName: 'Tir', 
-	attackTarget: ['enemy'],
-	attackRange: ['range'],
-	attackDescription: 'Tire un projectil en direction de la cible.',
-    functionName: 'shot-h-r', 
-    tacticalConsequence: [],
-	attacknature: ['hybridalDamage'],
-	baseDamage: 0,
-	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
-    preparationTime: 1000,
-    executionTime: 10000,
-    recoveryTime: 1000,
-    cooldown: 2000, 
-	effets:	['none'],
-	attackAsset: './media/assets/spells/tir',
-	castingAsset: './media/assets/effects/castingfx-base.gif',
-		},{
-	attackId: 'shot-h-c',
-    combatFunction: 'Attaquant',
-    displayName: 'Tir', 
-	attackTarget: ['enemy'],
-	attackRange: ['melee'],
-	attackDescription: 'Tire un projectil en direction de la cible.',
-    functionName: 'shot-h-c', 
-    tacticalConsequence: [],
-	attacknature: ['hybridalDamage'],
-	baseDamage: 0,
-	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
-    preparationTime: 1000,
-    executionTime: 3000,
-    recoveryTime: 1000,
-    cooldown: 2000, 
-	effets:	['none'],
-	attackAsset: './media/assets/spells/tir',
-	castingAsset: './media/assets/effects/castingfx-base.gif',
-	
-	},{
-	attackId: 'a14',
-    combatFunction: 'Attaquant',
-    displayName: 'Tir', 
-	attackTarget: ['enemy'],
-	attackRange: ['range'],
-	attackDescription: 'Tire un projectil en direction de la cible.',
-    functionName: 'shot-b-r', 
-    tacticalConsequence: [],
-	attacknature: ['piercingDamage'],
-	baseDamage: 0,
-	ratio: { physicalDamage: 0.5, magicalDamage: 0.5 },
-    preparationTime: 10000,
-    executionTime: 3000,
-    recoveryTime: 1000,
-    cooldown: 2000, 
-	effets:	['none'],
-	attackAsset: './media/assets/spells/tir',
-	castingAsset: './media/assets/effects/castingfx-base.gif',
-	
-	},  
+  },
 ];
 
+// Preserve the array reference held by already-open views. Only a mode change
+// touches this list. Reserved templates can be prepared before the first switch.
+export const allAttackDetails = [...gameplayAttacks, ...adminAttackDetails];
+export const attackDetails = [...gameplayAttacks];
 
+export function setAdminAttacksEnabled(enabled) {
+  attackDetails.length = gameplayAttacks.length;
+  if (enabled) attackDetails.push(...adminAttackDetails);
+}
 
 export const ESSENCE_LEDGER_SCHEMA_VERSION = 3;
 

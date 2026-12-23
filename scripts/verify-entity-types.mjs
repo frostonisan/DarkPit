@@ -4,7 +4,7 @@ import { installEntityTestEnvironment } from './entity-test-environment.mjs';
 await installEntityTestEnvironment();
 const { ENTITY_TYPE, assertEntityType, assertEntityTargetingIdentity, getBattleEntityDomId, isLord, isNonLordCombatant, analyzeEntityCombatProfile } = await import("../docs/js/entities/rules.js");
 const { entitesNest } = await import("../docs/js/data/entityNest.js");
-const { attackDetails } = await import('../docs/js/data/attackList.js');
+const { allAttackDetails: attackDetails } = await import('../docs/js/data/attackList.js');
 
 const byName = new Map(attackDetails.map(attack => [attack.functionName, attack]));
 const minion = { id: 1, name: 'Minion', type: ENTITY_TYPE.MINION };

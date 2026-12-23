@@ -164,7 +164,7 @@ try {
       const E = await import("/js/entities/runtime.js"), S = await import("/js/storage/gameStorage.js");
       const { entitesNest } = await import("/js/data/entityNest.js");
       const G = await import("/js/app/stages.js");
-      const template = entitesNest.find(entity => entity.serial === 900013);
+      const template = entitesNest.find(entity => entity.serial === 11);
       const king = entitesNest.find(entity => entity.class === 'cockroach-king');
       const actor = (index, side, position, source = template) => E.enrichEntityStats({ ...structuredClone(source),
         id: 991000 + index, side, level: 1, position, role: index % 2 ? 'mage' : ['tank'] });

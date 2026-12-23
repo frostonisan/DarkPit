@@ -47,7 +47,7 @@ try {
     const Popup = await import("/js/ui/display.js");
     const { ItemDetails } = await import('/js/data/itemList.js');
     const { entitesNest } = await import("/js/data/entityNest.js");
-    const template = entitesNest.find(entity => entity.serial === 900013);
+    const template = entitesNest.find(entity => entity.serial === 9);
     const checks = [], expected = new Map();
     let actor, donor, enemy, sourceId, incoming, previous, targetNode, label;
     const check = (ok, message) => { if (!ok) throw Error(`${label}: ${message}`); checks.push(message); };
@@ -162,7 +162,7 @@ try {
         document.body.insertAdjacentHTML('beforeend', '<section id="drop-build" style="position:fixed;left:-5000px"></section><section id="drop-source-mount" style="position:fixed;left:40px;top:200px;z-index:1000"></section><section id="drop-target-mount" style="position:fixed;left:650px;top:170px;z-index:1000;width:160px;height:160px"></section>');
         const make = (id, side) => {
           const entity = E.enrichEntityStats({ ...structuredClone(template), id, side, name: `Drop ${id}`, awakening: 1,
-            level: 1, attacks: ['shot-p-r'], baseStats: { HP: 100, shift: 10, agility: 17, charge: 1 },
+            level: 1, attacks: ['boulassefeu'], baseStats: { HP: 100, shift: 10, agility: 17, charge: 1 },
             stats: {}, modifierStats: {}, stuff: {}, resourceStocks: {} });
           entity.battleStopped = true; return entity;
         };
@@ -319,8 +319,8 @@ try {
           else if (name === 'unowned-sprite') targetNode.dataset.entityId = '999999999';
           else if (name === 'starter-unowned') {
             // The first catalogue row is admin-only. Exercise the unowned
-            // starter with a playable pig and its actual portrait asset.
-            const starter = E.entitesNestUp.find(entity => entity.serial === 2);
+            // starter with a playable fly and its actual portrait asset.
+            const starter = E.entitesNestUp.find(entity => entity.serial === 1);
             _UI2.EntityNewGameStarter([starter.id], 'drop-build');
             mountTarget(document.querySelector('#drop-build .entite-loot-img'));
           }

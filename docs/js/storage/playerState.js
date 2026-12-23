@@ -1,4 +1,5 @@
 // Player experience and administrator settings in the current storage session.
+import { setAdminAttacksEnabled } from '../data/attackList.js';
 import { saveToLocalStorage, loadFromLocalStorage } from './valueStorage.js';
 import { gameStorage as localStorage } from './sessionStorage.js';
 
@@ -14,6 +15,8 @@ export function isAdminMode() {
     return getAdminSettings().enabled;
 }
 
+if (typeof window !== 'undefined' && window.localStorage) setAdminAttacksEnabled(isAdminMode());
+
 function persistAdminSettings(state) {
     saveToLocalStorage('proceduralAdmin', state);
     const gameId = localStorage.getItem('currentGameID');
@@ -27,6 +30,7 @@ function persistAdminSettings(state) {
 export function setAdminMode(enabled) {
     const state = { ...getAdminSettings(), enabled: enabled === true };
     persistAdminSettings(state);
+    setAdminAttacksEnabled(state.enabled);
     document.documentElement.classList.toggle('admin-mode-enabled', state.enabled);
     document.querySelectorAll('[data-admin-power]').forEach(node => { node.hidden = !state.enabled; });
     document.querySelectorAll('[data-leveltype="admin"]').forEach(node => { node.hidden = !state.enabled; });

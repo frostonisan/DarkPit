@@ -3,7 +3,7 @@ import { installEntityTestEnvironment } from './entity-test-environment.mjs';
 
 await installEntityTestEnvironment();
 const { initializeAttackPowerRatios, getAttackPowerRatios, isAttackSublime, ensureEntityAttackInstances, readAttackDefinitionsForEntity, updateEntityAttackDefinition, applyEntityAttackModifier } = await import("../docs/js/combat/attackResolution.js");
-const { attackDetails: catalog } = await import('../docs/js/data/attackList.js');
+const { allAttackDetails: catalog } = await import('../docs/js/data/attackList.js');
 const { resetEntityAttackEssences } = await import("../docs/js/items/essenceInventory.js");
 
 const complete = (nature, fields = {}) => {

@@ -31,7 +31,7 @@ try {
     window.S = await import("/js/storage/gameStorage.js");
     window.Events = await import("/js/events/runtime.js");
     const U = await import("/js/ui/application.js");
-    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 11);
     Game.configureBattleSystemsOnce(); U.createGameContainer(); U.GameUi();
     S.setAdminMode(false); window.levelRunning = 'scripted';
     const army = ['A', 'B'].map((side, i) => E.enrichEntityStats({

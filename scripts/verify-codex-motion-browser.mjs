@@ -34,6 +34,7 @@ async function setup(page, all = false) {
     const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
     const { saveArmyComposition } = await import('/js/storage/gameSession.js');
     const { getProfanationTemplate } = await import('/js/procedural/proc-bareme.js');
+    (await import('/js/storage/playerState.js')).setAdminMode(true);
     const army = [10, 2, 716, 8, 4568773, 1, 20].map((serial, i) => enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === serial)), id: 501 + i,
       side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {}

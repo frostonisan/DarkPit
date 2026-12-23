@@ -66,6 +66,12 @@ try {
     return !document.querySelector('.loading-screen') && document.getElementById('startButton') && hud?.style.opacity === '1' && hud.style.transition === '';
   }, null, { timeout: 30000 });
   check(await page.evaluate(async () => (await import("/js/storage/sessionStorage.js")).isAdminSessionActive()), 'Real map entry activates the in-memory admin session');
+  check(await page.evaluate(async () => {
+    const { attackDetails } = await import('/js/data/attackList.js');
+    const { entites } = await import('/js/entities/runtime.js');
+    return attackDetails.some(a => a.functionName === 'shot-p-r')
+      && entites.find(e => e.id === 981970)?.currentAttack?.functionName === 'shot-p-r';
+  }), 'Entering the admin level keeps the equipped test shot active');
   check(await page.evaluate(snapshot => window.__adminPersistentSnapshot() === snapshot && window.__adminNativeWrites.length === 0, original.snapshot), 'Entering admin performs zero localStorage writes');
 
   check(await page.locator('.view-controls > #hide-hex + #photomod + .reset-view-button').count() === 1,
@@ -92,6 +98,7 @@ try {
   await photo.hover();
   check(await opacity() === '1', 'Hover makes OFF fully opaque');
   await photo.click();
+  await page.locator('.hex.occupied .socle').first().waitFor({ state: 'visible', timeout: 2000 });
   check(await photo.getAttribute('aria-pressed') === 'false' && await panelsVisible(true),
     'OFF restores the admin panel, gameplay and the previous hex setting');
   check(await page.locator('.sprite-container.focused').count() === 1, 'OFF preserves the selected actor');

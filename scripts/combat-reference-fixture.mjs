@@ -3,7 +3,7 @@ export async function makeReferenceArmies({ seed = 231126 } = {}) {
   const E = await import('/js/entities/runtime.js');
   const S = await import('/js/storage/gameStorage.js');
   const MapUI = await import('/js/app/worldMap.js');
-  const { entitesNest } = await import('/js/data/entityNest.js');
+  const { entitesNest, isEntityAvailableInMode } = await import('/js/data/entityNest.js');
   const { cloneCombatSnapshot } = await import('/js/combat/snapshot.js');
   let random = seed >>> 0;
   Math.random = () => ((random = (Math.imul(1664525, random) + 1013904223) >>> 0) / 4294967296);
@@ -14,7 +14,7 @@ export async function makeReferenceArmies({ seed = 231126 } = {}) {
   const stage = S.loadFromLocalStorage('GameStages', { stages: [] }).stages
     .find(entry => String(entry.id) === button.dataset.storageid);
   if (!stage || stage.level_type !== 'randomized') throw Error('Invalid Desert stage');
-  const candidates = entitesNest.filter(e => e.type === 'sbire' && e.power >= 4 && e.power <= 8);
+  const candidates = entitesNest.filter(e => isEntityAvailableInMode(e) && e.type === 'sbire' && e.power >= 4 && e.power <= 8);
   if (candidates.length < 3) throw Error('Not enough distinct test army templates');
   const roster = candidates.slice(0, 10);
   const armyA = Array.from({ length: 80 }, (_, index) => {

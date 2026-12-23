@@ -60,7 +60,7 @@ try {
     const U = await import("/js/ui/statistics/components.js"), _U = await import("/js/ui/codex/index.js");
     const R = await import("/js/entities/archetypes.js");
     const I = await import('/js/items/items.js');
-    const { attackDetails } = await import('/js/data/attackList.js');
+    const { allAttackDetails: attackDetails } = await import('/js/data/attackList.js');
     const { stats } = await import('/js/data/statsData.js');
     const Rules = await import("/js/entities/rules.js");
     const Gear = await import('/js/items/armor.js');

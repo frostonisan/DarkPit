@@ -31,7 +31,7 @@ async function checkFormationMarks(mobile) {
     const { enrichEntityStats } = await import('/js/entities/model.js');
     const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
     const { saveArmyComposition } = await import('/js/storage/gameSession.js');
-    const army = [1, 10, 8].map((serial, i) => enrichEntityStats({
+    const army = [1, 10, 9].map((serial, i) => enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === serial)), id: 501 + i,
       side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {}
     }));
@@ -109,8 +109,9 @@ try {
         window.levelRunning = 'worldmap'; G.setGameOver(false);
         document.querySelectorAll('.codex-entity-scan').forEach(node => node.remove());
         const { isEntityAvailableInMode } = await import('/js/data/entityNest.js');
+        S.setAdminMode(model === 'porc-bas-fond');
         const actor = structuredClone(E.entitesNestUp.find(entity =>
-          isEntityAvailableInMode(entity) && (entity.class === model || entity.sprite?.includes(model))));
+          isEntityAvailableInMode(entity, S.isAdminMode()) && (entity.class === model || entity.sprite?.includes(model))));
         actor.id = 999761; actor.side = 'A';
         E.entites.splice(0, E.entites.length, actor);
         S.saveToLocalStorage('selectedArmyA', [actor]); window.selectedArmyA = [actor];

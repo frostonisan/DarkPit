@@ -34,9 +34,10 @@ async function setup(page, { allyCount = 6, allShots = false } = {}) {
     const UI = await import('/js/ui/application.js');
     const { entitesNest } = await import('/js/data/entityNest.js');
     window.levelRunning = 'worldmap';
-    const serials = [11, 9, 10, 12, 4, 8];
+    const serials = [11, 9, 10, 12, 1, 716];
     // Exercise every nature through the same training button as a regular army.
     async function shooters() {
+      S.setAdminMode(true);
       const { ATTACK_ESSENCE_COLORS, attackDetails } = await import('/js/data/attackList.js');
       const { updateEntityAttackDefinition } = await import('/js/combat/attackResolution.js');
       const template = entitesNest.find(unit => unit.serial === 8);
@@ -54,7 +55,7 @@ async function setup(page, { allyCount = 6, allShots = false } = {}) {
       const serial = serials[i] ?? 9;
       const template = entitesNest.find(unit => unit.serial === serial);
       return E.enrichEntityStats({ ...structuredClone(template), id: 501 + i, side: 'A', level: i + 1,
-        attacks: ['shot-p-r'], stats: {}, baseStats: { ...template.baseStats, HP: 100, physicalDamage: 55, shift: 10, speed: 500 },
+        attackDetails: undefined, attacks: ['boulassefeu'], stats: {}, baseStats: { ...template.baseStats, HP: 100, physicalDamage: 55, shift: 10, speed: 500 },
         statut: ['alive'], stuff: {}, resourceStocks: {} });
     });
     S.saveToLocalStorage('selectedArmyA', army);
@@ -220,7 +221,7 @@ async function checkFormationTokens() {
     const { saveToLocalStorage } = await import('/js/storage/valueStorage.js');
     const { saveArmyComposition } = await import('/js/storage/gameSession.js');
     // Cover a left-facing pair and a triangle independently of catalogue balance.
-    const army = [666, 4568773, 10, 9].map((serial, i) => enrichEntityStats({
+    const army = [666, 1, 10, 9].map((serial, i) => enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === serial)), id: 901 + i,
       side: 'A', level: 1, ...(i === 1 ? { footprint: [[0, 0], [-1, 0]] } : {}),
       ...(i === 3 ? { sizeInCells: 3 } : {})
@@ -743,7 +744,7 @@ try {
     const { enrichEntityStats } = await import('/js/entities/runtime.js');
     const { entitesNest } = await import('/js/data/entityNest.js');
     const { launchLevel } = await import('/js/app/stages.js');
-    const enemy = enrichEntityStats({ ...structuredClone(entitesNest.find(unit => unit.serial === 2)), id: 901, side: 'B', level: 1 });
+    const enemy = enrichEntityStats({ ...structuredClone(entitesNest.find(unit => unit.serial === 1)), id: 901, side: 'B', level: 1 });
     S.saveToLocalStorage('ArmyB', { armies: { ArmyB_trainingtest: { entities: [enemy], ArmyB_id: 'ArmyB_trainingtest' } } });
     S.saveToLocalStorage('GameStages', { stages: [{ id: 'trainingtest', biome_serial: 'prison', difficulty: 1, level_type: 'scripted' }] });
     window.currentStageId = 'trainingtest';
@@ -883,7 +884,7 @@ try {
     const { enrichEntityStats } = await import('/js/entities/model.js');
     const { launchLevel } = await import('/js/app/stages.js');
     const { setupBoard } = await import('/js/board/controller.js');
-    const enemy = enrichEntityStats({ ...structuredClone(entitesNest.find(unit => unit.serial === 2)), id:901, side:'B', level:1 });
+    const enemy = enrichEntityStats({ ...structuredClone(entitesNest.find(unit => unit.serial === 1)), id:901, side:'B', level:1 });
     saveToLocalStorage('ArmyB', { armies:{ ArmyB_escort:{ entities:[enemy], ArmyB_id:'ArmyB_escort' } } });
     saveToLocalStorage('GameStages', { stages:[{ id:'escort', biome_serial:'prison', difficulty:1, level_type:'scripted' }] });
     const escort = { name:'Escorte', lordId:501, positions:{501:'3:4'},

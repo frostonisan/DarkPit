@@ -30,7 +30,7 @@ try {
     const { collectLevelResources, prepareLevelResources } = await import('/js/data/loaderList.js');
     const { entitesNest } = await import("/js/data/entityNest.js");
     const { enrichEntityStats } = await import("/js/entities/runtime.js");
-    const actor = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 900013)), id: 987123, side: 'A', level: 1 });
+    const actor = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 11)), id: 987123, side: 'A', level: 1 });
     const sources = collectLevelResources({ entities: [actor], biome: 'prison' });
     const progress = [];
     try { await prepareLevelResources(sources, { onProgress: state => progress.push(state) }); }
@@ -50,8 +50,8 @@ try {
   const launch = await page.evaluate(async () => {
     const { entitesNest } = await import("/js/data/entityNest.js");
     const { enrichEntityStats } = await import("/js/entities/runtime.js");
-    const actor = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 900013)), id: 987124, side: 'A', level: 1 });
-    const enemy = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 900013)), id: 987125, side: 'B', level: 1 });
+    const actor = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 11)), id: 987124, side: 'A', level: 1 });
+    const enemy = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 11)), id: 987125, side: 'B', level: 1 });
     localStorage.setItem('selectedArmyA', JSON.stringify([actor]));
     localStorage.setItem('ArmyB', JSON.stringify({ armies: { 'ArmyB_loader-test': { entities: [enemy], ArmyB_id: 'ArmyB_loader-test' } } }));
     localStorage.setItem('GameStages', JSON.stringify({ stages: [{ id: 'loader-test', biome_serial: 'prison', difficulty: 1, level_type: 'scripted' }] }));
@@ -235,7 +235,7 @@ try {
   assert.equal(generated.stageId, fixture.stageId);
   assert.equal(generated.mode, 'scripted');
   assert.equal(generated.army.length, 1);
-  assert.equal(generated.army[0].serial, 774300);
+  assert.equal(generated.army[0].serial, 1);
   assert.equal(generated.army[0].level, 5);
   assert.equal(generated.runtimeB[0].level, 5);
   assert.ok(generated.runtimeB[0].hp > 0);
@@ -250,7 +250,7 @@ try {
   assert.deepEqual(restored.runtimeB, generated.runtimeB);
   const missingArmy = await firstVisit.evaluate(async () => {
     const data = JSON.parse(localStorage.getItem('GameStages'));
-    data.stages.push({ id: 'missing-army-test', biome_serial: 'prison', level_type: 'scripted', difficulty: {}, scripted_entites: { sbires: [{ serial: 774300, level: 5 }], lords: [] } });
+    data.stages.push({ id: 'missing-army-test', biome_serial: 'prison', level_type: 'scripted', difficulty: {}, scripted_entites: { sbires: [{ serial: 1, level: 5 }], lords: [] } });
     localStorage.setItem('GameStages', JSON.stringify(data));
     document.addEventListener('difficultyUpdated', event => event.stopImmediatePropagation(), { capture: true, once: true });
     const { launchLevel } = await import("/js/app/stages.js");

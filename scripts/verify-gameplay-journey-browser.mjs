@@ -99,10 +99,10 @@ try {
     S.setAdminMode(false);
     window.levelRunning = 'worldmap'; State.refreshStageAccess();
     localStorage.setItem('gameDay', '1');
-    const template = entitesNest.find(entity => entity.serial === 900013);
+    const template = entitesNest.find(entity => entity.serial === 1);
     const make = (id, side, efficiency) => E.enrichEntityStats({ ...structuredClone(template),
       id, name: `Journey ${id}`, nickname: `Journey ${id}`, side, awakening: 1, level: 1,
-      attacks: ['shot-p-r'], baseStats: { HP: 5000, shift: 10, agility: 17, intelligence: 30, strength: 1,
+      attacks: ['boulassefeu'], baseStats: { HP: 5000, shift: 10, agility: 17, intelligence: 30, strength: 1,
         charge: 8, weaponOrfevre: efficiency, trailer: 100, speed: 1000, ...(side === 'A' ? { extraLife: 1 } : {}) },
       stats: {}, modifierStats: {}, stuff: {}, resourceStocks: {} });
     const actors = [make(995701, 'A', 100), make(995702, 'A', 0)];

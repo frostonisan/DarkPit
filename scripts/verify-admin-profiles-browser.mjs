@@ -37,10 +37,25 @@ try {
       const rejects = async (action, label) => { let rejected = false; try { await action(); } catch { rejected = true; } check(rejected, label); };
       const profiles = E.entitesNestUp.filter(isAdminEntity);
       const normal = E.entitesNestUp.find(e => e.serial === 11);
+      const { attackDetails } = await import('/js/data/attackList.js');
+      const { adminAttackDetails, isAdminAttack } = await import('/js/data/adminAttacks.js');
+      const { resolveAttackDefinitionForEntity } = await import('/js/combat/attackResolution.js');
+      const checkCatalog = enabled => {
+        check(attackDetails.length === (enabled ? 22 : 15), 'Catalogue size for admin=' + enabled);
+        for (const shot of adminAttackDetails) {
+          const resolved = resolveAttackDefinitionForEntity({}, shot.functionName, attackDetails);
+          check(Boolean(resolved) === enabled, shot.functionName + ' availability for admin=' + enabled);
+        }
+      };
+      checkCatalog(false);
+      check(profiles.length === 19, 'All 14 new carriers and five existing admin profiles are reserved');
+      check(profiles.every(e => e.attackDetails.length > 0), 'Reserved templates keep attacks on a normal boot');
+      check(E.entitesNestUp.filter(e => !isAdminEntity(e)).every(e => !e.attackDetails.some(isAdminAttack)),
+        'No playable template depends on a test attack');
       window.levelRunning = 'worldmap'; S.setAdminMode(false);
       document.body.innerHTML = '<div id="game-shell"><div id="game-container"><div class="Game-UI"></div><div id="hexGrid" class="hex-grid"></div></div></div>';
       const host = document.querySelector('.Game-UI');
-      U.EntityNewGameStarter([...profiles.map(e => e.id), normal.id, 2], 'game-container');
+      U.EntityNewGameStarter([...profiles.map(e => e.id), normal.id, 1], 'game-container');
       const starters = [...document.querySelectorAll('.entite-loot-name')].map(e => e.textContent);
       check(starters.length === 2 && starters.every(name => !name.includes('-admin')), 'Only playable Grouille and Mouche in starter choices');
       document.querySelector('.entitylootContainer').remove();
@@ -52,6 +67,7 @@ try {
       }
       for (const admin of [false, true]) {
         S.setAdminMode(admin);
+        checkCatalog(admin);
         for (let trial = 0; trial < 8; trial++) {
           window.currentStageId = `profiles-${admin}-${trial}`;
           S.saveToLocalStorage('ArmyB', { armies: {} });
@@ -84,7 +100,7 @@ try {
       Items.displayShopItems(mosaic);
       const offers = [...mosaic.querySelectorAll('.item-wrapper')].map(n => n._shopEntity).filter(isAdminEntity);
       check(offers.length === profiles.length && profiles.every(e => offers.some(offer => offer.serial === e.serial)),
-        'Admin shop offers the four preserved profiles and the training dummy');
+        'Admin shop offers every reserved profile');
       window.levelRunning = 'admin'; window.currentStageId = 'admin-profiles';
       S.saveToLocalStorage('GameStages', { stages: [{ id: window.currentStageId, level_type: 'admin' }] });
       Admin.initializeAdminLevel(E.entitesNestUp);
@@ -95,8 +111,16 @@ try {
       Object.assign(hex.dataset, { position: 'hex_1', row: '0', col: '0' });
       hex.innerHTML = '<div class="socle"></div>'; document.getElementById('hexGrid').append(hex);
       const actor = await Spawn.createEntityIngame(profiles.find(e => e.name === 'porc-admin'), { side: 'A', position: 'hex_1' });
+      checkCatalog(true);
+      check(actor.currentAttack?.functionName === 'shot-p-c', 'Admin spawn has a functional contact shot');
+      const modified = { ...structuredClone(normal), id: 'editor-shot', attacks: ['shot-b-r'],
+        attackDetails: [structuredClone(adminAttackDetails.find(a => a.functionName === 'shot-b-r'))] };
+      window.selectedArmyA = [modified, normal];
       check(E.entites.includes(actor) && document.getElementById(`Box_Entite_${actor.id}`), 'Reserved profile can actually spawn in admin');
       S.setAdminMode(false);
+      checkCatalog(false);
+      check(window.selectedArmyA.length === 1 && window.selectedArmyA[0] === normal,
+        'A custom test loadout is excluded while the regular unit stays playable');
       check(!E.entites.some(isAdminEntity) && !document.getElementById(`Box_Entite_${actor.id}`), 'Switching to normal removes active admin actors');
       check(!host.querySelector('[data-admin-entity]'), 'Switching to normal removes open admin Codex entries');
       check(![...mosaic.querySelectorAll('.item-wrapper')].some(n => isAdminEntity(n._shopEntity)), 'Open shop refreshes to normal without reserved offers');
@@ -104,9 +128,25 @@ try {
       E.entites.length = 0; E.injectSavedEntities();
       check(E.entites.length === 0, 'Saved admin army cannot be injected into normal play');
       S.setAdminMode(true); E.injectSavedEntities();
+      checkCatalog(true);
       check(E.entites.length === profiles.length, 'Saved profiles available again after admin reactivation');
       return checks;
     });
+    for (const enabled of [true, false]) {
+      await page.evaluate(async enabled => {
+        const S = await import('/js/storage/gameStorage.js');
+        S.setAdminMode(enabled);
+        S.saveToLocalStorage('selectedArmyA', []);
+      }, enabled);
+      await page.reload();
+      const names = await page.evaluate(async () => {
+        await import('/js/storage/gameStorage.js');
+        const { attackDetails } = await import('/js/data/attackList.js');
+        return attackDetails.map(a => a.functionName);
+      });
+      assert.equal(names.length, enabled ? 22 : 15);
+      assert.equal(names.filter(name => name.startsWith('shot-')).length, enabled ? 7 : 0);
+    }
     assert.deepEqual(errors, [], 'No uncaught browser errors');
     await page.screenshot({ path: resolve(output, `${viewport.width}.png`) });
     reports.push({ viewport, checks });

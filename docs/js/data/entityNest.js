@@ -1,3 +1,4 @@
+import { isAdminAttack } from './adminAttacks.js';
 import { cockroachKingVisuals, entityVisuals } from './entityVisuals.js';
 
 // targetStatut: ' new-target, active-target, last-target',
@@ -61,6 +62,7 @@ level: 35,
 },{
 		serial: 2,
 		id: 2,
+		adminOnly: true,
 		power: 4,
         name: 'Porc hybride cac in',
 		...porcBasFondVisuals,
@@ -96,6 +98,7 @@ level: 35,
 },{
 		serial: 3,
 		id: 3,
+		adminOnly: true,
 		power: 4,
         name: 'Porc hybride cac no ind',
 		...porcBasFondVisuals,
@@ -131,6 +134,7 @@ level: 35,
 },{
 		serial: 4,
 		id: 4,
+		adminOnly: true,
 		power: 4,
         name: 'Porc hybride range',
 		...porcBasFondVisuals,
@@ -165,6 +169,7 @@ level: 35,
 },{
 		serial: 5,
 		id: 5,
+		adminOnly: true,
 		power: 4,
         name: 'Porc magi range',
 		...porcBasFondVisuals,
@@ -200,6 +205,7 @@ level: 35,
 },{
 		serial: 6,
 		id: 6,
+		adminOnly: true,
 		power: 4,
         name: 'Porc magi cac',
 		...porcBasFondVisuals,
@@ -284,6 +290,7 @@ level: 35,
 },{
 		serial: 8,
 		id: 8,
+		adminOnly: true,
 		power: 4,
         name: 'Porc physic range',
 		...porcBasFondVisuals,
@@ -574,6 +581,7 @@ level: 35,
 },{
 		serial: 900013,
 		id: 900013,
+		adminOnly: true,
 		power: 1,
 		name: 'Grouille-Doigt TEST 3A attaquant',
 		...entityVisuals('grouille-doigt'),
@@ -607,6 +615,7 @@ level: 35,
 },{
 		serial: 900014,
 		id: 900014,
+		adminOnly: true,
 		power: 1,
 		name: 'Grouille-Doigt TEST 2A hybride',
 		...entityVisuals('grouille-doigt'),
@@ -676,6 +685,7 @@ level: 35,
 },{
 		serial: 13,
 		id: 13,
+		adminOnly: true,
 		power: 4,
         name: 'Porc brutal range',
 		...porcBasFondVisuals,
@@ -710,6 +720,7 @@ level: 35,
 },{
 		serial: 774300,
 		id: 774300,
+		adminOnly: true,
 		power: 4,
         name: 'Porc pure physic cac',
 		...porcBasFondVisuals,
@@ -744,6 +755,7 @@ level: 35,
 },{
 		serial: 14,
 		id: 14,
+		adminOnly: true,
 		power: 4,
         name: 'Porc pure magi cac',
 		...porcBasFondVisuals,
@@ -778,6 +790,7 @@ level: 35,
 },{
 		serial: 5132521,
 		id: 5132521,
+		adminOnly: true,
 		power: 4,
         name: 'Porc pure magi range',
 		...porcBasFondVisuals,
@@ -812,6 +825,7 @@ level: 35,
 },{
 		serial: 754331,
 		id: 754331,
+		adminOnly: true,
 		power: 4,
         name: 'Porc transperçant range',
 		...porcBasFondVisuals,
@@ -920,6 +934,7 @@ level: 35,
 },{
 		serial: 4568773,
 		id: 4568773,
+		adminOnly: true,
 		power: 4,
         name: 'Mimic',
 		...entityVisuals('mimic'),
@@ -1088,6 +1103,7 @@ level: 35,
 export const trainingDummy = {
     ...structuredClone(entitesNest.find(entity => entity.serial === 2)),
     serial: 900015, id: 900015, adminOnly: true, isTrainingDummy: true, level: 1,
+    attacks: ['autoAttack'],
     name: 'Mannequin de frappe', ...entityVisuals('training-dummy'),
     lore: 'Cible d’entraînement du camp.',
     description: 'Invincible et passif. Permet de tester les dégâts et le ciblage.'
@@ -1099,7 +1115,11 @@ entitesNest.push(trainingDummy);
 const adminEntitySerials = new Set(entitesNest.filter(entity => entity.adminOnly).map(entity => Number(entity.serial)));
 
 export function isAdminEntity(entity) {
-    return entity?.adminOnly === true || adminEntitySerials.has(Number(entity?.serial));
+    // An ordinary unit equipped with a test shot in the editor is reserved
+    // for the same mode, including when restored from a saved army.
+    return entity?.adminOnly === true || adminEntitySerials.has(Number(entity?.serial))
+        || entity?.attacks?.some(isAdminAttack) === true
+        || entity?.attackDetails?.some(isAdminAttack) === true;
 }
 
 export function isEntityAvailableInMode(entity, admin = false) {

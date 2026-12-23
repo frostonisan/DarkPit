@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.10-dev — 23 décembre 2026
+## Version actuelle : 0.105.11-dev — 23 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Tirs de test réservés au mode admin — 0.105.11-dev — 23 décembre 2026
+
+Le jeu propose 15 attaques en mode normal. Le mode admin y ajoute les sept
+tirs de contrôle définis dans `docs/js/data/adminAttacks.js`. Leur nom précise
+la nature et la portée. Les onze variantes de porc, les deux Grouille-Doigt
+de test qui les utilisent et Mimic sont réservés au mode admin. Une unité
+équipée d’un de ces tirs dans l’éditeur suit la même règle tant qu’elle le porte.
+Quitter le mode admin retire ces profils du plateau et des choix du joueur
+tout en conservant leurs données pour la prochaine session admin.
+
+Le Marécage scripté oppose désormais une Mouche asticoteuse de niveau 5 au
+joueur. Le mannequin du camp conserve son rôle de cible passive avec une
+Auto-attaque pour le calcul du ciblage.
 
 ### Boulasse de feu — 0.105.10-dev — 23 décembre 2026
 
