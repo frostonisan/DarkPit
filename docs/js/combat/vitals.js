@@ -13,7 +13,7 @@ import { calculateHpDamage, finalizeHpDamage, calculateHpHealing, calculateFullH
   calculateDamageAccounting, calculateArmorBypass, calculateArmorGate, calculateResilienceSources,
   calculateEsoterismSources, calculateFragilitySources, calculateDefensiveHpTotal, calculateImpactDefenseInput } from "./vitalRules.js";
 import { applyHpChange, applyArmorDamage, applySupportHealing, recordDamageResolution } from "./vitalApplication.js";
-import { effectProvenance } from './effectRules.js';
+import { effectProvenance, impactBurnDamage } from './effectRules.js';
 import { evaluateAttackEffect } from './effectParameters.js';
 import { getAttackEffect } from '../data/attackEffects.js';
 
@@ -922,8 +922,9 @@ if (hasBloodCrazy) {
   const mysticismBonusResult = applyMysticismBonusToSources(normalSources, attacker, currentAttack);
   normalSources = mysticismBonusResult.sources;
   const critRoll = currentAttack?.criticalRoll || rollAttackCritical(attacker, target, attackDetail);
+  const rawImpact = sumSources(normalSources);
   const criticalPlan = critRoll.isCritical
-    ? criticalNaturePlan(getAttackNatureRules(attackDetail), sumSources(normalSources), critRoll.bonus, normalSources) : null;
+    ? criticalNaturePlan(getAttackNatureRules(attackDetail), rawImpact, critRoll.bonus, normalSources) : null;
   const incomingArmorSources = Object.fromEntries(DAMAGE_SOURCE_KEYS.map(key =>
     [key, (normalSources[key] || 0) + (criticalPlan?.immediate[key] || 0)]));
   totalDamage = sumSources(incomingArmorSources);
@@ -936,7 +937,7 @@ if (hasBloodCrazy) {
   }
   finalLog.critical = { attempted: flags.canCrit, isCritical: critRoll.isCritical,
     chance: critRoll.critTotalChance, bonusPercent: critRoll.bonus, rawBonusPercent: critRoll.critDamageBonus,
-    before: sumSources(normalSources), afterCrit: totalDamage, properties: criticalPlan };
+    before: rawImpact, afterCrit: totalDamage, properties: criticalPlan };
   // Capture adjacency before damage/death can release the victim's footprint.
   const criticalEffects = criticalPlan ? prepareCriticalImpact(target, attacker, attackDetail, criticalPlan) : null;
 
@@ -998,7 +999,7 @@ if (hasBloodCrazy) {
       console.log(`🧱 ${target.name} ignore les dégâts restants (indestructible).`);
 
       if (attackDetail.effets) {
-        attackDetail.effets.forEach((effectName) => applyEffect(target, effectName, attacker, attackDetail));
+        attackDetail.effets.forEach((effectName) => applyEffect(target, effectName, attacker, attackDetail, null, rawImpact));
       }
 
       presentEntityVitals(target);
@@ -1147,6 +1148,9 @@ if (totalExecutionDamage > 0) {
   }
 
   const defenseInput = { ...sources };
+  // Finite burns carry fractions through defenses. A one-point tick would
+  // otherwise disappear against even a single point of magical resistance.
+  const preciseBurn = attackDetail.criticalBurn === true || Boolean(attackDetail.impactBurnRounding);
   if (attackTypes.includes("alteration")) {
     const resAttempt = attemptResilience(attacker, target, attackDetail) || {};
     const { enabled, percent } = resAttempt;
@@ -1159,7 +1163,7 @@ if (totalExecutionDamage > 0) {
       const carry = attackDetail.alterationRounding;
       finalLog.resilience.carryBefore = carry ? { ...carry } : undefined;
       const beforeResilience = { ...sources };
-      const resilience = calculateResilienceSources(beforeResilience, percent, carry, { precise: attackDetail.criticalBurn === true });
+      const resilience = calculateResilienceSources(beforeResilience, percent, carry, { precise: preciseBurn });
       const factor = resilience.factor;
       sources = resilience.sources;
       if (carry) Object.assign(carry, resilience.carry);
@@ -1190,7 +1194,7 @@ if (totalExecutionDamage > 0) {
     reducedMagicalDamage,
     reducedHybridalDamage,
     details: resistanceDetails,
-  } = calculateResistances(target, sources, attacker, { inert: getAttackNatureRules(attackDetail).isInert, precise: attackDetail.criticalBurn === true });
+  } = calculateResistances(target, sources, attacker, { inert: getAttackNatureRules(attackDetail).isInert, precise: preciseBurn });
   if (String(attacker.id) !== String(target.id)) recordInertResistance(attacker, resistanceDetails.inert);
 
   let hybridPhysicalShare = Math.max(0, Math.min(1,
@@ -1304,10 +1308,10 @@ if (totalExecutionDamage > 0) {
       : 0;
 
   const retained = Math.max(0, 1 - indReduc / 100);
-  const criticalCarry = attackDetail.criticalRounding;
-  const exactHpDamage = totalReducedDamage * retained + (criticalCarry?.hp || 0);
-  const hpChange = calculateHpDamage(hpBefore, criticalCarry ? exactHpDamage : totalReducedDamage, criticalCarry ? 0 : indReduc);
-  if (criticalCarry) criticalCarry.hp = exactHpDamage - hpChange.finalDamage;
+  const burnCarry = attackDetail.criticalRounding || attackDetail.impactBurnRounding;
+  const exactHpDamage = totalReducedDamage * retained + (burnCarry?.hp || 0);
+  const hpChange = calculateHpDamage(hpBefore, burnCarry ? exactHpDamage : totalReducedDamage, burnCarry ? 0 : indReduc);
+  if (burnCarry) burnCarry.hp = exactHpDamage - hpChange.finalDamage;
   const { pipelineOut, afterInd, finalDamage: finalDamagePreAstrality } = hpChange;
   applyHpChange(target, hpChange);
 
@@ -1480,7 +1484,7 @@ updateTotalDamageCounter(`TotalDamages_${attacker.id}`, attacker.totalDamage);
     execution: finalLog.attackModifiers.execution, critical: finalLog.attackModifiers.critical });
 
   const applyImpactEffects = () => {
-    if (attackDetail.effets) attackDetail.effets.forEach(effectName => applyEffect(target, effectName, attacker, attackDetail));
+    if (attackDetail.effets) attackDetail.effets.forEach(effectName => applyEffect(target, effectName, attacker, attackDetail, null, rawImpact));
     applySelfEffects(attacker, damageApplied, selfEffects, combatRangeFromFlags(flags), attackDetail);
   };
   if (!deferCombatEffect(applyImpactEffects)) applyImpactEffects();
@@ -1620,11 +1624,16 @@ export function getAttackEffectHandler(effectName, { self = false } = {}) {
 }
 
 // APPLY EFFECT
-export function applyEffect(target, effectName, attacker, attack = null, evaluatedEffect = null) {
-  const effect = evaluatedEffect || evaluateAttackEffect(getAttackEffect(attack, effectName), attacker);
+export function applyEffect(target, effectName, attacker, attack = null, evaluatedEffect = null, rawImpact = 0) {
+  let effect = evaluatedEffect || evaluateAttackEffect(getAttackEffect(attack, effectName), attacker);
   if (!effect) {
     console.warn(`Effect ${effectName} not found.`);
     return;
+  }
+
+  if (effect.effectImpactPercent > 0) {
+    effect = { ...effect, effectDot: impactBurnDamage(effect, rawImpact) };
+    if (!effect.effectDot) return;
   }
 
   // 👉 Vérifie si c'est une altération d'état

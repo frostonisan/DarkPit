@@ -188,7 +188,11 @@ for (const name of ['poison', 'brulure']) {
     ...(name === 'poison' ? {
       effectPhysicalRatio: { label: 'Ratio de puissance physique', unit: '', default: base.effectPhysicalRatio === 'attacker' ? 1 : Number(base.effectPhysicalRatio || 0), min: 0 },
       effectMagicalRatio: { label: 'Ratio de puissance magique', unit: '', default: Number(base.effectMagicalRatio || 0), min: 0 },
-    } : { effectStack: { ...count('Cumul maximum', base.effectStack), min: 1 } }),
+    } : {
+      effectStack: { ...count('Cumul maximum', base.effectStack), min: 1 },
+      effectImpactPercent: percent('Brûlure indépendante en % de l’impact (0 pour le feu collectif)', 0),
+      effectDuration: { ...duration(burnRules().maintenanceSeconds), label: 'Durée de la brûlure indépendante', min: 0.05 },
+    }),
   };
 }
 const additions = [

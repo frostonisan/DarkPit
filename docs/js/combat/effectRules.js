@@ -2,6 +2,10 @@ import { balanceData } from "../data/balanceData.js";
 
 export const EFFECT_APPLICATION_MODES = Object.freeze({ cumul: 'Cumul', refresh: 'Rafraîchit', replace: 'Remplace' });
 export const burnRules = () => balanceData.effectRules.burn;
+// Round the whole burn once. Rounding each tick loses low-power impacts.
+export function impactBurnDamage(effect, rawDamage) {
+  return Math.round(Math.max(0, rawDamage) * effect.effectImpactPercent / 100);
+}
 export const effectProvenance = (attacker, attack, effect) => JSON.stringify([
   String(attacker.id), String(attack?.entityAttackId || attack?.attackKey || attack?.attackId || attack?.functionName || 'direct'),
   effect.effectName, effect.selfApplication === true,

@@ -39,7 +39,7 @@ import { getStatSystemInputs } from '../entities/statInputs.js';
 import { calculateDodgePercent, calculatePrecisionPercent, calculateIndestructibilityPercent } from '../entities/statMath.js';
 import { loadEquippedItems } from '../storage/valueStorage.js';
 import { attackEffects } from '../data/attackEffects.js';
-import { burnRules, feedBurn, decayBurn, burnPower } from './effectRules.js';
+import { burnRules, feedBurn, decayBurn, burnPower, impactBurnDamage } from './effectRules.js';
 
 const projectedAttack = Symbol('projected-attack');
 
@@ -835,6 +835,8 @@ function calculateDirectAttackRate(attack, entity) {
     expectedAmount,
     directAmount,
     procAmount,
+    rawImpact: amount,
+    secondImpact: secondAmount,
     expectedCycle,
     projectedCycles,
     projectedDuration: projectedCycles * expectedCycle,
@@ -1156,7 +1158,11 @@ export function calculateAttackDps(attack, entity, effects) {
   const periodicEffects = effects
     .filter(effect => ['poison', 'brulure'].includes(effect.effectName))
     .map(effect => ({ name: effect.effectName, label: effect.effectDisplay,
-      perSecond: projectPeriodicAttackRate(effect, view, direct.expectedCycle / applications, direct.projectedCycles) }));
+      // The independent burn uses the hit before the critical supplement and before defenses.
+      perSecond: effect.effectImpactPercent > 0
+        ? ((1 - direct.brokenChance) * impactBurnDamage(effect, direct.rawImpact)
+          + direct.expectedProcs / direct.projectedCycles * impactBurnDamage(effect, direct.secondImpact)) * 1000 / direct.expectedCycle
+        : projectPeriodicAttackRate(effect, view, direct.expectedCycle / applications, direct.projectedCycles) }));
   const periodicDps = periodicEffects.reduce((sum, effect) => sum + effect.perSecond, 0);
   if (!Number.isFinite(periodicDps)) return null;
   const perSecond = direct.perSecond + periodicDps;

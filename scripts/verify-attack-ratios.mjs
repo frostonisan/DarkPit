@@ -142,7 +142,7 @@ const { defaultEffect, previewAttackEffects } = await import('../docs/js/combat/
 
 const expected = [
   [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,0,0], [0,1,0], [0,1,0], [0,.5,0],
-  [.75,0,0], [0,1,0], [0,0,1.5], [.3,0,0], [0,.5,0], ...Array(7).fill([.5,.5,0]),
+  [.75,0,0], [0,1,0], [0,0,1.5], [.3,0,0], [0,.75,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
 assert.equal(new Set(catalog.map(a => a.attackId)).size, catalog.length);
@@ -279,6 +279,24 @@ assert.equal(rootDuration(), 8.5);
 bonus.remove();
 assert.equal(rootDuration(), 8);
 assert.equal(defaultEffect('immobilisation', crawler).effectDuration, 5, 'The duration override belongs only to Asticoterie');
+
+const pyromancer = { id: 970014, attacks: ['boulassefeu', 'incineration'], stats: { magicalDamage: 40 } };
+ensureEntityAttackInstances(pyromancer, catalog);
+const [fireball, incineration] = pyromancer.attackDetails;
+assert.deepEqual(fireball.attacknature, ['magicalDamage']);
+assert.deepEqual(fireball.attackRange, ['range']);
+assert.deepEqual(fireball.ratio, { magicalDamage: 0.75 });
+assert.deepEqual([fireball.preparationTime, fireball.executionTime, fireball.recoveryTime, fireball.cooldown], [4000, 2000, 2000, 7000]);
+const { impactBurnDamage } = await import('../docs/js/combat/effectRules.js');
+const [impactBurn] = previewAttackEffects(fireball, pyromancer);
+assert.deepEqual([impactBurn.effectName, impactBurn.effectImpactPercent, impactBurn.effectDuration], ['brulure', 5, 3]);
+for (const [pm, raw, extra] of [[0, 10, 1], [20, 25, 1], [40, 40, 2], [100, 85, 4]]) {
+  pyromancer.stats.magicalDamage = pm;
+  assert.equal(calculateAttackDamagePreview(pyromancer, fireball).sources.magical, raw);
+  assert.equal(impactBurnDamage(impactBurn, raw), extra);
+}
+const [collective] = previewAttackEffects(incineration, pyromancer);
+assert.deepEqual([collective.effectImpactPercent, collective.effectDuration, collective.effectDot, collective.effectStack], [0, 5, 5, 5]);
 
 const poisoner = { id: 970009, name: 'Venin', attacks: ['venin'],
   stats: { intelligence: 0, physicalDamage: 100, magicalDamage: 20, piercingDamage: 40 } };

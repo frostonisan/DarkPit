@@ -1,5 +1,6 @@
 import { flushCombatDisplay, setDOMText } from '../rendering/displayBatch.js';
 import { previewAttackEffects } from '../combat/effectParameters.js';
+import { impactBurnDamage } from '../combat/effectRules.js';
 import {
   buildAttackLightDescription, formatStatNumber, formatStatText, renderAttackDescription,
   buildAttackAttributeHelpers, buildAttackCriticalDescription,
@@ -132,6 +133,10 @@ function renderAttackEffects(root, attack, entity) {
       if (effect.effectDescription) {
         const detail = document.createElement('div');
         detail.textContent = formatStatText(describeAttackEffect(effect));
+        if (effect.effectImpactPercent > 0) {
+          const hit = calculateAttackDamagePreview(source, attack).totalDamage;
+          detail.textContent += ` Dégâts de brûlure avant protections : ${formatStatNumber(impactBurnDamage(effect, hit))}.`;
+        }
         if (effect.effectName === 'poison') {
           // Same per-source rounding as poison(), before the target's defenses.
           const total = effect.effectDot + Math.ceil(Math.max(0, Number(getSafe(source, 'physicalDamage', 0)) || 0) * effect.effectPhysicalRatio)

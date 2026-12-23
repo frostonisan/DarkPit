@@ -29,7 +29,7 @@ function helperHtml(group, now) {
   const sorted = group.entries.slice().sort((a,b) => a.endAt() - b.endAt() || a.key.localeCompare(b.key));
   const read = sorted.map(entry => ({ ...entry.read(), remaining: Math.max(0, entry.endAt() - now) / 1000 }));
   const remaining = Math.max(...read.map(source => source.remaining));
-  if (group.kind === 'poison' && sorted[0].type === 'dot') {
+  if ((group.kind === 'poison' || group.kind === 'impactBurn') && sorted[0].type === 'dot') {
     return `<div class="effect-source-heading">${read.length} source${read.length > 1 ? 's' : ''} active${read.length > 1 ? 's' : ''} · Dernière fin : <strong>${duration(remaining)}</strong></div>`
       + `<table class="effect-source-table"><thead><tr><th>Source</th><th>Reste</th><th>Dernier tick subi</th></tr></thead><tbody>`
       + read.map(source => `<tr><td><div class="effect-source-name">${sourceMarkup(source)}</div><small>${fmt(source.dps)} dégâts/s après Résistance aux altérations · tick de ${fmt(source.interval)} s</small></td><td>${duration(source.remaining)}</td><td>${actualTick(source.lastTick)}</td></tr>`).join('')

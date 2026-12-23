@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.9.2-dev — 23 décembre 2026
+## Version actuelle : 0.105.10-dev — 23 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Boulasse de feu — 0.105.10-dev — 23 décembre 2026
+
+Boulasse de feu inflige 10 dégâts magiques plus 75 % de la puissance magique.
+Chaque impact applique à la cible une brûlure de 3 secondes. Les dégâts de
+cette brûlure valent au total 5 % des dégâts bruts du coup avant critique,
+arrondis une fois à l’entier le plus proche. La brûlure reste indépendante
+du feu d’Incinération et de la brûlure critique. Seul un critique magique
+déclenche une explosion sur les ennemis adjacents.
+
+La préparation dure 4 s, le vol 2 s, la récupération 2 s et la recharge 7 s.
+Le Hidden Power de référence passe de 500 à 735.
 
 ### Compteur de jours — 0.105.9.2-dev — 23 décembre 2026
 

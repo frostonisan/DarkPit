@@ -89,16 +89,18 @@ function createDotHelper(key, target, state) {
     });
     return;
   }
+  const collective = state.kind === 'brulure' && !state.impactBurn;
   setEntityEffectView(target, key, {
-    kind: state.kind, label: state.effect.effectDisplay, type: 'dot',
-    endAt: () => state.kind === 'brulure' ? burnExpiresAt(state) : state.expiresAt,
-    count: () => state.kind === 'brulure' ? target.brulureStacks : 1,
-    decaying: () => state.kind === 'brulure' && state.decayReference != null,
+    kind: state.impactBurn ? 'impactBurn' : state.kind, label: state.effect.effectDisplay, type: 'dot',
+    effectTypes: state.effect.type,
+    endAt: () => collective ? burnExpiresAt(state) : state.expiresAt,
+    count: () => collective ? target.brulureStacks : 1,
+    decaying: () => collective && state.decayReference != null,
     read: () => ({
       ...effectSource(state.effect, state.attacker),
       dps: calculateResilienceEffectIntensity(target, state.perSecond),
       interval: state.effect.effectTickInterval, lastTick: state.lastTick,
-      ...(state.kind === 'brulure' ? {
+      ...(collective ? {
         count: target.brulureStacks, maintenanceAt: state.expiresAt,
         maintenanceSeconds: state.rules.maintenanceSeconds, lossPercent: state.rules.lossPercent,
         sources: Object.values(state.sources).map(source => ({
@@ -841,9 +843,9 @@ function removeDotEffect(key) {
   if (!target) return;
   const active = [...activeAlterations.values()].some(other => other.target === state.target && other.kind === state.kind);
   syncDotVisual(target, state.kind, active);
+  if (state.kind === 'brulure' && !state.impactBurn && !state.criticalBurn) target.brulureStacks = 0;
   if (!active) {
     toggleEffectClass(target, state.kind, 'remove');
-    if (state.kind === 'brulure') target.brulureStacks = 0;
     runtime.onEnd?.();
   }
 }
@@ -906,7 +908,7 @@ function runDot(key, target, state, attacker, onEnd) {
       }
       if (now >= state.expiresAt) { removeDotEffect(key); return; }
       state.nextTickAt += state.effect.effectTickInterval * 1000;
-    } else if (state.kind === 'brulure') {
+    } else if (state.kind === 'brulure' && !state.impactBurn) {
       if (state.nextTickAt <= now) {
         const hp = Number(target.combatDetails?.hpDamageReceived) || 0, armor = Number(target.combatDetails?.armorDamageReceived) || 0;
         for (const source of Object.values(state.sources)) {
@@ -928,7 +930,8 @@ function runDot(key, target, state, attacker, onEnd) {
       state.pending = (state.pending || 0) + Math.max(0, until - state.accruedAt) / 1000 * state.perSecond;
       state.accruedAt = until;
       const deal = Math.floor(state.pending + 1e-9); state.pending -= deal;
-      damage(deal, state.attacker, state.rounding ||= {});
+      damage(deal, state.attacker, state.rounding ||= {}, state.impactBurn
+        ? { impactBurnRounding: state.impactBurnRounding ||= {} } : undefined);
       if (activeAlterations.get(key) !== state) return;
       if (state.expiresAt <= now) { removeDotEffect(key); return; }
       state.nextTickAt += state.effect.effectTickInterval * 1000;
@@ -968,6 +971,19 @@ export function brulure(target, effect, attacker, onEnd, saved = null) {
   if (!target?.stats?.HP || target.isDEAD || target.stats.HP.current <= 0) return false;
   effect = { ...defaultEffect('brulure', attacker), ...effect };
   effect = { ...effect, provenance: effect.provenance || effectProvenance(attacker, null, effect) };
+  if (effect.effectImpactPercent > 0) {
+    // One finite damage budget per impact, independent of both other fires.
+    const now = clockNow(), duration = effect.effectDuration;
+    if (!(duration > 0 && effect.effectDot > 0)) return false;
+    const state = saved || { kind: 'brulure', impactBurn: true, appliedOrder: ++applicationOrder,
+      target: target.id, attacker: attacker.id, effect: combatData(effect),
+      expiresAt: now + duration * 1000, nextTickAt: now + effect.effectTickInterval * 1000,
+      perSecond: effect.effectDot / duration, accruedAt: now };
+    applicationOrder = Math.max(applicationOrder, state.appliedOrder);
+    runDot(`${target.id}:impact-brulure:${state.appliedOrder}`, target, state, attacker, onEnd);
+    if (!saved) EffectMessage(target, 'Brûlure !', 'normal', { effectKey: 'brulure', durationSeconds: duration });
+    return true;
+  }
   if (effect.criticalBurn || saved?.criticalBurn) {
     const support = effect.support === true || saved?.support === true;
     const kind = support ? 'regenerationMagique' : 'brulure';

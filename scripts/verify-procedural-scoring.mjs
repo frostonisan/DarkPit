@@ -83,7 +83,7 @@ try {
     const prices = {
       sneeze: 210, autoAttack: 465, impulsion: 435, piqure: 470, quickAttack: 360, asticoterie: 500, venin: 550, incineration: 840,
       soin: 570, resurrection: 1450, lancedejarret: 495, profanation: 1200, deadshot: 545,
-      'morsure-goulue': 745, boulassefeu: 500, 'shot-p-r': 785, 'shot-p-c': 535, 'shot-m-c': 490,
+      'morsure-goulue': 745, boulassefeu: 735, 'shot-p-r': 785, 'shot-p-c': 535, 'shot-m-c': 490,
       'shot-m-r': 510, 'shot-h-r': 1075, 'shot-h-c': 795, 'shot-b-r': 535,
     };
     const { entitesNest } = await import('/js/data/entityNest.js');
@@ -107,6 +107,10 @@ try {
     equal(drain.reference.directDps, 36 / 7.4, 'Hybrid bite with resonance on the reference profile');
     equal(drain.reference.hps, (7 + 10) / 7.4, 'Bite heals from 20% of 36 HP lost and 10% of 100 magical power');
     equal(drain.reference.multiplier, 1.15, 'Lifesteal counts once as healing');
+    const fireball = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'boulassefeu'));
+    equal(fireball.reference.directDps, 85 * 0.7 / 7, 'Boulasse direct damage includes the risk of a broken spell');
+    equal(fireball.reference.dps - fireball.reference.directDps, 4 * 0.7 / 7, 'Each successful hit adds four burn damage total on the reference profile');
+    equal(fireball.reference.multiplier, 1.15, 'A burn counts once regardless of tick count');
     const venin = attackDetails.find(a => a.functionName === 'venin');
     const poison = D.calculateAttackPower(venin);
     equal(poison.reference.directDps, 0, 'Venin deals no direct damage');

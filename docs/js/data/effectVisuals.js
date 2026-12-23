@@ -21,6 +21,7 @@ export const EFFECT_VISUALS = Object.fromEntries([
   key, label, color, src: `./media/assets/statuts/${artworkNames[key] || `statut-${key}`}.jpg`,
 }]));
 
+EFFECT_VISUALS.impactBurn = { ...EFFECT_VISUALS.brulure, key: 'impactBurn', label: 'Brûlure d’impact' };
 EFFECT_VISUALS.magicalBurn = { ...EFFECT_VISUALS.brulure,
   key: 'magicalBurn', label: 'Brûlure magique', nature: 'magicalDamage',
   color: 'var(--stat-color)', iconClass: 'magical-burn-icon',

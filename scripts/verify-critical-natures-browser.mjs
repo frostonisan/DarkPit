@@ -190,6 +190,65 @@ try{
       ok(sharedFlame.isConnected && !sharedFlame.classList.contains('magical-burn'),'The remaining ordinary burn regains its original flame');
       Fx.clearCombatEffects(mixedBurn);
       ok(!sharedFlame.isConnected,'Removing all burns cleans up the shared GIF');
+
+      const casterBoule=actor('A',{magicalDamage:40}),victimBoule=actor('B',{},cell(1,11)),nearby=actor('B',{},cell(1,12));
+      Move.invalidateFootprintGeometry(host);Move.rebuildBoardOccupancy(host);
+      ok(Move.getAdjacentEntities(victimBoule).includes(nearby),'Boulasse has an adjacent enemy in range');
+      const [boule]=configure(casterBoule,[catalog.find(a=>a.functionName==='boulassefeu')]);
+      const {renderAttackEffects}=await import('/js/ui/attackSummary.js');
+      const description=document.createElement('div');
+      renderAttackEffects(description,boule,casterBoule);
+      ok(description.textContent.includes('5 %')&&description.textContent.includes('3 secondes')
+        &&!description.textContent.includes('feu collectif'),'Boulasse describes only its independent three-second burn');
+      ok(description.textContent.includes('Dégâts de brûlure avant protections : 2.'),'Boulasse previews the whole burn once');
+      const impactBurns=()=>Fx.getActiveEffectStates(victimBoule).filter(s=>s.impactBurn);
+      const castBoule=async amount=>{
+        const flight=F.resolveAttackImpact(F.createAttackFlight(casterBoule,victimBoule,boule,{magical:amount}));
+        await advance(0);eq(await flight==='hit',true,'Boulasse projectile lands');
+      };
+      await castBoule(40);
+      eq(victimBoule.stats.HP.current,960,'Only the direct hit is immediate');
+      eq(nearby.stats.HP.current,1000,'Normal Boulasse has no splash damage');
+      eq(impactBurns()[0].effect.effectDot,2,'Five percent is a total, not a per-tick value');
+      eq(impactBurns()[0].expiresAt-C.clockNow(),3000,'Independent burn lasts three seconds');
+      await advance(1000);
+      const snapBoule=C.captureCombatState(),deadlineBoule=impactBurns()[0].expiresAt;
+      await C.restoreCombatState(snapBoule,{entities:E.entites,removed:[]});
+      eq(impactBurns()[0].expiresAt,deadlineBoule,'Boulasse resumes with the same deadline');
+      await castBoule(20);
+      eq(impactBurns().length,2,'Successive projectiles keep separate deadlines');
+      await advance(2000);
+      eq(victimBoule.stats.HP.current,938,'The first impact deals its exact remainder after restoration');
+      eq(impactBurns().length,1,'Only the earlier burn expires');
+      await advance(1000);
+      eq(victimBoule.stats.HP.current,937,'A one-point burn survives three ticks');
+      eq(impactBurns().length,0,'Finite burns release their state');
+      eq(nearby.stats.HP.current,1000,'Burn ticks never spread to adjacent enemies');
+      for (const [resistance,expected] of [[6,2],[70,1]]) {
+        const protectedTarget=actor('B',{magicalResistance:resistance});
+        const regular={...boule,launchContextId:'fireball-resisted',forceDamageSources:{magical:40},
+          criticalRoll:{isCritical:false}};
+        A.applyDamage(protectedTarget,40,casterBoule,regular,{magical:40});
+        const afterHit=protectedTarget.stats.HP.current;
+        await advance(3000);
+        eq(afterHit-protectedTarget.stats.HP.current,expected,
+          `Boulasse applies resistance ${resistance} to the burn without rounding every tick down`);
+      }
+      A.applyEffect(victimBoule,'brulure',casterBoule,catalog.find(a=>a.functionName==='incineration'));
+      const collectiveBoule=Fx.getActiveEffectStates(victimBoule)[0];
+      const fireDeadline=collectiveBoule.expiresAt;
+      const forcedCrit={...boule,launchContextId:'critical-fireball',forceDamageSources:{magical:40},
+        criticalRoll:{isCritical:true,bonus:50,critDamageBonus:50,critTotalChance:100,reduction:0}};
+      A.applyDamage(victimBoule,40,casterBoule,forcedCrit,{magical:40});
+      eq(nearby.stats.HP.current,980,'The magical critical still explodes for its 20-point supplement');
+      eq(impactBurns()[0].effect.effectDot,2,'The critical supplement does not inflate the native burn');
+      eq(collectiveBoule.expiresAt,fireDeadline,'Boulasse leaves the Incinération timer unchanged');
+      eq(victimBoule.brulureStacks,1,'Boulasse adds no collective stack');
+      await advance(3000);
+      ok(!impactBurns().length && Fx.getActiveEffectStates(victimBoule).some(s=>s.criticalBurn)
+        && Fx.getActiveEffectStates(victimBoule).includes(collectiveBoule),'Critical and collective burns outlive the independent burn');
+      Fx.clearCombatEffects(victimBoule);
+      ok(!document.getElementById(`brulureVFX_${victimBoule.id}`),'Ending all burns releases the shared flame');
       const hybrid=actor('B');const hp=source.stats.HP.current;
       hit(source,hybrid,['red','red','red','blue'],100,55);
       burn=Fx.getActiveEffectStates(hybrid).find(s=>s.criticalBurn);

@@ -26,12 +26,19 @@ export function calculateEffectParameter(value, schema, source) {
 export function evaluateAttackEffect(effect, source) {
   if (!effect) return null;
   const result = { ...effect };
-  if (effect.effectName === 'brulure') {
-    result.effectDuration = burnRules().maintenanceSeconds;
-    result.effectTickInterval = burnRules().tickSeconds;
-  }
   for (const [key, schema] of Object.entries(EFFECT_PARAMETER_SCHEMAS[effect.effectName] || {})) {
     result[key] = calculateEffectParameter(effect.parameterFormulas?.[key] ?? effect[key], schema, source);
+  }
+  if (effect.effectName === 'brulure') {
+    if (result.effectImpactPercent > 0) {
+      result.effectDisplay = 'Brûlure d’impact';
+      result.effectDescription = 'Inflige au total {effectImpactPercent} % des dégâts bruts de l’impact sur {effectDuration} secondes. Chaque impact a sa propre durée.';
+      result.effectDot = 0;
+      result.effectTickInterval = 1;
+    } else {
+      result.effectDuration = burnRules().maintenanceSeconds;
+      result.effectTickInterval = burnRules().tickSeconds;
+    }
   }
   if (effect.effectName === 'insolence') result.effectMaxInterval = Math.max(result.effectMinInterval, result.effectMaxInterval);
   if (effect.statKey) result.effectUnit = result.effectModifierMode === 'percent' ? '%' : 'points';
