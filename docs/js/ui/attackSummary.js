@@ -10,15 +10,21 @@ import { attackDetails } from '../data/attackList.js';
 import { attackRatioLabel } from './attackRatios.js';
 import { EFFECT_VISUALS } from '../data/effectVisuals.js';
 import { balanceData } from '../data/balanceData.js';
+import { JARRET_ROTTEN_CHANCE } from '../data/summons.js';
 import { getSafe } from '../entities/statAccess.js';
 import {
   attackSelectionKey, isAttackSublime, readAttackDefinitionsForEntity, resolveAttackDefinitionForEntity,
 } from '../combat/attackResolution.js';
 import { getAttackNatureRules, getAttackResolutionFlags } from '../combat/attackNature.js';
-import { criticalNaturePlan, summonCriticalProfile } from '../combat/damageRules.js';
+import { flightModeFromFlags } from '../combat/flightRules.js';
+import { withStatReadSnapshot } from '../entities/statSystem.js';
+import { criticalNaturePlan, splitDamageByNature, summonCriticalProfile } from '../combat/damageRules.js';
 import { getDisplayStatKey } from '../entities/statModifiers.js';
 import { stats as statDefinitions } from '../data/statsData.js';
-import { createAttackStatView, calculateAttackDamagePreview, calculateProfanationSummonLevel, calculateCritDamageBonus } from '../combat/statCalculations.js';
+import {
+  createAttackStatView, calculateAttackDamagePreview, calculateProfanationSummonLevel, calculateCritDamageBonus,
+  calculateBrokenSpellChance, calculateBrokenSpellDamage, getRangePenaltyDetails, getEffectiveAttackTimings,
+} from '../combat/statCalculations.js';
 import { resolveAttackEffects, describeAttackEffect, EFFECT_TYPES } from '../data/attackEffects.js';
 import { normalizeEffectValues as normArr } from '../combat/attackNature.js';
 import { bindHelperEntity } from './statistics/helpers.js';
@@ -34,8 +40,7 @@ function showsRatioDamage(attack) {
     && !normArr(attack.effets).includes('summonProfanation');
 }
 
-function generateAttackDescription(attack, attacker) {
-  const preview = calculateAttackDamagePreview(attacker, attack);
+function generateAttackDescription(attack, attacker, preview = calculateAttackDamagePreview(attacker, attack)) {
   for (const term of preview.details.additionalPowers || []) term.name = attackRatioLabel(term.key);
   const description = attack?.attackDescription || '';
   const summon = description.includes('{profanationLevel}') || description.includes('{profanationCalculation}')
@@ -85,9 +90,11 @@ export function getAttackCriticalPresentation(attack, view, nature, { canCrit, s
   });
 }
 
-function renderAttackEffects(root, attack, entity) {
+function renderAttackEffects(root, attack, entity, preview) {
   effectDescriptionOwners.set(root, entity);
-  const source = createAttackStatView(entity, attack);
+  const source = preview?.attacker || createAttackStatView(entity, attack);
+  if (!preview && root.parentElement?.matches('.attack-text-container')) preview = calculateAttackDamagePreview(source, attack);
+  const attributes = refreshAttackAttributeHelpers(root.parentElement, attack, source, preview);
   const resolved = resolveAttackEffects({ ...attack });
   root.replaceChildren();
   root.dataset.entityId = String(entity?.id ?? '');
@@ -103,7 +110,7 @@ function renderAttackEffects(root, attack, entity) {
       row.dataset.effectTarget = self ? 'self' : 'target';
       const heading = document.createElement('strong');
       const flags = effect.summonType && !self && getAttackResolutionFlags(attack);
-      const summon = flags?.summonKind && getAttackCriticalPresentation(attack, source, getAttackNatureRules(attack), flags);
+      const summon = flags?.summonKind && (attributes?.summon || getAttackCriticalPresentation(attack, source, getAttackNatureRules(attack), flags));
       heading.textContent = summon ? summon.summonLabel : `${effect.effectDisplay}${self ? ' (sur soi)' : ''}`;
       const visual = EFFECT_VISUALS[effect.effectName];
       if (visual) {
@@ -125,16 +132,13 @@ function renderAttackEffects(root, attack, entity) {
           detail.textContent = summon.detail;
           row.append(detail);
         }
-        bindAttackAttributeHelper(row, effect.effectName, summon.helper, entity, attack);
-        // Keep nature help in sync with the effect when statistics or sockets change.
-        const natureNode = root.parentElement?.querySelector('.attack-nature');
-        bindAttackAttributeHelper(natureNode, 'attackSummonNature', summon.helper, entity, attack);
+        bindAttackAttributeHelper(row, effect.effectName, attributes?.nature || summon.helper, entity, attack);
       }
       if (effect.effectDescription) {
         const detail = document.createElement('div');
         detail.textContent = formatStatText(describeAttackEffect(effect));
         if (effect.effectImpactPercent > 0) {
-          const hit = calculateAttackDamagePreview(source, attack).totalDamage;
+          const hit = (preview || calculateAttackDamagePreview(source, attack)).totalDamage;
           detail.textContent += ` Dégâts de brûlure avant protections : ${formatStatNumber(impactBurnDamage(effect, hit))}.`;
         }
         if (effect.effectName === 'poison') {
@@ -156,11 +160,16 @@ function renderAttackEffects(root, attack, entity) {
 }
 
 function createAttackDescriptionContent(attack, entity, { descriptionOnly = false, compact = false } = {}) {
+  return withStatReadSnapshot(() => buildAttackDescriptionContent(attack, entity, descriptionOnly, compact));
+}
+
+function buildAttackDescriptionContent(attack, entity, descriptionOnly, compact) {
   const attackTextContainer = document.createElement('div');
   attackTextContainer.className = 'attack-text-container';
+  const view = createAttackStatView(entity, attack);
+  const preview = calculateAttackDamagePreview(view, attack);
   if (!descriptionOnly) {
-    const natureRules = getAttackNatureRules(attack);
-    const displayNature = natureRules.natures;
+    const natureRules = preview.details.nature;
     const natureStat = natureRules.stat;
     const natureLabel = natureRules.label;
     const functionClass = getAttackCombatFunctionClass(attack);
@@ -169,18 +178,14 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
     const isHex = !isNecro && normArr(attack?.attackTarget).includes('hexa');
     const targetLabel = isNecro ? 'Cadavre' : isHex ? 'Terrain' : 'Entité';
     const targetDomain = isNecro ? 'domain-necro' : isHex ? 'domain-invocateur' : 'domain-combattant';
-    const { summonKind, isResurrection, effectOnly } = getAttackResolutionFlags(attack);
-    const helpers = getAttackAttributeHelpers(attack, natureRules, { roleLabel, targetLabel, summonKind, isResurrection, effectOnly });
 
     const roleInfoDiv = document.createElement('div');
     roleInfoDiv.className = 'ciblage-attack-detail-infos attack-attribute-row';
     roleInfoDiv.innerHTML = `<span class="attack-info-type">Rôle :</span> <span class="attack-role-value ${functionClass}"><span class="attack-attribute-picto attack-role-picto ${functionClass}" aria-hidden="true"></span>${roleLabel}</span>`;
-    bindAttackAttributeHelper(roleInfoDiv.querySelector('.attack-role-value'), 'attackRole', helpers.role, entity, attack);
 
     const targetingInfoDiv = document.createElement('div');
     targetingInfoDiv.className = 'ciblage-attack-detail-infos attack-attribute-row';
     targetingInfoDiv.innerHTML = `<span class="attack-info-type">Cible :</span> <span class="attack-target-value ${targetDomain}"><span class="attack-attribute-picto attack-target-picto ${functionClass} ${isNecro ? 'Necro' : ''} ${targetDomain}" aria-hidden="true"></span>${targetLabel}</span>`;
-    bindAttackAttributeHelper(targetingInfoDiv.querySelector('.attack-target-value'), 'attackTarget', helpers.target, entity, attack);
 
     const attackTypeDiv = document.createElement('div');
     attackTypeDiv.className = 'ciblage-attack-detail-infos attack-attribute-row';
@@ -193,15 +198,7 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
         </div>
       </div>
     `;
-    bindAttackAttributeHelper(attackTypeDiv.querySelector('.attack-nature'), natureStat, helpers.nature, entity, attack);
-    attackTextContainer.append(roleInfoDiv, targetingInfoDiv, attackNatureRange(attack, entity, helpers.range), attackTypeDiv);
-    if (!effectOnly && summonKind !== 'entity' && attack.combatFunction === 'Attaquant' && natureRules.colors.length > 1) {
-      const distribution = document.createElement('div');
-      distribution.className = 'attack-nature-distribution';
-      distribution.textContent = natureRules.key === 'hybrid' ? 'Encaissement : 50 % physique / 50 % magique.'
-        : `Répartition : ${natureRules.colors.map(color => `${(natureRules.profile[color] / natureRules.profile.total * 100).toFixed(1)} % ${{red: 'physique', blue: 'magique', yellow: 'perçant'}[color]}`).join(' / ')}.`;
-      attackTextContainer.append(distribution);
-    }
+    attackTextContainer.append(roleInfoDiv, targetingInfoDiv, attackNatureRange(attack, entity), attackTypeDiv);
   }
 
   const description = document.createElement('div');
@@ -211,18 +208,21 @@ function createAttackDescriptionContent(attack, entity, { descriptionOnly = fals
     description.dataset.entityId = String(entity?.id ?? '');
     description._refreshDescription = owner => {
       const currentAttack = resolveAttackDefinitionForEntity(owner, attackSelectionKey(attack), attackDetails) || attack;
-      description.innerHTML = generateAttackDescription(currentAttack, owner);
-      bindHelperEntity(description.closest('.attack-details, .attack-light-description'), createAttackStatView(owner, currentAttack));
+      const currentView = createAttackStatView(owner, currentAttack);
+      const currentPreview = calculateAttackDamagePreview(currentView, currentAttack);
+      description.innerHTML = generateAttackDescription(currentAttack, currentView, currentPreview);
+      bindHelperEntity(description.closest('.attack-details, .attack-light-description'), currentView);
+      refreshAttackAttributeHelpers(attackTextContainer, currentAttack, currentView, currentPreview);
       if (compact) compactAttackDescription(description);
     };
   }
-  description.innerHTML = generateAttackDescription(attack, entity);
+  description.innerHTML = generateAttackDescription(attack, entity, preview);
   attackTextContainer.append(description);
   const effectsList = document.createElement('div');
   effectsList.className = 'attack-effects-list';
   if (compact) effectsList.dataset.compact = 'true';
   attackTextContainer.append(effectsList);
-  renderAttackEffects(effectsList, attack, entity);
+  renderAttackEffects(effectsList, attack, entity, preview);
   return attackTextContainer;
 }
 
@@ -238,8 +238,60 @@ function bindAttackAttributeHelper(node, key, html, entity, attack) {
   node.tabIndex = 0;
 }
 
-function getAttackAttributeHelpers(attack, nature, labels) {
-  return buildAttackAttributeHelpers(attack, nature, labels, { normArr, balanceData });
+// All four helpers describe the same resolved spell. Refresh them together
+// when an equipment/stat preview or an essence edit updates this card.
+function refreshAttackAttributeHelpers(root, attack, view, preview) {
+  if (!root?.matches('.attack-text-container')) return;
+  const role = root.querySelector('.attack-role-value');
+  if (!role) return;
+  const target = root.querySelector('.attack-target-value');
+  const range = root.querySelector('.attack-range');
+  const natureNode = root.querySelector('.attack-nature');
+  const { flags, details, totalDamage } = preview;
+  const nature = details.nature;
+  const targets = normArr(attack.attackTarget);
+  const corpse = normArr(attack.deadTarget).includes('yes');
+  const terrain = targets.includes('hexa');
+  const direct = !terrain && !corpse && !flags.effectOnly;
+  const summon = flags.summonKind && getAttackCriticalPresentation(attack, view, nature, flags);
+  const effects = normArr(attack.effets);
+  const timings = getEffectiveAttackTimings(attack.baseTimings ? { ...attack, ...attack.baseTimings } : attack, view);
+  const { totalRecoveryReduc, recReduc } = timings.reduc;
+  const flightMs = attack.effectiveExecutionTime ?? timings.effective.executionTime;
+  const title = node => `<span class="attack-text-container"><span class="${node.className}">${node.innerHTML}</span></span>`;
+  const helpers = buildAttackAttributeHelpers(nature, {
+    roleTitle: title(role), targetTitle: title(target), support: getAttackCombatFunctionClass(attack) === 'Support',
+    ally: targets.includes('ally'), isJarret: effects.includes('summonJarret'), rottenChance: JARRET_ROTTEN_CHANCE,
+    summonLevel: effects.includes('summonProfanation') ? calculateProfanationSummonLevel(view, attack).level : null,
+    criticalBonus: flags.canCrit && !summon ? calculateCritDamageBonus(view) : 0,
+    recovery: Math.max(0, totalRecoveryReduc - recReduc),
+    executionMs: flags.isMelee ? timings.impactExecutionTime : flightMs,
+    split: direct && nature.colors.length > 1 ? splitDamageByNature(nature, 100) : null,
+    flags, details, summon, corpse, terrain, direct, balanceData, power: totalDamage,
+    flightMode: flightModeFromFlags(flags),
+    range: flags.isRange && direct ? getRangePenaltyDetails(view, { ...attack, effectiveExecutionTime: flightMs }) : null,
+    chance: flags.canBrokenSpell ? calculateBrokenSpellChance(view) : 0,
+    returned: flags.canBrokenSpell ? calculateBrokenSpellDamage(view) : 0,
+  });
+  let distribution = root.querySelector('.attack-nature-distribution');
+  if (helpers.distribution && !root.querySelector('.attack-effects-list[data-compact="true"]')) {
+    if (!distribution) {
+      distribution = document.createElement('div');
+      distribution.className = 'attack-nature-distribution';
+      root.querySelector('.attack-description-wrapper').before(distribution);
+    }
+    setDOMText(distribution, helpers.distribution);
+  } else distribution?.remove();
+  if (!natureNode.firstElementChild.classList.contains(nature.stat)) {
+    natureNode.firstElementChild.className = 'picto-stat ' + nature.stat;
+    natureNode.lastElementChild.className = nature.stat;
+    setDOMText(natureNode.lastElementChild, nature.label);
+  }
+  bindAttackAttributeHelper(role, 'attackRole', helpers.role, view, attack);
+  bindAttackAttributeHelper(target, 'attackTarget', helpers.target, view, attack);
+  bindAttackAttributeHelper(range, 'attackRange', helpers.range, view, attack);
+  bindAttackAttributeHelper(natureNode, summon ? 'attackSummonNature' : nature.stat, helpers.nature, view, attack);
+  return { summon, nature: helpers.nature };
 }
 
 function compactAttackDescription(description) {
@@ -259,8 +311,6 @@ function createAttackLightDescription(attack, entity, { compact = false } = {}) 
       attributes.append(row);
     });
     description.prepend(attributes);
-    // Keep the full nature and effect explanations available through their helpers.
-    description.querySelector('.attack-nature-distribution')?.remove();
   }
   const preview = (attack.combatFunction === 'Support' || hasDirectAmount(attack))
     && !normArr(attack.attackTarget).includes('hexa') && !normArr(attack.deadTarget).includes('yes')
@@ -315,7 +365,7 @@ function attackNatureRange(attack, entity = null, helperText = '') {
     <div class="attack-range"
          data-hover="true"
          data-stat="${rangeKey}">
-      <div class="picto-stat ${rangeKey}" data-stat="${rangeKey}"></div>
+      <div class="picto-stat ${rangeKey}"></div>
      <span class="attack-range-type ${rangeKey}">${rangeLabel}</span>
     </div>
   `;

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.15.1-dev — 23 décembre 2026
+## Version actuelle : 0.105.15.2-dev — 23 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Aides de la fiche d’attaque — 0.105.15.2-dev — 23 décembre 2026
+
+Les aides Rôle, Cible, Portée et Nature reprennent les pictogrammes et les couleurs
+du jeu. Elles présentent les avantages en vert avant les limites en rouge.
+La trajectoire, les effets de nature et les valeurs indiquées tiennent compte
+de l’attaque, des essences actives et des statistiques du lanceur.
 
 ### Répartition des dégâts dans le profil — 0.105.15.1-dev — 23 décembre 2026
 

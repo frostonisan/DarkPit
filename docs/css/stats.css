@@ -12,6 +12,49 @@
 
 .attack-nature-distribution { margin: 6px 0; color: #bfc5cf; font-size: 14px; }
 
+.stat-hover:has(.attack-help) {
+  background-color: #08090afc;
+  width: fit-content;
+}
+
+.stat-hover .attack-help {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 440px;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.attack-help-title { font-weight: bold; font-size: 18px; }
+.attack-help-detail { color: #e8e3d8; }
+.attack-help-stat [data-helper-effect]:is(.magicalDamage, .magicalResistance, .physicalDamage, .physicalResistance, .fracass, .psionic) {
+  color: color-mix(in srgb, var(--stat-color, currentColor) 60%, white);
+}
+.attack-help-stat { display: inline-flex; gap: 4px; align-items: center; vertical-align: middle; max-width: 100%; }
+.stat-hover .attack-help-stat > .picto-stat {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  background-size: contain;
+  transform: none;
+}
+.attack-help-benefits, .attack-help-limits {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid #ffffff24;
+  padding-top: 6px;
+}
+.attack-help-benefits, .attack-help-gain { color: #83d98b; }
+.attack-help-limits, .attack-help-loss { color: #f27979; }
+.attack-help-line { position: relative; padding-inline-start: 14px; min-width: 0; text-wrap: pretty; }
+.attack-help-line::before { position: absolute; left: 0; content: '•'; }
+.attack-help .summon-critical-pools { justify-content: flex-start; }
+
 .attack-critical-panel { margin-top: 14px; padding: 12px; border: 1px solid #ffffff25; background: #08090b70; min-width: 0; overflow-wrap: anywhere; }
 
 .attack-critical-panel > strong { display: flex; align-items: center; gap: 8px; float: none; margin: 0; font-size: 18px; text-align: left; }

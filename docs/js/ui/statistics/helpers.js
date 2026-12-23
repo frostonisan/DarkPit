@@ -690,7 +690,9 @@ function readStatLabel(host, { base = false } = {}) {
 }
 
 function readStatHelperContent(host, statKey, entity) {
-  if (host.matches('.stuff-stat-row')) {
+  // A nature uses its stat key for the icon, but the tooltip describes the
+  // selected attack, even in a pinned card or with simplified stats enabled.
+  if (host.matches('.stuff-stat-row, .attack-attribute-row [data-helper-text]')) {
     const helpContent = host.dataset.helperText || '';
     return { calculated: { helpContent }, helperHTML: helpContent };
   }
@@ -864,6 +866,10 @@ function statHelperHeader(host, statKey, calculated, entity) {
 
 function refreshStatHelper(helper, host, entity, content = readStatHelperContent(host, host.dataset.stat, entity)) {
   const { calculated, helperHTML } = content;
+  if (host.matches('.attack-attribute-row [data-helper-text]')) {
+    helper.dataset.stat = host.dataset.stat;
+    helper.dataset.helperKey = host.dataset.helperKey;
+  }
   const framed = helperHTML.includes('data-umbra-layout="card"');
   helper.classList.toggle('umbra-helper-card', framed);
   helper._helperHost = host;
@@ -1958,6 +1964,7 @@ export function initializeStatHelpers() {
     }
   }, true);
 
+  window.addEventListener('attackEssenceSocketUpdated', scheduleUmbraRefresh);
   for (const name of ['selectedArmyAUpdated', 'entityProgressionReset', 'entityCombatStatsChanged', 'equippedItemsUpdated']) {
     window.addEventListener(name, event => {
       const entity = event.detail?.entity || event.detail?.entite;

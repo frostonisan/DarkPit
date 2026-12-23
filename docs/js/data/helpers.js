@@ -2171,83 +2171,186 @@ function cancelledSpellEffect({ summonKind, isResurrection, isJarret }) {
   return '';
 }
 
-export function buildAttackAttributeHelpers(attack, nature, { roleLabel, targetLabel, summonKind, isResurrection, effectOnly }, { normArr, balanceData }) {
-  const formatPercent = value => Number(value).toFixed(1).replace(/\.0$/, '');
-  const share = color => `<span class="${{ red: 'physicalDamage', blue: 'magicalDamage', yellow: 'piercingDamage' }[color]}">${formatPercent(nature.profile.total ? nature.profile[color] / nature.profile.total * 100 : 0)} %</span>`;
-  const signature = nature.signature
-    ? `<br><br>Propriété accordée : <span class="${nature.stat}">${nature.signature.label} ${nature.signature.level}</span>.`
-    : '';
-  const role = roleLabel === 'Support'
-    ? '<span class="Support">Support</span><br>Cette capacité produit un effet bénéfique sur la cible.'
-    : '<span class="Attaquant">Attaque</span><br>Cette capacité produit un effet hostile sur la cible.';
-  const target = {
-    Entité: 'Cette capacité cible les entités.',
-    Terrain: 'Cette capacité cible les cases du terrain.',
-    Cadavre: 'Cette capacité cible les cadavres.',
-  }[targetLabel];
-  const rangeRules = {
-    red: 'Projectile balistique. Il persiste après la mort du lanceur.',
-    yellow: 'Projectile balistique. Il persiste après la mort du lanceur.',
-    blue: 'Projectile guidé. Il est dissipé si le lanceur meurt.',
-    hybrid: 'Projectile guidé tant que le lanceur vit. À sa mort, sa partie magique se dissipe et sa partie physique poursuit sa trajectoire.',
-    'physical-piercing': 'Projectile balistique cinétique, sans composante magique. Il persiste après la mort du lanceur.',
-    'magical-piercing': 'Projectile guidé tant que le lanceur vit. À sa mort, sa partie magique se dissipe et sa partie perçante poursuit sa trajectoire.',
-    prism: 'Projectile guidé et persistant après la mort du lanceur.',
-    none: 'Projectile balistique. Il persiste après la mort du lanceur.',
-  };
-  const isMelee = normArr(attack?.attackRange).includes('melee');
-  const immunity = !isMelee && !summonKind ? buildRangeImmunityHelper(nature) : '';
-  const range = isMelee
-    ? 'Cette compétence nécessite un déplacement de l’attaquant vers sa cible. Elle ne peut fonctionner que si l’attaquant entre en contact avec sa cible.'
-    : `Cette compétence nécessite un projectile de l’attaquant vers sa cible. Une fois le projectile lancé, l’attaquant peut préparer une autre attaque sans attendre l’impact.<br><br>${rangeRules[nature.key]}${immunity ? '<br>' + immunity : ''}`;
-  if (summonKind) {
-    const support = roleLabel === 'Support';
-    const roleName = support ? 'Support' : 'Attaquant';
-    const purpose = summonKind === 'entity'
-      ? 'Le rôle appartient au sort. La créature combat pour le lanceur avec ses propres attaques.'
-      : `Seul un consommable critique applique un effet de nature à la consommation. Le rôle du sort en détermine le sens, même si le consommable ${support ? 'inflige des dégâts' : 'soigne'}.`;
-    return {
-      role: `<strong class="${roleName}">${roleName}</strong><br>${purpose}`,
-      target, range,
-      nature: `<strong class="${nature.stat}">${nature.label}</strong>`,
-    };
+const attackNumber = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2, useGrouping: false });
+const attackPercent = value => `${attackNumber.format(value)} %`;
+
+function attackHelpCard(title, detail, benefits = [], limits = [], support = false) {
+  const section = (kind, label, rows) => rows.length
+    ? `<span class="attack-help-${kind}"><b>${label}</b>${rows.map(row => `<span class="attack-help-line">${row}</span>`).join('')}</span>` : '';
+  return `<span class="attack-help${support ? ' support-properties' : ''}"><span class="attack-help-title">${title}</span>${detail ? `<span class="attack-help-detail">${detail}</span>` : ''}${section('benefits', 'Avantages', benefits)}${section('limits', 'Limites', limits)}</span>`;
+}
+
+function attackHelpStat(key, label, icon = key) {
+  return `<span class="attack-help-stat">${helperEffectTitle(key, label, { icon })}</span>`;
+}
+
+function attackHelpSignature(signature) {
+  return attackHelpStat(signature.stat, `${signature.label} ${signature.level}`, `attack-signature-picto attack-signature-picto--${signature.key}`);
+}
+
+function attackHelpShares({ split, balanceData }) {
+  if (!split) return [];
+  const physical = balanceData.resistance.hybrid.splitRatio;
+  return [
+    ['physicalDamage', 'physique', split.physical + split.hybridalDamage * physical],
+    ['magicalDamage', 'magique', split.magical + split.hybridalDamage * (1 - physical)],
+    ['piercingDamage', 'perçant', split.piercingDamage],
+  ].filter(([, , percent]) => percent > 0).map(([stat, label, percent]) => [stat, `${attackPercent(percent)} ${label}`]);
+}
+
+function attackOverloadLimit({ flags, chance, returned, support, isJarret, power }) {
+  const title = attackHelpStat('brokenSpell', 'Surcharge');
+  const risk = `${title} · ${attackPercent(chance)}`;
+  const amount = attackPercent(returned);
+  if (flags.isMelee) return `${risk}. Le lanceur et la cible reçoivent ${amount} ${support ? 'du soin' : 'des dégâts'}.`;
+  const backfire = !power ? 'Le projectile est annulé.'
+    : support ? `Seul le lanceur reçoit ${amount} du soin.`
+    : `Le lanceur subit ${amount} de la puissance du sort en dégâts magiques.`;
+  return `${risk}. ${backfire}${cancelledSpellEffect({ ...flags, isJarret })}`;
+}
+
+function attackRangeHelp(nature, info) {
+  const { flags, flightMode, terrain, range, direct, support } = info;
+  const seconds = attackNumber.format((range?.executionMs ?? info.executionMs) / 1000);
+  if (flags.isMelee) {
+    const limits = ['Le lanceur doit atteindre sa cible. La récupération commence après le coup.'];
+    if (flags.canBrokenSpell) limits.push(attackOverloadLimit(info));
+    return attackHelpCard(attackHelpStat('meleeAttack', 'Corps à corps'), attackHelpStat('executionTime', `Exécution en ${seconds} s`),
+      ['Aucun malus de distance.'], limits, support);
   }
-  if (isResurrection || effectOnly) {
-    const rule = isResurrection ? resurrectionCriticalRule
-      : 'Cette attaque applique son effet même si l’impact inflige 0 dégât. Les effets et les altérations d’état ne peuvent pas critiquer.';
-    return { role, target, range, nature: `<strong class="${nature.stat}">${nature.label}</strong><br>${rule}${signature}` };
+  const benefits = ['La récupération commence dès le tir.'];
+  const limits = [];
+  if (flightMode === 'physical') {
+    benefits.push(nature.key === 'physical-piercing' ? 'Le projectile, sans composante magique, persiste après la mort du lanceur.'
+      : 'Le projectile persiste après la mort du lanceur.');
+    if (!terrain) limits.push('La case visée reste fixe. Si la cible se déplace, une autre entité peut être touchée à sa place.');
+  } else if (flightMode === 'triple') {
+    benefits.push(terrain ? 'Le projectile persiste après la mort du lanceur.' : 'Le projectile suit sa cible même si le lanceur meurt.');
+  } else {
+    if (!terrain) benefits.push('Projectile guidé vers la cible.');
+    if (flightMode === 'magical') limits.push('Le projectile se dissipe si le lanceur meurt.');
+    else limits.push(terrain ? 'La mort du lanceur dissipe la part magique.'
+      : `Si le lanceur meurt, la magie se dissipe. La partie ${nature.profile.yellow ? 'perçante' : 'physique'} poursuit sa trajectoire vers la dernière case visée.`);
   }
-  const natureRules = {
-    red: 'L’attaque est encaissée par la résistance physique de la cible.',
-    blue: 'L’attaque est encaissée par la résistance magique de la cible.',
-    yellow: piercingDefenseText(balanceData),
-    hybrid: 'Les dégâts sont encaissés comme <span class="physicalDamage">50 %</span> physiques et <span class="magicalDamage">50 %</span> magiques.',
-    'physical-piercing': `Les dégâts sont répartis entre physique et perçant selon les essences actives : ${share('red')} physique / ${share('yellow')} perçant.`,
-    'magical-piercing': `Les dégâts sont répartis entre magique et perçant selon les essences actives : ${share('blue')} magique / ${share('yellow')} perçant.`,
-    prism: `Les trois natures participent aux dégâts selon les essences actives : ${share('red')} physique / ${share('blue')} magique / ${share('yellow')} perçant.`,
-    none: `Les attaques Inertes sont dépouillées de toute forme d’essence. Leurs ratios sont réduits de <span class="inerte">${balanceData.attackNature.inertRatioReductionPercent} %</span>. Cette attaque est ensuite réduite par toutes les résistances du jeu : physique puis magique sur la totalité des dégâts restants. Aucune Umbra offensive ni propriété de nature ne s’applique. À distance, le malus lié à la durée d’exécution s’applique et Bull’s Eye le réduit.`,
-  };
-  const criticalRules = {
-    red: 'Supplément physique immédiat. Bonus critique effectif ÷ 10 : autant de points de précision et de % de vol de vie sur les PV réellement retirés.',
-    blue: 'Supplément magique en brûlure sur bonus critique effectif ÷ 10 secondes. Le même supplément est partagé entre tous les alliés adjacents de la cible, arrondi à l’inférieur par entité. Ces explosions magiques peuvent critiquer à leur tour sur leur propre montant.',
-    yellow: 'Supplément perçant immédiat, soumis au même écart entre les résistances physique et magique.',
-    hybrid: 'Supplément partagé à 50/50 : physique immédiat et magique en brûlure. Bonus critique effectif ÷ 20 : durée de brûlure en secondes et vol de vie en %, à l’impact et sur les ticks.',
-    'physical-piercing': 'Supplément physique et perçant selon les parts d’essences. Vol de vie : bonus critique effectif ÷ 10 × part physique, en %. Rupture : bonus ÷ 10 charges arrondies, plafond 10. Exaust retire un mouvement actuel, minimum zéro.',
-    'magical-piercing': 'Supplément magique en brûlure et perçant immédiat selon les parts d’essences. Durée de brûlure : bonus critique effectif ÷ 10 × part magique. Dissolution : bonus ÷ 10 charges arrondies, plafond 10. Chaque impact et tick fait reculer les timings du pourcentage de PV maximum perdu, après protections, sans toucher aux projectiles, mouvements ou cooldowns.',
-    prism: 'Le supplément devient autant de PV maximum retirés par Corruption prismatique. Cumul additif, durée de 20 secondes renouvelée, résilience sur le montant. Minimum 1 PV, perdu à la mort ; les PV maximum reviennent sans soin.',
-    none: 'Supplément immédiat soumis aux défenses habituelles des dégâts inertes.',
-  };
+  if (direct) {
+    if (nature.key === 'red') benefits.push('Projectile puissant. Aucun malus de distance.');
+    else if (nature.key === 'blue') benefits.push('Aucun malus de distance.');
+    else if (nature.key === 'prism') benefits.push(`Les trios d’essences réduisent le malus de distance de ${attackPercent(range.rangeImmunity * 100)}. La part magique y échappe toujours.`);
+    else if (nature.profile.blue) benefits.push('La part magique ignore le malus de distance.');
+    if (range.applicable) {
+      const part = nature.key === 'hybrid' ? 'la part physique' : nature.key === 'magical-piercing' ? 'la part perçante'
+        : nature.key === 'prism' ? 'les parts physique et perçante' : support ? 'le soin' : 'les dégâts';
+      if (range.penalty > 0) limits.push(`Distance · −${attackPercent(range.penalty)} sur ${part}.`);
+      else benefits.push('Aucun malus de distance.');
+    }
+  }
+  if (flags.canBrokenSpell) limits.push(attackOverloadLimit(info));
+  const detail = [info.executionMs > 0 && attackHelpStat('projectileTime', `Temps de vol de ${seconds} s`),
+    terrain && 'Le projectile vise la case choisie.'].filter(Boolean).join('<br>');
+  return attackHelpCard(attackHelpStat('rangeAttack', 'À distance'), detail, benefits, limits, support);
+}
+
+function attackNatureHelp(nature, info, shares) {
+  const { flags, support, direct, details, summon, balanceData } = info;
+  const title = attackHelpStat(nature.stat, nature.label);
+  const benefits = [], limits = [];
+  const { signature, key, profile } = nature;
+  let detail = shares.map(([stat, label]) => attackHelpStat(stat, label)).join(' · ');
+  if (summon) {
+    detail = `${summon.critical}<br>${summon.summonLabel} · ${support ? 'Support' : 'Attaquant'}`;
+    if (info.isJarret && support) detail += '<br>' + summon.detail;
+    if (flags.canCrit) {
+      benefits.push(summon.summary);
+      if (summon.effect && (flags.summonKind === 'entity' || signature && signature.key !== 'resonance')) benefits.push(summon.effect);
+      if (summon.list) benefits.push(summon.list);
+      if (summon.lifetime) benefits.push(summon.lifetime);
+    } else limits.push(summon.summary);
+    if (flags.canCrit && flags.summonKind === 'entity') limits.push('Les statistiques à zéro restent à zéro.');
+  } else if (flags.effectOnly) {
+    benefits.push('L’effet peut toucher sans dégâts directs.');
+    limits.push('Les effets et les altérations d’état ne peuvent pas critiquer.');
+  } else if (direct && support) {
+    benefits.push('Le soin ignore l’armure et l’esquive.');
+  }
+
+  if (info.recovery > 0) benefits.push(`${attackHelpStat('recuperationTime', 'Récupération')} · durée réduite de ${attackPercent(info.recovery)}.`);
+  if (direct || flags.isResurrection) {
+    if (key === 'red' && details.physical.physicalRatio > 0) {
+      benefits.push(`${attackHelpStat('fracass', 'Fracassante')} · +${attackNumber.format(details.physical.intensifier)} en puissance physique.`);
+    } else if (key === 'blue' && details.magical.magicalRatio > 0) {
+      benefits.push(`${attackHelpStat('psionic', 'Psionique')} · +${attackNumber.format(details.magical.intensifier)} en puissance magique.`);
+    } else if (key === 'yellow') {
+      benefits.push(`${attackHelpStat('agility', 'Agilité')} · ${attackPercent(details.piercing.agilityRatio * 100)} convertis en ${support ? 'soin' : 'dégâts'} (+${attackNumber.format(details.piercing.agilityBonus)}).`);
+    }
+  }
+  if (direct && !support) {
+    if (key === 'yellow') benefits.push(`${attackHelpStat('perforation', 'Perforation')} · ${attackPercent(flags.armorBypassPercent)} des dégâts contournent l’armure.`);
+    if (key === 'red' || key === 'blue') limits.push(`Dégâts réduits par la ${key === 'red' ? attackHelpStat('physicalResistance', 'résistance physique') : attackHelpStat('magicalResistance', 'résistance magique')}.`);
+    if (key === 'hybrid') limits.push('Chaque moitié subit la résistance correspondante.');
+    if (key === 'none') limits.push('Les résistances physique puis magique réduisent les dégâts restants.');
+    if (!flags.canBeDodged) benefits.push('Cette attaque est inesquivable.');
+    else if (profile.blue) {
+      benefits.push('La part magique est inesquivable.');
+      limits.push(`L’esquive annule ${key === 'prism' ? 'les parts physique et perçante' : key === 'hybrid' ? 'la part physique' : 'la part perçante'}.`);
+    } else limits.push('La cible peut esquiver l’attaque.');
+  }
+  if (direct && profile.yellow) {
+    const gain = key !== 'yellow' ? 'La part perçante augmente' : support ? 'Le soin augmente' : 'Les dégâts augmentent';
+    benefits.push(`${gain} si la résistance physique dépasse la résistance magique.`);
+    limits.push(support ? 'Une résistance magique supérieure réduit le soin perçant.'
+      : `Si la résistance magique domine, le perçant perd en efficacité. La plus faible des deux résistances applique ${attackPercent(balanceData.resistance.piercing.sharedReductionRatio * 100)} de sa réduction, même à égalité.`);
+  }
+  if (signature?.key === 'resonance' && flags.summonKind !== 'entity' && !flags.effectOnly) {
+    const { eligible, bonus, percent } = details.resonance;
+    if (eligible) benefits.push(`${attackHelpSignature(signature)} · +${attackNumber.format(bonus)} en puissance hybride (+${attackPercent(percent)}).`);
+    else limits.push(`Résonance inactive. La plus faible puissance doit atteindre ${attackPercent(balanceData.attackNature.resonance.threshold * 100)} de la plus élevée.`);
+  } else if (signature && !summon && signature.key !== 'resonance') {
+    const label = attackHelpSignature(signature);
+    if (signature.resistance) {
+      const stat = attackHelpStat(signature.resistance, profile.red ? 'résistance physique' : 'résistance magique');
+      const sign = signature.sign < 0 ? '−' : '+';
+      benefits.push(`${label} · <strong class="attack-help-${signature.sign < 0 ? 'loss' : 'gain'}">${sign}${attackNumber.format(signature.amount)}</strong> en ${stat} par charge pendant ${attackNumber.format(signature.durationMs / 1000)}&nbsp;s (${signature.cap} charges max.).`);
+    } else benefits.push(`${label} · ${support ? 'rend' : 'inflige en dégâts'} ${attackPercent(signature.percent)} des PV maximum de la cible.`);
+  }
+  if (flags.canCrit && !summon && (direct || flags.isResurrection)) {
+    const critical = attackHelpStat(nature.stat, 'Critique', 'criticalHit');
+    const bonus = '+' + attackPercent(info.criticalBonus);
+    benefits.push(flags.isResurrection
+      ? `${critical} · ${bonus} de PV restaurés, dans la limite des PV maximum de l’allié.`
+      : `${critical} · ${bonus}${support ? '' : ' avant résistance critique'}. ${natureCriticalSummary(key, support)}`);
+  }
+  if (nature.isInert && flags.summonKind !== 'entity') {
+    benefits.push('Aucun risque de surcharge.');
+    limits.unshift(`Ratios réduits de ${attackPercent(balanceData.attackNature.inertRatioReductionPercent)}. Aucune propriété de nature.`);
+  }
+  if (flags.canBrokenSpell) limits.push(attackOverloadLimit(info));
+  return attackHelpCard(title, detail, benefits, limits, support);
+}
+
+export function buildAttackAttributeHelpers(nature, info) {
+  const { flags, support, terrain, corpse, roleTitle, targetTitle, isJarret } = info;
+  const { summonKind, isResurrection, effectOnly } = flags;
+  const shares = attackHelpShares(info);
+  const role = summonKind === 'entity' ? `Invoque une créature${info.summonLevel ? ' de niveau ' + info.summonLevel : ''} pour ${support ? 'aider son camp' : 'combattre l’ennemi'}.`
+    : summonKind === 'consumable' ? `Crée un consommable ${support ? 'de soutien' : 'offensif'}.`
+    : isResurrection ? `Cet effet bénéfique ressuscite un allié avec ${info.power} PV avant critique, sans dépasser ses PV maximum.`
+    : effectOnly ? (support ? 'Applique un effet bénéfique.' : 'Applique un effet hostile.')
+    : support ? 'Soigne ou aide un allié.' : 'Blesse ou gêne un ennemi.';
+  const roleNote = summonKind === 'consumable' && nature.signature && nature.signature.key !== 'resonance'
+    ? `Seul un critique applique ${support ? 'le bonus' : 'le malus'} de nature au ramassage.`
+    : summonKind === 'entity' ? 'La créature utilise ses propres statistiques et attaques.' : '';
+  const target = terrain ? 'Cible une case du plateau.'
+    : corpse ? (info.ally ? 'Le sort cible les cadavres alliés.' : 'Le sort cible les cadavres ennemis.')
+    : info.ally ? 'Cible un allié vivant.' : 'Cible un ennemi vivant.';
+  const targetNote = terrain && summonKind === 'consumable' ? 'La première entité qui le ramasse en reçoit les effets.'
+    : corpse ? 'Le cadavre doit encore être disponible à l’impact.' : '';
   return {
-    role,
-    target,
-    range,
-    nature: `<span class="${nature.stat}">${nature.label}</span><br>${roleLabel === 'Support'
-      ? 'La puissance influence les PV restaurés. Le soin ignore les pénétrations et l’esquive. Seul l’écart entre les résistances modifie le soin perçant. L’invisibilité conserve ses règles de ciblage et de précision. La surcharge magique soigne le lanceur. À distance, le sort échoue. Au contact, le montant réduit soigne aussi la cible.'
-      : natureRules[nature.key]}${signature}`
-      + (roleLabel !== 'Support' && nature.profile.yellow && !nature.pure ? '<br>' + piercingDefenseText(balanceData) : '')
-      + (immunity ? '<br><br>' + immunity : '')
-      + (roleLabel === 'Support' ? '' : `<br><br>Critique : ${criticalRules[nature.key]} La résistance critique réduit d’abord le bonus utilisé. Les ticks de brûlure ne critiquent jamais.<br><br>${attack.isUndodgeable === true || nature.key === 'blue' ? 'Cette attaque est inesquivable.'
-        : ['hybrid', 'magical-piercing', 'prism'].includes(nature.key) ? 'L’esquive évite les parties physiques et perçantes. La partie magique reste inesquivable.' : 'Cette attaque est esquivable.'}`),
+    role: attackHelpCard(roleTitle, role + (roleNote ? '<br>' + roleNote : ''), [],
+      isJarret && support ? [`Dans ${attackPercent(info.rottenChance * 100)} des cas, le Jarret empoisonne au lieu de soigner.`] : []),
+    target: attackHelpCard(targetTitle, target + (terrain && targetNote ? '<br>' + targetNote : ''), [], corpse ? [targetNote] : []),
+    range: attackRangeHelp(nature, info),
+    nature: attackNatureHelp(nature, info, shares),
+    distribution: shares.length && !support ? `${nature.key === 'hybrid' ? 'Encaissement' : 'Répartition'} : ${shares.map(([, label]) => label).join(' / ')}.` : '',
   };
 }
 
@@ -2296,9 +2399,9 @@ function summonCriticalDescription(nature, bonus, { support, canCrit, summonKind
   const overload = nature.key === 'blue'
     ? ` En cas de surcharge magique, ${support ? 'seul le lanceur reçoit le soin réduit' : 'le lanceur subit les dégâts de retour'}.${cancelledSpellEffect({ summonKind, isJarret })}`
     : '';
+  const lifetime = entity && canCrit ? `Si la durée de vie est limitée, elle augmente de ${percent(bonus)}. Une durée illimitée reste inchangée.` : '';
   const note = !canCrit ? '' : entity
-    ? `Si la durée de vie est limitée, elle augmente de ${percent(bonus)}. Une durée illimitée reste inchangée. Les attributs et les statistiques à zéro restent inchangés.`
-      + overload
+    ? lifetime + ' Les attributs et les statistiques à zéro restent inchangés.' + overload
     : 'Le jet critique a lieu une seule fois, au lancement. Un halo orange signale le consommable critique.' + overload;
   const header = `<strong class="${role}">${summonLabel} · ${role}</strong>`;
   const heading = `${title} · ${nature.label}`;
@@ -2309,7 +2412,8 @@ function summonCriticalDescription(nature, bonus, { support, canCrit, summonKind
   const helper = [header, escapeEssenceHTML(detail), critical, escapeEssenceHTML(summary), effect, list, escapeEssenceHTML(note)]
     .filter(Boolean).join('<br>');
   const linesHTML = canCrit ? [effect, ...boosts] : [];
-  return { title, summary, linesHTML, note, summonLabel, detail, helper, helperSuffix: '<br><br>' + helper };
+  return { title, summary, linesHTML, note, summonLabel, detail, helper, helperSuffix: '<br><br>' + helper,
+    critical, list, effect, lifetime };
 }
 
 // Presentation only: the UI supplies the same critical plan used by combat.
@@ -2391,7 +2495,23 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
     none: ['Supplément de dégâts soumis à toutes les résistances, comme l’attaque de base.'],
   }[nature.key] || [];
   if (plan.burn > 0) lines.push('La brûlure est une altération d’état. Ses ticks ne critiquent pas ; une nouvelle brûlure reprend les dégâts restants.');
-  const summary = {
+  const summary = natureCriticalSummary(nature.key, false) || lines[0] || '';
+  return { title, summary, bonus: `Bonus critique : +${number(plan.bonus)} %`, lines,
+    note: 'Valeurs avant protections de la cible. La résistance critique réduit le bonus et ses propriétés ; dégâts, altérations et entraves conservent leurs protections.' };
+}
+
+function natureCriticalSummary(key, support) {
+  if (support) return {
+    red: 'Renforce le soin immédiat et la précision, et soigne aussi le lanceur.',
+    blue: 'Ajoute une régénération et soigne les alliés proches de la cible.',
+    yellow: 'Renforce le soin perçant immédiat.',
+    hybrid: 'Combine soin immédiat, régénération et soin du lanceur.',
+    'physical-piercing': 'Renforce la résistance physique et rend un déplacement.',
+    'magical-piercing': 'Renforce la résistance magique et accélère les jauges actives.',
+    prism: 'Augmente temporairement les PV actuels et maximum.',
+    none: 'Renforce le soin immédiat.',
+  }[key];
+  return {
     red: 'Renforce l’impact, la précision et le vol de vie.',
     blue: 'Provoque une brûlure et une explosion.',
     yellow: 'Renforce les dégâts perçants.',
@@ -2400,9 +2520,7 @@ export function buildAttackCriticalDescription(nature, plan, { support = false, 
     'magical-piercing': 'Applique brûlure, Dissolution et Déphasage.',
     prism: 'Applique la corruption prismatique.',
     none: 'Renforce les dégâts soumis à toutes les résistances.',
-  }[nature.key] || lines[0] || '';
-  return { title, summary, bonus: `Bonus critique : +${number(plan.bonus)} %`, lines,
-    note: 'Valeurs avant protections de la cible. La résistance critique réduit le bonus et ses propriétés ; dégâts, altérations et entraves conservent leurs protections.' };
+  }[key];
 }
 
 export function buildAttackSignatureHelper({ resonance, balanceData, signature, getSafe, view, nature, attack, summonKind }) {
