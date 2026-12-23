@@ -196,10 +196,32 @@ try {
         const r = n.getBoundingClientRect();
         return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       })), 'Visible map markers accept input above the bar');
-    await page.evaluate(async () => (await import('/js/rendering/playerCounters.js')).updateExperienceDisplay(1000000000000));
-    assert.ok(await page.locator('.scoring-ui').evaluate(counter =>
-      counter.scrollWidth === counter.clientWidth && counter.textContent.includes('XP')), 'Long XP fits in the left block');
+    await page.evaluate(() => document.fonts.ready);
+    const xpSizes = [];
+    for (const xp of [0, 123456789, 1000000000000, Number.MAX_SAFE_INTEGER, 42]) {
+      const reading = await page.locator('#score').evaluate(async (score, amount) => {
+        const { updateExperienceDisplay } = await import('/js/rendering/playerCounters.js');
+        updateExperienceDisplay(amount);
+        const slot = score.querySelector('.xp-value');
+        const group = slot.closest('.scoring-ui');
+        return {
+          full: slot.textContent === amount.toLocaleString('fr-FR') + ' XP',
+          fits: slot.clientWidth === 120 && slot.scrollWidth <= slot.clientWidth && group.scrollWidth <= group.clientWidth,
+          size: parseFloat(getComputedStyle(slot).fontSize)
+        };
+      }, xp);
+      assert.ok(reading.full && reading.fits, `${name}: ${xp} XP fits in full in its fixed slot`);
+      assert.deepEqual(await positions(), initialMenu, `${name}: ${xp} XP does not shift adjacent controls`);
+      xpSizes.push(reading.size);
+    }
+    const [zero, medium, long, longest, short] = xpSizes;
+    assert.ok(zero === 21 && short === 21 && medium <= zero && long < medium && longest < long && longest > 0,
+      `${name}: XP shrinks to fit and returns to the 21px cap (${xpSizes})`);
+    await page.evaluate(async () => (await import('/js/rendering/hud.js')).updateScoreDisplay(123));
+    assert.equal(await page.locator('#score').innerText(), 'Score : 123');
+    assert.equal(await page.locator('#score > .xp-value').count(), 0, 'Combat score does not inherit XP sizing');
     await page.evaluate(async () => (await import('/js/rendering/playerCounters.js')).updateExperienceDisplay());
+    assert.deepEqual(await positions(), initialMenu, 'XP returns to the same slot after the combat score');
     if (name === 'small-landscape') {
       assert.match(await menu.evaluate(bar => getComputedStyle(bar).boxShadow), /inset/, 'Frame survives a missing SVG');
     }

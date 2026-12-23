@@ -204,7 +204,6 @@ if (
     createSettingsMenu();
 }
     syncStagePlayerInterface();
-    updateExperienceDisplay();
 }
 
 const restrictedMenuSelectors = '.inventory-interface, .shop-interface, .essenceur-interface, .army-codex-list, .codex-entity-scan, #battle-book-window, .attack-essence-popup';
@@ -247,6 +246,7 @@ function syncStagePlayerInterface() {
     if (!host) return;
     const bar = playerBar(host);
     let icons = bar.querySelector('.menu-player-icons');
+    const showExperience = !bar.querySelector('.scoring')?.hasChildNodes() || (access.menusAllowed && !icons);
     if (!access.menusAllowed) {
         icons?.remove();
         closeStagePlayerMenus();
@@ -265,6 +265,7 @@ function syncStagePlayerInterface() {
         if (!icons.querySelector('.entity-codex-icon')) mountEntityCodexButton(icons);
         if (!icons.querySelector('.army-codex-icon')) PlayerArmyCodex(icons);
     }
+    if (showExperience) updateExperienceDisplay();
 }
 
 function createResetViewButton(parent) {

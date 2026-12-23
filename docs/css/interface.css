@@ -3160,7 +3160,13 @@ position: fixed;
 .player-bar:has(> .menu-player-icons) .scoring {
   margin: 0; font-variant-numeric: lining-nums; white-space: nowrap;
 }
-.player-bar:has(> .menu-player-icons) .scoring.long-xp { font-size: 14px; }
+.player-bar:has(> .menu-player-icons) .scoring > .xp-value {
+  display: block;
+  width: 120px;
+  font-size: var(--xp-font-size, 21px);
+  line-height: 24px;
+  overflow: hidden;
+}
 .player-bar:has(> .menu-player-icons) .scoring-ui button { pointer-events: auto; }
 
 #game-shell:has(

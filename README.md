@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.9-dev — 23 décembre 2026
+## Version actuelle : 0.105.9.1-dev — 23 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,12 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Compteur d’XP — 0.105.9.1-dev — 23 décembre 2026
+
+Dans la barre du bas, le montant d’XP garde un emplacement fixe de 120 px.
+La police atteint 21 px et diminue selon la largeur du texte pour afficher
+le montant entier sans décaler le jour ni les boutons voisins.
 
 ### Morsure goulue — 0.105.9-dev — 23 décembre 2026
 
