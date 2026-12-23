@@ -116,6 +116,7 @@ try {
     const shortcuts = menu.locator(':scope > button');
     const positions = () => menu.evaluate(bar => [bar, ...bar.querySelectorAll('button, img, svg'),
       document.querySelector('.day-counter'), document.querySelector('.scoring-ui'),
+      document.querySelector('.scoring-experience'), document.querySelector('.xp-value'),
       document.querySelector('.settings-icon'), document.querySelector('.admin-toggle-button')].map(node => {
       const { x, y, width, height } = node.getBoundingClientRect();
       return [x, y, width, height];
@@ -139,7 +140,7 @@ try {
       button.getAttribute('aria-pressed') === 'true' && getComputedStyle(button).boxShadow !== 'none');
     assert.ok(await codexButton.isDisabled());
     const initialMenu = await positions();
-    assert.equal(initialMenu.length, 19);
+    assert.equal(initialMenu.length, 21);
     const labelsVisible = () => shortcuts.evaluateAll(nodes => nodes.every(node => {
       const label = getComputedStyle(node, '::after');
       return label.content === '"' + node.dataset.label + '"' && label.display !== 'none';
@@ -197,6 +198,21 @@ try {
         return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       })), 'Visible map markers accept input above the bar');
     await page.evaluate(() => document.fonts.ready);
+    const daySlot = page.locator('.day-value');
+    const currentDay = await daySlot.textContent();
+    for (const day of [9, 104, 9999, 1000000, currentDay]) {
+      const reading = await daySlot.evaluate(async (slot, day) => {
+        const { updateDayValue } = await import('/js/rendering/playerCounters.js');
+        updateDayValue(slot, day);
+        return {
+          full: slot.textContent === String(day) && slot.scrollWidth <= slot.clientWidth,
+          size: parseFloat(getComputedStyle(slot).fontSize)
+        };
+      }, day);
+      assert.ok(reading.full && (day < 1000 ? reading.size === 21 : reading.size > 0 && reading.size < 21),
+        `${name}: day ${day} fits in full at up to 21px`);
+      assert.deepEqual(await positions(), initialMenu, `${name}: day ${day} keeps the XP icon and amount fixed`);
+    }
     const xpSizes = [];
     for (const xp of [0, 123456789, 1000000000000, Number.MAX_SAFE_INTEGER, 42]) {
       const reading = await page.locator('#score').evaluate(async (score, amount) => {

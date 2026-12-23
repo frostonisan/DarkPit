@@ -3146,6 +3146,14 @@ position: fixed;
   font: normal 21px/1 'EB Garamond', serif;
   text-transform: none; letter-spacing: 0; color: inherit;
 }
+.player-bar:has(> .menu-player-icons) .day-stack > .day-value {
+  flex: none;
+  width: 34px;
+  font-size: var(--counter-font-size, 21px);
+  line-height: 21px;
+  white-space: nowrap;
+  overflow: hidden;
+}
 .player-bar:has(> .menu-player-icons) > .scoring-ui {
   transform: none; gap: 8px;
 }
@@ -3163,7 +3171,7 @@ position: fixed;
 .player-bar:has(> .menu-player-icons) .scoring > .xp-value {
   display: block;
   width: 120px;
-  font-size: var(--xp-font-size, 21px);
+  font-size: var(--counter-font-size, 21px);
   line-height: 24px;
   overflow: hidden;
 }
@@ -6156,6 +6164,7 @@ body.admin-level-active .player-bar:has(> .menu-player-icons) .day-stack {
   flex-direction: column;
   align-items: center;
   gap: 0;
+  text-align: center;
 }
 body.admin-level-active .player-bar:has(> .menu-player-icons) #admin-reset-level-button {
   position: static;

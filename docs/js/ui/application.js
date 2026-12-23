@@ -34,7 +34,7 @@ import { createBattleSatchelView, PlayerInventory, MapShop } from './inventory.j
 import { PlayerEssenceur } from "./essences.js";
 import { mountEntityCodexButton, PlayerArmyCodex } from './codex/index.js';
 
-import { updateExperienceDisplay } from '../rendering/playerCounters.js';
+import { updateDayValue, updateExperienceDisplay } from '../rendering/playerCounters.js';
 
 const isTouchScreen = () => window.matchMedia('(pointer: coarse)').matches;
 let landscapeLockPending = false;
@@ -246,7 +246,7 @@ function syncStagePlayerInterface() {
     if (!host) return;
     const bar = playerBar(host);
     let icons = bar.querySelector('.menu-player-icons');
-    const showExperience = !bar.querySelector('.scoring')?.hasChildNodes() || (access.menusAllowed && !icons);
+    const refreshCounters = !bar.querySelector('.scoring')?.hasChildNodes() || (access.menusAllowed && !icons);
     if (!access.menusAllowed) {
         icons?.remove();
         closeStagePlayerMenus();
@@ -265,7 +265,10 @@ function syncStagePlayerInterface() {
         if (!icons.querySelector('.entity-codex-icon')) mountEntityCodexButton(icons);
         if (!icons.querySelector('.army-codex-icon')) PlayerArmyCodex(icons);
     }
-    if (showExperience) updateExperienceDisplay();
+    if (refreshCounters) {
+        updateExperienceDisplay();
+        updateDayValue(bar.querySelector('.day-value'));
+    }
 }
 
 function createResetViewButton(parent) {

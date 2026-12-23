@@ -5,6 +5,7 @@ import {
   updateCombatantTargetZones,
 } from '../board/deployment.js';
 import { updateBonusLifeCounters } from "../rendering/vitalFeedback.js";
+import { updateDayValue } from "../rendering/playerCounters.js";
 import { setTimeout, clearTimeout, requestAnimationFrame, clockNow } from "../combat/clock.js";
 import { gameStorage as localStorage, beginAdminSession, isAdminSessionActive,
     restorePersistentSession, endAdminSession } from "../storage/sessionStorage.js";
@@ -934,7 +935,7 @@ export function updateDayDisplayAnimated(newDay, previousDay) {
   dayDiv.style.transition = "none";
   dayDiv.style.opacity = "1";
   dayDiv.style.transform = "scale(1)";
-  dayValue.textContent = String(previousDay);
+  updateDayValue(dayValue, previousDay);
 
   // Reflow pour appliquer les styles avant transition
   dayDiv.offsetHeight;
@@ -947,7 +948,7 @@ export function updateDayDisplayAnimated(newDay, previousDay) {
 
     dayAnimTimeoutB = setTimeout(() => {
       dayDiv.style.transition = "none";
-      dayValue.textContent = String(newDay); // ✅ SEULE MODIF DU JOUR
+      updateDayValue(dayValue, newDay);
       dayDiv.style.opacity = "1";
       dayDiv.style.transform = "scale(1)";
 
