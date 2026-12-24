@@ -117,7 +117,8 @@ async function check(mobile) {
   const requests = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
-    if (path.includes('/media/animations/') || /\/animation(-\d+)?\.webp$/.test(path)) requests.push(path);
+    if (/\/pleureuse-transcandee\/(habit\.webp|larmes\.webp|priere\.bin|apparition\.webm)$/.test(path)
+      || path.includes('/media/animations/') || /\/animation(-\d+)?\.webp$/.test(path)) requests.push(path);
   });
   await setup(page);
   assert.deepEqual(requests, [], 'No animation in the level or army preload');
@@ -228,7 +229,7 @@ async function check(mobile) {
   const prayer = await verifyCard(page, 507);
   const directory = '/media/entites/pleureuse-transcandee/';
   assert.deepEqual(requests.filter(path => path.startsWith(directory)).sort(),
-    [directory + 'animation-2.webp', directory + 'animation.webp'], 'Only the two prayer sheets load on opening');
+    ['habit.webp', 'larmes.webp', 'priere.bin'].map(file => directory + file), 'No video on opening');
   const pose = await snapshot(prayer);
   await page.clock.fastForward(300);
   assert.notEqual(await snapshot(prayer), pose, 'The prayer is animated');
@@ -261,6 +262,16 @@ async function check(mobile) {
 async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
+  // Observe the detached video without exposing it through the game.
+  const movie = await page.evaluateHandle(() => {
+    const play = HTMLMediaElement.prototype.play;
+    let clip;
+    HTMLMediaElement.prototype.play = function () {
+      if (this instanceof HTMLVideoElement) clip = this;
+      return play.call(this);
+    };
+    return () => clip;
+  });
   await page.clock.install();
   const sheetsReady = await page.evaluateHandle(async () => {
     const { portraits } = await import('/js/rendering/portraits/catalog.js');
@@ -324,13 +335,44 @@ async function checkCollection() {
     assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
     // The full prayer leads into the apparition. Capture the embrace at ~8 s.
     await page.clock.fastForward(key === 'pleureuse-transcandee' ? 7500 : 1100);
-    if (key === 'pleureuse-transcandee') await verifyCard(page, id);
+    if (key === 'pleureuse-transcandee') {
+      await page.waitForFunction(get => {
+        const video = get();
+        return video && !video.paused && !video.seeking && video.currentTime > 4;
+      }, movie);
+      await page.clock.fastForward(70);
+      await verifyCard(page, id);
+    }
     await page.locator(card).screenshot({ path: resolve(output, key + '-gesture.png') });
     if (key === 'pleureuse-transcandee') {
+      const portrait = page.locator(card);
+      await portrait.evaluate(el => { el.style.visibility = 'hidden'; });
+      await page.waitForFunction(get => get().paused, movie);
+      await portrait.evaluate(el => { el.style.visibility = ''; });
+      await page.clock.fastForward(120);
+      await page.waitForFunction(get => !get().paused, movie);
+      await page.locator(camera).click();
+      assert.equal(await movie.evaluate(get => get().paused && !get().hasAttribute('src')), true);
+      assert.equal(await page.evaluate(async () => {
+        const { cachedResourceUrl } = await import('/js/data/loaderList.js');
+        return ['priere.bin', 'apparition.webm'].every(file =>
+          !cachedResourceUrl('./media/entites/pleureuse-transcandee/' + file).startsWith('blob:'));
+      }), true);
+      await canvas.waitFor({ state: 'detached' });
+      await page.locator(camera).click();
+      await canvas.waitFor();
+      assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+      continue;
+    }
+    if (key === 'precheur-eteint') {
+      await page.clock.fastForward(15000);
+      assert.equal(await canvas.getAttribute('data-motion'), 'idle', key);
+      await page.clock.fastForward(21000);
+      assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
       const loaded = () => page.evaluate(async () => {
         const { cachedResourceImage } = await import('/js/data/loaderList.js');
-        return [3, 4, 5].filter(number =>
-          cachedResourceImage('./media/entites/pleureuse-transcandee/animation-' + number + '.webp')).length;
+        return [1, 2, 3].filter(number =>
+          cachedResourceImage('./media/entites/precheur-eteint/animation' + (number > 1 ? '-' + number : '') + '.webp')).length;
       });
       assert.equal(await loaded(), 3);
       await page.locator(camera).click();
@@ -372,6 +414,20 @@ async function checkRecovery() {
   await open(page, 501);
   await verifyCard(page, 501);
   assert.equal(attempts, 3, 'Abandoned requests can be restarted immediately');
+
+  await page.clock.install();
+  await page.route('**/pleureuse-transcandee/apparition.webm', route =>
+    route.fulfill({ contentType: 'video/webm', body: 'Invalid video' }));
+  const fallback = page.waitForEvent('console', message => message.text().includes('Geste de portrait indisponible'));
+  await open(page, 507);
+  const prayer = await verifyCard(page, 507);
+  await page.clock.fastForward(5500);
+  await fallback;
+  await page.clock.fastForward(12000);
+  assert.equal(await prayer.getAttribute('data-motion'), 'idle');
+  const before = await snapshot(prayer);
+  await page.clock.fastForward(300);
+  assert.notEqual(await snapshot(prayer), before, 'The prayer still moves without video');
   await page.close();
 }
 

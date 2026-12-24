@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { portraits } from '../docs/js/rendering/portraits/catalog.js';
 import { DEFAULT_DEAD_SPRITE } from '../docs/js/data/entityVisuals.js';
 import { installEntityTestEnvironment } from './entity-test-environment.mjs';
@@ -25,6 +25,13 @@ const fly = portraits.get('mouche-asticoteuse');
 assert.equal(fly.continuous, true);
 assert.equal(fly.fps, 25);
 assert.deepEqual([fly.left, fly.above, fly.right, fly.below], [320, 600, 320, 40]);
+const prayer = portraits.get('pleureuse-transcandee');
+const prayerDir = './media/entites/pleureuse-transcandee/';
+assert.deepEqual(prayer.sources, ['habit.webp', 'larmes.webp', 'priere.bin'].map(name => prayerDir + name));
+assert.equal(prayer.clip, prayerDir + 'apparition.webm');
+assert.deepEqual([prayer.idle, prayer.special, prayer.fps], [176, 384, 30]);
+assert.equal((await stat(new URL('../docs/' + prayer.sources[2], import.meta.url))).size,
+  31 * 29 * 2 * 5 + 89 * 5 * 2, 'Motion grid and pose coefficients');
 const sangogne = portraits.get('sangogne-viperine');
 assert.deepEqual(sangogne.sources, ['./media/entites/sangogne-viperine/sprite.png']);
 assert.equal(sangogne.fps, 30);
@@ -43,7 +50,7 @@ for (const key of classes) {
   if (spec === fly) assert.deepEqual(files.filter(name => name.endsWith('.webp')), ['animation.webp']);
   if (spec) {
     if (spec.sources) {
-      for (const source of spec.sources) {
+      for (const source of spec.clip ? [...spec.sources, spec.clip] : spec.sources) {
         const url = new URL(`../docs/${source}`, import.meta.url);
         assert.ok((await readdir(new URL('.', url))).includes(url.pathname.split('/').pop()), source);
       }

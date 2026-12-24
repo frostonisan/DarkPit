@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.18-dev — 24 décembre 2026
+## Version actuelle : 0.105.19-dev — 24 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Prière et apparition de la Pleureuse dans le Codex — 0.105.19-dev — 24 décembre 2026
+
+La Pleureuse prie et verse des larmes dès l’ouverture de sa fiche. Le vêtement
+s’anime sur un maillage. Seule l’apparition avec l’étreinte utilise une vidéo
+transparente, chargée à l’approche du geste. Si la vidéo est indisponible
+ou si le navigateur ignore sa transparence, la prière continue. La caméra
+barrée rétablit le portrait classique et libère la vidéo.
 
 ### Effets des attaques dans le Codex — 0.105.18-dev — 24 décembre 2026
 

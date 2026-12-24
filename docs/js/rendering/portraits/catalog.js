@@ -62,8 +62,11 @@ export const portraits = new Map([
     left: 320, right: 320, above: 600, below: 40, center: 0,
   }],
   ['pleureuse-transcandee', {
-    renderer: () => import('./pleureuse.js'), idle: 176, special: 384, idlePages: 2, pages: 5, fps: 30,
-    left: 100, right: 116, above: 240, below: 14, center: 2,
+    renderer: () => import('./pleureuse.js'), idle: 176, special: 384, fps: 30,
+    sources: ['./media/entites/pleureuse-transcandee/habit.webp',
+      './media/entites/pleureuse-transcandee/larmes.webp', './media/entites/pleureuse-transcandee/priere.bin'],
+    clip: './media/entites/pleureuse-transcandee/apparition.webm',
+    left: 130, right: 130, above: 240, below: 20, center: 2,
   }],
   ['poisson-macabe', {
     renderer: () => import('./poisson.js'), idle: 225, special: 225,

@@ -179,7 +179,8 @@ function retainForView(key, entry, signal) {
       // Large canvas-only sheets can occupy tens of MiB per page. Release
       // those as soon as the last card closes. Small sheets use the usual TTL.
       const { image, url } = entry.value;
-      if (entry.viewOnly && image && image.naturalWidth * image.naturalHeight > 2_000_000) {
+      // Binary motion data and video URLs are outside the image sweep.
+      if (entry.viewOnly && (!image || image.naturalWidth * image.naturalHeight > 2_000_000)) {
         URL.revokeObjectURL(url);
         if (resources.get(key) === entry) resources.delete(key);
       }

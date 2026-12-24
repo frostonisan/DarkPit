@@ -35,7 +35,7 @@ function tick(now) {
     const delta = view.lastTime === null ? 0 : Math.max(0, now - view.lastTime);
     view.lastTime = now;
     view.elapsed += delta;
-    if (view.elapsed >= view.duration) rest(view);
+    if (view.elapsed >= (view.idleOnly ? 0 : view.duration)) rest(view);
     if (!view.ready && view.elapsed >= -3000) {
       if (!view.loading) void prepareGesture(view);
       // A slow connection extends the idle loop without freezing the portrait.
@@ -155,8 +155,8 @@ function fail(view, error) {
 }
 
 async function loadPage(source, viewSignal) {
-  const { image } = await loadResource(source, { viewSignal });
-  return image;
+  const { image, blob } = await loadResource(source, { viewSignal });
+  return image ?? blob.arrayBuffer();
 }
 
 // Drawn portraits can reuse existing game textures. For numbered sheets,
@@ -174,9 +174,23 @@ async function prepareGesture(view) {
   const { request, spec, images } = view;
   view.loading = true;
   try {
-    const pages = await loadPages(view, images.length, spec.pages - images.length);
-    if (request.signal.aborted) return;
-    images.push(...pages);
+    if (spec.clip) {
+      // Un geste vidéo facultatif ne doit jamais interrompre la prière.
+      try {
+        const { url } = await loadResource(spec.clip, { viewSignal: request.signal });
+        if (request.signal.aborted) return;
+        await view.draw.prepare(url);
+        if (request.signal.aborted) return;
+      } catch (error) {
+        if (request.signal.aborted) return;
+        view.idleOnly = true;
+        console.warn('Geste de portrait indisponible', view.key, error);
+      }
+    } else {
+      const pages = await loadPages(view, images.length, spec.pages - images.length);
+      if (request.signal.aborted) return;
+      images.push(...pages);
+    }
     view.ready = true;
   } catch (error) {
     if (!request.signal.aborted) fail(view, error);
@@ -202,7 +216,8 @@ async function start(view) {
     view.ctx = canvas.getContext('2d');
     if (!view.ctx) throw Error('Canvas 2D indisponible');
     view.images = images;
-    view.ready = images.length === (spec.sources?.length ?? spec.pages ?? 1);
+    view.idleOnly = false;
+    view.ready = !spec.clip && images.length === (spec.sources?.length ?? spec.pages ?? 1);
     view.frameAt = renderer.frameAt;
     view.draw = draw;
     if (spec.continuous) {
@@ -226,6 +241,7 @@ function update(view) {
   const disabled = (view.button && !enabled) || reducedMotion.matches;
   if (disabled || !view.visible || view.hidden || document.hidden) {
     view.playing = false;
+    view.draw?.setActive?.(false);
     view.lastTime = null;
     if (disabled) view.variant = null;
     if (view.request && (disabled || !view.canvas)) stop(view);
@@ -234,6 +250,7 @@ function update(view) {
   if (!view.request && !view.failed) void start(view);
   if (view.canvas && view.scale) {
     view.playing = true;
+    view.draw.setActive?.(true);
     schedule();
   }
 }
