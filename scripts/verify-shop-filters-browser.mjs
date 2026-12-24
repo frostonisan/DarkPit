@@ -51,14 +51,14 @@ try {
   const shop = page.locator('.shop-interface');
   const merchant = shop.locator('canvas.seller-animation');
   await merchant.waitFor({ state: 'visible' });
-  check(await merchant.getAttribute('data-motion') !== 'lancer', 'Opening the shop does not trigger a sale');
+  check(await merchant.getAttribute('data-motion') !== 'vente', 'Opening the shop does not trigger a sale');
   await shop.locator('.shop-right').evaluate(node => {
     node.dataset.sales = '0';
     node.addEventListener('shopPurchase', () => { node.dataset.sales = String(Number(node.dataset.sales) + 1); });
   });
   const sales = () => shop.locator('.shop-right').getAttribute('data-sales');
-  const checkToss = async (count, label) => {
-    await shop.locator('.seller-animation[data-motion="lancer"]').waitFor();
+  const checkSale = async (count, label) => {
+    await shop.locator('.seller-animation[data-motion="vente"]').waitFor();
     check(await sales() === String(count), label);
   };
   const search = shop.getByRole('searchbox');
@@ -115,12 +115,40 @@ try {
   check(await sales() === '0', 'Searching and selecting do not count as purchases');
   const purchasedId = await visible.first().getAttribute('data-item-id');
   await visible.first().click();
+  // Hover stops the button's continuous scale animation before the real click.
+  await shop.locator('.seller-button').hover({ force: true });
+  // Keep the expensive canvas captures outside the animation clock.
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
   await shop.locator('.seller-button').click();
-  await checkToss(1, 'Buying an item starts the coin toss');
-  await page.clock.fastForward(1250);
-  await shop.screenshot({ path: resolve(output, 'merchant-toss.png') });
-  await page.clock.fastForward(4700);
-  check(await merchant.getAttribute('data-motion') === 'idle', 'The merchant returns to idle after the toss');
+  await page.clock.runFor(20);
+  await checkSale(1, 'Buying an item starts the sale');
+  await page.clock.fastForward(950);
+  await shop.screenshot({ path: resolve(output, 'merchant-coin.png') });
+  await page.clock.fastForward(450);
+  await shop.screenshot({ path: resolve(output, 'merchant-wink.png') });
+  const fistVisible = () => merchant.evaluate(canvas => {
+    const side = Math.floor(canvas.width * .06);
+    const pixels = canvas.getContext('2d').getImageData(.48 * canvas.width, .52 * canvas.height, side, side).data;
+    let green = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 1] > pixels[i] && pixels[i + 1] > pixels[i + 2] && pixels[i + 3] > 128) green++;
+    }
+    return green > side * side / 2;
+  });
+  check(await fistVisible(), 'The closed fist fills the foreground during the wink');
+  await page.clock.fastForward(1800);
+  await shop.screenshot({ path: resolve(output, 'merchant-bag.png') });
+  check(!await fistVisible(), 'The merchant withdraws his fist to catch the bag');
+  check(await merchant.evaluate(canvas => {
+    const rect = canvas.getBoundingClientRect();
+    return rect.left + rect.width * 616 / 640 <= canvas.closest('.shop-interface').getBoundingClientRect().right;
+  }), 'The bag remains visible at its widest swing');
+  await page.clock.fastForward(1500);
+  check(await merchant.getAttribute('data-motion') === 'vente', 'The sale is still playing after 4.7 seconds');
+  await page.clock.fastForward(200);
+  check(await merchant.getAttribute('data-motion') === 'idle', 'The merchant returns to idle after 4.8 seconds');
+  check(await merchant.evaluate(canvas => !canvas.style.transform), 'The merchant recovers his original framing');
+  await page.clock.resume();
   check(await visible.count() === 0 && await shop.locator('.shop-empty').isVisible(), 'Buying the last match updates the empty state');
   check(!(await ids()).includes(purchasedId), 'Purchased offer stays removed');
   check(await search.inputValue() === 'déplacements max +2 et déplacements +1', 'Purchase preserves search text');
@@ -139,7 +167,8 @@ try {
   });
   await visible.first().click();
   await shop.locator('.seller-button').dispatchEvent('click');
-  await checkToss(2, 'Recruitment also starts a coin toss');
+  await checkSale(2, 'Recruitment also starts a sale');
+  await page.clock.fastForward(3000);
   const recruitedVariant = await page.evaluate(() => JSON.parse(localStorage.getItem('selectedArmyA')).at(-1));
   check(recruitedVariant.name === selectedVariant.name && JSON.stringify(recruitedVariant.attacks.map(attack => typeof attack === 'string' ? attack : attack.functionName))
     === JSON.stringify(selectedVariant.attacks.map(attack => typeof attack === 'string' ? attack : attack.functionName)), 'Purchase button recruits the chosen variant rather than another template with the same ID');
@@ -152,11 +181,13 @@ try {
     return BuyItems(item, id) === false && localStorage.getItem('selectedArmyA') === before;
   }), 'The same entity offer cannot be purchased twice');
 
-  check(await sales() === '2', 'A refused purchase never triggers another toss');
+  check(await sales() === '2', 'A refused purchase never triggers another sale');
   await search.fill('Torche Noire');
   check(await visible.count() === 1, 'Lord is available through the entity filter and search');
   await visible.first().dblclick();
-  await checkToss(3, 'A second purchase by double-click gets its own reaction');
+  await checkSale(3, 'A second purchase by double-click gets its own reaction');
+  await page.clock.fastForward(2200);
+  check(await merchant.getAttribute('data-motion') === 'vente', 'A new purchase restarts the full sale during another sale');
   const recruitedLord = await page.evaluate(() => JSON.parse(localStorage.getItem('selectedArmyA')).at(-1));
   check(recruitedLord.name === 'Torche Noire' && recruitedLord.type === 'lord' && recruitedLord.side === 'A', 'Admin double-click recruits a Lord without converting its type');
   check(await visible.count() === 0, 'Lord also has only one purchasable copy');
@@ -175,7 +206,7 @@ try {
     dataTransfer.setData('application/x-game-shop-item', id);
     button.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
   }, dragged);
-  await checkToss(4, 'A drop on the seller also triggers a single reaction');
+  await checkSale(4, 'A drop on the seller also triggers a single reaction');
   check(!(await ids()).includes(dragged), 'The dropped offer has really been purchased');
   await category('all');
   await page.evaluate(async () => (await import("/js/storage/gameStorage.js")).setAdminMode(false));
@@ -201,7 +232,7 @@ try {
   check(await visible.locator('[data-shop-price]').evaluateAll(nodes => nodes.every(node => !node.hidden)), 'Normal offers keep their prices');
   await category('consumable');
   await search.fill('souffle de marche');
-  check(await sales() === '4', 'Normal shop restrictions prevent the toss for a forbidden recruitment');
+  check(await sales() === '4', 'Normal shop restrictions prevent the sale for a forbidden recruitment');
   await page.evaluate(async () => (await import("/js/storage/gameStorage.js")).setAdminMode(true));
   check(await search.inputValue() === 'souffle de marche' && await visible.count() === 4, 'Admin refresh preserves active filters');
 
@@ -252,7 +283,7 @@ try {
   check(await page.locator('[name="shop-category"][value="all"]').isChecked(), 'New shop session starts on All');
   check(await entityOffers.count() === counts.entities.length, 'Reopening admin shop restores one offer per distinct entity');
   await merchant.waitFor({ state: 'visible' });
-  check(await merchant.count() === 1 && await merchant.getAttribute('data-motion') !== 'lancer',
+  check(await merchant.count() === 1 && await merchant.getAttribute('data-motion') !== 'vente',
     'Reopening starts with one merchant and no replayed purchase');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await merchant.waitFor({ state: 'detached' });

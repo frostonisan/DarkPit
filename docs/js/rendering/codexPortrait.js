@@ -19,6 +19,7 @@ function schedule() {
 
 function rest(view, first = false) {
   const { idle, special } = view.spec;
+  if (view.spec.purchase) view.frameMs = 1000 / view.spec.fps;
   const cycleMs = idle * view.frameMs;
   // Finish on the artist's loop boundary, including the longer 30 fps clips.
   const cycles = view.spec.purchase ? randomInt(1, 2) : first ? randomInt(4000, 8000) / cycleMs
@@ -76,7 +77,7 @@ function paint(view, index) {
       canvas.dataset.motion = phase === 'idle' ? 'idle' : 'special';
     }
   } else if (view.index === null || special !== (view.index >= 0)) {
-    canvas.dataset.motion = view.variant === 'lancer' ? 'lancer' : special ? 'special' : 'idle';
+    canvas.dataset.motion = view.variant === 'vente' ? 'vente' : special ? 'special' : 'idle';
   }
   view.index = index;
   if (!canvas.parentNode) {
@@ -225,7 +226,7 @@ async function start(view) {
       view.elapsed = 0;
       view.duration = Infinity;
       view.phase = null;
-    } else if (view.variant !== 'lancer') {
+    } else if (view.variant !== 'vente') {
       // Un achat peut déjà avoir eu lieu pendant le décodage du sprite.
       rest(view, true);
     }
@@ -402,8 +403,9 @@ export function animateShopMerchant(sprite, shopRight) {
   function purchase() {
     if (reducedMotion.matches || !sprite.isConnected || view.failed) return;
     // Un nouvel achat relance le geste immédiatement, même pendant un autre tour.
-    view.variant = 'lancer';
-    view.duration = view.spec.purchase * view.frameMs;
+    view.variant = 'vente';
+    view.frameMs = 1000 / view.spec.purchase.fps;
+    view.duration = view.spec.purchase.frames * view.frameMs;
     view.elapsed = 0;
     view.index = view.lastTime = null;
   }

@@ -1,6 +1,6 @@
 import { createMeshRenderer, make } from './mesh.js';
 
-// Le Marchand V7. Le sprite du jeu reprend les contours du WebP fourni
+// Le Marchand, vente V4. Le sprite du jeu reprend les contours du WebP fourni
 // à la même résolution (569 × 503). Les pièces sont découpées à l’ouverture.
 const {
   sin,
@@ -22,6 +22,7 @@ const T = 2 * PI,
   S = v => cl(v) ** 2 * (3 - 2 * cl(v)),
   ramp = (x, a, b) => S((x - a) / (b - a)),
   gate = (v, a, b, c, d) => ramp(v, a, b) * ramp(v, d, c);
+const mod = (t, p) => t - p * floor(t / p);
 const add = ([x, y], a, b) => [x + a, y + b],
   rot = ([x, y], u, v, a) => [x + cos(a) * u - sin(a) * v, y + sin(a) * u + cos(a) * v],
   blend = (a, b, f) => [mix(a[0], b[0], f), mix(a[1], b[1], f)],
@@ -73,12 +74,6 @@ function clearPoly(c, p) {
   c.fill();
   c.restore();
 }
-function coude(A, B, L, M, k) {
-  let d = max(.01, len(A, B)),
-    h = (d * d + L * L - M * M) / (2 * d),
-    l = max(0, L * L - h * h);
-  return rot(A, h, k * sqrt(l), ang(A, B));
-}
 function os(A, B, X, Y) {
   const t = ang(X, Y) - ang(A, B),
     r = len(X, Y) / len(A, B),
@@ -108,6 +103,14 @@ function halo(c, x, y, r, col, a) {
 }
 async function textures(image, signal) {
   let reprise = performance.now();
+  async function ceder() {
+    if (performance.now() - reprise > 6) {
+      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      else await new Promise(resolve => setTimeout(resolve, 0));
+      signal?.throwIfAborted();
+      reprise = performance.now();
+    }
+  }
   const pieces = {},
     W = 569,
     H = 503;
@@ -116,11 +119,7 @@ async function textures(image, signal) {
       willReadFrequently: true
     });
   async function part(id, points, step, paint, prep) {
-    if (performance.now() - reprise > 6) {
-      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();else await new Promise(resolve => setTimeout(resolve, 0));
-      signal?.throwIfAborted();
-      reprise = performance.now();
-    }
+    await ceder();
     c.clearRect(0, 0, W, H);
     c.save();
     path(c, points);
@@ -143,7 +142,7 @@ async function textures(image, signal) {
       w = x1 - x0 + 5,
       h = y1 - y0 + 5;
     let array = c.getImageData(l, t, w, h).data;
-    for (let n = 3; n < array.length; n += 4) if (array[n] < 117 && id !== 'sol') array[n] = 0;
+    for (let n = 3; n < array.length; n += 4) if (array[n] < 117 && id !== 'sol' && id !== 'ombreV') array[n] = 0;
     if (id !== 'sol') {
       const seen = new Uint8Array(w * h),
         queue = new Int32Array(w * h);
@@ -215,11 +214,6 @@ async function textures(image, signal) {
     c.clip();
     fn();
     c.restore();
-  }
-  function remplir(c, p, col) {
-    path(c, p);
-    c.fillStyle = col;
-    c.fill();
   }
   function texture(c, p, sx, sy, sw, sh, x, y, w, h, tone) {
     zone(c, p, () => {
@@ -327,7 +321,6 @@ async function textures(image, signal) {
   const canif = [317, 151, 328, 146, 351, 180, 368, 190, 383, 206, 384, 227, 372, 248, 366, 247, 363, 217, 356, 202, 342, 194, 327, 169];
   const gourde = [368, 159, 382, 156, 399, 185, 407, 193, 415, 206, 432, 215, 432, 225, 427, 229, 437, 233, 452, 270, 442, 279, 411, 288, 397, 280, 391, 247, 398, 229, 389, 215, 385, 195];
   const noix = [393, 121, 406, 120, 411, 137, 436, 140, 458, 154, 462, 178, 446, 195, 423, 200, 402, 187, 397, 163, 404, 149];
-  const fiole = [281, 117, 289, 102, 288, 87, 291, 71, 305, 69, 310, 90, 322, 95, 330, 108, 331, 125, 287, 125];
   const flacon = [213, 49, 234, 41, 251, 68, 263, 83, 276, 86, 286, 99, 285, 123, 250, 120, 241, 110, 241, 95, 233, 78, 221, 73];
   const baluchon = [232, 0, 280, 0, 275, 37, 306, 61, 300, 89, 255, 90, 242, 73, 253, 47];
   const osPapier = [402, 98, 421, 72, 434, 62, 426, 37, 475, 29, 469, 81, 449, 76, 430, 105];
@@ -335,7 +328,6 @@ async function textures(image, signal) {
   const grand = [195, 74, 226, 79, 240, 96, 248, 116, 272, 122, 326, 125, 361, 113, 371, 95, 414, 78, 477, 99, 480, 151, 457, 173, 395, 160, 371, 197, 256, 178, 197, 115];
   const glisse = [233, 233, 251, 229, 280, 241, 284, 256, 306, 257, 329, 241, 307, 240, 278, 215, 280, 202, 303, 191, 319, 204, 361, 235, 367, 256, 355, 269, 297, 277, 276, 286, 251, 286, 236, 275, 239, 260, 227, 253];
   const veste = [132, 220, 217, 126, 278, 141, 314, 178, 333, 246, 365, 301, 362, 396, 345, 374, 330, 387, 317, 356, 287, 344, 286, 403, 267, 389, 267, 419, 231, 398, 213, 408, 195, 369, 181, 345, 153, 333, 195, 308, 209, 305, 191, 296, 145, 325];
-  const rabat = [147, 246, 197, 212, 226, 245, 236, 295, 205, 296, 189, 292, 183, 321, 174, 291, 161, 330, 146, 318];
   const bourse = [306, 301, 327, 295, 356, 301, 368, 324, 361, 353, 342, 363, 322, 363, 306, 340];
   const ecusson = [272, 313, 295, 312, 303, 333, 296, 345, 280, 346, 271, 336];
   const capuche = [92, 168, 135, 138, 178, 108, 229, 128, 245, 153, 242, 184, 233, 213, 228, 237, 221, 259, 201, 267, 168, 287, 145, 274, 133, 250, 118, 243, 92, 245];
@@ -414,7 +406,32 @@ async function textures(image, signal) {
       line(c, [x - .75, y - .34], [x + .16, y + 1], '#c9894647', .96);
     }
     c.restore();
-    detoure(c, 'M276 115 L348 82 L465 122 Q548 264 435 342 L388 346 L285 281 Z');
+    // Coutures de la panse, visibles quand le sac se décolle du dos.
+    c.save();
+    c.globalCompositeOperation = "source-atop";
+    for (let i = 0; i < 1900; i++) {
+      let x = 279 + hash(i, 6) * 162,
+        y = 203 + hash(i, 7) * 146;
+      if (y < 313 - 0.24 * (373 - x) && x > 342) continue;
+      line(c, [x, y], [x + 2.35 * hash(i, 1), y + 3 * hash(i, 3)], i % 4 ? '#13070687' : '#79432061', 1.2);
+    }
+    for (const [w, col] of [[6, '#160804'], [2.8, '#542c14'], [1.2, '#834314']]) {
+      c.beginPath();
+      c.moveTo(300, 238);
+      c.bezierCurveTo(319, 314, 372, 346, 430, 330);
+      c.strokeStyle = col;
+      c.lineWidth = w;
+      c.stroke();
+    }
+    for (let i = 0; i < 29; i++) {
+      let t = i / 29,
+        p = 1 - t,
+        x = 300 * p * p * p + 3 * 319 * p * p * t + 3 * 372 * p * t * t + 430 * t * t * t,
+        y = 238 * p * p * p + 3 * 314 * p * p * t + 3 * 346 * p * t * t + 330 * t * t * t;
+      line(c, [x + 3, y - 3], [x + 4.3, y - 1.42], '#a46431aa', 1.4);
+    }
+    c.restore();
+    detoure(c, 'M276 115 L348 82 L465 122 Q548 264 435 342 Q372 356 321 303 Q279 256 276 115 Z');
   });
   await part('fond', [222, 107, 231, 46, 296, 17, 362, 8, 426, 57, 446, 91, 419, 126, 294, 149], 6, c => {
     c.clearRect(220, 0, 233, 154);
@@ -462,6 +479,7 @@ async function textures(image, signal) {
     clearPoly(c, gourde);
     clearPoly(c, [214, 107, 223, 119, 252, 131, 256, 173, 208, 169]);
     clearPoly(c, [320, 160, 360, 152, 379, 170, 373, 217, 316, 196]);
+    clearPoly(c, [213, 177, 261, 123, 296, 127, 322, 135, 339, 160, 314, 203, 219, 196]);
     clearPoly(c, [418, 71, 456, 62, 468, 92, 442, 97, 437, 120, 420, 112]);
     c.globalCompositeOperation = 'destination-over';
     ellipse(c, 344, 133, 49, 27, '#281305', -.32);
@@ -537,34 +555,10 @@ async function textures(image, signal) {
       }
     });
     c.globalCompositeOperation = "source-over";
-    function bande(dx, dy, width, col) {
-      c.beginPath();
-      c.moveTo(251 + dx, 209 + dy);
-      c.bezierCurveTo(233 + dx, 251 + dy, 243 + dx, 278 + dy, 284 + dx, 297 + dy);
-      c.lineWidth = width;
-      c.strokeStyle = col;
-      c.stroke();
-    }
-    bande(2, 1, 18, '#0a0403');
-    bande(0, 0, 13, '#44240e');
-    bande(-3, 0, 7, '#29140a');
-    bande(-5, 0, 1.56, '#775026');
-    c.save();
-    c.setLineDash([2.5, 4]);
-    bande(4, 0, 1.51, '#906039');
-    c.restore();
-    for (let i = 0; i < 200; i++) {
-      let t = hash(i, 8),
-        u = 1 - t,
-        k = hash(i, 7) * 11 - 4;
-      let x = 251 * u * u * u + 3 * 233 * t * u * u + 3 * 243 * t * t * u + 284 * t * t * t + k,
-        y = 209 * u * u * u + 3 * 251 * t * u * u + 3 * 278 * t * t * u + 297 * t * t * t - .57 * k;
-      line(c, [x, y], [x + 1, y + 1.6], i % 4 ? '#12070482' : '#b481423e', 1.14);
-    }
     clearPoly(c, [150, 171, 174, 102, 282, 123, 238, 156, 217, 180]);
     clearPoly(c, [328, 322, 377, 296, 395, 377, 352, 368, 312, 344]);
     clearPoly(c, [273, 347, 283, 349, 288, 403, 278, 410]);
-    detoure(c, "M144 252 L238 143 L330 169 L379 329 L313 391 L222 428 L213 396 L160 337 Z");
+    detoure(c, "M144 252 Q232 138 263 155 L330 169 L379 329 L313 391 L222 428 L213 396 L160 337 Z");
   });
   await part('bourse', bourse, 4);
   await part('medaille', ecusson, 3);
@@ -626,8 +620,78 @@ async function textures(image, signal) {
     ellipse(c, 185.6, 235.6, 1.7, 1.4, '#ecd78c');
   });
   await part('nez', museau, 2.2);
-  await part('sangle', courroie, 3, c => {
-    clearPoly(c, [226, 264, 231, 248, 232, 241, 243, 235, 249, 236, 263, 254, 257, 280, 238, 285]);
+  // Lanière en cuir. Sa moitié haute passe sur la manche et son retour
+  // sous le bras. Le repère 146 est commun aux doigts et au cuir.
+  await part('courroieV', [0, 0, 28, 0, 28, 280, 0, 280], 2.2, c => {
+    c.clearRect(0, 0, 32, 285);
+    const bandes = c.createLinearGradient(3, 0, 25, 0);
+    for (const [x, col] of [[0, '#100903'], [.065, '#170901'], [.11, '#aa6531'], [.17, '#5e381b'], [.24, '#2c160c'], [.28, '#6f3a18'], [.4, '#975327'], [.56, '#653313'], [.72, '#4e290f'], [.78, '#2c1309'], [.85, '#673718'], [.9, '#301209'], [.955, '#100502'], [1, '#080204']]) bandes.addColorStop(x, col);
+    c.fillStyle = bandes;
+    c.fillRect(3, 0, 22, 280);
+    c.globalAlpha = .28;
+    for (let j = 0; j < 7; j++) c.drawImage(image, 449 + j % 3 * 3, 209, 18, 42, 6, j * 40, 16, 40);
+    c.globalAlpha = 1;
+    for (let j = 0; j < 2000; j++) {
+      let x = 5 + hash(j, 3) * 18,
+        y = hash(j, 2) * 280;
+      line(c, [x, y], [x + hash(j, 4) * 2 - 1, y + hash(j, 6) * 3], j % 4 ? '#15060693' : '#ffc17561', .5 + hash(j, 7) * 1.3);
+    }
+    for (let x of [7, 20]) for (let y = 1; y < 279; y += 6) {
+      line(c, [x, y], [x, y + 3.46], '#170807de', 2.4);
+      line(c, [x - .35, y], [x + .13, y + 2.42], '#b57639', 1.33);
+    }
+    for (let y = 99; y < 261; y += 21) {
+      ellipse(c, 14, y, 1.96, 2.1, '#94522d');
+      ellipse(c, 14, y - .75, 1.71, 1.95, '#1c0c04');
+    }
+    for (let y of [16, 54, 93, 260]) {
+      ellipse(c, 14, y, 3.8, 3.92, '#1b0802');
+      ellipse(c, 14, y, 2.9, 3.1, '#95521e');
+      ellipse(c, 13.55, y - .67, 2.29, 1.83, '#d4913e');
+      ellipse(c, 13.32, y - 1.42, 1.28, .88, '#ffec95');
+    }
+    for (const [l, col] of [[6.5, '#120700'], [4.3, '#65401b'], [2.54, '#b07932']]) {
+      c.strokeStyle = col;
+      c.lineWidth = l;
+      c.beginPath();
+      c.roundRect(3.9, 63.8, 20.2, 17, 3.6);
+      c.stroke();
+    }
+    line(c, [5, 64], [20, 64], '#ffda82', 1.39);
+    line(c, [4, 67], [4, 75], '#cca66d', 1.64);
+    line(c, [14, 69], [14, 82], '#160604', 4.53);
+    line(c, [13.6, 69], [13.6, 82], '#be853a', 2.64);
+    line(c, [13, 70], [13, 77], '#f2ce90', 1.04);
+  });
+  // L'ombre accompagne le sac lorsqu'il touche le sol.
+  await part('ombreV', [0, 0, 220, 0, 220, 56, 0, 56], 4, c => {
+    c.clearRect(0, 0, 224, 61);
+    c.save();
+    c.translate(110, 28);
+    c.scale(1, .217);
+    for (let i = 0; i < 60; i++) ellipse(c, 0, 0, 106 - 1.6 * i, 106 - 1.6 * i, '#0602040b');
+    c.restore();
+  });
+  // La capuche et la veste continuent derrière la bretelle détachée.
+  await part('dosV', [192, 137, 284, 137, 337, 157, 362, 193, 371, 298, 305, 330, 186, 302], 3, c => {
+    c.clearRect(182, 129, 195, 211);
+    passe(c, 'M213 183 Q233 151 272 152 Q311 143 327 177 Q344 211 336 232 Q344 269 354 294 Q329 319 284 300 L211 281Z', p => {
+      c.fillStyle = '#160b07';
+      c.fillRect(190, 141, 175, 180);
+      for (let i = 0; i < 5; i++) {
+        c.drawImage(image, 228, 324, 33, 54, 206 + i * 28, 141, 35, 102);
+        c.drawImage(image, 232, 344, 30, 40, 206 + i * 28, 242, 35, 63);
+      }
+      let g = c.createLinearGradient(260, 145, 291, 300);
+      g.addColorStop(0, '#140c06ce');
+      g.addColorStop(.4, '#0e0606a5');
+      g.addColorStop(1, '#140607d0');
+      c.fillStyle = g;
+      c.fillRect(187, 143, 184, 184);
+      c.strokeStyle = '#090404';
+      c.lineWidth = 7;
+      c.stroke(p);
+    });
   });
   // Deux pièces distinctes permettent à l'avant-bras de replier la main
   // devant la tunique et de couvrir entièrement l'objet échangé.
@@ -651,6 +715,15 @@ async function textures(image, signal) {
       c.stroke(p);
     });
   });
+  await part('poignetV', [266, 225, 370, 225, 370, 292, 266, 292], 2.2, c => {
+    c.clearRect(262, 220, 150, 86);
+    passe(c, 'M274 257 L304 255 Q318 252 325 244 Q335 239 345 239 Q360 239 363 253 Q366 266 349 269 L315 276 L280 277 Q268 272 274 257 Z', p => {
+      c.drawImage(image, 0, 0);
+      c.lineWidth = 2.2;
+      c.strokeStyle = '#091000cd';
+      c.stroke(p);
+    });
+  });
   await part('paume', main, 2.1, c => clearPoly(c, [89, 213, 218, 191, 218, 343, 94, 320, 81, 285, 79, 261]));
   Object.defineProperty(pieces, 'mainArticulee', {
     value: fabriqueMain(image)
@@ -658,13 +731,306 @@ async function textures(image, signal) {
   Object.defineProperty(pieces, 'regard', {
     value: regardNatif(image)
   });
+  Object.defineProperty(pieces, 'premierPlan', {
+    value: await mainPremierPlan(image, ceder)
+  });
   Object.defineProperty(pieces, 'flan', {
     value: frapper(image)
   });
   return pieces;
 }
+const envol = 42 / 60,
+  contact = 74 / 60;
+
+// La prise se prolonge de douze images. Le clin d’œil garde son propre
+// repère à 60 images/s pendant que le bras ralentit et que le sac glisse.
+function vente(t) {
+  const o = maintien(t),
+    i = t * 60;
+  // L’œil du côté du poing se ferme après la saisie. L’autre garde son regard.
+  const clinVente = gate(i, 79, 81.55, 90.5, 96);
+  if (clinVente > 0) {
+    o.veille = clinVente;
+    o.ecart = 0;
+    o.clinVente = clinVente;
+  }
+  return o;
+}
+function maintien(t) {
+  const i = t * 60;
+  if (i <= 77) return mouvementVente(t);
+  // L'impulsion se termine à 77. Le poing reprend sa trajectoire à 92.
+  // La tangente initiale et la tangente finale sont celles du mouvement de référence.
+  const extra = 12,
+    arrivee = 80 + extra;
+  let temps;
+  if (i >= arrivee) {
+    // La suite conserve les poses initiales, décalées de 12 images.
+    const source = i - extra,
+      n = Math.round(source);
+    temps = abs(source - n) < 1e-7 ? 1000 * n / 60 * .001 : source / 60;
+  } else {
+    const d = i - 77,
+      L = arrivee - 77,
+      pente = (3 - 1) / (L - 1);
+    const amorti = x => x < 1 ? x - (1 - pente) * x * x * .5 : (1 - pente) * .5 + pente * x;
+    const source = d < L * .5 ? 77 + amorti(d) : 80 - amorti(L - d);
+    temps = source / 60;
+  }
+  const o = mouvementVente(temps);
+  o.instantReflet = i;
+  return o;
+}
+function mouvementVente(t) {
+  const i = t * 60,
+    o = venteDeBase(i > 42 && i < 96 ? Math.round(t * 1e8) / 1e8 : t);
+  if (i <= 42 || i >= 96) return o;
+  const f = (...v) => curve(i, v),
+    s = (a, b, c, d) => gate(i, a, b, c, d);
+  const suit = s(52, 59, 64, 69.5);
+  const bond = s(63, 74, 75, 93);
+  const guette = s(67, 74, 79, 92.9);
+  const sursaut = s(69, 74, 75, 92);
+  // La tête précède la main, puis les paupières se resserrent au contact.
+  o.cran = mix(o.cran + .09 * suit, -.106, bond);
+  o.roulis = mix(o.roulis, .027, bond);
+  o.nuque = blend(o.nuque, [-12, 7], bond);
+  o.fronce = mix(o.fronce, .48, sursaut);
+  o.ruse = mix(o.ruse, .76, guette);
+  o.rictus = mix(o.rictus, .97, guette);
+  o.sourire = mix(o.sourire, -3.66, guette);
+  o.pli = mix(o.pli, .829, guette);
+  o.loin = mix(o.loin, .668, guette);
+  o.guet = mix(o.guet, .12, guette);
+  const vu = s(70, 74, 78, 91);
+  o.oeil = mix(o.oeil, .21, vu);
+  o.regard = mix(o.regard, .56, vu);
+  o.basOeil = mix(o.basOeil, .35, vu);
+  o.mainX -= 10 * bond;
+  o.mainY -= 25 * bond;
+  o.tourne += .105 * bond;
+  if (i < 63 || i >= 95) return o;
+  // Guides de la poussée et du recul, en images à 60 Hz. Pose de référence à 74.
+  const p = [f(63, 260, 65, 278, 67, 305, 69, 330, 70.5, 348, 71.5, 350, 72.5, 328, 73.4, 276, 74, 253, 75.2, 243, 76.8, 249, 80, 252, 82, 249, 85, 247, 90, 258, 94, 275, 95, 277), f(63, 268, 65, 257, 67, 240, 69, 219, 70.5, 212, 72, 228, 73, 250, 74, 260, 75.4, 270, 77.3, 261, 80.8, 256, 82, 248, 86, 199, 89, 166, 91, 161, 95, 182)];
+  const e = f(63, .443, 66, .459, 69, .492, 71, .56, 72, .72, 73, .89, 74, 1, 75.35, 1.065, 77.32, 1.019, 80, 1, 82, .935, 85, .667, 88, .49, 91, .457, 95, .449);
+  const angle = f(63, -4, 65, 4, 68, 31, 70, 39, 71, 37, 72, 25, 73, 10, 74, 0, 75.7, -6.8, 77.7, -1.37, 80, .64, 82, -1.4, 84, 6, 87, 19, 90, 21, 95, 24) * D;
+  const coude = [f(63, 345, 66, 356, 69, 386, 71, 396, 72, 391, 73, 372, 74, 326, 76, 320, 80, 323, 83, 334, 86, 342, 90, 339, 95, 348), f(63, 252, 67, 235, 70, 238, 72, 251, 74, 225, 78, 220, 82, 221, 85, 209, 88, 193, 90, 200, 95, 222)];
+  const projection = s(72.5, 74, 81, 85.5),
+    sort = s(63, 65, 91, 95);
+  const pliage = d => s(63.25 + d, 68.25 + d, 71.88 + d, 73.88 + .12 * d);
+  o.clef = {
+    p,
+    angle,
+    e,
+    coude,
+    sort,
+    projection,
+    pliage,
+    i
+  };
+  return o;
+}
+function venteDeBase(t) {
+  const b = (...v) => curve(t, v),
+    s = (a, b, c, d) => gate(t, a, b, c, d);
+  const ancien = t < 2.48 ? t : b(2.35, 2.35, 2.48, 2.48, 2.655, 2.834, 2.842, 3.171, 3.04, 3.40);
+  const o = gesteVente(ancien);
+  o.t = t;
+  o.dur = 4.6;
+  o.eclat = 4.168;
+  const poids = s(1.043, 1.619, 3.815, 4.345);
+  const glisse = b(1.053, 0, 1.28, .136, 1.61, .26, 1.98, .342, 2.257, .454, 2.486, .599, 2.727, .813, 2.931, 1, 3.021, .975, 3.116, 1, 3.236, .906, 3.365, .29, 3.508, 0);
+  const elan = b(2.795, 0, 2.95, .49, 3.06, .36, 3.122, .6, 3.262, -1, 3.36, -.77, 3.651, .63, 3.821, -.14, 3.995, .09, 4.176, 0);
+  const tirage = s(2.875, 3.106, 3.154, 3.385);
+  const contre = s(3.145, 3.264, 3.374, 3.679);
+  const souleve = b(2.92, 0, 3.09, 3, 3.258, -22, 3.326, -24, 3.53, -3, 3.662, 7, 3.788, -3, 3.927, 1.4, 4.153, 0);
+  const regard = s(2.318, 2.481, 3.082, 3.305);
+  const panic = s(2.356, 2.535, 3.035, 3.258);
+  const effort = s(3.072, 3.229, 3.334, 3.506);
+  const amorti = s(3.522, 3.635, 3.711, 3.864);
+  const ouf = s(3.794, 4.08, 4.286, 4.577);
+  const recul = b(2.312, 0, 2.51, -5, 2.74, 6, 2.914, 17, 3.106, 21, 3.304, -23, 3.47, -18, 3.655, -5, 3.786, -10, 3.998, 2, 4.6, 0);
+  const flechi = b(2.321, 0, 2.519, -6, 2.752, 7, 2.931, 21, 3.018, 15, 3.107, 25, 3.303, -17, 3.405, -14, 3.525, -3, 3.657, 17, 3.802, -3, 3.998, 1, 4.18, -2, 4.6, 0);
+  const torsion = b(2.31, 0, 2.478, 4.2, 2.713, 6.1, 2.927, 10.3, 3.108, 11.9, 3.29, -10, 3.455, -7.7, 3.665, 3.56, 3.798, -2.62, 3.959, .71, 4.327, 0);
+  const hautBras = s(2.54, 2.704, 3.816, 4.147);
+  o.haut += flechi;
+  o.dehanche += recul;
+  o.roulis += torsion * D;
+  o.plie += .79 * flechi;
+  o.centre += .26 * recul;
+  o.laniere += 3.8 * elan;
+  o.nuque[0] += 15 * regard - 5 * effort - 4 * ouf;
+  o.nuque[1] += -5 * panic + 4 * effort + 3 * amorti;
+  o.cran += D * b(2.287, 0, 2.503, 6, 2.815, -14.5, 2.987, -17, 3.115, -18.5, 3.324, 8.2, 3.486, 4.5, 3.669, -10, 3.856, 3.95, 4.13, -2, 4.521, 0);
+  o.regard = mix(o.regard, 1.801, regard);
+  o.basOeil = mix(o.basOeil, .827, regard);
+  o.pli = mix(o.pli, .005, regard);
+  o.pli = cl(o.pli + .12 * ouf - .56 * s(3.367, 3.501, 3.538, 3.619) - .27 * s(3.724, 3.815, 3.845, 4.02));
+  o.loin = .905 * o.pli;
+  const ouvre = 1 - ramp(t, 2.26, 2.417);
+  o.clin = max(o.clin * ouvre, effort, .932 * amorti);
+  o.veille = max(o.veille * ouvre, effort, .819 * amorti);
+  o.ecart = .159 + .063 * effort;
+  o.rictus = mix(o.rictus, -.142, panic) + .393 * ouf;
+  o.ruse = o.ruse * (1 - panic) + .64 * ouf;
+  o.machoire = o.machoire * (1 - panic) + .37 * panic + .204 * amorti;
+  o.ricane = max(o.ricane, panic, .48 * amorti);
+  o.sourire += 1.38 * panic - .98 * ouf;
+  o.fronce += .55 * s(3.63, 3.722, 3.755, 3.91) + .82 * s(4.01, 4.122, 4.166, 4.32);
+  o.rebond += .71 * elan;
+  // Le bras libre s'écarte pour équilibrer la traction du sac.
+  o.mainX += b(2.294, 0, 2.61, -10, 2.943, -19, 3.119, -21, 3.346, -16, 3.701, -6, 4.012, 5, 4.48, 0);
+  o.mainY += b(2.287, 0, 2.571, 5, 2.9, -27, 3.11, -28, 3.323, 14, 3.51, 20, 3.723, -17, 3.9, 5, 4.29, 0);
+  o.tourne += D * b(2.416, 0, 2.938, 17, 3.11, 18, 3.355, -19, 3.715, 9, 4.037, -6, 4.329, 0);
+  if (t > 2.256) {
+    o.fermeture = d => 1 - gate(t, 2.373 + d, 2.618 + d, 3.618 + d, 3.973 + d);
+    o.prise = o.fermeture(.034);
+    o.paumeVide = s(2.47, 2.745, 3.293, 3.715);
+  }
+  if (t > 2.492) {
+    o.priseB = d => 1 - gate(t, 2.611 + d * .63, 2.735 + d * .63, 2.79 + d * .69, 2.878 + d * .69);
+  }
+  o.reprendre = t >= 2.648 && t < 2.917;
+  o.levier = max(o.levier, hautBras);
+  const agitation = b(1.054, 0, 1.325, 4.2, 1.539, -1.7, 1.85, 3.2, 2.03, -1, 2.26, 3.3, 2.47, 1.3, 2.833, -2.6, 2.978, 9.3, 3.112, -4.8, 3.312, -13.1, 3.47, 14.2, 3.565, -8.4, 3.688, 9, 3.86, -6.58, 4.051, 2.6, 4.228, -1.3, 4.513, 0);
+  const rebond = b(1.12, 0, 1.36, -2.13, 1.65, .96, 2.19, 1.78, 2.36, -1.44, 2.68, -2.53, 2.913, -4, 2.992, 6.81, 3.128, -3.6, 3.27, 8.2, 3.4, -2.9, 3.527, -9.6, 3.691, 6.6, 3.815, -3.57, 3.966, 2.1, 4.21, -.37, 4.411, 0);
+  o.tint = mix(o.tint, agitation, poids);
+  o.ballotte = mix(o.ballotte, rebond, poids);
+  o.bagage = {
+    poids,
+    glisse,
+    elan,
+    tirage,
+    contre,
+    souleve,
+    agitation,
+    rebond,
+    x: b(1.031, 361, 1.321, 367, 1.626, 376, 2.074, 378, 2.381, 382, 2.612, 390, 2.838, 404, 2.992, 406, 3.16, 401, 3.32, 384, 3.465, 346, 3.574, 341, 3.704, 358, 3.846, 350, 4.025, 361, 4.233, 355, 4.457, 355),
+    y: b(1.028, 215, 1.333, 221, 1.606, 234, 1.848, 236, 2.088, 244, 2.31, 253, 2.521, 266, 2.73, 288, 2.929, 309, 3.035, 304, 3.119, 308, 3.228, 298, 3.339, 251, 3.484, 177, 3.539, 169, 3.684, 236, 3.798, 202, 3.934, 223, 4.121, 211, 4.389, 217),
+    angle: b(1.052, 0, 1.38, 1.7, 1.735, 4.1, 2.026, 3.6, 2.412, 6.3, 2.774, 10.4, 2.98, 13.2, 3.225, 11, 3.38, 5.3, 3.536, -7, 3.692, 4.5, 3.849, -3.3, 4.063, 1.28, 4.342, 0) * D,
+    balancier: b(1.079, 0, 1.424, -12, 1.638, 4, 1.947, -6, 2.234, 7, 2.433, -8, 2.622, -31, 2.86, -45, 3.015, -53, 3.156, -47, 3.258, -49, 3.407, -32, 3.542, 16, 3.683, 38, 3.815, -22, 4.052, 15, 4.218, -6.1, 4.5, 0) * D
+  };
+  return o;
+}
+function gesteVente(t) {
+  const o = pose(0, 'idle');
+  const a = t * T / 3.4,
+    f = (...v) => curve(t, v),
+    s = (a, b, c, d) => gate(t, a, b, c, d);
+  const souffle = sin(a * 2) * .49,
+    bal = sin(a) * .5;
+  const surprise = s(.017, .168, .218, .44),
+    malin = s(.138, .331, .422, .62);
+  const assise = f(0, 0, .14, -4, .283, 2, .534, 11, .717, -11, .942, -3, 1.048, 6, 1.254, -14, 1.396, -7, 1.56, 6, 1.65, 5, 1.77, -4, 2.52, 0, 2.81, 10, 3.105, -4, 3.4, 0);
+  const saute = f(0, 0, .408, 0, .553, .93, .675, -.46, .747, -.87, .905, -.12, 1, 0);
+  const fixe = s(.465, .565, 1.35, 1.564);
+  const leve = s(.621, .944, 1.249, 1.507);
+  const retour = s(1.353, 1.594, 1.68, 1.913);
+  const achat = s(1.373, 1.632, 2.709, 3.34);
+  const poche = s(2.553, 2.812, 2.892, 3.219);
+  const arc = s(1.039, 1.213, 1.39, 1.655);
+  const sourire = s(1.272, 1.506, 3.043, 3.344);
+  const rire = s(1.527, 1.798, 2.512, 2.792);
+  const coup = lag => {
+    let r = 0;
+    for (const [b, z] of [[1.783, .61], [2.014, .99], [2.283, 1.14], [2.517, .93]]) r += z * s(b + lag - .102, b + lag, b + lag + .019, b + lag + .155);
+    return r;
+  };
+  const epaule = coup(0),
+    joue = coup(.029),
+    retard = coup(.087),
+    bouche = coup(-.015);
+  const joie = f(0, 0, 1.476, 0, 1.605, .45, 1.84, 1, 2.375, .47, 2.634, .79, 2.843, -.28, 3.16, .11, 3.4, 0);
+  const fermeture = delai => 1 - s(.077 + delai, .303 + delai, 1.438 + delai * 1.35, 1.888 + delai);
+  const prise = fermeture(.034);
+  const mainX = f(0, 0, .338, -7, .555, 1, .729, 5, .88, -2, 1.27, -8, 1.454, -10, 1.793, -3, 2.214, 0, 2.662, -5, 2.959, 3, 3.4, 0);
+  const mainY = f(0, 0, .342, -33, .553, -11, .727, -61, .854, -39, 1.097, -28, 1.36, -22, 1.571, -10, 1.802, -36, 2.082, -26, 2.45, -28, 2.858, 6, 3.04, -3, 3.4, 0);
+  const tourne = f(0, 0, .329, 11, .565, -4, .739, 16, .91, 4, 1.38, 1, 1.661, 13, 1.908, -3, 2.545, 7, 2.93, 0, 3.4, 0);
+  const lever = .65 * arc + .54 * epaule + .64 * joie + .11 * sourire;
+  const mouvement = f(0, 0, .331, -2, .578, -4, .94, 2, 1.094, 7, 1.251, -13, 1.354, -9, 1.61, 4, 1.957, 5, 2.237, 0, 2.56, 2, 2.812, 8, 3.177, -3, 3.4, 0);
+  const respiration = 3.1 * souffle + 1.6 * bal;
+  const guet = .49 * leve + .46 * surprise;
+  const sourireCoin = .57 + .405 * malin - .416 * fixe + .467 * sourire + .03 * joue;
+  const ruse = .51 * malin + .813 * sourire - .34 * rire;
+  const escamote = s(1.061, 1.181, 1.329, 1.436);
+  const priseB = d => 1 - s(1.041 + d * .5, 1.16 + d * .55, 1.218 + d * .48, 1.304 + d * .46);
+  const plie = 3 + souffle * 2 + assise * .54 - 2.6 * joie + 3.1 * joue;
+  const roulis = D * (-2.2 * bal - .62 * souffle + 2.3 * saute - 4.1 * arc + 4.54 * joie + 1.9 * epaule - 4.9 * poche);
+  const contrainte = f(0, 0, .369, 1, .561, 5, .774, -2, 1.106, 7.8, 1.252, -6, 1.518, 4, 1.71, -4, 2.27, 0, 2.597, -3, 2.86, 7, 3.22, -1, 3.4, 0);
+  const pli = cl(.85 - .53 * surprise + .129 * malin - .788 * fixe + .14 * sourire + .14 * joue - .277 * poche);
+  const cran = D * (-3.9 - 2.6 * sourireCoin + 1.9 * souffle - 2 * bal + 3 * surprise - 5.3 * malin - 4.4 * saute + 18 * leve - 7.5 * retour + 5.9 * joie + 5.8 * epaule - 4.9 * retard - 8.3 * poche + 2.15 * sourire);
+  const nuque = [-4.8 - 4.7 * sourireCoin - 3.2 * malin - 5.63 * leve - 6.2 * arc - 1.6 * joue + 1.8 * joie + 1.46 * souffle - 2.25 * retour, 5.5 + 2.6 * sourireCoin + 1.5 * bal - 3.4 * surprise - 4.5 * leve + 3.1 * retour - 7 * joie - 4.7 * epaule + 3.93 * retard + 2.9 * poche];
+  const tint = 6 * sin(a) + 7.3 * contrainte / 5 + 14.2 * retard - 12.13 * epaule + 5.1 * saute;
+  const tate = s(2.62, 2.829, 2.872, 3.061);
+  const clin = s(1.648, 1.844, 2.509, 2.665);
+  const veille = s(1.704, 1.922, 2.407, 2.635);
+  const flair = (k, prof = 1) => prof * (s(k - .117, k, k + .012, k + .166) - .3 * s(k + .066, k + .172, k + .19, k + .261));
+  Object.assign(o, {
+    t,
+    a,
+    dur: 3.4,
+    phase: 'vente',
+    fermeture,
+    prise,
+    priseB,
+    escamote,
+    levier: s(1.008, 1.126, 3.041, 3.267),
+    clin,
+    veille,
+    ecart: .177 + .087 * s(2.062, 2.138, 2.19, 2.311) - .034 * joue,
+    paumeVide: s(.947, 1.223, 1.389, 1.71),
+    cale: s(.251, .483, .741, .919),
+    pouce: s(.587, .71, .793, .923),
+    tir: envol,
+    fin: contact,
+    plie,
+    centre: 3.1 * bal + .46 * mouvement,
+    haut: 3 + assise + respiration - 8 * joie - 10.61 * epaule + 7.82 * retard,
+    dehanche: -5 + mouvement,
+    roulis,
+    cran,
+    nuque,
+    lever,
+    sourire: -5.4 + .42 * souffle - .92 * ruse + 2.9 * sourireCoin + .81 * guet,
+    nez: 1.75 * souffle + 1.35 * bal + 3.82 * joue - 2.3 * ruse - 2.1 * saute,
+    laniere: 3.3 * souffle + 1.6 * bal - 5.84 * lever - 4.1 * epaule - 2.2 * arc,
+    bagX: 3.5 * bal + 2.33 * retard + 1.61 * contrainte,
+    bagY: 3.7 * souffle + contrainte + 7.9 * epaule - 10.21 * retard,
+    bagR: D * (3.92 * bal + .5 * contrainte + 3.92 * retard - 2.54 * epaule),
+    tint,
+    ballotte: 2.6 * bal + .45 * contrainte + 7.2 * retard - 7 * epaule,
+    tate,
+    regard: .49 - .087 * malin - .103 * retour + .123 * s(2.145, 2.239, 2.395, 2.597) + .323 * poche - .067 * sourire,
+    basOeil: .18 - .107 * sourire + .45 * poche + .039 * epaule,
+    guet,
+    pli,
+    loin: .905 * pli,
+    rictus: sourireCoin,
+    ruse,
+    oeil: fixe,
+    resp: souffle,
+    bal,
+    cible: leve,
+    mainX: o.mainX + mainX + .325 * mouvement,
+    mainY: o.mainY + mainY - 8 * epaule + 4.8 * retard,
+    tourne: o.tourne + D * (tourne + 6.6 * joue),
+    pan: .34 * retour,
+    saute,
+    secoue: .86 * joue,
+    eclat: 3.048,
+    machoire: 1.16 * bouche + .185 * achat,
+    ricane: max(rire, .36 * achat),
+    fronce: flair(.291, .9) + flair(1.521, .75) + flair(2.782, .82) + flair(3.08, .54),
+    rebond: .42 * sin(a * 2) + rire * (.74 * retard - .58 * epaule) + .48 * saute + .38 * contrainte * .43,
+    epaule,
+    retard,
+    joie
+  });
+  return o;
+}
+
 // La boutique choisit le geste, le temps local est en secondes.
-const gestes = ['disparition', 'rire', 'mouches', 'pouffe'];
+const gestes = ['disparition', 'rire', 'mouches', 'pouffe', 'lancer'];
 const durees = {
   idle: 3.2,
   lancer: 4.6,
@@ -680,6 +1046,7 @@ const tirs = {
   disparition: [[26 / 30, 46 / 30, 70, 4]]
 };
 function pose(t, phase) {
+  if (phase === 'vente') return vente(t);
   const dur = durees[phase],
     a = T * t / dur;
   const pulse = (p, b, m, e) => gate(t, p, b, m, e),
@@ -824,7 +1191,6 @@ function pose(t, phase) {
     tourne += 3.8 * ricane + 2.5 * hausse;
     secoue = .71 * menton;
   }
-  // Un pouffement retenu, puis deux petits sursauts qui lui échappent.
   let clin = 0,
     veille = 0,
     ecart = 0,
@@ -845,8 +1211,6 @@ function pose(t, phase) {
     menton = pousser(.053, 1.14);
     repli = at(0, 0, .33, -.27, .655, .24, 1.21, .893, 1.447, .88, 1.769, -.17, 2.08, .43, 2.32, .68, 2.782, -.16, 3.2, 0);
     regain = pulse(1.467, 1.674, 1.732, 1.931);
-    // Les paupières se posent avec un léger décalage. L’œil proche
-    // conserve son petit jour et surveille le joueur entre deux secousses.
     clin = pulse(.287, .488, 2.366, 2.69);
     veille = pulse(.335, .543, 2.313, 2.675);
     ecart = .177 + .116 * regain + .043 * pulse(.819, .915, .954, 1.102) - .042 * menton + .031 * sin(11 * t + .43);
@@ -861,7 +1225,6 @@ function pose(t, phase) {
     tourne += -6.7 * ricane + 4.8 * hausse;
     secoue = .94 * menton;
   }
-  // Les deux petits appels d'air sont décalés du souffle du thorax.
   const flair = (k, prof = 1) => prof * (gate(t, k - .14, k, k + .012, k + .179) - .31 * gate(t, k + .065, k + .182, k + .207, k + .359));
   const fronce = i ? flair(.331, .64) + flair(.602, .8) + flair(2.657, .61) : l ? flair(.489, .75) + flair(2.014, .66) + flair(4.108, .88) : d ? flair(.389, .57) + flair(2.682, .81) + flair(2.978, .67) : m ? flair(.318, .63) + flair(1.484, .77) + flair(2.736, .92) + flair(4.721, .57) : p ? flair(.274, 1.09) + flair(1.692, .931) + flair(2.745, .724) : flair(.312, .83) + flair(1.857, .9);
   const rebond = .33 * sin(2 * a) + .24 * sin(3 * a) + ricane * (.749 * retard - .57 * hausse) + .24 * saute - .68 * pan;
@@ -959,7 +1322,6 @@ function pose(t, phase) {
 // en opposition quand il abaisse le bassin ou bascule sa besace.
 function squelette(o) {
   const {
-    a,
     t,
     roulis,
     plie,
@@ -981,7 +1343,11 @@ function squelette(o) {
     doigt,
     serre
   } = o;
-  const tronc = (x, y) => rot([247 + dehanche, 221 + haut], x - 247, y - 221, roulis);
+  const z = o.bagage;
+  const tronc = (x, y) => {
+    const ep = z ? ramp(x, 218, 292) * ramp(y, 298, 210) : 0;
+    return rot([247 + dehanche, 221 + haut], x - 247 + ep * (z?.souleve || 0) * .20, y - 221 + ep * (z?.souleve || 0), roulis);
+  };
   const ceinture = (x, y) => rot([247 + centre, 317 + plie], x - 247, y - 317, .38 * roulis);
   const habit = (x, y) => {
     let pt = blend(tronc(x, y), ceinture(x, y), ramp(y, 229, 328));
@@ -1012,25 +1378,23 @@ function squelette(o) {
     const racine = ramp(x, 201, 245) * ramp(y, 151, 229);
     return blend(pt, tronc(x, y), .51 * racine);
   }
-  // Axe de la trompe, du chanfrein vers les narines. La racine reste
-  // soudée au visage. L'extrémité suit l'effort avec un peu de retard.
-  const souffleNez = o.fronce,
-    retour = o.rebond;
   function trompe(x, y) {
+    const effort = o.fronce || 0,
+      retour = o.rebond || 0;
     const axe = (157 - x) * .752 + (y - 219) * .659;
     const k = ramp(axe, 6, 63),
       bout = ramp(axe, 40, 60);
     const courbe = sin(PI * k),
-      tilt = (.112 * souffleNez - .053 * retour) * bout;
+      tilt = (.112 * effort - .053 * retour) * bout;
     const u = x - 109,
       v = y - 258;
     const anneau = ramp(axe, 35, 57);
-    const elargir = anneau * (.071 * souffleNez + .019 * o.machoire);
-    const plis = courbe * (nez * .25 - 1.6 * souffleNez - 1.2 * retour);
-    const dx = k * (1.2 * o.resp - 2.7 * o.secoue + 1.93 * souffleNez - 1.3 * retour);
-    const dy = k * (-nez - 4.43 * souffleNez + 4.05 * retour);
+    const elargir = anneau * (.071 * effort + .019 * o.machoire);
+    const plis = courbe * (nez * .25 - 1.6 * effort - 1.2 * retour);
+    const dx = k * (1.2 * o.resp - 2.7 * o.secoue + 1.93 * effort - 1.3 * retour);
+    const dy = k * (-nez - 4.43 * effort + 4.05 * retour);
     const ox = u * (1 + elargir),
-      oy = v * (1 - .036 * souffleNez * bout);
+      oy = v * (1 - .036 * effort * bout);
     return crane(109 + ox * cos(tilt) - oy * sin(tilt) + plis + dx, 258 + oy * cos(tilt) + ox * sin(tilt) + .54 * plis + dy);
   }
   const W = [78 + mainX, 269 + mainY];
@@ -1069,15 +1433,64 @@ function squelette(o) {
   }
   const rac = tronc(290, 200),
     G = add(tronc(254, 260), -6 * o.lever + 1.5 * o.resp, o.laniere);
-  const poing = G;
+  // L'épaule mène l'impulsion, le coude sort, la paume coupe la trajectoire.
+  // Bras droit dans la vue, du côté de la sangle. Le raccourci de l'avant-bras
+  // varie avec la profondeur du coude. La main conserve ses proportions.
+  const enVente = o.phase === 'vente',
+    k = enVente ? o.levier : 0;
   const repos = add(tronc(341, 254), 4 * o.resp + 7 * o.lever + 2 * o.charge, 4 * o.resp + o.laniere * .74);
-  const joint = repos;
+  const a0 = roulis + .072 * o.resp - .21 * o.lever - .23 * o.cache - 1.03 * o.poche;
+  const depart = rot(G, 27, 5, a0);
+  let joint = repos,
+    W2 = depart,
+    incl2 = a0;
+  if (k > 0) {
+    const f = (...keys) => curve(t, keys);
+    const poignetX = f(1.002, 281, 1.065, 301, 1.103, 298, 1.15, 261, 1.2, 225, 1.2333333, 214, 1.27, 208, 1.365, 248, 1.51, 286, 1.662, 307, 1.797, 295, 2.053, 301, 2.315, 309, 2.567, 304, 2.734, 334, 2.855, 363, 2.945, 353, 3.187, 281, 3.27, 281);
+    const poignetY = f(1.002, 266, 1.075, 270, 1.114, 237, 1.164, 171, 1.209, 125, 1.2333333, 116, 1.274, 111, 1.382, 132, 1.52, 180, 1.646, 207, 1.832, 142, 2.061, 161, 2.294, 149, 2.52, 165, 2.809, 322, 2.88, 331, 3.067, 277, 3.237, 264);
+    const coudeX = f(1.002, 340, 1.07, 357, 1.12, 339, 1.179, 307, 1.2333333, 280, 1.276, 274, 1.402, 318, 1.537, 341, 1.704, 360, 1.89, 351, 2.152, 363, 2.338, 356, 2.54, 363, 2.775, 370, 2.916, 369, 3.087, 346, 3.261, 341);
+    const coudeY = f(1.002, 248, 1.077, 216, 1.141, 165, 1.213, 139, 1.265, 130, 1.389, 159, 1.596, 222, 1.86, 180, 2.061, 198, 2.356, 185, 2.544, 202, 2.829, 266, 2.998, 243, 3.22, 254);
+    const fx = o.epaule,
+      fy = o.retard;
+    W2 = blend(depart, [poignetX + 3.1 * fx - 2.7 * fy, poignetY - 14 * fx + 8.4 * fy], k);
+    joint = blend(repos, [coudeX + 4.5 * fx, coudeY - 11 * fx + 4 * fy], k);
+    incl2 = mix(a0, D * f(.98, 0, 1.083, -13, 1.181, 8, 1.2333333, 13, 1.279, 2, 1.395, 13, 1.616, 26, 1.815, 47, 2.16, 42, 2.59, 39, 2.804, -29, 2.937, -14, 3.22, 0), k) + .108 * o.epaule;
+  }
+  // La pièce est à la ceinture. La même main s'ouvre pour chercher le cuir.
+  if (z && t > 2.495) {
+    const f = (...v) => curve(t, v),
+      h = gate(t, 2.495, 2.648, 3.647, 4.032);
+    const main2 = [f(2.496, 302, 2.567, 321, 2.648, 360, 2.689, 361, 2.762, 346, 2.817, 336, 2.943, 339, 3.023, 328, 3.11, 329, 3.237, 259, 3.31, 231, 3.455, 230, 3.656, 281, 3.779, 261, 4.023, 276), f(2.496, 163, 2.566, 231, 2.662, 326, 2.706, 329, 2.803, 283, 2.859, 293, 2.952, 312, 3.031, 299, 3.103, 310, 3.226, 240, 3.297, 202, 3.421, 211, 3.647, 284, 3.773, 247, 4.023, 265)];
+    const guide = [f(2.496, 358, 2.567, 371, 2.68, 367, 2.837, 388, 2.946, 388, 3.11, 381, 3.226, 329, 3.305, 298, 3.459, 300, 3.662, 345, 3.772, 324, 4.023, 340), f(2.49, 205, 2.62, 255, 2.676, 266, 2.806, 239, 2.954, 273, 3.105, 272, 3.238, 225, 3.295, 176, 3.43, 190, 3.657, 262, 3.773, 234, 4.023, 253)];
+    const angle = D * f(2.496, 39, 2.635, -34, 2.687, -28, 2.804, 1, 2.938, -12, 3.109, -7, 3.269, 15, 3.457, 10, 3.689, -6, 3.855, 4, 4.014, 0);
+    W2 = blend(W2, main2, h);
+    joint = blend(joint, guide, h);
+    incl2 = mix(incl2, angle, h);
+  }
+  if (o.clef) {
+    const {
+      p,
+      angle,
+      e,
+      coude,
+      sort,
+      projection
+    } = o.clef;
+    const guide = rot(p, e * 73, -35 * e, angle);
+    joint = blend(joint, blend(coude, guide, projection), sort);
+    W2 = blend(W2, rot(p, e * 51, e * 10, angle), sort);
+    incl2 = mix(incl2, angle, sort);
+  }
+  const poing = k ? rot(W2, -27, -5, incl2) : G;
   const bicep = os([290, 200], [341, 254], rac, joint),
     coudeD = os([341, 254], [254, 260], joint, poing);
-  const poignet = roulis + .072 * o.resp - .21 * o.lever - .23 * o.cache - 1.03 * o.poche;
-  const main = (x, y) => rot(poing, (x - 254) * (1 - .05 * o.lever + .1 * o.cache), (y - 260) * (1 - .055 * o.lever + .08 * o.cache + .07 * o.tate), poignet);
+  const main = (x, y) => rot(poing, (x - 254) * (1 - .05 * o.lever + .1 * o.cache), (y - 260) * (1 - .055 * o.lever + .08 * o.cache + .07 * o.tate), incl2);
+  const manchette = os([343, 254], [281, 265], joint, W2);
   function bras(x, y) {
-    return blend(coudeD(x, y), main(x, y), ramp(x, 298, 272));
+    const repos = blend(coudeD(x, y), main(x, y), ramp(x, 298, 272));
+    if (k <= 0) return repos;
+    const poingFixe = rot(W2, x - 281, y - 265, incl2);
+    return blend(repos, blend(poingFixe, manchette(x, y), ramp(x, 278, 306)), k);
   }
   function jambe(a, b, c, flip) {
     const U = ceinture(...a),
@@ -1088,8 +1501,14 @@ function squelette(o) {
   }
   const g = jambe([197, 340], [168, 367], [189, 426], -1),
     d = jambe([295, 349], [301, 390], [347, 415], .66);
+  // Le sac a son propre centre de gravité. La main l'entraîne par la sangle.
+  const poids = z?.poids || 0,
+    glisse = z?.glisse || 0;
   const B = add(tronc(300, 162), bagX, bagY);
-  const charge = (x, y) => rot(B, x - 300, y - 162, roulis + bagR);
+  const b = mix(roulis + bagR, z ? z.angle : 0, poids);
+  const B0 = rot(B, 60, 52, roulis + bagR);
+  const centreSac = z ? blend(B0, [z.x, z.y], poids) : B0;
+  const charge = (x, y) => rot(centreSac, x - 360, y - 214, b);
   const sac = (x, y) => {
     let pt = charge(x, y);
     let w = ramp(y, 169, 347);
@@ -1097,16 +1516,54 @@ function squelette(o) {
     pt[1] += w * (2 * o.bal - .35 * ballotte);
     return pt;
   };
-  const attache = (x, y) => {
-    let r = ramp(y, 120, 266);
-    const p = blend(charge(x, y), tronc(x, y), r);
-    p[0] += (-7 * o.lever + 1.6 * o.resp) * ramp(y, 184, 245);
-    p[1] += o.laniere * ramp(y, 184, 248) * ramp(y, 302, 267);
-    return p;
-  };
+  const A = charge(302, 122),
+    B2 = blend(habit(304, 291), sac(340, 261), glisse);
+  const C0 = tronc(242, 253);
+  const Csl = z ? add(charge(267, 220), -9 + 5 * sin(t * 9), 2.6 * cos(10 * t)) : C0;
+  const lache = z ? gate(t, 1.025, 1.574, 3.281, 3.67) : 0;
+  const geste = z ? gate(t, 2.754, 2.852, 3.715, 4.117) : 0;
+  const contactCuir = rot(W2, -29, -6, incl2);
+  const C = blend(blend(C0, Csl, lache), contactCuir, geste);
+  const XX = cl(1 - len(A, C) / 147),
+    YY = cl(1 - len(C, B2) / 126);
+  const libre = glisse * (1 - geste * .87);
+  const ploi = z ? cl(geste * gate(t, 2.88, 3.158, 3.39, 3.531)) : 0;
+  const haut1 = add(A, -35 - 24 * XX + 18 * ploi, 10 + 7 * libre - 17 * XX);
+  const haut2 = add(C, -23 * XX - 7 + 10 * libre + 39 * ploi, -56 + 17 * libre + 29 * ploi);
+  const bas1 = add(C, 6 + 25 * ploi, 31 + 30 * YY - 15 * ploi);
+  const bas2 = add(B2, -42 + 9 * ploi, 21 + 47 * YY - 26 * ploi);
+  function ruban(q) {
+    const a = q < 146 ? A : C,
+      v = q < 146 ? C : B2,
+      m = q < 146 ? haut1 : bas1,
+      n = q < 146 ? haut2 : bas2;
+    const d = q < 146 ? q / 146 : (q - 146) / 134,
+      h = 1 - d;
+    return [0, 1].map(i => a[i] * h * h * h + 3 * m[i] * h * h * d + 3 * n[i] * h * d * d + v[i] * d * d * d);
+  }
+  const rangees = new Map();
+  function attache(x, y) {
+    if (!rangees.has(y)) {
+      const p = ruban(y),
+        a = ruban(y - 3.1),
+        f = ruban(y + 3.1);
+      const n = ang(a, f),
+        largeur = .93 + .078 * cos(.026 * y) - .061 * glisse;
+      rangees.set(y, [p, largeur * sin(n), -largeur * cos(n)]);
+    }
+    const [q, u, v] = rangees.get(y);
+    return [q[0] + u * (x - 14), q[1] + v * (x - 14), .89 + .065 * cos(.022 * y) + .19 * glisse];
+  }
   return {
     sac,
     charge,
+    b,
+    C,
+    A,
+    B2,
+    glisse,
+    centreSac,
+    contactCuir,
     tronc,
     habit,
     ceinture,
@@ -1124,7 +1581,10 @@ function squelette(o) {
     main,
     poing,
     bicep,
-    joint
+    joint,
+    manchette,
+    W2,
+    incl2
   };
 }
 function animer(draw, o) {
@@ -1147,12 +1607,9 @@ function animer(draw, o) {
     tint,
     ballotte: k,
     roulis,
-    bagR,
     bal,
     resp,
-    lever,
-    pan,
-    tourne
+    lever
   } = o;
   function mobile(n, point, px, py, a, dx = 0, dy = 0) {
     const origin = add(point(px, py), dx, dy);
@@ -1160,13 +1617,13 @@ function animer(draw, o) {
   }
   draw.start();
   draw('sol', (x, y) => [x, y]);
-  draw('doublure', habit);
-  draw('gauche', g);
-  draw('droite', d);
-  draw(o.gant > 0 ? 'brasCourt' : 'brasLibre', brasLibre);
+  const z = o.bagage;
+  if (z && z.glisse > .002) draw('ombreV', (x, y) => [416 + (x - 110) * (.48 + .56 * z.glisse), 461 + (y - 28) * z.glisse]);
   draw('sac', sac);
   draw('fond', charge);
-  let b = roulis + bagR;
+  let b = r.b,
+    relache = z ? z.poids : 0,
+    ps = z ? z.balancier : 0;
   mobile('epee', charge, 394, 80, b - D * .44 * tint, 0, .37 * k);
   mobile('os', charge, 416, 93, b + D * (.68 * tint + .5 * k), 0, .76 * k);
   mobile('toile', charge, 274, 87, b - D * (.32 * tint + .72 * k), 0, .52 * k);
@@ -1175,11 +1632,16 @@ function animer(draw, o) {
   mobile('rouleau', charge, 344, 116, b - D * .35 * tint, 0, .39 * k);
   mobile('elixir', charge, 309, 122, b + D * (.37 * tint + .5 * k), 0, .86 * k);
   draw('col', charge);
-  mobile('bourseHaute', charge, 402, 129, b * .6 + D * (.72 * tint + .46 * k));
-  mobile('gourde', charge, 375, 161, .33 * b + D * (.66 * tint + 1.24 * k));
-  mobile('canif', charge, 323, 152, .62 * b + D * (.8 * tint - .66 * k));
-  mobile('grelot', sac, 385, 324, .38 * b + D * (1.45 * tint + 2 * k + 3 * bal));
-  mobile('crochet', sac, 407, 310, .44 * b + D * (.86 * tint + .82 * k + 3 * resp));
+  mobile('bourseHaute', charge, 402, 129, b * (.6 + .4 * relache) + D * (.72 * tint + .46 * k));
+  mobile('gourde', charge, 375, 161, (.33 + .67 * relache) * b + D * (.66 * tint + 1.24 * k));
+  mobile('canif', charge, 323, 152, (.62 + .38 * relache) * b + D * (.8 * tint - .66 * k));
+  mobile('grelot', sac, 385, 324, mix(.38 * b + D * (1.45 * tint + 2 * k + 3 * bal), ps, relache));
+  mobile('crochet', sac, 407, 310, mix(.44 * b + D * (.86 * tint + .82 * k + 3 * resp), ps * .94 + D * 5, relache));
+  draw('doublure', habit);
+  draw('gauche', g);
+  draw('droite', d);
+  draw(o.gant > 0 ? 'brasCourt' : 'brasLibre', brasLibre);
+  draw('dosV', habit);
   draw('tunique', habit);
   draw('ourlet', habit);
   mobile('bourse', ceinture, 337, 307, roulis * .67 + D * (.68 * tint + .5 * k - 5 * o.tate), 4 * o.tate, .2 * k + 4 * o.tate);
@@ -1191,9 +1653,11 @@ function animer(draw, o) {
     return p;
   });
   draw('manche', (x, y) => blend(tronc(x, y), r.bicep(x, y), ramp(y, 175, 218) * .37));
-  draw('sangle', attache);
+  draw('courroieV', attache);
   draw('hum', r.bicep);
-  draw('bras', bras);
+  if (!o.clef) {
+    if (o.reprendre) draw('poignetV', r.manchette);else draw('bras', bras);
+  } else if (o.clef.sort < .9999) draw('bras', bras);else if (o.clef.projection < .9999) draw('poignetV', r.manchette);
   draw('capuche', tete);
   draw('nez', trompe);
   draw.end();
@@ -1334,7 +1798,7 @@ function fabriqueMain(image) {
     c.translate(-78, -269);
     c.globalAlpha = gant;
     if (!avant) {
-      const poigne = articuler(o);
+      const poigne = o.seconde ? rabattre(o) : articuler(o);
       z.fill(-120);
       ids.fill(-1);
       im.data.fill(0);
@@ -1567,8 +2031,80 @@ function reflet(c, p, d, ray = 1) {
   ellipse(c, 0, 0, 2.3, 2.4, '#ffffea');
   c.restore();
 }
-// Dix points de départ et d’arrivée fixes pour les cinq trajectoires.
+// Les cinq trajectoires ordinaires et la vente utilisent onze points fixes.
 const contacts = new Map();
+// La main qui saisit vient par-dessus la pièce. Les trois doigts passent
+// devant le métal avec un retard l'un sur l'autre, le pouce le bloque en dessous.
+const pince = [[[[54, 250, -6], [43, 234, -5], [27, 225, -3], [17, 225, -2]], [[56, 247, 1], [44, 242, 5], [34, 246, 11], [38, 254, 12]], [9.3, 8.4, 6.6, 5.3]], [[[47, 255, 1], [30, 245, 0], [16, 242, 0], [8, 244, 1]], [[50, 255, 6], [38, 251, 12], [31, 257, 17], [39, 263, 18]], [9.5, 8, 7.3, 5.8]], [[[45, 264, 5], [29, 261, 7], [17, 260, 5], [9, 263, 5]], [[48, 267, 11], [37, 263, 18], [34, 270, 20], [44, 274, 22]], [9.1, 7.9, 6.7, 5.7]], [[[66, 272, -3], [52, 280, -1], [38, 283, 3], [32, 282, 5]], [[66, 273, 5], [56, 269, 13], [47, 262, 24], [41, 253, 26]], [11, 9.1, 7.9, 5.9]]];
+function rabattre(o) {
+  return pince.map(([etire, plie, R], i) => {
+    const g = o.fermeture([0, .023, .042, .058][i]);
+    return etire.map((p, j) => {
+      const v = blend(p, plie[j], g);
+      v[0] -= sin(g * PI) * j * 1.54;
+      v[1] -= sin(g * PI) * j * (i === 3 ? -1.5 : 1.04);
+      v.push(mix(p[2], plie[j][2], g) + j * 2.7 * sin(g * PI), R[j]);
+      return v;
+    });
+  });
+}
+function reception(c, o, r, parts, avant = false) {
+  const h = {
+    seconde: true,
+    fermeture: o.priseB,
+    gant: 1,
+    prise: o.priseB(.024),
+    paumeVide: 0,
+    tenue: 0,
+    tourne: r.incl2
+  };
+  parts.mainArticulee(c, h, {
+    W: r.W2
+  }, avant);
+}
+function relais(o, r) {
+  const t = o.t,
+    i = t * 60;
+  if (t < envol) return {
+    ...ancrage(o, r),
+    visible: o.prise < .99999
+  };
+  if (t >= contact - 1e-8) {
+    if (i < 95 && o.clef) return {
+      p: o.clef.p,
+      visible: false
+    };
+    return {
+      p: add(rot(r.W2, -31, -11, r.incl2), -5, 1.25),
+      visible: false
+    };
+  }
+  if (!contacts.has('vente')) {
+    let a = vente(envol);
+    contacts.set('vente', ancrage(a, squelette(a)));
+  }
+  const A = contacts.get('vente'),
+    u = cl((t - envol) / (contact - envol)),
+    v = 1 - u;
+  // La vitesse latérale tombe à zéro, la distance à la caméra diminue.
+  const x = mix(A.p[0], 253, 1 - v * v * (.75 + .25 * v)),
+    y = mix(A.p[1], 260, u) - 4 * u * v * (224 + 48 * u + 36 * u ** 4);
+  const ferme = ramp(i, 73, 74),
+    p = [x + 16 * ferme, y + 4 * ferme],
+    z = 4 * u * v;
+  const scale = A.scale / (1 - .697 * (.66 * u + .34 * u * u));
+  const spin = mix(A.spin, 2 * T + .17, 1.09 * u - .09 * u * u) + 1.285 * ferme;
+  return {
+    p,
+    visible: true,
+    th: mix(A.th, -.22, u) + .463 * z,
+    spin,
+    face: A.face + T * u + .18 * u,
+    scale,
+    vol: z + .46 * u ** 5,
+    u
+  };
+}
 function ancrage(o, r) {
   const {
     t,
@@ -1614,6 +2150,7 @@ function lieu(phase, t) {
   return contacts.get(id);
 }
 function piece(o, r) {
+  if (o.phase === 'vente') return relais(o, r);
   const {
     t,
     phase
@@ -1645,8 +2182,7 @@ function piece(o, r) {
     visible: !vide && o.prise < .99999
   };
 }
-function jeter(c, r, o, flan, details) {
-  const jeton = piece(o, r);
+function jeter(c, jeton, o, flan, details) {
   if (!jeton.visible) return;
   let {
     p,
@@ -1824,9 +2360,7 @@ function regardNatif(image) {
       const px = mix(o.regard, cos(dir) * .94, o.oeil);
       const py = mix(o.basOeil, sin(dir) * 1.13, o.oeil);
       const pl = j ? o.pli : o.loin;
-      // Le ricanement habituel n'utilise que le pli inférieur. Pour le
-      // pouffement, la paupière haute descend sur le globe, sans écraser l'iris.
-      const frein = j ? o.veille : o.clin;
+      const frein = (j ? o.veille : o.clin) || 0;
       const dx = (px - .57) * (j ? 4.95 : 2.96) + frein * (px - .49) * 4.42;
       const dy = (py - .25) * (j ? 4.75 : 2.63) - pl * (j ? 1.455 : .91) - .35 * frein;
       const data = im.data;
@@ -1843,7 +2377,7 @@ function regardNatif(image) {
         const vx = (x - (j ? 183.4 : 135.9)) / (j ? 13.85 : 7.93);
         const rond = cl(1 - vx * vx);
         const cible = top + large * (.536 - .063 * rond - .051 * vx);
-        const fente = j ? o.ecart * large * (.64 + .47 * rond) : 0;
+        const fente = j ? (o.ecart || 0) * large * (.64 + .47 * rond) : 0;
         const monte = mix(lift * pl, b - cible - fente * .55, frein),
           base = b - monte;
         const paupiere = mix(top, cible - fente * .45, frein);
@@ -1891,8 +2425,6 @@ function regardNatif(image) {
               const peau = mix((ton + grain * 21 + chatoiement * [38, 51, 13][n]) * mult, lire(x, y, n), fin);
               vitre = mix(vitre * ombre, peau, recouvre);
             } else vitre *= ombre;
-            // Le bombé du couvercle reprend le grain et la lumière du
-            // bourrelet vert situé immédiatement au-dessus du regard.
             if (frein > .0001) {
               const zH = paupiere - y,
                 prof = cl(zH / Math.max(1, paupiere - top));
@@ -1909,8 +2441,7 @@ function regardNatif(image) {
               const lueur = [37, 45, 13][n] * ramp(zH, 1.2, 2.4) * ramp(zH, 3.8, 2.5) * rond;
               vitre = mix(vitre, (couche * crease + lueur) * trait + [4, 3, 2][n], couvert);
               if (j) {
-                // Un minuscule reflet de la pupille reste visible dans la fente.
-                const visible = ramp(zH, .45, -.58) * ramp(z, .33, -.59) * ramp(frein, .65, .99);
+                const visible = (o.clinVente ? 0 : 1) * ramp(zH, .45, -.58) * ramp(z, .33, -.59) * ramp(frein, .65, .99);
                 const etincelle = ramp(hypot((bx - 186.8) * .89, y - (cible - .21)), 1.54, .59);
                 const pupille = ramp(abs(bx - 185.2), 5.24, 3.8) * visible * .926;
                 vitre = mix(vitre, [11, 6, 3][n], pupille);
@@ -1930,6 +2461,48 @@ function regardNatif(image) {
     }
   };
 }
+// L'or est caché par la prise. Un bref éclat en marque la fermeture.
+function bravo(c, o, r) {
+  const t = o.t,
+    i = o.instantReflet ?? t * 60;
+  if (i > 66 && i < 74) {
+    const jet = piece(o, r),
+      m = jet.scale,
+      p = jet.p;
+    const q = gate(i, 66, 70.6, 72.55, 73.7);
+    c.save();
+    c.translate(...p);
+    const phi = atan2(12 - 10 * q, 66);
+    c.rotate(-phi);
+    const tail = c.createLinearGradient(0, -91, 0, -13);
+    tail.addColorStop(0, '#ffb32f00');
+    tail.addColorStop(.67, '#ffc25250');
+    tail.addColorStop(1, '#ffde84ca');
+    c.fillStyle = tail;
+    c.globalAlpha = .72 * q;
+    for (const [x, l, w] of [[-8, 86, 1.74], [9, 67, 1.28], [12, 48, .71]]) {
+      const a = x * m;
+      c.beginPath();
+      c.moveTo(a * .82, -l);
+      c.quadraticCurveTo(a, -l * .64, a + w, -14);
+      c.lineTo(a - w, -14);
+      c.closePath();
+      c.fill();
+    }
+    c.restore();
+  }
+  if (i > 74 && i < 87) {
+    let u = (i - 74) / 13;
+    for (const [a, d, n, delay] of [[-2.37, 28, .62, .03], [-1.85, 34, .97, 0], [-1.44, 25, .45, .16], [-1, 27, .53, .17], [2.98, 21, .36, .13]]) {
+      const f = cl((u - delay) / (1 - delay)),
+        ray = 1 - (1 - f) ** 3;
+      const pin = rot([251, 257], 52 + d * ray, 0, a);
+      pin[1] += f * f * 10;
+      if (f > 0) reflet(c, pin, gate(f, 0, .172, .252, 1), n);
+    }
+  }
+  if (t > 2.674 && t < 2.87) reflet(c, r.ceinture(340, 324), gate(t, 2.685, 2.753, 2.77, 2.88), .51);
+}
 function effets(c, r, o, details, parts) {
   const monnaie = piece(o, r);
   const insectes = essaim(r, o);
@@ -1943,10 +2516,315 @@ function effets(c, r, o, details, parts) {
     halo(c, ...bouteille, 22, '#ff3803', .21 + .15 * o.resp);
     reflet(c, bouteille, brille, .27);
   }
+  if (details && o.phase === 'vente') bravo(c, o, r);
   if (o.gant) parts.mainArticulee(c, o, r);
-  jeter(c, r, o, parts.flan, details);
+  if (o.clef) {
+    const bras = parts.premierPlan;
+    bras(c, o, r, true);
+    jeter(c, monnaie, o, parts.flan, details);
+    bras(c, o, r, false);
+    return;
+  }
+  // Quand la main s'ouvre, elle se glisse derrière la bretelle.
+  // Les doigts reviennent par-dessus le même morceau de cuir.
+
+  if (o.reprendre) {
+    c.save();
+    if (o.t > 2.727 && o.t < 2.886) {
+      const h = 10.4 * gate(o.t, 2.727, 2.766, 2.843, 2.886);
+      c.beginPath();
+      c.rect(-80, -100, 660, 660);
+      for (let j = 87; j <= 204; j += 3) {
+        const p = r.attache(14 - h, j);
+        if (j === 87) c.moveTo(p[0], p[1]);else c.lineTo(p[0], p[1]);
+      }
+      for (let j = 204; j >= 87; j -= 3) {
+        const p = r.attache(14 + h, j);
+        c.lineTo(p[0], p[1]);
+      }
+      c.closePath();
+      c.clip('evenodd');
+    }
+    reception(c, o, r, parts);
+    c.restore();
+    reception(c, o, r, parts, true);
+  }
+  jeter(c, monnaie, o, parts.flan, details);
   for (let f of insectes) mouche(c, f, details);
   if (o.prise && (monnaie.visible || insectes.length && o.t < 2.1)) parts.mainArticulee(c, o, r, true);
+}
+
+// Pose de saisie vue de face. L'axe du poignet continue vers le coude.
+// Les articulations projettent chacune leur propre relief sur le dos de la main.
+async function mainPremierPlan(image, ceder) {
+  const X = 82,
+    Y = 866,
+    R = .337,
+    k = .71,
+    W = 464,
+    H = 344,
+    paint = make(W, H),
+    ctx = paint.getContext('2d');
+  const ecorce = make(44, 23),
+    pec = ecorce.getContext('2d');
+  pec.drawImage(image, 300, 253, 41, 20, 0, 0, 44, 23);
+  const pix = pec.getImageData(0, 0, 44, 23).data;
+  let N = W * H,
+    h = new Float32Array(N).fill(-400),
+    id = new Uint8Array(N),
+    L = new Float32Array(N),
+    occlusion = new Float32Array(N);
+  const masque = make(W, H),
+    mc = masque.getContext('2d', {
+      willReadFrequently: true
+    });
+  const ep = (x, y, a, b, r, s, t = 0) => {
+    let u = x - a,
+      v = y - b,
+      p = (u * cos(t) + v * sin(t)) / r,
+      q = (v * cos(t) - u * sin(t)) / s;
+    return Math.exp(-(p * p + q * q));
+  };
+  // Distance au contour de chaque groupe d'os. Les tendons se fondent au niveau du carpe.
+  async function couche(n, path, prof, largeur, bosse, teinte) {
+    await ceder();
+    mc.clearRect(0, 0, W, H);
+    mc.save();
+    mc.scale(k, k);
+    mc.translate(-X, -Y);
+    mc.fillStyle = '#fff';
+    mc.fill(new Path2D(path));
+    mc.restore();
+    let data = mc.getImageData(0, 0, W, H).data,
+      m = new Float32Array(N);
+    const diag = Math.SQRT2;
+    for (let j = 0; j < N; j++) if (data[j * 4 + 3] > 100) m[j] = min(m[j - 1] + 1, m[j - W] + 1, m[j - W - 1] + diag, m[j - W + 1] + diag);
+    for (let j = N - 1; j >= 0; j--) if (m[j] > 0) m[j] = min(m[j], m[j + 1] + 1, m[j + W] + 1, m[j + W + 1] + diag, m[j + W - 1] + diag);
+    for (let j = 0; j < N; j++) {
+      if (m[j] < .5) continue;
+      const x = X + (j % W + .5) / k,
+        y = Y + (floor(j / W) + .5) / k;
+      const d = m[j] / k,
+        v = cl(d / largeur);
+      let z = prof + largeur * .75 * sqrt(2 * v - v * v) + bosse(x, y);
+      if (z < h[j]) continue;
+      h[j] = z;
+      id[j] = n;
+      L[j] = teinte;
+      occlusion[j] = d;
+    }
+  }
+  // Radius et cubitus, raccourcis dans l'axe du regard.
+  await couche(1, 'M316 919 C354 940 402 976 441 954 Q504 918 538 934 C566 944 583 982 561 1034 Q538 1082 516 1100 Q478 1130 389 1194 L290 1174Z', -118, 79, (x, y) => -.137 * (x - 421) - .065 * (x - 452) + 9 * ep(x, y, 466, 1060, 105, 22, -.23) + 15 * ep(x, y, 540, 1051, 73, 54, -.27) + 7 * ep(x, y, 413, 1143, 88, 22, -.46) - 9 * ep(x, y, 466, 1144, 95, 12, -.36) + 10 * ep(x, y, 389, 1051, 67, 13, .33) + 8 * ep(x, y, 420, 1086, 70, 12, .1), .85);
+  // Le pouce se rabat sur les extrémités cachées. Seuls le bord et la base dépassent.
+  await couche(2, 'M131 987 Q104 978 119 949 Q131 935 151 922 L171 907 Q188 897 203 903 L279 927 L278 1001 L183 1010Z', -29, 36, (x, y) => 9 * ep(x, y, 192, 926, 26, 23) - 9 * ep(x, y, 155, 939, 7, 24, -.42) + 5 * ep(x, y, 137, 960, 16, 24, .21), .88);
+  // Base des métacarpiens. Les saillies dorsales rejoignent les crêtes du poignet.
+  await couche(3, 'M182 973 Q227 927 288 911 Q312 905 331 921 Q357 943 387 965 L418 988 Q449 1034 463 1103 Q472 1151 423 1199 C388 1231 366 1254 326 1246 Q271 1242 226 1215 L193 1112 Z', -42, 90, (x, y) => -0.29 * (x - 320) + 17 * ep(x, y, 343, 975, 65, 21, .58) + 12 * ep(x, y, 376, 1053, 64, 23, .39) + 12 * ep(x, y, 372, 1139, 66, 21, .12) + 7 * ep(x, y, 364, 1182, 59, 25, -.11) - 13 * ep(x, y, 351, 1012, 47, 19, .4) - 14 * ep(x, y, 365, 1096, 55, 17, .24), .94);
+  // Les premières phalanges se superposent en diagonale.
+  await couche(6, 'M205 1130 Q225 1105 297 1090 C364 1066 394 1105 395 1166 Q395 1209 358 1235 Q340 1250 316 1244 L245 1229 Q213 1221 202 1198 Q188 1163 205 1130Z', -4, 56, (x, y) => 14 * ep(x, y, 329, 1149, 32, 31) + 7 * ep(x, y, 245, 1166, 57, 38, -.29) - 4 * ep(x, y, 268, 1186, 45, 6, -.26) - .43 * max(0, x - 317) + 8 * ep(x, y, 336, 1145, 23, 21), .76);
+  await couche(5, 'M160 1070 Q164 1046 197 1025 L279 991 C322 970 357 980 374 1016 Q392 1052 370 1092 Q352 1123 293 1133 L222 1152 Q193 1156 176 1140 Q150 1115 160 1070Z', 12, 60, (x, y) => 22 * ep(x, y, 325, 1046, 38, 33) + 8 * ep(x, y, 220, 1084, 64, 24, -.4) - 6 * ep(x, y, 281, 1086, 16, 18) - .44 * max(0, x - 314) - 7 * ep(x, y, 320, 1089, 22, 10, -.3) + 12 * ep(x, y, 324, 1031, 35, 21) + 6 * ep(x, y, 178, 1096, 15, 28, -.35), .97);
+  await couche(4, 'M142 994 Q143 978 161 961 L248 918 C281 907 307 886 337 911 Q361 936 358 962 Q359 988 336 1002 Q293 1016 268 1031 L200 1061 Q171 1066 153 1041 Q139 1020 142 994Z', 32, 55, (x, y) => 18 * ep(x, y, 295, 952, 38, 32, -.4) + 9 * ep(x, y, 200, 994, 53, 24, -.51) - 6 * ep(x, y, 252, 1003, 23, 11, -.63) - .64 * max(0, x - 303) - 9 * ep(x, y, 286, 985, 28, 8, -.4) + 14 * ep(x, y, 315, 934, 27, 22) + 3 * ep(x, y, 175, 1007, 16, 29, -.48), 1.03);
+  const buffer = ctx.createImageData(W, H),
+    a = buffer.data;
+  // Modelé par la normale locale, la patine du sprite et les ombres entre les doigts.
+  for (let j = 4 * W; j < N - 4 * W; j++) {
+    if (j % (32 * W) === 0) await ceder();
+    let n = id[j];
+    if (!n) continue;
+    let x = X + (j % W + .5) / k,
+      y = Y + (floor(j / W) + .5) / k;
+    const s = h[j];
+    let u = (max(s - 9, min(s + 9, h[j - 3])) - max(s - 9, min(s + 9, h[j + 3]))) / 7.5;
+    let v = (max(s - 9, min(s + 9, h[j - 3 * W])) - max(s - 9, min(s + 9, h[j + 3 * W]))) / 7.5;
+    let e = 0,
+      shade = 0;
+    for (let off of [-3, 3, -3 * W, 3 * W, -2 * W - 2, -2 * W + 2, 2 * W - 2, 2 * W + 2]) {
+      if (!id[j + off]) e = max(e, .99);else if (id[j + off] != n && n >= 4 && id[j + off] >= 4) e = max(e, .95);
+    }
+    for (let b = 3; b <= 18; b += 3) {
+      const idx = j - b * W - (b >> 1);
+      if (id[idx] && id[idx] != n) shade = max(shade, .87 * ramp(h[idx] - s - b, 4, 36) * (1 - b / 25));
+    }
+    const norm = hypot(u, v, 1),
+      light = cl((-.43 * u - .77 * v + .59) / norm);
+    const grain = hash(floor(x * .254), floor(y * .254));
+    const scale = hash(floor(.177 * x + .042 * y), floor(.177 * y - .024 * x));
+    const ec = hash(floor(.083 * x + .038 * y), floor(.079 * y));
+    let texture = pix[4 * (mod(floor(x * .213 + .016 * y), 44) + 44 * mod(floor(y * .219), 23)) + 1];
+    const grainfin = .30 * (grain - .5) + .26 * (scale - .5) + .25 * (texture - 103) / 114;
+    let val = (.104 + .76 * light + .94 * grainfin + .072 * ec) * L[j];
+    if (n >= 3) val *= 1 - .33 * ramp(occlusion[j], 13, 1);
+    if (n < 3) val *= 1 - .26 * ramp(y, 1075, 1150);
+    val *= 1 - .59 * ramp(scale, .841, 1);
+    val *= 1 - .24 * ramp(ec, .79, 1);
+    const spec = Math.pow(light, 9) * (.05 + .45 * grain) * (1 - .59 * ramp(ec, .824, 1));
+    const t = cl(val) * (1 - shade);
+    const speck = grain > .89 && light > .70 ? .14 : 0;
+    const b = j * 4;
+    if (n == 3 && x > 408) e = max(e, .5 * ramp(x, 408, 447) * ramp(occlusion[j], 13, 1));
+    if (n == 1) e = max(e, .18 * ramp(y, 1030, 1100));
+    if (n > 1) e = max(e, .08);
+    a[b] = (4 + (t + speck) * 117 + spec * 61) * (1 - e);
+    a[b + 1] = (10 + (t + speck) * 157 + spec * 63) * (1 - e);
+    a[b + 2] = (3 + t * 14 + spec * 31) * (1 - e);
+    a[b + 3] = 255;
+  }
+  ctx.putImageData(buffer, 0, 0);
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(-X, -Y);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const trait = (col, w, p) => {
+    ctx.lineWidth = w;
+    ctx.strokeStyle = col;
+    ctx.stroke(new Path2D('M' + p));
+  };
+  const ride = (p, w = 3, opacity = 'aa') => {
+    ctx.save();
+    ctx.translate(-1, -3.5);
+    trait('#dbf86818', w * .8, p);
+    ctx.restore();
+    trait('#0c0b02' + opacity, w, p);
+  };
+  // Pièce du côté de la paume. Traits de compression sous les phalanges.
+  ride('144 991 Q153 965 179 952 Q205 942 251 918', 5, 'c6');
+  ride('174 1057 Q193 1068 221 1052 Q258 1035 274 1029 L309 1007', 5.9, 'fd');
+  ride('161 1075 Q162 1065 174 1054 M168 1068 L184 1059', 4);
+  ride('193 1148 Q208 1157 239 1148 L280 1137 Q303 1136 322 1125', 5.3, 'f4');
+  ride('207 1154 Q195 1160 199 1175', 3.3);
+  ride('210 1044 Q218 1046 235 1035 M224 1045 L234 1041', 3);
+  ride('260 1018 Q265 1013 267 1005 M264 1025 Q272 1015 287 1011', 3);
+  ride('169 1010 L165 997 M171 1009 Q166 997 174 983', 3.8);
+  ride('187 993 Q180 984 191 970', 2.4);
+  ride('181 1113 Q174 1090 184 1082 M187 1101 L187 1089', 3.5);
+  ride('226 1134 L248 1128 M228 1141 L245 1136', 3.2);
+  ride('218 1191 L215 1173 M222 1182 L220 1173', 3);
+  ride('277 1109 Q284 1105 283 1098 M278 1118 Q303 1103 307 1094', 3.6, '7b');
+  ride('315 1210 L335 1206 M317 1216 Q342 1210 353 1193', 4.8, '88');
+  // Dos de la main. Tendons des extenseurs et joint du poignet.
+  ride('309 1004 L328 992 Q337 988 344 968', 5, '83');
+  ride('345 985 Q366 994 387 1018', 5.8, '7c');
+  ride('341 1093 Q372 1075 399 1094 M355 1096 L370 1092', 6, '8d');
+  ride('295 1131 Q336 1105 348 1089', 4, '95');
+  ride('364 1191 Q392 1177 401 1151', 5.4, '77');
+  ride('377 1024 Q404 1047 404 1064 Q415 1071 418 1096', 4.2, '96');
+  ride('419 1117 Q427 1140 412 1163 M418 1168 L425 1152', 4.6, '80');
+  ride('442 1044 Q465 1056 466 1098 M457 1058 L459 1071', 3.7, '97');
+  ride('452 1110 Q462 1145 449 1150', 4.8, '7f');
+  ride('472 1086 Q492 1073 521 1044 M501 1053 L522 1032', 4, '83');
+  ride('474 1121 Q514 1080 548 1078', 4.3, '8f');
+  ride('533 1040 Q549 1027 559 1009', 3, '9a');
+  // Grain discontinu des phalanges.
+  for (let i = 0; i < 297; i++) {
+    const x = 136 + hash(i, 3) * 441,
+      y = 909 + hash(i, 16) * 309;
+    const q = floor((x - X) * k) + floor((y - Y) * k) * W;
+    if (!id[q] || occlusion[q] < 9) continue;
+    const l = hash(i, 39),
+      m = .55 + hash(i, 12) * 1.2;
+    let t = 1.3 + hash(i, 55) * 1.1;
+    ellipse(ctx, x, y, t * m, 2.52 * m, l > .27 ? '#0c0900b8' : '#edff845a', .48);
+    if (l > .8) ellipse(ctx, x + 1, y - 3, t * .7 * m, 1.51 * m, '#ecff8a67');
+  }
+  ctx.restore();
+
+  // Les surfaces du poing sont calculées une fois à l’ouverture de la boutique.
+  const seul = make(W, H),
+    g = seul.getContext('2d');
+  let isol = ctx.getImageData(0, 0, W, H);
+  for (let i = 0; i < N; i++) if (id[i] === 1) isol.data[i * 4 + 3] = 0;
+  g.putImageData(isol, 0, 0);
+  // Phalanges distales vues en raccourci, derrière les premières phalanges.
+  const peau = make(90, 50),
+    pg = peau.getContext('2d');
+  for (let i = 0; i < 4; i++) pg.drawImage(image, 294 + i % 2 * 4, 252, 42, 19, i % 2 * 45, floor(i / 2) * 25, 45, 25);
+  function segment(c, p, q, ra, rb, v) {
+    const d = len(p, q);
+    if (d < .6) return;
+    c.save();
+    c.translate(...p);
+    c.rotate(ang(p, q));
+    const b = new Path2D();
+    b.moveTo(0, -ra);
+    b.lineTo(d, -rb);
+    b.arc(d, 0, rb, -PI * .5, PI * .5);
+    b.lineTo(0, ra);
+    b.arc(0, 0, ra, PI * .5, PI * 1.5);
+    b.closePath();
+    let teinte = c.createLinearGradient(0, -ra, 0, ra);
+    for (const [t, col] of [[0, '#090e01'], [.19, '#192204'], [.44, '#4e6809'], [.73, '#83a61d'], [.87, '#536c0c'], [1, '#111903']]) teinte.addColorStop(t, col);
+    c.fillStyle = teinte;
+    c.fill(b);
+    c.strokeStyle = '#050600';
+    c.lineWidth = 2.85;
+    c.stroke(b);
+    c.clip(b);
+    c.globalAlpha = .6;
+    c.drawImage(peau, -ra, -ra, d + ra + rb, 2 * ra);
+    c.globalAlpha = 1;
+    let a = d * .45;
+    c.beginPath();
+    c.moveTo(a - 1.6, -ra * .94);
+    c.quadraticCurveTo(a + 3, 0, a, ra * .52);
+    c.lineWidth = 1.55;
+    c.strokeStyle = '#0c1001b8';
+    c.stroke();
+    if (v > 0) {
+      ellipse(c, d + .28 * rb, rb * .33, .56 * rb, .36 * rb, '#192207', -.14);
+      ellipse(c, d + .22 * rb, rb * .38, .44 * rb, .26 * rb, '#738126', -.14);
+    }
+    c.restore();
+  }
+  // Les angles diffèrent légèrement pour que les doigts ne se ferment pas ensemble.
+  const doigts = [[-19, -26, 24, 23, 14.4, 11.9, 8.85, .33, -.07], [-22, 3, 27, 25, 13.7, 11.7, 8.72, -.03, -.35], [-10, 29, 24, 21, 12.4, 10.5, 8.01, -.39, -.65], [-16, -39, 19, 19, 13.6, 11.4, 8.51, 1.33, 1.18]];
+  function extension(c, vo, index) {
+    const [x, y, a, b, r1, r2, r3, ang1, ang2] = doigts[index],
+      k = vo.pliage([0, .31, .52, .18][index]);
+    if (k < .04) return;
+    const p = [x, y],
+      v = sin(PI * .485 * k),
+      q = rot(p, -a * v, 0, ang1 * k),
+      fin = rot(q, -b * v * v, 0, ang2 * k + .55 * (1 - v));
+    const f = .7 + .3 * v;
+    segment(c, q, fin, r2 * f, r3 * f, 1);
+    segment(c, p, q, r1 * f, r2 * f, 0);
+  }
+  return (c, o, r, arriere) => {
+    const vo = o.clef,
+      {
+        p,
+        e,
+        angle,
+        projection,
+        sort,
+        i
+      } = vo;
+    c.save();
+    c.translate(...p);
+    c.rotate(angle);
+    c.scale(e, e);
+    c.globalAlpha = sort;
+    if (arriere) extension(c, vo, 3);else {
+      for (let j = 2; j >= 0; j--) extension(c, vo, j);
+      c.scale(R, R);
+      c.translate(-255, -1077);
+      if (projection >= .9999) c.drawImage(paint, X, Y, W / k, H / k);else {
+        if (projection > 0) {
+          c.save();
+          c.globalAlpha = projection * sort;
+          c.drawImage(paint, X, Y, W / k, H / k);
+          c.restore();
+        }
+        c.drawImage(seul, X, Y, W / k, H / k);
+      }
+    }
+    c.restore();
+    if (!arriere && i > 71 && i < 74) {
+      const f = gate(i, 71, 72.6, 73, 74);
+      halo(c, p[0] - 38 * e, p[1] - 11 * e, 38, '#ffb23a', .26 * f);
+    }
+  };
 }
 export async function createRenderer([image], signal) {
   const parts = await textures(image, signal);
@@ -1955,8 +2833,20 @@ export async function createRenderer([image], signal) {
     offsetX: 72,
     offsetY: 96
   }, animer, (ctx, rig, o) => effets(ctx, rig, o, true, parts));
+  // Du bout des doigts au sac, la vente occupe les colonnes 24 à 616
+  // du carré de 640. Reculer avant le lancer et revenir après le coup
+  // d’épaule. Un autre achat repart du cadrage courant, sans saut.
+  let recul = 0, depart = 0;
   return (ctx, frame, special, variant) => {
-    const phase = variant === 'lancer' ? 'lancer' : special ? gestes[variant] : 'idle';
-    render(ctx, pose(frame / 30, phase));
+    const achat = variant === 'vente';
+    const phase = achat ? 'vente' : special ? gestes[variant] : 'idle';
+    if (achat && frame === 0) depart = recul;
+    const cadrage = achat ? mix(depart, 1, ramp(frame, 0, 42)) * ramp(frame, 287, 234) : 0;
+    if (cadrage !== recul) {
+      recul = cadrage;
+      ctx.canvas.style.transform = recul
+        ? `translate(${-5.2 * recul}%, ${-10 * recul}%) scale(${1 - .4 * recul})` : '';
+    }
+    render(ctx, pose(frame / (achat ? 60 : 30), phase));
   };
 }

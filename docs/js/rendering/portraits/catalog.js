@@ -104,10 +104,11 @@ export const portraits = new Map([
   }],
 ]);
 
-// Le marchand est visible uniquement en boutique. Le jonglage est réservé
-// aux achats, les autres gestes reviennent entre les cycles d’attente.
+// En boutique, le jonglage rejoint les gestes d’attente à 30 images/s.
+// Seule la vente passe à 60 images/s pour la saisie de la pièce.
 export const merchantPortrait = {
   renderer: () => import('./merchant.js'), sources: [entityVisuals('seller-coquin').sprite],
-  fps: 30, idle: 96, special: [114, 72, 156, 96], purchase: 138,
+  fps: 30, idle: 96, special: [114, 72, 156, 96, 138],
+  purchase: { fps: 60, frames: 288 },
   left: 320, right: 320, above: 559, below: 81, center: 0,
 };
