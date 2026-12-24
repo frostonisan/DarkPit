@@ -94,9 +94,18 @@ for (const [index, multiplier] of [1,1.15,1.35,1.60,1.90,2.25,2.65,3.10].entries
 }
 const onlyPoison = evaluateAttackComponents({}, {dps:5,directDps:0,effects:[{effectName:'poison'},{effectName:'poison'}]});
 assert.equal(onlyPoison.reference.multiplier,1);
-assert.equal(onlyPoison.score,250);
-assert.equal(evaluateAttackComponents({}, {dps:1.24}).score,160); // 162.4, no intermediate rounding
+assert.equal(onlyPoison.score,400); // 100 + 5 × 50 + 50 for one poison
+assert.equal(evaluateAttackComponents({}, {dps:1.24}).score,160);
+assert.equal(evaluateAttackComponents({}, {dps:1.248}).score,160); // 162.4, no intermediate rounding
 assert.equal(evaluateAttackComponents({isUndodgeable:true}, {dps:1.25}).score,165);
+const profanation = evaluateAttackComponents({}, {effects:[{effectName:'summonProfanation'}], summonLevel:5});
+assert.equal(profanation.reference.subtotal, 100 + 450 + 5 * 75 + 250 + 250);
+assert.equal(profanation.reference.multiplier, 1.35);
+assert.equal(profanation.score, 1925);
+const resurrection = evaluateAttackComponents({}, {effects:[{effectName:'rez'}], impact:25});
+assert.equal(resurrection.reference.multiplier, 1);
+assert.equal(resurrection.reference.subtotal, 100 + 1000 + 25 * 2.5);
+assert.equal(resurrection.score, 1165);
 assert.equal(evaluateAttackComponents({}, {dps:1.25,effects:[{effectName:'deadshotfx'}]}).score,165);
 const rounded = finishPower([{ score: 1.4 }, { score: 1.4 }]);
 assert.equal(rounded.score, 3);

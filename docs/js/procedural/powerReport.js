@@ -2,7 +2,7 @@ import { loadFromLocalStorage, normalizeEquippedItems } from '../storage/valueSt
 import { gameStorage } from '../storage/sessionStorage.js';
 import { entites } from '../entities/battleRoster.js';
 import { attackDetails } from '../data/attackList.js';
-import { calculateEntityPower, calculateAttackPower } from '../combat/statCalculations.js';
+import { calculateEntityPower } from '../combat/statCalculations.js';
 import { POWER_BAREME } from '../data/powerBareme.js';
 import {
   evaluateItemPower, evaluateEncounterPower, readOwnedPowerAttacks, isPowerCalculationAllowed,
@@ -47,9 +47,10 @@ export function createSessionPowerReport() {
   inspect(entites, 'plateau', true);
   const entityRows = [...entities.values()].map(({ value: entity, locations }) => {
     const power = calculateEntityPower(entity, { equipment });
-    const attacks = readOwnedPowerAttacks(entity, attackDetails).map(attack => ({
+    const pricedAttacks = power.details.filter(row => row.stat === 'ownedAttack');
+    const attacks = readOwnedPowerAttacks(entity, attackDetails).map((attack, index) => ({
       id: attack.entityAttackId || attack.attackKey || attack.functionName,
-      definition: attack, power: calculateAttackPower(attack),
+      definition: attack, power: pricedAttacks[index].breakdown,
     }));
     return { id: entity.id, name: entity.nickname || entity.name, locations, power,
       sources: { baseStats: entity.baseStats || entity.stats, durable: entity.modifierStats?.durable,
@@ -81,7 +82,7 @@ export function createSessionPowerReport() {
     format: 'power-partie-1', generatedAt: new Date().toISOString(), gameId: gameStorage.getItem('currentGameID'),
     bareme: structuredClone(POWER_BAREME),
     conventions: [
-      'Prix indépendants, additionnés. Capacités et réserves nominales. Aucun calcul en combat.',
+      'Les attaques utilisent les statistiques permanentes du porteur et les réserves maximales. Aucun calcul en combat.',
       'Équipements et attaques déjà inclus dans leurs entités : ne pas les additionner une seconde fois.',
       'Les armées peuvent partager des instances : aucun grand total entre armées.',
       'Instances encore conservées dans la partie ; les instances effacées ne sont pas reconstituées.',

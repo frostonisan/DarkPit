@@ -81,7 +81,7 @@ function checkPower(entity, label) {
   assert.equal(power.incomplete, false, `${label}: incomplete Power`);
   assert.equal(power.details.reduce((sum, row) => sum + row.score, 0), power.score, `${label}: breakdown total`);
 
-  const prices = entity.attackDetails.map(attack => calculateAttackPower(attack).score);
+  const prices = entity.attackDetails.map(attack => calculateAttackPower(attack, entity).score);
   const attacks = power.details.filter(row => row.stat === 'ownedAttack');
   assert.deepEqual(attacks.map(row => row.score), prices, `${label}: each owned attack priced once`);
   const statsOnly = evaluateEntityPower(entity).score;

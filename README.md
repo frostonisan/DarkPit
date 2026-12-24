@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.19-dev — 24 décembre 2026
+## Version actuelle : 0.105.20-dev — 24 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Hidden Power des attaques — 0.105.20-dev — 24 décembre 2026
+
+Hors combat, le barème v5 évalue chaque attaque avec les statistiques permanentes
+du porteur, équipement compris. Sans porteur, le catalogue utilise un profil fixe
+avec 30 dans chaque puissance et résistance, 10 dans chaque attribut et 2 de charge.
+Le déblocage vaut 100 points et chaque point de dégâts ou de soins par seconde en
+vaut 50. À intégrité égale, la couleur de la nature ne change plus le tarif.
+
+Résurrection ajoute 2,5 points par PV restitué. Profanation valorise le niveau
+invoqué, la confiscation du cadavre et l’occupation de la case. Les fiches,
+les totaux des armées et l’export de partie utilisent les mêmes scores.
 
 ### Prière et apparition de la Pleureuse dans le Codex — 0.105.19-dev — 24 décembre 2026
 

@@ -4,9 +4,9 @@ import {
   evaluatePowerEffects, finishPower, pricedPowerLine, powerNumber, roundPower, isPowerCalculationAllowed, deferredPower,
 } from './proc-bareme.js';
 
-// Prices describe the attack itself. The caller supplies only measurements on
-// the fixed reference profile, never the owner's statistics or combat state.
-export function evaluatePowerEffect(effect, { self = false, support = false } = {}) {
+// Measurements come from the same permanent profile as the attack's ratios.
+export function evaluatePowerEffect(effect, { self = false, support = false, impact = 0,
+  magicalDamage = POWER_BAREME.attaque_reference.magicalDamage } = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   const name = effect.effectName;
   const path = [self ? 'selfEffects' : 'effets', name];
@@ -32,9 +32,9 @@ export function evaluatePowerEffect(effect, { self = false, support = false } = 
   for (const [parameter, cost] of Object.entries(cfg.tarifs_parametres || {})) {
     // At nominal duration/intensity the tier already covers the whole effect.
     let amount;
-    if (parameter === 'point_de_soin_de_la_ressource') amount = POWER_BAREME.references.jarretHeal;
+    if (parameter === 'point_de_soin_de_la_ressource') amount = impact;
     else if (parameter === 'HP_soigne_sur_reference') amount = support ? 0
-      : powerNumber(effect.effectMagicalRatio) * POWER_BAREME.attaque_reference.magicalDamage;
+      : powerNumber(effect.effectMagicalRatio) * magicalDamage;
     else amount = powerNumber(effect[parameter] ?? definition[parameter]) - definition[parameter];
     if (amount) details.push(pricedPowerLine(parameter, amount, { valeur_par_point: cost },
       { path: [...path, parameter] }));
@@ -44,6 +44,7 @@ export function evaluatePowerEffect(effect, { self = false, support = false } = 
 
 export function evaluateAttackComponents(attack, {
   dps = 0, directDps = dps, hps = 0, effects = [], selfEffects = [], nature = {}, flags = {}, mastery = 0,
+  impact = 0, magicalDamage, summonLevel = 0, pricing = 'reference-fixe',
 } = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   if (attack.unresolvedPower) return finishPower([pricedPowerLine('unresolvedAttack', 1, {},
@@ -74,11 +75,22 @@ export function evaluateAttackComponents(attack, {
     }
     for (const [name, effect] of resolved) {
       if (effect.tacticalVisualOnly || ['none', 'deadshotfx', 'heal', 'lifesteal'].includes(name)) continue;
-      const result = evaluatePowerEffect(effect, { self, support: attack.combatFunction === 'Support' });
+      const result = evaluatePowerEffect(effect, { self, support: attack.combatFunction === 'Support', impact, magicalDamage });
       if (!result.incomplete && result.score > 0) consequences.add(name);
       details.push(pricedPowerLine(name, 1, { deblocage: result.score }, {
         path: [field, name], label: effect.effectDisplay || name, breakdown: result, category: 'attack',
       }));
+      // The restored HP belong to the resurrection itself. Keep fractions until
+      // the final attack rounding. Never price the target or recurse into a summon.
+      if (name === 'rez') add('restoredHP', 'PV restitués', impact, POWER_BAREME.effets.rez.par_pv_restitue);
+      if (name === 'summonProfanation') {
+        const tariff = POWER_BAREME.effets.summonProfanation;
+        add('summonLevel', 'Niveau invoqué', summonLevel, tariff.par_niveau);
+        add('corpseClaim', 'Confiscation du cadavre', 1, tariff.confiscation);
+        add('cellOccupation', 'Occupation territoriale', 1, tariff.occupation);
+        consequences.add('corpseClaim');
+        consequences.add('cellOccupation');
+      }
     }
   }
 
@@ -92,6 +104,6 @@ export function evaluateAttackComponents(attack, {
   }));
   const rounded = Math.max(cfg.deblocage, Math.round(total / cfg.arrondi) * cfg.arrondi);
   if (rounded !== total) details.push(pricedPowerLine('rounding', 1, { deblocage: rounded - total }, { label: 'Arrondi final' }));
-  return finishPower(details, { pricing: 'reference-fixe', reference: { dps, hps, directDps, mastery,
+  return finishPower(details, { pricing, reference: { dps, hps, directDps, mastery, impact, summonLevel,
     effects: [...consequences], multiplier: 1 + percent / 100, subtotal, total } });
 }

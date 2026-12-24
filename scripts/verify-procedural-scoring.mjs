@@ -81,10 +81,10 @@ try {
       modifierStats: { durable: { level: { physicalDamage: 5 }, derived: { physicalDamage: 999 } } }, attacks: [] };
     equal(D.calculateEntityPower(example, { equipment: [] }).score, 380, 'Accepted 380 example through production API');
     const prices = {
-      sneeze: 210, autoAttack: 465, impulsion: 435, piqure: 470, quickAttack: 360, asticoterie: 500, venin: 550, incineration: 840,
-      soin: 570, resurrection: 1450, lancedejarret: 495, profanation: 1200, deadshot: 545,
-      'morsure-goulue': 745, boulassefeu: 735, 'shot-p-r': 785, 'shot-p-c': 535, 'shot-m-c': 490,
-      'shot-m-r': 510, 'shot-h-r': 1075, 'shot-h-c': 795, 'shot-b-r': 535,
+      sneeze: 220, autoAttack: 500, impulsion: 500, piqure: 500, quickAttack: 400, asticoterie: 455, venin: 590, incineration: 1285,
+      soin: 650, resurrection: 1465, lancedejarret: 460, profanation: 2230, deadshot: 580,
+      'morsure-goulue': 695, boulassefeu: 855, 'shot-p-r': 900, 'shot-p-c': 550, 'shot-m-c': 550,
+      'shot-m-r': 525, 'shot-h-r': 1125, 'shot-h-c': 775, 'shot-b-r': 525,
     };
     const { entitesNest } = await import('/js/data/entityNest.js');
     const { getPermanentStatChoices } = await import('/js/items/permanentItems.js');
@@ -94,22 +94,23 @@ try {
     const grouille = entitesNest.find(e => e.serial === 11);
     const prism = D.calculateAttackPower(grouille.attackDetails[0]);
     equal(prism.reference.mastery, 10, 'Ten mastery slots on the prism override');
-    equal(prism.score, 1315, 'Empty mastery slots are not priced as active essences');
-    equal(D.calculateEntityPower(grouille, { equipment: [] }).score, 4069, 'Native prism override included once');
+    equal(prism.score, 1350, 'Empty mastery slots are not priced as active essences');
+    equal(D.calculateAttackPower(grouille.attackDetails[0], grouille).score, 1240, 'Owned prism uses the bearer');
+    equal(D.calculateEntityPower(grouille, { equipment: [] }).score, 3994, 'Native prism override included once');
     const { inheritSummonEssences } = await import('/js/entities/summonTemplate.js');
     const summon = inheritSummonEssences(P.getProfanationTemplate(1), attackDetails.find(a => a.functionName === 'profanation'));
     const spawned = structuredClone(summon);
     const { ensureEntityAttackInstances } = await import('/js/combat/attackResolution.js');
     ensureEntityAttackInstances(spawned, attackDetails);
-    equal(D.calculateEntityPower(summon, { equipment: [] }).score, 845, 'Summon uses native ratios and inherited blue essence');
-    equal(D.calculateEntityPower(spawned, { equipment: [] }).score, 845, 'Spawning preserves the summon price');
+    equal(D.calculateEntityPower(summon, { equipment: [] }).score, 810, 'Summon uses native ratios and inherited blue essence');
+    equal(D.calculateEntityPower(spawned, { equipment: [] }).score, 810, 'Spawning preserves the summon price');
     const drain = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'morsure-goulue'));
-    equal(drain.reference.directDps, 36 / 7.4, 'Hybrid bite with resonance on the reference profile');
-    equal(drain.reference.hps, (7 + 10) / 7.4, 'Bite heals from 20% of 36 HP lost and 10% of 100 magical power');
+    equal(drain.reference.directDps, 9 / 8, 'Neutral bite excludes resonance and uses the native cycle');
+    equal(drain.reference.hps, (1 + 3) / 8, 'Bite heals from 20% of 9 HP lost and 10% of 30 magical power');
     equal(drain.reference.multiplier, 1.15, 'Lifesteal counts once as healing');
     const fireball = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'boulassefeu'));
-    equal(fireball.reference.directDps, 85 * 0.7 / 7, 'Boulasse direct damage includes the risk of a broken spell');
-    equal(fireball.reference.dps - fireball.reference.directDps, 4 * 0.7 / 7, 'Each successful hit adds four burn damage total on the reference profile');
+    equal(fireball.reference.directDps, 32 / 7, 'Nature-neutral rate excludes broken spells');
+    equal(fireball.reference.dps - fireball.reference.directDps, 2 / 7, 'Each hit adds two burn damage total on the reference profile');
     equal(fireball.reference.multiplier, 1.15, 'A burn counts once regardless of tick count');
     const venin = attackDetails.find(a => a.functionName === 'venin');
     const poison = D.calculateAttackPower(venin);
@@ -131,9 +132,11 @@ try {
     try {
       for (const candidate of E.entitesNestUp) check(Number.isFinite(D.calculateEntityPower(candidate, { equipment: [] }).score), `Catalog entity ${candidate.name}`);
       for (const attack of attackDetails) {
-        const score = D.calculateAttackPower(attack, projected);
+        const score = D.calculateAttackPower(attack);
         equal(score.score, prices[attack.functionName], `Fixed catalogue attack ${attack.functionName}`);
-        equal(score.score, D.calculateAttackPower(attack, { stats: { physicalDamage: 99999 } }).score, 'Owner cannot change attack price');
+        const owned = D.calculateAttackPower(attack, projected);
+        equal(owned.score, D.calculateAttackPower(attack, { ...projected,
+          battleBoosts: { physicalDamage: [{ mode: 'flat', value: 99999 }] } }).score, 'Temporary bonuses never change an owned price');
         equal(score.details.reduce((sum, row) => sum + row.score, 0), score.score, 'Attack ledger matches total');
       }
     } finally { Math.random = random; }
@@ -147,6 +150,12 @@ try {
     const withLongStun = { ...withStun, effectOverrides: { stun: { effectDuration: 10 } } };
     equal(D.calculateAttackPower(withLongStun).score - D.calculateAttackPower(withStun).score, 115, 'Effect parameter changes are included before the multiplier');
     const prof = attackDetails.find(attack => attack.functionName === 'profanation');
+    const levelFive = D.calculateAttackPower(prof, { stats: { intelligence: 12 } });
+    equal(levelFive.reference.summonLevel, 5, 'Profanation uses rounded INT ratio');
+    equal(levelFive.reference.multiplier, 1.35, 'Summoning, corpse and territory count once each');
+    equal(levelFive.score, 2330, 'Level five, two 250 point premiums and one multiplier');
+    const rez = attackDetails.find(attack => attack.functionName === 'resurrection');
+    equal(D.calculateAttackPower(rez, { stats: { magicalDamage: 25 } }).score, 1455, 'Resurrection uses 22 restored HP without a second effect');
     equal(D.calculateAttackPower(prof, { level: 1 }).score, D.calculateAttackPower(prof, { level: 250 }).score, 'Invocation has no recursive owner calculation');
     const unknown = D.calculateEntityPower({ ...projected, attacks: ['unknown-test-spell'], attackDetails: undefined }, { equipment: [] });
     check(unknown.incomplete && !unknown.eligibleForGeneration, 'Unknown attack excluded from generation with explicit diagnostic');
@@ -210,7 +219,12 @@ try {
     const restrictedHelp = _D.calculateStatsDisplay('robustness', protectedEntity);
     check(restrictedHelp.helpContent.includes('doit être éveillée'), 'Umbra helper explains the awakening requirement');
     const beforeWear = D.calculateEntityPower(protectedEntity, { equipment: [blockedGear] }).score;
+    const automatic = attackDetails.find(attack => attack.functionName === 'autoAttack');
+    const armorRatio = { ...automatic, ratio: { armor: 0.5 }, baseDamage: 0 };
+    equal(D.calculateAttackPower(armorRatio, protectedEntity).reference.impact, 40, 'Armor ratio uses the full equipment reserve');
+    equal(D.calculateAttackPower(automatic, protectedEntity).reference.impact, 15, 'No combat buff in the owned damage');
     Gear.consumeEntityArmor(protectedEntity, 5);
+    equal(D.calculateAttackPower(armorRatio, protectedEntity).reference.impact, 40, 'Spent armor does not lower Power');
     blockedGear.armorReserve.current = protectedEntity.armorLayers.stuff['e-scoring-blocked'].reserve.current;
     const afterWear = D.calculateEntityPower(protectedEntity, { equipment: [blockedGear] }).score;
     equal(beforeWear, afterWear, 'Real armor wear preserves nominal Power');
@@ -252,7 +266,7 @@ try {
     S.setAdminMode(true);
     E.entites.splice(0, E.entites.length, projected);
     const panel = U.createEntityPowerValue(projected);
-    const attackPanel = U.createAttackPowerValue(plain, projected);
+    const attackPanel = U.createAttackPowerValue(automatic, projected);
     const item = { itemId: 'power-item', equippedId: 'power-gear', equippedTo: projected.id,
       itemType: ['stuff'], Stuffeffets: [buff('armor', 80)], armorReserve: { current: 10, max: 80 } };
     const itemPanel = Manager.createItemPowerValue(item);
@@ -263,10 +277,12 @@ try {
     check(panel.hidden && attackPanel.hidden && itemPanel.hidden, 'Normal mode hides all three Power displays');
     S.setAdminMode(true);
     const prior = panel.textContent;
+    equal(attackPanel._powerResult.score, 450, 'Owned price on the attack panel');
     projected.baseStats.physicalDamage += 5;
     window.dispatchEvent(new CustomEvent('selectedArmyAUpdated'));
     await wait();
     check(panel.textContent !== prior, 'Off-combat edit refreshes on its existing event');
+    equal(attackPanel._powerResult.score, 470, 'Attack panel follows its owner after an off-combat edit');
     const oldPrice = P.POWER_BAREME.statistiques.physicalDamage.valeur_par_point;
     P.POWER_BAREME.statistiques.physicalDamage.valeur_par_point += 1;
     U.refreshDisplayedPowers();
@@ -297,6 +313,9 @@ try {
     S.saveToLocalStorage('EntityLoot', { entities: [{ ...structuredClone(example), id: 'loot-one' }] });
     const savedExport = JSON.stringify({ ...localStorage });
     const report = Report.createSessionPowerReport();
+    const exported = report.entities.find(row => row.id === projected.id);
+    equal(exported.attacks[0].power.score, 470, 'Export uses the same bearer as the attack panel');
+    equal(exported.attacks[0].power.score, exported.power.details.find(row => row.stat === 'ownedAttack').score, 'Export and entity totals agree');
     check(report.counts.entities === 3 && report.counts.items === 1 && report.counts.attacks === 2, `Full session includes remote army, loot entity and deduplicated item: ${JSON.stringify(report.counts)}`);
     check(report.entities.find(row => row.id === 'loot-one').power.score === 380, 'Full export preserves accepted example');
     check(report.items[0].power.score === 1100, 'Export prices nominal item reserves');
@@ -305,7 +324,7 @@ try {
     Admin.AdminButtons();
     const buttons = ['PowerArmyA', 'PowerArmyB', 'downloadSessionPower'].map(id => document.getElementById(id));
     check(buttons.every(Boolean), 'Three Power download buttons exist');
-    const header = document.createElement('h2'); header.textContent = 'Power — barème indépendant';
+    const header = document.createElement('h2'); header.textContent = 'Power — barème du porteur';
     const fixture = document.createElement('div'); fixture.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap';
     fixture.append(panel, attackPanel, itemPanel, ...buttons);
     document.body.replaceChildren(header, fixture);
@@ -321,15 +340,15 @@ try {
     const report = JSON.parse(await readFile(await download.path(), 'utf8'));
     if (id === 'downloadSessionPower') {
       assert.equal(download.suggestedFilename(), 'PowerPartie.json');
-      assert.equal(report.bareme.version, 4);
+      assert.equal(report.bareme.version, 5);
       assert.equal(report.counts.entities, 3);
       assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 380);
     } else assert.equal(report.side, 'A');
   }
-  await mkdir('outputs/power-bareme-v4', { recursive: true });
-  await page.screenshot({ path: 'outputs/power-bareme-v4/desktop.png', fullPage: true });
+  await mkdir('outputs/power-bareme-v5', { recursive: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v5/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'outputs/power-bareme-v4/mobile.png', fullPage: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v5/mobile.png', fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile overflow');
   assert.deepEqual(errors, [], 'Browser runtime errors');
   const combat = await page.evaluate(async () => {

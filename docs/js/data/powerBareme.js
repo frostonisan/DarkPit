@@ -41,15 +41,21 @@ for (const stat of stats) {
 }
 
 export const POWER_BAREME = {
-  version: 4, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
+  version: 5, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
   case_supplementaire: { nom: 'Cases supplémentaires', valeur_par_point: -100 },
   conversion: { points_par_niveau: 100, niveau_max: 250, qualites: [0, 6, 14, 28, 48, 80, 120] },
   references: { HP: 1000, strength: 150, agility: 150, intelligence: 150,
-    physicalDamage: 100, magicalDamage: 100, piercingDamage: 100, speed: 1000, jarretHeal: 15, lifestealPercent: 20 },
-  attaque_reference: { HP: 1000, physicalDamage: 100, magicalDamage: 100, piercingDamage: 100, speed: 1000 },
+    physicalDamage: 100, magicalDamage: 100, piercingDamage: 100, speed: 1000, lifestealPercent: 20 },
+  // Valeurs finales du catalogue, sans dérivation depuis les attributs.
+  attaque_reference: {
+    HP: 1000, strength: 10, agility: 10, intelligence: 10, will: 20,
+    physicalDamage: 30, magicalDamage: 30, piercingDamage: 30,
+    physicalResistance: 30, magicalResistance: 30, armor: 30, weight: 100,
+    speed: 1000, movement: 3, shift: 3, charge: 2, dodge: 10, criticalChance: 0, haste: 0, eternalLife: 0,
+  },
   attaque_nouvelle: {
-    nom: 'Socle', deblocage: 150, maitrise: 50, essence: 50, integrite: [0, 100, 225, 400],
-    valeur_par_DPS: 10, valeur_par_HPS: 10, distance: 100, arrondi: 5,
+    nom: 'Socle', deblocage: 100, maitrise: 50, essence: 50, integrite: [0, 100, 225, 400],
+    valeur_par_DPS: 50, valeur_par_HPS: 50, distance: 100, arrondi: 5,
     cumul: { premiere_majoration: 15, progression: 5 },
   },
   effet_temporaire: { deblocage: 10, fraction_permanent: 0.25, duree_reference_secondes: 10 },
@@ -71,9 +77,10 @@ export const POWER_BAREME = {
   effets: {
     none: {}, deadshotfx: {}, heal: {}, lifesteal: {},
     itemHeal: { nom: 'Soin par effet', tarifs_parametres: { HP_soigne_sur_reference: 1 } },
-    rez: { nom: 'Résurrection', deblocage: 1000 },
+    rez: { nom: 'Résurrection', deblocage: 1000, par_pv_restitue: 2.5 },
     summonJarret: { nom: 'Invocation du jarret', deblocage: 30, tarifs_parametres: { point_de_soin_de_la_ressource: 1 } },
-    summonProfanation: { nom: 'Profanation', deblocage: 750 },
+    summonProfanation: { nom: 'Invocation par profanation', deblocage: 450, par_niveau: 75,
+      confiscation: 250, occupation: 250 },
     poison: { niveau: 1 },
     brulure: { niveau: 2 },
     grab: { niveau: 2, tarifs_parametres: { effectDistance: 5, effectMovementRecoilPercent: 0.5 } },

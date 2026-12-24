@@ -35,7 +35,7 @@ import { getAttackPowerRatios, getAttackStatRatios, isAttackPowerStat, initializ
   getAttackMastery, normalizeAttackDefinitionForEntity } from './attackResolution.js';
 import { getAttackEssenceProfile, getAttackNatureRules, getAttackResolutionFlags, getAttackResonance, normArr } from './attackNature.js';
 import { projectEntityForPower } from '../entities/model.js';
-import { getStatSystemInputs } from '../entities/statInputs.js';
+import { getStatSystemInputs, statCapacityValue } from '../entities/statInputs.js';
 import { calculateDodgePercent, calculatePrecisionPercent, calculateIndestructibilityPercent } from '../entities/statMath.js';
 import { loadEquippedItems } from '../storage/valueStorage.js';
 import { attackEffects } from '../data/attackEffects.js';
@@ -1029,16 +1029,43 @@ export function calculateEntityPower(entity, { equipment = null } = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   const ownedIds = new Set(Object.values(entity?.stuff || {}).flat().filter(id => typeof id === 'string'));
   const equipped = (equipment || loadEquippedItems()).filter(item => ownedIds.has(item?.equippedId));
-  const attacks = readOwnedPowerAttacks(entity, powerAttackCatalog).map(attack => ({ attack, power: calculateAttackPower(attack) }));
+  const owned = readOwnedPowerAttacks(entity, powerAttackCatalog);
+  const attacks = owned.length ? withStatReadSnapshot(() => {
+    const profile = attackPowerProfile(entity);
+    return owned.map(attack => ({ attack, power: priceAttack(attack, profile) }));
+  }) : [];
   return evaluateEntityPower(entity, { equipment: equipped, attacks });
 }
 
-export function calculateAttackPower(attack) {
+// A catalogue profile contains final values. Owners retain durable equipment and
+// progression, but no preview, spent reserves or short-lived combat modifiers.
+function attackPowerProfile(owner) {
+  if (!owner) return { stats: { ...POWER_BAREME.attaque_reference } };
+  const profile = { ...owner, stats: { ...(owner.stats || projectEntityForPower(owner).stats) }, battleBoosts: {},
+    modifierStats: { durable: owner.modifierStats?.durable } };
+  for (const [key, value] of Object.entries(profile.stats)) {
+    if (value && typeof value === 'object' && ('max' in value || 'current' in value))
+      profile.stats[key] = statCapacityValue(value);
+  }
+  if (owner.baseStats && (owner.armorLayers || Object.keys(owner.battleBoosts || {}).length)) {
+    const inputs = getStatSystemInputs(profile, { preview: false, combat: false });
+    for (const key of ['HP', 'shift', 'extraLife', 'armor']) {
+      const pool = calculateStatSources(inputs, key);
+      if (pool.present || owner.battleBoosts?.[key] || key === 'armor') profile.stats[key] = pool.value;
+    }
+    for (const layer of Object.values(owner.armorLayers?.stuff || {}))
+      profile.stats.armor += statCapacityValue(layer);
+  }
+  return profile;
+}
+
+export function calculateAttackPower(attack, owner = null) {
   if (!isPowerCalculationAllowed()) return deferredPower();
+  return withStatReadSnapshot(() => priceAttack(attack, attackPowerProfile(owner), owner ? 'porteur' : 'reference-fixe'));
+}
+
+function priceAttack(attack, profile, pricing = 'porteur') {
   if (attack.unresolvedPower) return evaluateAttackComponents(attack);
-  const reference = { stats: Object.fromEntries(stats.map(stat => [normalizeStatKey(stat.key), 0])) };
-  Object.assign(reference.stats, POWER_BAREME.attaque_reference);
-  reference.stats.HP = { current: POWER_BAREME.attaque_reference.HP, max: POWER_BAREME.attaque_reference.HP };
   // Owned definitions are snapshots. Only an uninstantiated model can still
   // have a partial override (e.g. the prism slots of Grouille-Doigt).
   const template = attack.entityAttackId ? null : powerAttackCatalog.find(row =>
@@ -1048,24 +1075,41 @@ export function calculateAttackPower(attack) {
   // in the same order as attack creation, without allocating owned essence IDs.
   initializeAttackPowerRatios(source, { random: createPowerRandom(source.functionName || 'power-reference') });
   const copy = normalizeAttackDefinitionForEntity(source, [], { readOnly: true, projectEssences: true });
-  const evaluate = effect => evaluateAttackEffect(effect, reference);
+  const view = createAttackStatView(profile, copy);
+  const evaluate = effect => evaluateAttackEffect(effect, view);
   const effects = copy.resolvedEffects.map(evaluate);
   const selfEffects = copy.resolvedSelfEffects.map(evaluate);
-  // Keep the rate measurable when the ability also carries a control or stat
-  // modifier. Summons, resurrection and hex targets have their own tariffs.
+  // Price the full ratio sum before nature. A bare impact on the existing rate
+  // preview keeps native timings and DoTs without colour bonuses or criticals.
+  let raw = powerNumber(copy.baseDamage);
+  for (const [key, coefficient] of Object.entries(getAttackStatRatios(copy))) {
+    raw += currentAttackStat(view, key) * coefficient;
+  }
+  const impact = roundAttackDamageSources({ physical: raw }).physical;
+  const magicalDamage = currentAttackStat(view, 'magicalDamage');
+  const reference = { stats: { speed: currentAttackStat(view, 'speed') || POWER_BAREME.attaque_reference.speed,
+    physicalDamage: currentAttackStat(view, 'physicalDamage'), magicalDamage } };
   const periodic = effects.filter(effect => ['poison', 'brulure'].includes(effect.effectName));
-  const measured = { ...copy, effets: periodic.map(effect => effect.effectName) };
+  const measured = {
+    functionName: copy.functionName, combatFunction: copy.combatFunction, attackTarget: copy.attackTarget,
+    attackRange: copy.attackRange, deadTarget: copy.deadTarget, type: copy.type, natureEffectSecondary: copy.natureEffectSecondary,
+    preparationTime: copy.preparationTime, executionTime: copy.executionTime, recoveryTime: copy.recoveryTime,
+    cooldown: copy.cooldown, attacknature: ['inerte'], ratio: {}, baseDamage: impact,
+    effets: periodic.map(effect => effect.effectName),
+  };
   const damage = calculateAttackDps(measured, reference, periodic);
   const healing = effects.some(effect => effect.effectName === 'heal')
-    ? calculateDirectAttackHps({ ...copy, effets: ['heal'] }, reference) : null;
+    ? calculateDirectAttackHps({ ...measured, effets: ['heal'] }, reference) : null;
   let hps = healing?.hps || 0;
   const drain = selfEffects.find(effect => effect.effectName === 'lifesteal');
   if (drain && damage) {
     const heal = Math.floor(damage.directAmount * POWER_BAREME.references.lifestealPercent / 100)
-      + Math.floor(reference.stats.magicalDamage * powerNumber(drain.effectMagicalRatio));
+      + Math.floor(magicalDamage * powerNumber(drain.effectMagicalRatio));
     hps += heal * 1000 / damage.expectedCycle;
   }
   return evaluateAttackComponents(copy, {
+    pricing, impact, magicalDamage, summonLevel: effects.some(effect => effect.effectName === 'summonProfanation')
+      ? calculateProfanationSummonLevel(view, copy).level : 0,
     dps: damage?.dps || 0, directDps: damage?.directDps || 0, hps, effects, selfEffects,
     mastery: getAttackMastery(copy).level, nature: getAttackNatureRules(copy), flags: getAttackResolutionFlags(copy),
   });
