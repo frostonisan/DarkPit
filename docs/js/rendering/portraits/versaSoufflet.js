@@ -87,11 +87,10 @@ const strokes = [
 ];
 
 function dash(path, x, y, length, weight) {
-  const rise = (y + 54) * length / 560;
   path.moveTo(x, y);
-  path.lineTo(x - length * .35, y + rise * .35 - weight * .5);
-  path.lineTo(x - length, y + rise);
-  path.lineTo(x - length * .35, y + rise * .35 + weight * .5);
+  path.lineTo(x - length * .35, y - weight * .5);
+  path.lineTo(x - length, y);
+  path.lineTo(x - length * .35, y + weight * .5);
   path.closePath();
 }
 
