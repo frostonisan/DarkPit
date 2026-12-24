@@ -38,7 +38,9 @@ export const portraits = new Map([
     left: 156, right: 180, above: 228, below: 12, center: 6,
   }],
   ['goinfre-vase', {
-    renderer: () => import('./goinfre.js'), idle: 75, special: 150,
+    renderer: () => import('./goinfre.js'), idle: 75, special: 150, fps: 25,
+    sources: ['./media/entites/goinfre-vase/grattage.webp'],
+    clip: './media/entites/goinfre-vase/repas.webm',
     left: 116, right: 124, above: 204, below: 16, center: -12,
   }],
   ['grouille-doigt', {

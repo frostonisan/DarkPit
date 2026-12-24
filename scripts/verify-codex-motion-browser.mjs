@@ -58,6 +58,10 @@ async function setup(page, all = false) {
       ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('foudre-fange'),
       name: 'Foudre-fange', id: 511, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
     }));
+    if (!all) army.push(enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('goinfre-vase'),
+      name: 'Goinfre-Vase', id: 525, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
+    }));
     if (all) {
       const { portraits } = await import('/js/rendering/portraits/catalog.js');
       for (const key of portraits.keys()) {
@@ -119,6 +123,16 @@ async function verifyCard(page, id) {
   return canvas;
 }
 
+async function checkPelvis(canvas) {
+  const result = await canvas.evaluate(node => {
+    const ctx = node.getContext('2d');
+    const alpha = (x, y) => ctx.getImageData(x, y, 1, 1).data[3];
+    // Same VP9 alpha tolerance as the clip loader, below the moving fingertips.
+    return [node.width, node.height, alpha(94, 161), alpha(94, 169), alpha(94, 193) <= 8];
+  });
+  assert.deepEqual(result, [240, 220, 255, 255, true], 'Solid pelvis and clear space between the feet');
+}
+
 async function check(mobile) {
   const page = await browser.newPage({ viewport: mobile ? { width: 390, height: 844 } : { width: 1536, height: 800 },
     isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 3 : 1 });
@@ -127,6 +141,7 @@ async function check(mobile) {
     const path = new URL(request.url()).pathname;
     if (/\/pleureuse-transcandee\/(habit\.webp|larmes\.webp|priere\.bin|apparition\.webm)$/.test(path)
       || /\/precheur-eteint\/(veille\.webp|ascension\.webm)$/.test(path)
+      || /\/goinfre-vase\/(grattage\.webp|repas\.webm)$/.test(path)
       || path.includes('/media/animations/') || /\/animation(-\d+)?\.webp$/.test(path)) requests.push(path);
   });
   await setup(page);
@@ -324,6 +339,25 @@ async function check(mobile) {
     const { cachedResourceImage } = await import('/js/data/loaderList.js');
     return cachedResourceImage('./media/entites/foudre-fange/animation.webp');
   }), null, 'Stopping the portrait releases the large sheet');
+
+  await open(page, 525);
+  await page.locator(camera).click();
+  const glutton = await verifyCard(page, 525);
+  const folder = '/media/entites/goinfre-vase/';
+  const loaded = () => requests.filter(path => path.startsWith(folder));
+  assert.deepEqual(loaded(), [folder + 'grattage.webp']);
+  await checkPelvis(glutton);
+  for (let step = 0; step < 20 && await glutton.getAttribute('data-motion') === 'idle'; step++) {
+    await page.clock.fastForward(800);
+    await page.waitForTimeout(80);
+  }
+  assert.equal(await glutton.getAttribute('data-motion'), 'special');
+  assert.deepEqual(loaded(), [folder + 'grattage.webp', folder + 'repas.webm']);
+  await page.clock.fastForward(2400);
+  await checkPelvis(glutton);
+  await page.clock.fastForward(4000);
+  assert.equal(await glutton.getAttribute('data-motion'), 'idle');
+  await checkPelvis(glutton);
   await page.close();
 }
 
@@ -402,16 +436,24 @@ async function checkCollection() {
     }
     assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
     // Capture the embrace and the mystic's halo near the eighth second.
-    const film = key === 'pleureuse-transcandee' || key === 'precheur-eteint';
-    await page.clock.fastForward(film ? 7500 : 1100);
+    const meal = key === 'goinfre-vase';
+    const film = meal || key === 'pleureuse-transcandee' || key === 'precheur-eteint';
+    await page.clock.fastForward(meal ? 2700 : film ? 7500 : 1100);
     if (film) {
-      await page.waitForFunction(get => {
+      await page.waitForFunction(({ get, minimum }) => {
         const video = get();
-        return video && !video.paused && !video.seeking && video.currentTime > 4;
-      }, movie);
+        return video && !video.paused && !video.seeking && video.currentTime > minimum;
+      }, { get: movie, minimum: meal ? 2 : 4 });
       await page.clock.fastForward(70);
-      if (key === 'pleureuse-transcandee') await verifyCard(page, id);
+      if (meal || key === 'pleureuse-transcandee') await verifyCard(page, id);
       else assert.equal(await page.locator('video.codex-portrait-animation').count(), 1);
+      if (meal) {
+        await checkPelvis(canvas);
+        assert.deepEqual(await movie.evaluate(get => {
+          const video = get();
+          return [video.videoWidth, video.videoHeight, video.duration, video.isConnected];
+        }), [240, 220, 6, false]);
+      }
     }
     await page.locator(card).screenshot({ path: resolve(output, key + '-gesture.png') });
     if (film) {
@@ -522,6 +564,19 @@ async function checkRecovery() {
   const pose = await snapshot(mystic);
   await page.clock.fastForward(300);
   assert.notEqual(await snapshot(mystic), pose, 'The mystic keeps moving without the clip');
+
+  await page.route('**/goinfre-vase/repas.webm', route => route.fulfill({ status: 503, body: 'Unavailable' }));
+  const noMeal = page.waitForEvent('console', message => message.text().includes('Geste de portrait indisponible'));
+  await open(page, 525);
+  const glutton = await verifyCard(page, 525);
+  await page.clock.fastForward(5500);
+  await noMeal;
+  await page.clock.fastForward(12000);
+  assert.equal(await glutton.getAttribute('data-motion'), 'idle');
+  const scratch = await snapshot(glutton);
+  await page.clock.fastForward(300);
+  assert.notEqual(await snapshot(glutton), scratch, 'The glutton keeps scratching without the meal');
+  await checkPelvis(glutton);
   await page.close();
 }
 
