@@ -103,7 +103,9 @@ export const portraits = new Map([
     left: 640, right: 640, above: 920, below: 160, center: 0,
   }],
   ['vers-basique', {
-    renderer: () => import('./verCyclope.js'), idle: 100, special: 125,
+    renderer: () => import('./verCyclope.js'), idle: 100, special: 125, pages: 2,
+    // La seconde planche ne sert que pendant le plongeon et la remontée.
+    variantPages: [2], viewBitmap: true,
     left: 116, right: 116, above: 152, below: 16, center: -4,
   }],
   ['versa-soufle', {

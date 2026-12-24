@@ -462,6 +462,44 @@ async function checkFireling(page, id) {
   }
 }
 
+async function checkWormDive(page, canvas) {
+  const sheets = await page.evaluateHandle(async () => {
+    const { cachedResourceImage } = await import('/js/data/loaderList.js');
+    return ['', '-2'].map(suffix => cachedResourceImage('./media/entites/vers-basique/animation' + suffix + '.webp'));
+  });
+  try {
+    assert.deepEqual(await sheets.evaluate(images => images.map(image => image.width)), [1872, 1840]);
+    // Sample exact poses independently of the random start time of the real dive.
+    const shadow = await sheets.evaluate(async images => {
+      const { createRenderer } = await import('/js/rendering/portraits/verCyclope.js');
+      const draw = createRenderer(images);
+      const surface = document.createElement('canvas');
+      surface.width = 232;
+      surface.height = 168;
+      const ctx = surface.getContext('2d', { willReadFrequently: true });
+      ctx.translate(116, 152);
+      const contacts = frame => {
+        draw(ctx, frame, true);
+        return [58, 188].map(x => ctx.getImageData(x, 158, 1, 1).data[3] > 64);
+      };
+      const entry = contacts(27), tail = contacts(41);
+      const underground = [67, 68, 69].map(frame => {
+        draw(ctx, frame, true);
+        return !ctx.getImageData(0, 0, 232, 168).data.some(Boolean);
+      });
+      return { entry, tail, underground, exit: contacts(84) };
+    });
+    assert.deepEqual(shadow, { entry: [true, true], tail: [false, true],
+      underground: [true, true, true], exit: [true, false] });
+    await page.clock.fastForward(6000);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    assert.deepEqual(await sheets.evaluate(images => images.map(image => image.width)), [1872, 0],
+      'Returning to idle closes only the dive bitmap');
+  } finally {
+    await sheets.dispose();
+  }
+}
+
 async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
@@ -500,6 +538,13 @@ async function checkCollection() {
     if (key === 'jeune-salamandron') {
       assert.deepEqual(await salamandronSheets(page), [1296, 0, 0], 'Only the resting sheet is decoded at first');
       assert.ok(await canvas.evaluate(node => node.getContext('2d').getContextAttributes().willReadFrequently));
+    }
+    if (key === 'vers-basique') {
+      assert.deepEqual(await canvas.evaluate(async node => {
+        const { cachedResourceImage } = await import('/js/data/loaderList.js');
+        return [node.width, node.height, node.getContext('2d').getImageData(128, 158, 1, 1).data[3] > 100,
+          !!cachedResourceImage('./media/entites/vers-basique/animation-2.webp')];
+      }), [232, 168, true, false], 'Ground shadow at rest before loading the dive sheet');
     }
     await page.locator(card).screenshot({ path: resolve(output, key + '-idle.png') });
     if (key === 'mouche-asticoteuse') {
@@ -593,6 +638,10 @@ async function checkCollection() {
       await page.locator(camera).click();
       await canvas.waitFor();
       assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+      continue;
+    }
+    if (key === 'vers-basique') {
+      await checkWormDive(page, canvas);
       continue;
     }
     if (key === 'jeune-salamandron') {

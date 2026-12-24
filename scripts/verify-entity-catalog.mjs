@@ -35,6 +35,11 @@ assert.deepEqual([salamandron.idle, salamandron.special, salamandron.fps ?? 25],
 assert.deepEqual([salamandron.idlePages ?? 1, salamandron.pages, salamandron.variantPages], [1, 3, [3]]);
 assert.deepEqual([salamandron.left, salamandron.above, salamandron.right, salamandron.below], [484, 592, 680, 192]);
 assert.equal(salamandron.viewBitmap, true);
+const worm = portraits.get('vers-basique');
+assert.deepEqual([worm.idle, worm.special, worm.fps ?? 25], [100, 125, 25]);
+assert.deepEqual([worm.idlePages ?? 1, worm.pages, worm.variantPages], [1, 2, [2]]);
+assert.deepEqual([worm.left, worm.above, worm.right, worm.below, worm.center], [116, 152, 116, 16, -4]);
+assert.equal(worm.viewBitmap, true);
 const mystic = portraits.get('precheur-eteint');
 assert.deepEqual(mystic.sources, ['./media/entites/precheur-eteint/veille.webp']);
 assert.equal(mystic.clip, './media/entites/precheur-eteint/ascension.webm');
