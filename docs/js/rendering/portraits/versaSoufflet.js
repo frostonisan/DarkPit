@@ -1,4 +1,4 @@
-import { atlasRenderer } from './atlas.js';
+import { nativeAtlasRenderer } from './atlas.js';
 
 const frames = [
   [1632,771,202,95,-88,-90], [1838,771,202,95,-88,-90], [2044,771,202,95,-88,-90], [2250,771,202,95,-88,-90],
@@ -71,5 +71,59 @@ const frames = [
   [1425,771,203,95,-89,-90], [208,871,202,95,-88,-90],
 ];
 
-export const createRenderer = atlasRenderer(frames, (frame, special) =>
-  special ? frame + 72 : frame);
+// Les lignes filent vers la gauche, en faisceaux décalés au-dessus et sous la foulée.
+// Les coordonnées sont relatives à l'appui, comme celles de la planche.
+const sprintBounds = { x: -184, y: -112, width: 316, height: 120 };
+const strokes = [
+  // pointe, hauteur, longueur, épaisseur, décalage sur 7 images
+  [ 62, -99, 121, 1.3, 0],
+  [ 17, -88, 123, 1.9, 4],
+  [ 82, -79, 107, 1.2, 2],
+  [-28, -69,  98, 1.2, 6],
+  [  6, -49, 118, 1.6, 1],
+  [-25, -33, 109, 1.2, 3],
+  [ 49, -19, 138, 1.8, 5],
+  [ 99,  -7,  94, 1.0, 2],
+];
+
+function dash(path, x, y, length, weight) {
+  const rise = (y + 54) * length / 560;
+  path.moveTo(x, y);
+  path.lineTo(x - length * .35, y + rise * .35 - weight * .5);
+  path.lineTo(x - length, y + rise);
+  path.lineTo(x - length * .35, y + rise * .35 + weight * .5);
+  path.closePath();
+}
+
+// Sept motifs fixes partagés entre les fiches, construits au premier passage.
+const sprintPatterns = [];
+function makePattern(step) {
+  const ink = new Path2D(), fine = new Path2D();
+  for (const [tip, y, length, weight, delay] of strokes) {
+    const age = (step + delay) % 7;
+    const pressure = 1 - Math.abs(age - 3) * .28;
+    const x = tip - age * 17;
+    const size = length * (.5 + pressure * .5);
+    dash(ink, x, y, size, weight * pressure);
+    dash(fine, x + 23, y - 3, size * .72, pressure * 1.05);
+    dash(fine, x - 31, y + 3, size * .45, pressure * .85);
+  }
+  return { ink, fine };
+}
+
+function drawSprint(ctx, frame, special) {
+  if (!special || frame < 60 || frame >= 150) return;
+  const step = frame % 7;
+  const { ink, fine } = sprintPatterns[step] ??= makePattern(step);
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, (frame - 59) / 7, (150 - frame) / 8);
+  ctx.fillStyle = '#f5efdded';
+  ctx.fill(ink);
+  ctx.fillStyle = '#a2cde8b0';
+  ctx.fill(fine);
+  ctx.restore();
+  return sprintBounds;
+}
+
+export const createRenderer = nativeAtlasRenderer(frames, (frame, special) =>
+  special ? frame + 72 : frame, drawSprint);

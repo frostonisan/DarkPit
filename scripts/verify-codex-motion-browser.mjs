@@ -62,6 +62,10 @@ async function setup(page, all = false) {
       ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('goinfre-vase'),
       name: 'Goinfre-Vase', id: 525, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
     }));
+    if (!all) army.push(enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('versa-soufle'),
+      name: 'Versa-Soufflé', id: 526, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
+    }));
     if (all) {
       const { portraits } = await import('/js/rendering/portraits/catalog.js');
       for (const key of portraits.keys()) {
@@ -358,6 +362,33 @@ async function check(mobile) {
   await page.clock.fastForward(4000);
   assert.equal(await glutton.getAttribute('data-motion'), 'idle');
   await checkPelvis(glutton);
+
+  await open(page, 526);
+  const runner = await verifyCard(page, 526);
+  assert.deepEqual(await runner.evaluate(node => [node.width, node.height]), [316, 140]);
+  // Sur les poses contrôlées, seuls les traits traversent les 30 premières lignes.
+  const hasStreaks = () => runner.evaluate(node => {
+    const pixels = node.getContext('2d').getImageData(0, 0, node.width, 30).data;
+    return pixels.some((value, i) => i % 4 === 3 && value > 8);
+  });
+  for (let step = 0; step < 18 && await runner.getAttribute('data-motion') === 'idle'; step++) {
+    await page.clock.fastForward(500);
+  }
+  assert.equal(await runner.getAttribute('data-motion'), 'special');
+  assert.equal(await hasStreaks(), false);
+  await page.clock.fastForward(2500);
+  assert.equal(await hasStreaks(), true, 'Speed lines appear during the sprint');
+  await page.locator(card).screenshot({ path: resolve(output, 'versa-soufle-sprint-' + (mobile ? 'mobile' : 'desktop') + '.png') });
+  await page.clock.fastForward(2800);
+  assert.equal(await hasStreaks(), false, 'Skipping to braking clears the previous streaks');
+  await page.clock.fastForward(1800);
+  assert.equal(await runner.getAttribute('data-motion'), 'idle');
+  assert.deepEqual(requests.filter(path => path.includes('/versa-soufle/')),
+    ['/media/entites/versa-soufle/animation.webp']);
+  await page.locator(camera).click();
+  await runner.waitFor({ state: 'detached' });
+  assert.equal(await page.locator('img.codex-scan-image.versa-soufle').evaluate(node =>
+    getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'), true);
   await page.close();
 }
 
