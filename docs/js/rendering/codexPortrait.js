@@ -67,8 +67,11 @@ function paint(view, index) {
     view.index = index;
     return;
   }
-  // La vidéo plein cadre prend le relais sur un canevas déjà effacé.
-  if (!draw.overlay) ctx.clearRect(-spec.left, -spec.above, spec.left + spec.right, spec.above + spec.below);
+  // La vidéo prend le relais sur un canevas vide. Une planche native
+  // efface elle-même le rectangle exact de la pose précédente.
+  if (!draw.overlay && !draw.nativeAtlas) {
+    ctx.clearRect(-spec.left, -spec.above, spec.left + spec.right, spec.above + spec.below);
+  }
   const phase = draw(ctx, frame, special, view.variant);
   view.frame = frame;
   if (spec.continuous) {
@@ -117,19 +120,24 @@ function fit(view) {
   }
   // Supersample the thin moving edges on low-density screens. Keep the
   // actual pixel count on high-DPI screens, including the rotated shell.
-  const density = Math.max(1.5, effectViewport().scale * devicePixelRatio);
-  const width = Math.ceil(w * scale * density), pixels = Math.ceil(h * scale * density);
+  // Une planche native garde ses pixels source. Seul le cadre CSS suit l'écran.
+  const native = view.draw.nativeAtlas;
+  const density = native ? 1 : Math.max(1.5, effectViewport().scale * devicePixelRatio);
+  const width = native ? w : Math.ceil(w * scale * density);
+  const pixels = native ? h : Math.ceil(h * scale * density);
   if (view.scale === scale && width === canvas.width && pixels === canvas.height && view.pivot === pivot) return;
+  const keepPixels = native && view.scale != null;
   view.scale = scale;
   view.pivot = pivot;
-  canvas.width = width;
-  canvas.height = pixels;
   if (spec !== merchantPortrait) {
     canvas.style.width = w * scale + 'px';
     canvas.style.height = h * scale + 'px';
     canvas.style.left = `calc(50% + ${pivot - spec.left * scale}px)`;
     canvas.style.bottom = `calc(${100 * (1 - view.footY)}% - ${spec.below * scale}px)`;
   }
+  if (keepPixels) return;
+  canvas.width = width;
+  canvas.height = pixels;
   canvas.style.transformOrigin = `${100 * spec.left / w}% ${100 * spec.above / h}%`;
   view.ctx.setTransform(width / w, 0, 0, pixels / h, width * spec.left / w, pixels * spec.above / h);
   if (view.draw.overlay) view.draw.overlay.style.cssText = canvas.style.cssText;
@@ -216,7 +224,7 @@ async function start(view) {
     const canvas = view.canvas = document.createElement('canvas');
     canvas.className = view.button ? 'codex-portrait-animation' : 'seller-animation';
     canvas.setAttribute('aria-hidden', 'true');
-    view.ctx = canvas.getContext('2d');
+    view.ctx = canvas.getContext('2d', draw.nativeAtlas ? { willReadFrequently: true } : undefined);
     if (!view.ctx) throw Error('Canvas 2D indisponible');
     view.images = images;
     view.idleOnly = false;

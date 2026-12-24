@@ -54,6 +54,10 @@ async function setup(page, all = false) {
       ...structuredClone(entitesNest.find(unit => unit.class === 'precheur-eteint')),
       id: 510, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
     }));
+    if (!all) army.push(enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('foudre-fange'),
+      name: 'Foudre-fange', id: 511, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
+    }));
     if (all) {
       const { portraits } = await import('/js/rendering/portraits/catalog.js');
       for (const key of portraits.keys()) {
@@ -294,6 +298,32 @@ async function check(mobile) {
   assert.ok(await handle.evaluate(node => node.paused && !node.hasAttribute('src')));
   assert.equal(await page.locator(motion).count(), 0);
   assert.equal(await page.locator('img.codex-scan-image').evaluate(node => getComputedStyle(node).opacity), '1');
+
+  await open(page, 511);
+  await page.locator(camera).click();
+  const archer = await verifyCard(page, 511);
+  assert.deepEqual(await archer.evaluate(node => [node.width, node.height]), [336, 240]);
+  // The idle loop can pass through the same pose on the way back.
+  const poses = new Set([await snapshot(archer)]);
+  for (let i = 0; i < 2; i++) {
+    await page.clock.fastForward(240);
+    poses.add(await snapshot(archer));
+  }
+  assert.ok(poses.size > 1, 'Foudre-fange breathes on its native canvas');
+  await page.clock.fastForward(8500);
+  assert.equal(await archer.getAttribute('data-motion'), 'special');
+  await page.clock.fastForward(15000);
+  assert.equal(await archer.getAttribute('data-motion'), 'idle');
+  assert.deepEqual(requests.filter(path => path.includes('/foudre-fange/')),
+    ['/media/entites/foudre-fange/animation.webp']);
+  await page.locator(camera).click();
+  await archer.waitFor({ state: 'detached' });
+  assert.ok(await page.locator('img.codex-scan-image.foudre-fange').evaluate(node =>
+    getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'));
+  assert.equal(await page.evaluate(async () => {
+    const { cachedResourceImage } = await import('/js/data/loaderList.js');
+    return cachedResourceImage('./media/entites/foudre-fange/animation.webp');
+  }), null, 'Stopping the portrait releases the large sheet');
   await page.close();
 }
 
