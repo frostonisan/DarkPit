@@ -163,17 +163,30 @@ try {
   await setValue(duration.getByRole('combobox',{name:'Durée — mode',exact:true}),'ratios');
   await duration.getByRole('button',{name:'Ajouter un ratio',exact:true}).evaluate(node=>node.click());
   await setValue(duration.getByRole('spinbutton',{name:'Durée — coefficient 1',exact:true}),.2);
+  // Both displays start from the unrounded duration. Only the editor shows a third decimal.
+  const silenceDuration = () => page.evaluate(() => {
+    const entity = window.__adminActiveLiveEntityDraft;
+    const attack = window.__R.readAttackDefinitionsForEntity(entity)[0];
+    const view = window.__D.createAttackStatView(entity, attack);
+    return window.__P.previewAttackEffects(attack, view).find(effect => effect.effectName === 'silence').effectDuration;
+  });
+  const playerSeconds = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+  const adminSeconds = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
   const checkFormula = async () => {
-    const expected=await page.evaluate(()=>{const e=window.__adminActiveLiveEntityDraft,a=window.__R.readAttackDefinitionsForEntity(e)[0];return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:3}).format(window.__P.previewAttackEffects(a,window.__D.createAttackStatView(e,a)).find(f=>f.effectName==='silence').effectDuration);});
-    await verify('silence',new RegExp(`${expected} secondes`));
-    assert.ok((await duration.locator('output').textContent()).includes(`${expected} s`),'Admin preview matches card and helper');checks++;
+    const seconds = await silenceDuration();
+    await verify('silence', new RegExp(`pendant ${playerSeconds.format(seconds)} secondes`));
+    assert.ok((await duration.locator('output').textContent()).includes(` ${adminSeconds.format(seconds)} s`),
+      'Admin preview retains up to three decimals for the same duration');
+    checks++;
+    return playerSeconds.format(seconds);
   };
   await checkFormula();
   await setValue(duration.getByRole('combobox',{name:'Durée — courbe 1',exact:true}),'progressive');
-  await checkFormula();
+  const progressive = await checkFormula();
   // Changing the ratio's source stat also refreshes the open helper.
   await page.evaluate(()=>{const e=window.__adminActiveLiveEntityDraft;e.baseStats.intelligence=80;window.__E.recomputeEntityStats(e);window.dispatchEvent(new CustomEvent('selectedArmyAUpdated',{detail:{entite:e}}));});
-  const changedSource=await page.evaluate(()=>{const e=window.__adminActiveLiveEntityDraft,a=window.__R.readAttackDefinitionsForEntity(e)[0];return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:3}).format(window.__P.previewAttackEffects(a,window.__D.createAttackStatView(e,a)).find(f=>f.effectName==='silence').effectDuration);});
+  const changedSource = playerSeconds.format(await silenceDuration());
+  assert.notEqual(changedSource, progressive, 'Changing Intelligence must change the displayed Silence duration');
   await verify('silence',new RegExp(`${changedSource} secondes`));
   await page.getByRole('button',{name:/^< Retour effets/}).evaluate(node=>node.click());
   await checkbox('silence',false);await verify('silence',/^$/);

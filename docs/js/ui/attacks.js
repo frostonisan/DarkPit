@@ -640,11 +640,13 @@ let multiAttackViewTimer = null;
 function refreshMultiAttackViews() {
     multiAttackViewTimer = null;
     for (const [root, view] of multiAttackViews) {
-        if (root.isConnected) view.connected = true;
-        else if (view.connected || clockNow() - view.createdAt > 1000) {
-            multiAttackViews.delete(root);
+        if (!root.isConnected) {
+            // A card can be replaced before its first poll. Never let a detached
+            // picker reselect an attack and take the live effects panel with it.
+            if (view.connected || performance.now() - view.createdAt > 1000) multiAttackViews.delete(root);
             continue;
         }
+        view.connected = true;
         view.update();
     }
     if (multiAttackViews.size) multiAttackViewTimer = setTimeout(refreshMultiAttackViews, 100);
@@ -707,7 +709,10 @@ function MultiAttackDisplay(entite, { selectedAttackKey = null, onSelect = null,
         if (index < 0) return;
         focusedKey = key;
         const attack = attacks[index];
-        const detail = AttackDetailInfos(attack, entity(), true, index, { showUmbraPanel, codexLayout });
+        // An essence update can supply the current army member while the board
+        // still holds a copy with the previous stats.
+        const detailOwner = codexLayout && window.selectedArmyA?.includes(entite) ? entite : entity();
+        const detail = AttackDetailInfos(attack, detailOwner, true, index, { showUmbraPanel, codexLayout });
         detail.classList.add('focus');
         detail.dataset.attackKey = key;
         prioritySelect = null;
@@ -854,7 +859,7 @@ function MultiAttackDisplay(entite, { selectedAttackKey = null, onSelect = null,
     }
 
     update();
-    multiAttackViews.set(wrapper, { update, connected: false, createdAt: clockNow(), masteryChanged(owner) {
+    multiAttackViews.set(wrapper, { update, connected: false, createdAt: performance.now(), masteryChanged(owner) {
         if (String(owner.id) !== String(entity().id)) return;
         signature = JSON.stringify(definitions().map(({ mastery, ...definition }) => definition));
     } });
@@ -1180,13 +1185,15 @@ function createAttackSubmenu(entite, attackDetails, { compact = true, contextHos
   };
   window.addEventListener('attackEssenceSocketUpdated', onEssenceUpdate);
   window.addEventListener('selectedArmyAUpdated', onEssenceUpdate);
+  let browser;
   wrapper._dispose = () => {
+    if (browser) multiAttackViews.delete(browser);
     window.removeEventListener('attackEssenceSocketUpdated', onEssenceUpdate);
     window.removeEventListener('selectedArmyAUpdated', onEssenceUpdate);
   };
   if (readAttackDefinitionsForEntity(entite, attackDetails).length > 1) {
     const infosHost = document.createElement('div');
-    const browser = MultiAttackDisplay(entite, {
+    browser = MultiAttackDisplay(entite, {
       selectedAttackKey: attackSelectionKey(attack),
       showUmbraPanel: !contextHost,
       codexLayout: !!contextHost,
@@ -1779,7 +1786,7 @@ function createAttackSubmenuInfos(entite, attackDetails, { compact = true, attac
       root.appendChild(empty);
     }
   };
-  root._refreshStats();
+  root._refreshStats(grouped ? entite : undefined);
 
   return root;
 }

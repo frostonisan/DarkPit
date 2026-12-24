@@ -350,8 +350,20 @@ try {
         'Inline Hyper amount matches the flat engine value and retains its own color regardless of attack nature');
     }
     const light = ui.createAttackLightDescription(auto, owner);
-    check(light.querySelector('.attack-power-calculation .hypercognition') && !light.querySelector('.attack-damage-preview'),
-      'The auto-attack hover keeps its inline power calculation beside the final damage');
+    attackPreview.replaceChildren(light);
+    const amount = String(calc.calculateAttackDamagePreview(owner, auto).totalDamage);
+    const inlineBonus = light.querySelector('.attack-power-calculation .attack-power-bonus.hypercognition');
+    const detail = light.querySelector('.attack-damage-preview');
+    check(inlineBonus?.textContent.trim() === '434' && inlineBonus.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      && light.querySelector('.attack-damage-summary .damage-total')?.textContent.trim() === amount,
+      'The combat hover shows the Hypercognition bonus beside the final engine damage');
+    check(detail?.querySelector('.attack-damage-source-line')?.textContent.includes(amount)
+      && !detail.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
+      'The damage breakdown is available but hidden until the player hovers the total');
+    const compact = ui.createAttackLightDescription(auto, owner, { compact: true });
+    check(compact.querySelector('.attack-damage-summary .damage-total')?.textContent.trim() === amount
+      && !compact.querySelector('.attack-power-calculation, .attack-damage-preview'),
+      'The compact starter card keeps the same total without a formula or breakdown');
     attackPreview.replaceChildren(ui.AttackDetailInfos(auto, owner, false, 0, {
       codexLayout: true, showProgression: false, showUmbraPanel: false, showActivation: false,
     }));
@@ -453,6 +465,7 @@ try {
     const { createCodexEntityScan } = await import("/js/ui/codex/index.js");
     const { entites, enrichEntityStats, recomputeEntityStats } = await import("/js/entities/runtime.js");
     const { getAttackNatureRules, getAttackPowerRatios } = await import("/js/combat/attackResolution.js");
+    const { calculateAttackDamagePreview } = await import("/js/combat/statistics.js");
     const { syncEntityEssenceRewards } = await import("/js/items/essenceInventory.js");
     const reports = [];
     const check = (ok, text) => { if (!ok) throw Error(text); reports.push(text); };
@@ -521,6 +534,20 @@ try {
     syncEntityEssenceRewards(currentOwner());
     await settled(() => getAttackNatureRules(target()).isInert && codex.querySelector('.attack-nature-signature.inerte'));
     check(!currentOwner().attackEssenceInventory.linkedItems.some(item => item.hyperco), 'Losing Hypercognition removes equipped grants and refreshes the open attack');
+    // Older, rapidly replaced pickers used to take the effects panel away on
+    // their next 100 ms refresh, after the correct inert state was already visible.
+    const liveEffects = codex.querySelector('.attack-submenu .codex-attack-context');
+    await new Promise(resolve => setTimeout(resolve, 220));
+    const card = codex.querySelector('.attack-details--codex');
+    check(liveEffects && liveEffects === codex.querySelector('.attack-submenu .codex-attack-context')
+      && liveEffects.querySelectorAll('.attack-property-sheet[data-attack-nature="none"] .attack-nature-signature.inerte').length === 2
+      && card?.dataset.attackKey === targetKey,
+      'Rapid socket changes keep both inert effects attached to the selected attack across refreshes');
+    const preview = calculateAttackDamagePreview(currentOwner(), target());
+    check(preview.details.powerSources.hypercognition === 0
+      && !card.querySelector('.attack-power-bonus.hypercognition')
+      && card.querySelector('.attack-damage-summary .damage-total')?.textContent.trim() === String(preview.totalDamage),
+      'The Codex formula and damage total lose the former Hypercognition bonus with the essence');
     return reports;
   }));
   await page.screenshot({ path: 'outputs/hypercognition-tests/socket-empty-desktop.png' });
