@@ -1,4 +1,4 @@
-import { atlasRenderer } from './atlas.js';
+import { nativeAtlasRenderer } from './atlas.js';
 
 const frames = [
   [1829,434,112,136,-55,-125,0], [620,434,110,137,-53,-126,0], [115,293,109,139,-52,-128,0], [337,293,108,139,-52,-128,0],
@@ -89,5 +89,5 @@ const frames = [
   [219,574,109,132,-52,-121,1], [765,437,112,134,-55,-123,1],
 ];
 
-export const createRenderer = atlasRenderer(frames, (frame, special, variant) =>
+export const createRenderer = nativeAtlasRenderer(frames, (frame, special, variant) =>
   special ? frame + (variant ? 216 : 63) : frame);

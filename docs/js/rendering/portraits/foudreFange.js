@@ -1,3 +1,5 @@
+import { nativeAtlasRenderer } from './atlas.js';
+
 // Un pas vaut 1/30 s. Les poses tenues conservent leur durée sans redessin.
 const order = [
   0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6,
@@ -100,19 +102,4 @@ const frames = [
 // Le repos parcourt les 45 premiers pas en aller-retour, sans doubler les extrémités.
 export const frameAt = (step, special) => order[special ? step : Math.min(step, 88 - step)];
 
-export function createRenderer([sheet]) {
-  let previous;
-  function draw(ctx, frame) {
-    const pose = frames[frame];
-    if (pose === previous) return;
-    if (previous) {
-      const [, , w, h, x, y] = previous;
-      ctx.clearRect(x, y, w, h);
-    }
-    const [u, v, w, h, x, y] = pose;
-    ctx.drawImage(sheet, u, v, w, h, x, y, w, h);
-    previous = pose;
-  }
-  draw.nativeAtlas = true;
-  return draw;
-}
+export const createRenderer = nativeAtlasRenderer(frames);

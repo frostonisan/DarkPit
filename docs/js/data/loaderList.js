@@ -144,8 +144,7 @@ export function evictUnusedResources() {
       entry.lastUsed = now;
       continue;
     }
-    URL.revokeObjectURL(entry.value.url);
-    resources.delete(key);
+    releaseResource(key, entry);
     removed++;
   }
   return removed;
@@ -168,6 +167,12 @@ export function cachedResourceImage(source) {
   return source ? touchResource(source)?.value?.image || null : null;
 }
 
+function releaseResource(key, entry) {
+  entry.value.image?.close?.();
+  URL.revokeObjectURL(entry.value.url);
+  if (resources.get(key) === entry) resources.delete(key);
+}
+
 // A canvas has no src for the DOM sweep to discover. Visible views hold the
 // same decoded image and only the last one may cancel a view-only transfer.
 function retainForView(key, entry, signal) {
@@ -178,11 +183,10 @@ function retainForView(key, entry, signal) {
     if (entry.value) {
       // Large canvas-only sheets can occupy tens of MiB per page. Release
       // those as soon as the last card closes. Small sheets use the usual TTL.
-      const { image, url } = entry.value;
+      const { image } = entry.value;
       // Binary motion data and video URLs are outside the image sweep.
-      if (entry.viewOnly && (!image || image.naturalWidth * image.naturalHeight > 2_000_000)) {
-        URL.revokeObjectURL(url);
-        if (resources.get(key) === entry) resources.delete(key);
+      if (entry.viewOnly && (entry.viewBitmap || !image || image.naturalWidth * image.naturalHeight > 2_000_000)) {
+        releaseResource(key, entry);
       }
       return;
     }
@@ -193,7 +197,7 @@ function retainForView(key, entry, signal) {
   return entry.promise;
 }
 
-export function loadResource(source, { timeout = 20000, makeBlob, viewSignal } = {}) {
+export function loadResource(source, { timeout = 20000, makeBlob, viewSignal, viewBitmap = false } = {}) {
   const key = resourceKey(source);
   if (viewSignal?.aborted) return Promise.reject(viewSignal.reason);
   if (resources.has(key)) {
@@ -203,12 +207,12 @@ export function loadResource(source, { timeout = 20000, makeBlob, viewSignal } =
     if (shared.viewRequest) shared.viewRequest = null;
     return shared.promise;
   }
-  const entry = { lastUsed: Date.now(), viewOnly: !!viewSignal };
+  const entry = { lastUsed: Date.now(), viewOnly: !!viewSignal, viewBitmap: !!viewSignal && viewBitmap };
   const controller = new AbortController();
   if (viewSignal) entry.viewRequest = controller;
   const timer = setTimeout(() => controller.abort(), timeout);
   entry.promise = (async () => {
-    let url;
+    let url, bitmap;
     try {
       // Preserve native frame delays and loop counts: one-shot VFX must finish,
       // while persistent effects keep the loop encoded in their source file.
@@ -222,10 +226,19 @@ export function loadResource(source, { timeout = 20000, makeBlob, viewSignal } =
       url = URL.createObjectURL(blob);
       const value = { key, blob, url, image: null };
       if (IMAGE_RESOURCE.test(key)) {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        value.image = image;
+        // Les planches réservées au canevas partagent un seul décodage par URL.
+        // Garder le décodeur HTML si le navigateur ne gère pas ce format de bitmap.
+        if (entry.viewBitmap && typeof createImageBitmap === 'function') {
+          bitmap = await createImageBitmap(blob).catch(() => null);
+          controller.signal.throwIfAborted();
+        }
+        if (bitmap) value.image = bitmap;
+        else {
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+          value.image = image;
+        }
       }
       if (viewSignal) {
         controller.signal.throwIfAborted();
@@ -236,6 +249,7 @@ export function loadResource(source, { timeout = 20000, makeBlob, viewSignal } =
       scheduleCacheSweep();
       return value;
     } catch (error) {
+      bitmap?.close();
       if (url) URL.revokeObjectURL(url);
       if (resources.get(key) === entry) resources.delete(key);
       throw Object.assign(new Error(`${key}: ${error.message}`, { cause: error }), { resourceKey: key });

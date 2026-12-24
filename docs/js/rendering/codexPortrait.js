@@ -17,6 +17,16 @@ function schedule() {
   if (frameId === null && !document.hidden) frameId = requestAnimationFrame(tick);
 }
 
+// Une page propre à un geste ne reste pas décodée pendant le repos suivant.
+// Les pages du repos restent attachées à la requête principale de la fiche.
+function releaseGesture(view) {
+  if (!view.gestureRequest) return;
+  view.gestureRequest.abort();
+  view.gestureRequest = null;
+  view.images.length = view.spec.idlePages ?? 1;
+  view.loading = false;
+}
+
 function rest(view, first = false) {
   const { idle, special } = view.spec;
   if (view.spec.purchase) view.frameMs = 1000 / view.spec.fps;
@@ -27,6 +37,10 @@ function rest(view, first = false) {
   view.elapsed = -cycles * cycleMs;
   view.variant = Array.isArray(special) ? randomInt(0, special.length - 1) : 0;
   view.duration = (Array.isArray(special) ? special[view.variant] : special) * view.frameMs;
+  if (view.spec.variantPages) {
+    releaseGesture(view);
+    view.ready = view.images.length >= view.spec.variantPages[view.variant];
+  }
 }
 
 function tick(now) {
@@ -149,6 +163,7 @@ function fit(view) {
 function stop(view) {
   view.playing = false;
   view.lastTime = null;
+  releaseGesture(view);
   view.request?.abort();
   view.request = null;
   if (view.canvas) view.sprite.classList.remove('codex-portrait-playing');
@@ -165,24 +180,25 @@ function fail(view, error) {
   console.warn('Animation de portrait indisponible', view.key, error);
 }
 
-async function loadPage(source, viewSignal) {
-  const { image, blob } = await loadResource(source, { viewSignal });
+async function loadPage(source, viewSignal, viewBitmap) {
+  const { image, blob } = await loadResource(source, { viewSignal, viewBitmap });
   return image ?? blob.arrayBuffer();
 }
 
 // Drawn portraits can reuse existing game textures. For numbered sheets,
 // load only the idle pages until the first gesture approaches.
-function loadPages({ key, spec, request }, offset = 0, count = spec.idlePages ?? 1) {
+function loadPages({ key, spec, request }, offset = 0, count = spec.idlePages ?? 1, signal = request.signal) {
   const sources = spec.sources ?? Array.from({ length: count }, (_, i) => {
     const number = offset + i + 1;
     const suffix = number === 1 ? '' : '-' + number;
     return `./media/entites/${key}/animation${suffix}.webp`;
   });
-  return Promise.all(sources.map(source => loadPage(source, request.signal)));
+  return Promise.all(sources.map(source => loadPage(source, signal, spec.viewBitmap)));
 }
 
 async function prepareGesture(view) {
-  const { request, spec, images } = view;
+  const { spec, images } = view;
+  const request = spec.variantPages ? (view.gestureRequest = new AbortController()) : view.request;
   view.loading = true;
   try {
     if (spec.clip) {
@@ -198,13 +214,19 @@ async function prepareGesture(view) {
         console.warn('Geste de portrait indisponible', view.key, error);
       }
     } else {
-      const pages = await loadPages(view, images.length, spec.pages - images.length);
+      const count = spec.variantPages?.[view.variant] ?? spec.pages;
+      const pages = await loadPages(view, images.length, count - images.length, request.signal);
       if (request.signal.aborted) return;
       images.push(...pages);
     }
     view.ready = true;
   } catch (error) {
-    if (!request.signal.aborted) fail(view, error);
+    if (request.signal.aborted) return;
+    if (spec.variantPages) {
+      // Une page manquante ne doit pas bloquer les autres gestes de la fiche.
+      console.warn('Geste de portrait indisponible', view.key, error);
+      rest(view);
+    } else fail(view, error);
   }
 }
 

@@ -31,6 +31,8 @@ export const portraits = new Map([
   }],
   ['fireling', {
     renderer: () => import('./fireling.js'), idle: 63, special: [153, 126], pages: 2, fps: 30,
+    // La rotation partage la planche du repos. Seul le salut requiert la seconde.
+    variantPages: [1, 2], viewBitmap: true,
     left: 116, right: 136, above: 148, below: 20, center: -2,
   }],
   ['foudre-fange', {

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.23-dev — 24 décembre 2026
+## Version actuelle : 0.105.24-dev — 24 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Fireling dans le Codex — 0.105.24-dev — 24 décembre 2026
+
+Le portrait de Fireling conserve ses 342 poses à 30 images par seconde sur
+un canevas de 252 × 168 pixels. Le repos et la rotation partagent la première
+planche. Le Codex prépare la seconde à l’approche du salut et la libère à la
+fin du geste. Si son chargement échoue, Fireling reprend son animation de repos.
 
 ### Goinfre-Vase dans le Codex — 0.105.23-dev — 24 décembre 2026
 

@@ -361,6 +361,75 @@ async function check(mobile) {
   await page.close();
 }
 
+// Le premier tirage choisit la rotation. Le suivant impose le salut, puis
+// l'aléatoire normal reprend pour les autres portraits de la collection.
+async function checkFireling(page, id) {
+  const select = await page.evaluateHandle(() => {
+    const original = crypto.getRandomValues;
+    let value = 0;
+    crypto.getRandomValues = function (array) {
+      if (array instanceof Uint32Array && array.length === 1) return array.fill(value);
+      return original.call(this, array);
+    };
+    return next => {
+      if (next === null) delete crypto.getRandomValues;
+      else value = next;
+    };
+  });
+  const requests = [];
+  const listener = request => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes('/fireling/animation')) requests.push(path.split('/').pop());
+  };
+  page.on('request', listener);
+  try {
+    await open(page, id);
+    const canvas = await verifyCard(page, id);
+    assert.ok(await page.locator('img.codex-scan-image').evaluate(node => node.classList.contains('fireling')));
+    assert.deepEqual(await canvas.evaluate(node => [node.width, node.height]), [252, 168]);
+    const sheet = await page.evaluateHandle(async () => {
+      const { cachedResourceImage } = await import('/js/data/loaderList.js');
+      return page => cachedResourceImage('./media/entites/fireling/animation' + (page === 2 ? '-2' : '') + '.webp');
+    });
+    const main = await sheet.evaluateHandle(get => get(1));
+    assert.ok(await main.evaluate(image => image instanceof ImageBitmap && image.width === 2048));
+    await page.locator(card).screenshot({ path: resolve(output, 'fireling-idle.png') });
+    await select.evaluate(set => set(0x80000000));
+    await page.clock.fastForward(5000);
+    assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    await page.locator(card).screenshot({ path: resolve(output, 'fireling-gesture.png') });
+    assert.deepEqual(requests, ['animation.webp'], 'Rotation uses the idle sheet');
+    await page.clock.fastForward(5500);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    // Avec le tirage médian, le repos dure huit cycles de 2,1 s.
+    await page.clock.fastForward(14600);
+    await page.waitForFunction(get => !!get(2), sheet);
+    const extra = await sheet.evaluateHandle(get => get(2));
+    assert.ok(await extra.evaluate(image => image instanceof ImageBitmap && image.height === 948));
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    for (let n = 0; n < 12 && await canvas.getAttribute('data-motion') === 'idle'; n++) {
+      await page.clock.fastForward(400);
+    }
+    assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    await page.locator(card).screenshot({ path: resolve(output, 'fireling-salut.png') });
+    await page.clock.fastForward(4500);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    assert.deepEqual(requests, ['animation.webp', 'animation-2.webp']);
+    assert.equal(await extra.evaluate(image => image.width), 0, 'The greeting bitmap was closed');
+    assert.ok(await sheet.evaluate(get => !get(2) && !!get(1)));
+    await page.locator(camera).click();
+    await canvas.waitFor({ state: 'detached' });
+    assert.equal(await main.evaluate(image => image.width), 0, 'The last card released the idle sheet');
+    await page.locator(camera).click();
+    await canvas.waitFor();
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+  } finally {
+    page.off('request', listener);
+    await select.evaluate(set => set(null));
+    await select.dispose();
+  }
+}
+
 async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
@@ -388,6 +457,10 @@ async function checkCollection() {
   });
   for (const [i, key] of keys.entries()) {
     const id = 601 + i;
+    if (key === 'fireling') {
+      await checkFireling(page, id);
+      continue;
+    }
     await open(page, id);
     const canvas = await verifyCard(page, id);
     assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
