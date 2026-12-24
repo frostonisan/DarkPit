@@ -50,7 +50,9 @@ export const portraits = new Map([
     left: 148, right: 148, above: 200, below: 20, center: -4,
   }],
   ['jeune-salamandron', {
-    renderer: () => import('./salamandron.js'), idle: 50, special: 100, pages: 2,
+    renderer: () => import('./salamandron.js'), idle: 50, special: 100, pages: 3,
+    // Le jet et les poses du geste sont libérés ensemble au retour au repos.
+    variantPages: [3], viewBitmap: true, cpuCanvas: true,
     left: 484, right: 680, above: 592, below: 192, center: -5,
   }],
   ['lance-jarret', {

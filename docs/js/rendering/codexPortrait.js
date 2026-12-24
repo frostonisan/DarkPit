@@ -246,7 +246,9 @@ async function start(view) {
     const canvas = view.canvas = document.createElement('canvas');
     canvas.className = view.button ? 'codex-portrait-animation' : 'seller-animation';
     canvas.setAttribute('aria-hidden', 'true');
-    view.ctx = canvas.getContext('2d', draw.nativeAtlas ? { willReadFrequently: true } : undefined);
+    // Le Salamandron privilégie aussi le rendu logiciel, à la densité de l'écran.
+    const cpuCanvas = draw.nativeAtlas || spec.cpuCanvas;
+    view.ctx = canvas.getContext('2d', cpuCanvas ? { willReadFrequently: true } : undefined);
     if (!view.ctx) throw Error('Canvas 2D indisponible');
     view.images = images;
     view.idleOnly = false;

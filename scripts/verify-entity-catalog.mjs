@@ -30,6 +30,11 @@ assert.deepEqual(glutton.sources, ['./media/entites/goinfre-vase/grattage.webp']
 assert.equal(glutton.clip, './media/entites/goinfre-vase/repas.webm');
 assert.deepEqual([glutton.idle, glutton.special, glutton.fps], [75, 150, 25]);
 assert.deepEqual([glutton.left, glutton.above, glutton.right, glutton.below], [116, 204, 124, 16]);
+const salamandron = portraits.get('jeune-salamandron');
+assert.deepEqual([salamandron.idle, salamandron.special, salamandron.fps ?? 25], [50, 100, 25]);
+assert.deepEqual([salamandron.idlePages ?? 1, salamandron.pages, salamandron.variantPages], [1, 3, [3]]);
+assert.deepEqual([salamandron.left, salamandron.above, salamandron.right, salamandron.below], [484, 592, 680, 192]);
+assert.equal(salamandron.viewBitmap, true);
 const mystic = portraits.get('precheur-eteint');
 assert.deepEqual(mystic.sources, ['./media/entites/precheur-eteint/veille.webp']);
 assert.equal(mystic.clip, './media/entites/precheur-eteint/ascension.webm');

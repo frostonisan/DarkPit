@@ -496,6 +496,10 @@ async function checkCollection() {
     const canvas = await verifyCard(page, id);
     assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
       node.classList.contains(key), key), key);
+    if (key === 'jeune-salamandron') {
+      assert.deepEqual(await salamandronSheets(page), [1296, 0, 0], 'Only the resting sheet is decoded at first');
+      assert.ok(await canvas.evaluate(node => node.getContext('2d').getContextAttributes().willReadFrequently));
+    }
     await page.locator(card).screenshot({ path: resolve(output, key + '-idle.png') });
     if (key === 'mouche-asticoteuse') {
       const atlas = await page.evaluate(async () => {
@@ -591,20 +595,29 @@ async function checkCollection() {
       continue;
     }
     if (key === 'jeune-salamandron') {
+      const allSheets = [1296, 3072, 1952];
+      assert.deepEqual(await salamandronSheets(page), allSheets);
+      // Selon le début aléatoire du geste, attendre que le jet traverse le bord droit.
+      await page.waitForFunction(node => {
+        const x = Math.floor(node.width * .83);
+        const data = node.getContext('2d').getImageData(x, 0, node.width - x, node.height).data;
+        let visible = 0;
+        for (let i = 3; i < data.length; i += 4) visible += data[i] > 48;
+        return visible > data.length / 4 * .1;
+      }, await canvas.elementHandle(), { timeout: 3000 });
+      await page.locator(card).screenshot({ path: resolve(output, key + '-jet.png') });
       await page.clock.fastForward(15000);
       assert.equal(await canvas.getAttribute('data-motion'), 'idle', key);
-      for (let i = 0; i < 28 && await canvas.getAttribute('data-motion') === 'idle'; i++) {
+      assert.deepEqual(await salamandronSheets(page), [1296, 0, 0], 'Release both gesture sheets between jets');
+      for (let i = 0; i < 30 && await canvas.getAttribute('data-motion') === 'idle'; i++) {
         await page.clock.fastForward(800);
+        // Even a 22 s rest starts prefetching by 19 s. Decoding takes real time.
+        if (i === 23) await page.waitForFunction(({ ready, key }) => ready(key), { ready: sheetsReady, key });
       }
       assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
-      const loaded = () => page.evaluate(async () => {
-        const { cachedResourceImage } = await import('/js/data/loaderList.js');
-        return [1, 2].filter(number =>
-          cachedResourceImage('./media/entites/jeune-salamandron/animation' + (number > 1 ? '-' + number : '') + '.webp')).length;
-      });
-      assert.equal(await loaded(), 2);
+      assert.deepEqual(await salamandronSheets(page), allSheets, 'Reload the two sheets for the next jet');
       await page.locator(camera).click();
-      assert.equal(await loaded(), 0, 'Stopping a gesture releases the large sheets');
+      assert.deepEqual(await salamandronSheets(page), [0, 0, 0], 'Stopping a gesture releases all sheets');
       assert.equal(await page.locator(motion).count(), 0);
       await page.locator(camera).click();
       await canvas.waitFor();
@@ -615,6 +628,14 @@ async function checkCollection() {
     assert.equal(await canvas.getAttribute('data-motion'), 'idle', key);
   }
   await page.close();
+}
+
+function salamandronSheets(page) {
+  return page.evaluate(async () => {
+    const { cachedResourceImage } = await import('/js/data/loaderList.js');
+    return ['', '-2', '-3'].map(suffix =>
+      cachedResourceImage('./media/entites/jeune-salamandron/animation' + suffix + '.webp')?.width ?? 0);
+  });
 }
 
 async function checkRecovery() {
