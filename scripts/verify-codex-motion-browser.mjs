@@ -366,9 +366,10 @@ async function check(mobile) {
   await open(page, 526);
   const runner = await verifyCard(page, 526);
   assert.deepEqual(await runner.evaluate(node => [node.width, node.height]), [316, 140]);
-  // Sur les poses contrôlées, seuls les traits traversent les 30 premières lignes.
+  // Au-dessus de la queue, les deux premiers faisceaux se relaient.
+  // Cette zone reste vide sur les 108 poses du geste hors sprint.
   const hasStreaks = () => runner.evaluate(node => {
-    const pixels = node.getContext('2d').getImageData(0, 0, node.width, 30).data;
+    const pixels = node.getContext('2d').getImageData(0, 0, 150, 40).data;
     return pixels.some((value, i) => i % 4 === 3 && value > 8);
   });
   for (let step = 0; step < 18 && await runner.getAttribute('data-motion') === 'idle'; step++) {
