@@ -89,16 +89,30 @@ function paint(view, index) {
 // The existing sprite owns the support line, the crown and the aura geometry.
 function fit(view) {
   const { spec, canvas, sprite, card } = view;
-  const half = card.clientWidth / 2 - 8;
-  const height = sprite.clientHeight * view.footY;
-  if (!height || half <= 0) return;
   const w = spec.left + spec.right, h = spec.above + spec.below;
-  // Keep the heads of long, low creatures between the equipment columns.
-  // Their particles can still travel across the full card.
-  const bodyScale = view.figure ? view.figure.clientWidth / spec.bodyWidth : Infinity;
-  const scale = Math.min(height / spec.above, 2 * half / w, bodyScale);
-  if (!scale) return;
-  const pivot = Math.max(spec.left * scale - half, Math.min(half - spec.right * scale, -spec.center * scale));
+  let scale, pivot = 0;
+  if (spec === merchantPortrait) {
+    // La boutique seule réserve 320 px au marchand. Réduire le même cadrage
+    // en vue partagée, y compris pour l'image fixe sans animation.
+    const size = 542 * Math.min(1, sprite.clientWidth / 320);
+    if (!size) return;
+    if (size !== view.shopSize) {
+      view.shopSize = size;
+      sprite.style.setProperty('--seller-size', size + 'px');
+    }
+    if (!canvas) return;
+    scale = size / w;
+  } else {
+    const half = card.clientWidth / 2 - 8;
+    const height = sprite.clientHeight * view.footY;
+    if (!height || half <= 0) return;
+    // Keep the heads of long, low creatures between the equipment columns.
+    // Their particles can still travel across the full card.
+    const bodyScale = view.figure ? view.figure.clientWidth / spec.bodyWidth : Infinity;
+    scale = Math.min(height / spec.above, 2 * half / w, bodyScale);
+    if (!scale) return;
+    pivot = Math.max(spec.left * scale - half, Math.min(half - spec.right * scale, -spec.center * scale));
+  }
   // Supersample the thin moving edges on low-density screens. Keep the
   // actual pixel count on high-DPI screens, including the rotated shell.
   const density = Math.max(1.5, effectViewport().scale * devicePixelRatio);
@@ -108,10 +122,12 @@ function fit(view) {
   view.pivot = pivot;
   canvas.width = width;
   canvas.height = pixels;
-  canvas.style.width = w * scale + 'px';
-  canvas.style.height = h * scale + 'px';
-  canvas.style.left = `calc(50% + ${pivot - spec.left * scale}px)`;
-  canvas.style.bottom = `calc(${100 * (1 - view.footY)}% - ${spec.below * scale}px)`;
+  if (spec !== merchantPortrait) {
+    canvas.style.width = w * scale + 'px';
+    canvas.style.height = h * scale + 'px';
+    canvas.style.left = `calc(50% + ${pivot - spec.left * scale}px)`;
+    canvas.style.bottom = `calc(${100 * (1 - view.footY)}% - ${spec.below * scale}px)`;
+  }
   canvas.style.transformOrigin = `${100 * spec.left / w}% ${100 * spec.above / h}%`;
   view.ctx.setTransform(width / w, 0, 0, pixels / h, width * spec.left / w, pixels * spec.above / h);
   const previous = view.index;
@@ -267,7 +283,7 @@ function cameraButton() {
 
 function layout() {
   for (const view of views.values()) {
-    if (!view.canvas || !view.sprite.isConnected) continue;
+    if ((!view.canvas && view.spec !== merchantPortrait) || !view.sprite.isConnected) continue;
     try {
       fit(view);
       update(view);
@@ -365,7 +381,7 @@ export function animateShopMerchant(sprite, shopRight) {
   if (!sprite.isConnected || views.has(sprite) || !globalThis.IntersectionObserver || !globalThis.ResizeObserver) return;
   if (!views.size) watch();
   const view = { sprite, spec: merchantPortrait, key: 'seller-coquin', card: sprite,
-    footY: .89, frameMs: 1000 / merchantPortrait.fps, lastTime: null };
+    frameMs: 1000 / merchantPortrait.fps, lastTime: null };
   function purchase() {
     if (reducedMotion.matches || !sprite.isConnected || view.failed) return;
     // Un nouvel achat relance le geste immédiatement, même pendant un autre tour.

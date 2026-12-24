@@ -115,7 +115,7 @@ try {
   check(await sales() === '0', 'Searching and selecting do not count as purchases');
   const purchasedId = await visible.first().getAttribute('data-item-id');
   await visible.first().click();
-  await shop.locator('.seller-button').dispatchEvent('click');
+  await shop.locator('.seller-button').click();
   await checkToss(1, 'Buying an item starts the coin toss');
   await page.clock.fastForward(1250);
   await shop.screenshot({ path: resolve(output, 'merchant-toss.png') });
@@ -223,12 +223,23 @@ try {
       && rect.right <= Math.min(layout.parent.right, layout.closeX) + 1 && rect.y >= layout.parent.y - 1
       && rect.bottom <= layout.parent.bottom + 1), `Controls fit the header without covering close at ${viewport.width}px`);
     check(layout.bodyTop >= layout.parent.bottom - 1, `Header does not overlap offers at ${viewport.width}px`);
+    const framing = await merchant.evaluate(canvas => {
+      const frame = canvas.parentElement;
+      const style = getComputedStyle(canvas);
+      return { width: canvas.clientWidth, height: canvas.clientHeight, left: frame.clientWidth / 2 - parseFloat(style.left),
+        bottom: frame.clientHeight * .11 - parseFloat(style.bottom), pointerEvents: style.pointerEvents };
+    });
+    check(framing.width === 542 && framing.height === 542
+      && Math.abs(framing.left - 233) < .1 && Math.abs(framing.bottom - 128.475) < .1,
+      `The merchant keeps the shop framing at ${viewport.width}px`);
+    check(framing.pointerEvents === 'none', 'The portrait cannot intercept clicks on offers');
     check(await shop.evaluate(node => {
       const area = node.getBoundingClientRect();
-      const buy = node.querySelector('.seller-button').getBoundingClientRect();
-      const portrait = node.querySelector('.seller-animation').getBoundingClientRect();
-      return buy.bottom < area.bottom && portrait.bottom < buy.top + 6;
-    }), `The merchant leaves the purchase button visible at ${viewport.width}px`);
+      const button = node.querySelector('.seller-button');
+      const buy = button.getBoundingClientRect();
+      return buy.bottom < area.bottom && [.1, .5, .9].every(x => [.1, .5, .9].every(y =>
+        button.contains(document.elementFromPoint(buy.left + x * buy.width, buy.top + y * buy.height))));
+    }), `The purchase button stays in front of the merchant at ${viewport.width}px`);
     await page.screenshot({ path: resolve(output, `shop-${viewport.width}.png`) });
   }
   await page.setViewportSize({ width: 1400, height: 950 });

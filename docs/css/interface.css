@@ -7078,6 +7078,9 @@ width: 200px;
 
 /* Le carré transparent inclut la trajectoire de la pièce et le paquetage. */
 .sellerimg-container {
+  --seller-size: 542px;
+  --seller-left: calc(50% - var(--seller-size) * 233 / 542);
+  --seller-bottom: calc(11% - var(--seller-size) * 128.475 / 542);
   position: relative;
   width: 116%;
   aspect-ratio: 1;
@@ -7085,14 +7088,20 @@ width: 200px;
   pointer-events: none;
 }
 
-.sellerimg-container > .seller {
+.sellerimg-container > :is(.seller, .seller-animation) {
   position: absolute;
-  width: 86%;
-  height: 80%;
-  object-fit: contain;
-  object-position: center bottom;
-  left: 8%;
-  bottom: 6%;
+  pointer-events: none;
+  width: var(--seller-size);
+  left: var(--seller-left);
+  bottom: var(--seller-bottom);
+}
+
+/* Le sprite fixe de 569 × 503 occupe le cadre animé de 640 × 640
+   à partir de (72, 96), soit 41 px de marge en bas. */
+.sellerimg-container > .seller {
+  width: calc(var(--seller-size) * 569 / 640);
+  left: calc(var(--seller-left) + var(--seller-size) * 72 / 640);
+  bottom: calc(var(--seller-bottom) + var(--seller-size) * 41 / 640);
 }
 
 .sellerimg-container.codex-portrait-playing > .seller {
@@ -7103,7 +7112,6 @@ width: 200px;
 @media (prefers-reduced-motion: reduce) {
   .sellerimg-container > .seller.iddle { animation: none; }
 }
-.seller-animation { position: absolute; }
 .buttons-seller { display: flex; position: relative; min-height: 54px; }
 
 .inventory-content {
