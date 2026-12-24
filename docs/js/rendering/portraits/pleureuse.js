@@ -1,4 +1,5 @@
 import { createMeshRenderer, make } from './mesh.js';
+import { withTransparentClip } from './transparentClip.js';
 
 // Le motif et les mouvements sont ceux des 89 poses de la prière V4.
 // Grille intérieure 31 × 29, déplacement (x, y) sur cinq composantes.
@@ -54,40 +55,6 @@ function drawTears(ctx, tears, index, x) {
   ctx.drawImage(tears, index % 8 * 88, Math.floor(index / 8) * 140, 88, 140, x, 464, 176, 280);
 }
 
-// Un navigateur peut décoder le VP9 tout en ignorant le canal alpha.
-// Tester un coin vide avant de remplacer la prière par l'apparition.
-function prepare(video, url, signal) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(failed, 8000);
-    function done() {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', failed);
-      video.onloadeddata = video.onerror = null;
-    }
-    function failed() {
-      done();
-      reject(Error('Vidéo transparente indisponible'));
-    }
-    signal.addEventListener('abort', failed, { once: true });
-    video.onerror = failed;
-    video.onloadeddata = () => {
-      done();
-      try {
-        const probe = make(1, 1).getContext('2d');
-        probe.drawImage(video, 0, 0);
-        // Le VP9 peut restituer 1/255 au lieu de zéro sur ce fond vide.
-        if (probe.getImageData(0, 0, 1, 1).data[3] > 8) throw Error('Vidéo sans transparence');
-        resolve();
-      } catch (error) {
-        reject(error);
-      }
-    };
-    video.muted = video.playsInline = true;
-    video.preload = 'auto';
-    video.src = url;
-  });
-}
-
 // Le voile et les mains de l'étreinte s'occultent mutuellement. Conserver
 // ensemble le haut de la scène et le spectre, avec un fondu sur le bas fixe.
 function embrace(habit, tears) {
@@ -126,58 +93,12 @@ function embrace(habit, tears) {
 
 export function createRenderer([habit, tears, motion], signal) {
   const pose = prayer(habit, tears, motion, signal);
-  const apparition = embrace(habit, tears);
-  let video, active = true, started = false;
-
-  function release() {
-    if (!video) return;
-    video.onerror = null;
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
-    video = null;
-  }
-
-  function draw(ctx, frame, special) {
-    if (!special || frame < 88 || !video) {
-      if (started && video) {
-        video.pause();
-        video.currentTime = 0;
-        started = false;
-      }
+  return withTransparentClip(signal, {
+    first: 88, fps: 30,
+    idle(ctx, frame) {
       const index = frame % 176;
       pose(ctx, Math.min(index, 176 - index));
-      return;
-    }
-    // L'horloge du Codex reste maître après une pause ou un saut d'image.
-    const time = (frame - 88) / 30;
-    if (!video.seeking && Math.abs(video.currentTime - time) > 0.2) video.currentTime = time;
-    if (active && !started) {
-      started = true;
-      video.play().catch(error => {
-        if (started && video && error.name !== 'AbortError') release();
-      });
-    }
-    apparition(ctx, video, frame);
-  }
-
-  draw.prepare = async url => {
-    video = document.createElement('video');
-    signal.addEventListener('abort', release, { once: true });
-    try {
-      await prepare(video, url, signal);
-      video.onerror = release;
-    } catch (error) {
-      release();
-      throw error;
-    }
-  };
-  draw.setActive = value => {
-    active = value;
-    if (!active && started) {
-      video?.pause();
-      started = false;
-    }
-  };
-  return draw;
+    },
+    composite: embrace(habit, tears),
+  });
 }

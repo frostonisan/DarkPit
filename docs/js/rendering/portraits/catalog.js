@@ -77,7 +77,9 @@ export const portraits = new Map([
     left: 464, right: 316, above: 470, below: 30, center: 14,
   }],
   ['precheur-eteint', {
-    renderer: () => import('./precheur.js'), idle: 100, special: 360, pages: 3, fps: 30,
+    renderer: () => import('./precheur.js'), idle: 100, special: 360, fps: 30,
+    sources: ['./media/entites/precheur-eteint/veille.webp'],
+    clip: './media/entites/precheur-eteint/ascension.webm',
     left: 116, right: 128, above: 224, below: 28, center: 10,
   }],
   ['profanateur-engoulmort', {

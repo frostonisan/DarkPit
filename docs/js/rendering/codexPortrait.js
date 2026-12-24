@@ -67,7 +67,8 @@ function paint(view, index) {
     view.index = index;
     return;
   }
-  ctx.clearRect(-spec.left, -spec.above, spec.left + spec.right, spec.above + spec.below);
+  // La vidéo plein cadre prend le relais sur un canevas déjà effacé.
+  if (!draw.overlay) ctx.clearRect(-spec.left, -spec.above, spec.left + spec.right, spec.above + spec.below);
   const phase = draw(ctx, frame, special, view.variant);
   view.frame = frame;
   if (spec.continuous) {
@@ -131,6 +132,7 @@ function fit(view) {
   }
   canvas.style.transformOrigin = `${100 * spec.left / w}% ${100 * spec.above / h}%`;
   view.ctx.setTransform(width / w, 0, 0, pixels / h, width * spec.left / w, pixels * spec.above / h);
+  if (view.draw.overlay) view.draw.overlay.style.cssText = canvas.style.cssText;
   const previous = view.index;
   view.index = null;
   if (previous != null) paint(view, previous);
@@ -176,7 +178,7 @@ async function prepareGesture(view) {
   view.loading = true;
   try {
     if (spec.clip) {
-      // Un geste vidéo facultatif ne doit jamais interrompre la prière.
+      // Un geste vidéo facultatif ne doit jamais interrompre le repos.
       try {
         const { url } = await loadResource(spec.clip, { viewSignal: request.signal });
         if (request.signal.aborted) return;

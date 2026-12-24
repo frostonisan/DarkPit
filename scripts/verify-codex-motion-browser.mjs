@@ -50,6 +50,10 @@ async function setup(page, all = false) {
     };
     if (!all) army.push(enrichEntityStats({ ...structuredClone(sangogne), id: 509, side: 'A', level: 1,
       statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {} }));
+    if (!all) army.push(enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.class === 'precheur-eteint')),
+      id: 510, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
+    }));
     if (all) {
       const { portraits } = await import('/js/rendering/portraits/catalog.js');
       for (const key of portraits.keys()) {
@@ -118,6 +122,7 @@ async function check(mobile) {
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
     if (/\/pleureuse-transcandee\/(habit\.webp|larmes\.webp|priere\.bin|apparition\.webm)$/.test(path)
+      || /\/precheur-eteint\/(veille\.webp|ascension\.webm)$/.test(path)
       || path.includes('/media/animations/') || /\/animation(-\d+)?\.webp$/.test(path)) requests.push(path);
   });
   await setup(page);
@@ -256,13 +261,46 @@ async function check(mobile) {
     assert.ok(await page.locator('img.codex-scan-image.' + key).evaluate(node =>
       getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'));
   }
+
+  await open(page, 510);
+  await page.locator(camera).click();
+  const mystic = await verifyCard(page, 510);
+  const base = '/media/entites/precheur-eteint/';
+  assert.deepEqual(requests.filter(path => path.startsWith(base)), [base + 'veille.webp']);
+  const restPose = await snapshot(mystic);
+  await page.clock.fastForward(380);
+  assert.notEqual(await snapshot(mystic), restPose, 'The mystic moves before the clip');
+  const clip = page.locator('video.codex-portrait-animation');
+  for (let i = 0; i < 20 && !await clip.count(); i++) {
+    await page.clock.fastForward(800);
+    await page.waitForTimeout(80);
+  }
+  await clip.waitFor();
+  await page.waitForFunction(() => {
+    const video = document.querySelector('video.codex-portrait-animation');
+    return video && !video.paused && video.currentTime > 0;
+  });
+  assert.deepEqual(requests.filter(path => path.startsWith(base)), [base + 'veille.webp', base + 'ascension.webm']);
+  assert.ok(await clip.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    const box = node.previousElementSibling.getBoundingClientRect();
+    return node.muted && node.playsInline && node.videoWidth === 244 && node.videoHeight === 252
+      && getComputedStyle(node).pointerEvents === 'none'
+      && ['left', 'top', 'width', 'height'].every(key => Math.abs(rect[key] - box[key]) < 1);
+  }), 'The clip covers the same area as the canvas and leaves the sprite interactive');
+  const handle = await clip.elementHandle();
+  await page.locator(camera).click();
+  await clip.waitFor({ state: 'detached' });
+  assert.ok(await handle.evaluate(node => node.paused && !node.hasAttribute('src')));
+  assert.equal(await page.locator(motion).count(), 0);
+  assert.equal(await page.locator('img.codex-scan-image').evaluate(node => getComputedStyle(node).opacity), '1');
   await page.close();
 }
 
 async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
-  // Observe the detached video without exposing it through the game.
+  // Observe both forms of video without exposing them through the game.
   const movie = await page.evaluateHandle(() => {
     const play = HTMLMediaElement.prototype.play;
     let clip;
@@ -333,48 +371,62 @@ async function checkCollection() {
       await page.waitForTimeout(65);
     }
     assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
-    // The full prayer leads into the apparition. Capture the embrace at ~8 s.
-    await page.clock.fastForward(key === 'pleureuse-transcandee' ? 7500 : 1100);
-    if (key === 'pleureuse-transcandee') {
+    // Capture the embrace and the mystic's halo near the eighth second.
+    const film = key === 'pleureuse-transcandee' || key === 'precheur-eteint';
+    await page.clock.fastForward(film ? 7500 : 1100);
+    if (film) {
       await page.waitForFunction(get => {
         const video = get();
         return video && !video.paused && !video.seeking && video.currentTime > 4;
       }, movie);
       await page.clock.fastForward(70);
-      await verifyCard(page, id);
+      if (key === 'pleureuse-transcandee') await verifyCard(page, id);
+      else assert.equal(await page.locator('video.codex-portrait-animation').count(), 1);
     }
     await page.locator(card).screenshot({ path: resolve(output, key + '-gesture.png') });
-    if (key === 'pleureuse-transcandee') {
+    if (film) {
       const portrait = page.locator(card);
       await portrait.evaluate(el => { el.style.visibility = 'hidden'; });
       await page.waitForFunction(get => get().paused, movie);
       await portrait.evaluate(el => { el.style.visibility = ''; });
       await page.clock.fastForward(120);
       await page.waitForFunction(get => !get().paused, movie);
+      if (key === 'precheur-eteint') {
+        await page.clock.fastForward(15000);
+        assert.equal(await canvas.getAttribute('data-motion'), 'idle', key);
+        assert.ok(await movie.evaluate(get => get().paused && !get().isConnected));
+        await verifyCard(page, id);
+        await page.clock.fastForward(21000);
+        assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
+      }
       await page.locator(camera).click();
       assert.equal(await movie.evaluate(get => get().paused && !get().hasAttribute('src')), true);
-      assert.equal(await page.evaluate(async () => {
+      assert.equal(await page.evaluate(async key => {
         const { cachedResourceUrl } = await import('/js/data/loaderList.js');
-        return ['priere.bin', 'apparition.webm'].every(file =>
-          !cachedResourceUrl('./media/entites/pleureuse-transcandee/' + file).startsWith('blob:'));
-      }), true);
+        const { portraits } = await import('/js/rendering/portraits/catalog.js');
+        const { sources, clip } = portraits.get(key);
+        return [...sources.filter(file => file.endsWith('.bin')), clip].every(file =>
+          !cachedResourceUrl(file).startsWith('blob:'));
+      }, key), true);
       await canvas.waitFor({ state: 'detached' });
       await page.locator(camera).click();
       await canvas.waitFor();
       assert.equal(await canvas.getAttribute('data-motion'), 'idle');
       continue;
     }
-    if (key === 'precheur-eteint') {
+    if (key === 'jeune-salamandron') {
       await page.clock.fastForward(15000);
       assert.equal(await canvas.getAttribute('data-motion'), 'idle', key);
-      await page.clock.fastForward(21000);
+      for (let i = 0; i < 28 && await canvas.getAttribute('data-motion') === 'idle'; i++) {
+        await page.clock.fastForward(800);
+      }
       assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
       const loaded = () => page.evaluate(async () => {
         const { cachedResourceImage } = await import('/js/data/loaderList.js');
-        return [1, 2, 3].filter(number =>
-          cachedResourceImage('./media/entites/precheur-eteint/animation' + (number > 1 ? '-' + number : '') + '.webp')).length;
+        return [1, 2].filter(number =>
+          cachedResourceImage('./media/entites/jeune-salamandron/animation' + (number > 1 ? '-' + number : '') + '.webp')).length;
       });
-      assert.equal(await loaded(), 3);
+      assert.equal(await loaded(), 2);
       await page.locator(camera).click();
       assert.equal(await loaded(), 0, 'Stopping a gesture releases the large sheets');
       assert.equal(await page.locator(motion).count(), 0);
@@ -428,6 +480,18 @@ async function checkRecovery() {
   const before = await snapshot(prayer);
   await page.clock.fastForward(300);
   assert.notEqual(await snapshot(prayer), before, 'The prayer still moves without video');
+
+  await page.route('**/precheur-eteint/ascension.webm', route => route.fulfill({ status: 503, body: 'Unavailable' }));
+  const withoutClip = page.waitForEvent('console', message => message.text().includes('Geste de portrait indisponible'));
+  await open(page, 510);
+  const mystic = await verifyCard(page, 510);
+  await page.clock.fastForward(5500);
+  await withoutClip;
+  await page.clock.fastForward(12000);
+  assert.equal(await mystic.getAttribute('data-motion'), 'idle');
+  const pose = await snapshot(mystic);
+  await page.clock.fastForward(300);
+  assert.notEqual(await snapshot(mystic), pose, 'The mystic keeps moving without the clip');
   await page.close();
 }
 
