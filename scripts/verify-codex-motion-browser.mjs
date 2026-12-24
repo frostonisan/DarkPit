@@ -500,6 +500,38 @@ async function checkWormDive(page, canvas) {
   }
 }
 
+async function checkSnailSkin(canvas) {
+  const samples = await canvas.evaluate(async () => {
+    const { cachedResourceImage } = await import('/js/data/loaderList.js');
+    const { createRenderer } = await import('/js/rendering/portraits/escargot.js');
+    const sheet = cachedResourceImage('./media/entites/escargot-coulissant/animation.webp');
+    const target = document.createElement('canvas');
+    target.width = 588;
+    target.height = 344;
+    const ctx = target.getContext('2d', { willReadFrequently: true });
+    ctx.translate(236, 316);
+    const draw = createRenderer([sheet]);
+    function snapshot(index, render = draw) {
+      ctx.clearRect(-236, -316, 588, 344);
+      render(ctx, index % 100, index >= 100);
+      return target.toDataURL();
+    }
+    // Start with the opening frame, as on the card. Chrome can rasterize the
+    // first draw on a new canvas differently from subsequent draws.
+    snapshot(0);
+    // The skin repeats every 50 frames, but eyes and bubbles have their own timing.
+    const rest = snapshot(18), next = snapshot(68);
+    const bubble = snapshot(151), burst = snapshot(164);
+    return {
+      independent: rest !== next && bubble !== burst && bubble !== rest,
+      restored: snapshot(18) === rest && snapshot(68) === next,
+      fresh: snapshot(68, createRenderer([sheet])) === next
+    };
+  });
+  assert.deepEqual(samples, { independent: true, restored: true, fresh: true },
+    'Snail skin reuse must preserve the pose and leave no trace of the bubble');
+}
+
 async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
@@ -535,6 +567,7 @@ async function checkCollection() {
     const canvas = await verifyCard(page, id);
     assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
       node.classList.contains(key), key), key);
+    if (key === 'escargot-coulissant') await checkSnailSkin(canvas);
     if (key === 'jeune-salamandron') {
       assert.deepEqual(await salamandronSheets(page), [1296, 0, 0], 'Only the resting sheet is decoded at first');
       assert.ok(await canvas.evaluate(node => node.getContext('2d').getContextAttributes().willReadFrequently));

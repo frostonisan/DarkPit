@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.27-dev — 24 décembre 2026
+## Version actuelle : 0.105.28-dev — 24 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Escargot coulissant dans le Codex — 0.105.28-dev — 24 décembre 2026
+
+Le portrait prépare ses poses à la demande. Pendant l’ouverture de la fiche,
+il réutilise les zones visibles des 50 déformations de la peau au repos.
+Les yeux, la bulle et son éclatement conservent leur rythme sur les 200 poses
+de l’animation. La texture d’origine et la cadence de 25 images par seconde
+restent inchangées.
 
 ### Ver basique dans le Codex — 0.105.27-dev — 24 décembre 2026
 

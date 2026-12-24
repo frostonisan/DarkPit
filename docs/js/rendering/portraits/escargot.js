@@ -155,94 +155,150 @@ function pose(f) {
     index: t > 100 && t < 187 ? t - 51 : mod(t, 50)
   };
 }
-// La peau seule se plie. Un maillage de 8 px conserve la texture du sprite.
-function creerPeau(image, makeCanvas) {
-  const W = 448;
-  const base = makeCanvas(W, 284),
-    ctx = base.getContext('2d', {
-      willReadFrequently: true
-    });
-  ctx.drawImage(image, 0, 0);
-  const refBuf = ctx.getImageData(0, 0, W, 284).data;
-  for (let j = 0; j < refBuf.length; j += 4) {
-    const k = refBuf[j + 3] / 255;
-    refBuf[j] *= k;
-    refBuf[j + 1] *= k;
-    refBuf[j + 2] *= k;
-  }
-  const list = Array.from({
-    length: 4
-  }, () => makeCanvas(400, 200));
-  const im = list[0].getContext('2d').createImageData(400, 200),
-    dst = im.data;
-  const map = Array.from({
-    length: 21
-  }, (_, j) => Array.from({
-    length: 47
-  }, (_, i) => [0, 0, 56 + 8 * i, 112 + j * 8]));
-  let cursor = 0;
-  function render(p) {
-    let B = list.find(z => z.footId === p.index);
-    if (B) return B;
-    B = list[cursor];
-    cursor = (cursor + 1) % list.length;
-    B.footId = p.index;
-    const q = B.getContext('2d');
-    dst.fill(0);
-    for (const row of map) for (const m of row) {
-      const v = peau(p, m[2], m[3]);
-      m[0] = v[0] - 40;
-      m[1] = v[1] - 84;
+// Une maille couvre 8 × 8 pixels. Les deux triangles de chaque maille
+// partagent les mêmes sommets, même quand la peau se contracte.
+function buildSkinMesh(rgba, width) {
+  // Inclure le pixel voisin de chaque côté utilisé par le filtrage bilinéaire.
+  const cells = [], vertices = [], ids = new Map();
+  function vertex(x, y) {
+    const key = x + width * y;
+    if (!ids.has(key)) {
+      ids.set(key, vertices.length);
+      vertices.push(x, y);
     }
-    function tri(U, V, Z) {
-      let l = max(0, floor(min(U[0], V[0], Z[0]))),
-        r = min(400, Math.ceil(max(U[0], V[0], Z[0]))),
-        u = max(0, floor(min(U[1], V[1], Z[1]))),
-        v = min(200, Math.ceil(max(U[1], V[1], Z[1])));
-      const x0 = U[0],
-        y0 = U[1],
-        x1 = V[0] - x0,
-        y1 = V[1] - y0,
-        x2 = Z[0] - x0,
-        y2 = Z[1] - y0,
-        z = x1 * y2 - x2 * y1;
-      if (z < .02) return;
-      for (let y = u; y < v; y++) for (let x = l; x < r; x++) {
-        const a = ((x + .5 - x0) * y2 - (y + .5 - y0) * x2) / z,
-          b = ((y + .5 - y0) * x1 - (x + .5 - x0) * y1) / z;
-        if (a < -.00001 || b < -.00001 || a + b > 1.00001) continue;
-        const X = U[2] + a * (V[2] - U[2]) + b * (Z[2] - U[2]) - .5,
-          Y = U[3] + a * (V[3] - U[3]) + b * (Z[3] - U[3]) - .5;
-        const m = floor(X),
-          n = floor(Y),
-          e = X - m,
-          g = Y - n,
-          k = 4 * (n * W + m),
-          d = 4 * (y * 400 + x);
-        let alpha = 0;
-        for (let j = 3; j >= 0; j--) {
-          const val = (refBuf[k + j] * (1 - e) + refBuf[k + j + 4] * e) * (1 - g) + (refBuf[k + j + 4 * W] * (1 - e) + refBuf[k + j + 4 * W + 4] * e) * g;
-          if (j === 3) {
-            alpha = val;
-            dst[d + 3] = val;
-            if (alpha < 1) break;
-          } else dst[d + j] = round(val * 255 / alpha);
-        }
+    return ids.get(key);
+  }
+  for (let y = 112; y < 272; y += 8) {
+    for (let x = 56; x < 424; x += 8) {
+      let opaque = true, visible = false;
+      for (let v = y - 1; v <= y + 8; v++) for (let u = x - 1; u <= x + 8; u++) {
+        const a = rgba[(v * width + u) * 4 + 3];
+        if (a) visible = true;
+        if (a !== 255) opaque = false;
+      }
+      if (!visible) continue;
+      cells.push(vertex(x, y), vertex(x + 8, y), vertex(x, y + 8), vertex(x + 8, y + 8), Number(opaque));
+    }
+  }
+  return { mesh: new Uint16Array(cells), sourceXY: new Uint16Array(vertices) };
+}
+
+// Une bande contient son premier pixel, sa longueur puis ses couleurs RGBA.
+// On regroupe les petits intervalles vides pour limiter le nombre de bandes.
+// Deux bandes distinctes sont ainsi séparées par au moins huit pixels vides.
+function packSkin(words, raw) {
+  let at = 0, n = 0;
+  while (at < words.length) {
+    while (at < words.length && !words[at]) at++;
+    if (at === words.length) break;
+    const start = at;
+    let end = at + 1;
+    while (at < words.length && at < end + 8) {
+      if (words[at]) end = at + 1;
+      at++;
+    }
+    raw[n++] = start;
+    raw[n++] = end - start;
+    raw.set(words.subarray(start, end), n);
+    n += end - start;
+  }
+  return raw.slice(0, n);
+}
+
+function unpackSkin(words, data) {
+  let n = 0;
+  while (n < data.length) {
+    const start = data[n++], count = data[n++];
+    for (let k = 0; k < count; k++) words[start + k] = data[n++];
+  }
+}
+
+function creerPeau(image, makeCanvas) {
+  const width = 448;
+  const src = makeCanvas(width, 284).getContext('2d', { willReadFrequently: true });
+  src.drawImage(image, 0, 0);
+  const rgba = src.getImageData(0, 0, width, 284).data;
+  for (let j = 0; j < rgba.length; j += 4) {
+    const k = rgba[j + 3] / 255;
+    rgba[j] *= k;
+    rgba[j + 1] *= k;
+    rgba[j + 2] *= k;
+  }
+  const { mesh, sourceXY } = buildSkinMesh(rgba, width);
+  const canvas = makeCanvas(400, 200);
+  const buffer = canvas.getContext('2d');
+  const im = buffer.createImageData(400, 200), dst = im.data;
+  const words = new Uint32Array(dst.buffer);
+  const raw = new Uint32Array(words.length + 2);
+  const xy = new Float64Array(sourceXY.length);
+
+  // La peau seule se répète après 50 poses. La fiche conserve ses bandes
+  // jusqu'à la fermeture. Les déformations propres à la bulle restent temporaires.
+  const idleSkin = new Array(50);
+  function deform(p) {
+    for (let j = 0; j < sourceXY.length; j += 2) {
+      const pair = peau(p, sourceXY[j], sourceXY[j + 1]);
+      xy[j] = pair[0] - 40;
+      xy[j + 1] = pair[1] - 84;
+    }
+  }
+
+  function triangle(i, j, k, step, opaque) {
+    const x0 = xy[i], y0 = xy[i + 1];
+    const x1 = xy[j] - x0, y1 = xy[j + 1] - y0;
+    const x2 = xy[k] - x0, y2 = xy[k + 1] - y0;
+    const det = x1 * y2 - x2 * y1;
+    if (det < .02) return;
+    const left = max(0, floor(min(x0, xy[j], xy[k])));
+    const right = min(400, Math.ceil(max(x0, xy[j], xy[k])));
+    const top = max(0, floor(min(y0, xy[j + 1], xy[k + 1])));
+    const bottom = min(200, Math.ceil(max(y0, xy[j + 1], xy[k + 1])));
+    const u = sourceXY[i], v = sourceXY[i + 1];
+    for (let y = top; y < bottom; y++) {
+      const dy = y + .5 - y0, ax = dy * x2, by = dy * x1;
+      for (let x = left; x < right; x++) {
+        const dx = x + .5 - x0;
+        const a = (dx * y2 - ax) / det;
+        if (a < -.00001) continue;
+        const b = (by - dx * y1) / det;
+        if (b < -.00001 || a + b > 1.00001) continue;
+        const X = u + a * step - .5, Y = v + b * step - .5;
+        const m = floor(X), n = floor(Y);
+        const e = X - m, g = Y - n, f = 1 - e, h = 1 - g;
+        const r = (n * width + m) * 4, s = r + width * 4, out = (y * 400 + x) * 4;
+        const alpha = opaque ? 255 :
+          (rgba[r + 3] * f + rgba[r + 7] * e) * h + (rgba[s + 3] * f + rgba[s + 7] * e) * g;
+        dst[out + 3] = alpha;
+        if (alpha < 1) continue;
+        const red = (rgba[r] * f + rgba[r + 4] * e) * h + (rgba[s] * f + rgba[s + 4] * e) * g;
+        const green = (rgba[r + 1] * f + rgba[r + 5] * e) * h + (rgba[s + 1] * f + rgba[s + 5] * e) * g;
+        const blue = (rgba[r + 2] * f + rgba[r + 6] * e) * h + (rgba[s + 2] * f + rgba[s + 6] * e) * g;
+        dst[out] = round(opaque ? red : red * 255 / alpha);
+        dst[out + 1] = round(opaque ? green : green * 255 / alpha);
+        dst[out + 2] = round(opaque ? blue : blue * 255 / alpha);
       }
     }
-    for (let y = 0; y < map.length - 1; y++) for (let x = 0; x < map[y].length - 1; x++) {
-      const a = map[y][x],
-        b = map[y][x + 1],
-        c = map[y + 1][x],
-        d = map[y + 1][x + 1];
-      tri(a, b, c);
-      tri(d, c, b);
-    }
-    q.putImageData(im, 0, 0);
-    return B;
   }
-  return render;
+
+  return p => {
+    words.fill(0);
+    const cached = idleSkin[p.index];
+    if (cached) {
+      unpackSkin(words, cached);
+    } else {
+      deform(p);
+      for (let m = 0; m < mesh.length; m += 5) {
+        const a = mesh[m], b = mesh[m + 1], c = mesh[m + 2], d = mesh[m + 3], opaque = mesh[m + 4];
+        triangle(a, b, c, 8, opaque);
+        triangle(d, c, b, -8, opaque);
+      }
+      if (p.index < idleSkin.length) idleSkin[p.index] = packSkin(words, raw);
+    }
+    buffer.putImageData(im, 0, 0);
+    return canvas;
+  };
 }
+
 function support(w, h) {
   if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w, h);
   const canvas = document.createElement("canvas");
@@ -253,11 +309,10 @@ function support(w, h) {
 export function createRenderer(images) {
   const image = images[0];
   const surface = creerPeau(image, support);
-  const cache = Array.from({
-    length: 200
-  }, (_, i) => pose(i));
+  const poses = new Array(200);
   function at(frame, mode = "boucle") {
-    return cache[floor(mod(frame, mode === "glisse" || mode === "bulle" ? 100 : 200)) + (mode === "bulle" ? 100 : 0)];
+    const index = floor(mod(frame, mode === "glisse" || mode === "bulle" ? 100 : 200)) + (mode === "bulle" ? 100 : 0);
+    return poses[index] ??= pose(index);
   }
   const ink = '#090413',
     deep = '#143134',
