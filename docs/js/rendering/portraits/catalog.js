@@ -51,7 +51,9 @@ export const portraits = new Map([
     left: 116, right: 124, above: 204, below: 16, center: -12,
   }],
   ['grouille-doigt', {
-    renderer: () => import('./grouilleDoigt.js'), idle: 80, special: 900, fps: 100,
+    renderer: () => import('./grouilleDoigt.js'), idle: 420, special: 260, fps: 25,
+    // Le cycle au sol utilise une seule pose. La seconde planche ne sert qu'au redressement.
+    pages: 2, variantPages: [2], viewBitmap: true,
     left: 148, right: 148, above: 200, below: 20, center: -4,
   }],
   ['jeune-salamandron', {

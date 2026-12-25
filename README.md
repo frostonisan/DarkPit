@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.30-dev — 25 décembre 2026
+## Version actuelle : 0.105.31-dev — 25 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Grouille-Doigt dans le Codex — 0.105.31-dev — 25 décembre 2026
+
+Au sol, les anneaux de sa queue se contractent l’un après l’autre. Le
+Grouille-Doigt plie ses phalanges, tapote deux fois et rampe de côté.
+Par moments, il se redresse et reste en équilibre pendant 6,4 secondes
+avant de se recoucher. Son ombre suit ses appuis.
+
+La fiche anime une seule pose au sol à 25 images par seconde. Elle charge
+la planche d’origine juste avant le redressement et la libère au retour au sol.
 
 ### Souverain des Blattes dans le Codex — 0.105.30-dev — 25 décembre 2026
 

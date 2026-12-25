@@ -21,6 +21,9 @@ for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asti
 }
 const summon = getProfanationTemplate(1);
 assert.deepEqual(portraits.get(summon.class)?.sources, [summon.sprite, DEFAULT_DEAD_SPRITE]);
+const finger = portraits.get('grouille-doigt');
+assert.deepEqual([finger.idle, finger.special, finger.fps], [420, 260, 25]);
+assert.deepEqual([finger.idlePages ?? 1, finger.pages, finger.variantPages, finger.viewBitmap], [1, 2, [2], true]);
 const fly = portraits.get('mouche-asticoteuse');
 assert.equal(fly.continuous, true);
 assert.equal(fly.fps, 25);

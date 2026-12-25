@@ -462,6 +462,60 @@ async function checkFireling(page, id) {
   }
 }
 
+async function checkFingerWatch(page, canvas) {
+  const sheets = await page.evaluateHandle(async () => {
+    const { cachedResourceImage } = await import('/js/data/loaderList.js');
+    return ['', '-2'].map(suffix => cachedResourceImage('./media/entites/grouille-doigt/animation' + suffix + '.webp'));
+  });
+  try {
+    assert.deepEqual(await sheets.evaluate(images => images.map(image => image.width)), [277, 1552]);
+    // Sample the renderer at exact steps independently of the card's random opening offset.
+    const poses = await sheets.evaluate(async images => {
+      const { createRenderer } = await import('/js/rendering/portraits/grouilleDoigt.js');
+      const draw = createRenderer(images);
+      const surface = document.createElement('canvas');
+      surface.width = 296;
+      surface.height = 220;
+      const ctx = surface.getContext('2d', { willReadFrequently: true });
+      ctx.translate(148, 200);
+      function pose(frame, standing) {
+        draw(ctx, frame, standing);
+        const rgba = ctx.getImageData(0, 0, 296, 220).data;
+        let left = 296, right = 0, top = 220, shadow = 0;
+        for (let i = 3; i < rgba.length; i += 4) {
+          const x = (i >> 2) % 296, y = Math.floor((i >> 2) / 296);
+          if (y >= 201 && rgba[i] > 50) shadow++;
+          if (rgba[i] < 190) continue;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          top = Math.min(top, y);
+        }
+        return { left, right, top, shadow };
+      }
+      const rest = pose(0, false), right = pose(309, false), left = pose(373, false);
+      const high = [60, 144, 219].map(n => pose(n, true));
+      const back = pose(259, true);
+      return {
+        crawl: right.left > rest.left + 15 && left.left < rest.left - 10,
+        standing: high.every(p => p.top < 25 && p.left === high[0].left),
+        moving: high[1].right > high[0].right + 2,
+        grounded: [rest, right, left, ...high, back].every(p => p.shadow > 400),
+        settled: back.top === rest.top && back.left === rest.left && back.right === rest.right,
+      };
+    });
+    assert.deepEqual(poses, { crawl: true, standing: true, moving: true, grounded: true, settled: true });
+    await page.clock.fastForward(2500);
+    assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    await page.locator(card).screenshot({ path: resolve(output, 'grouille-doigt-debout.png') });
+    await page.clock.fastForward(8500);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    assert.deepEqual(await sheets.evaluate(images => images.map(image => image.width)), [277, 0],
+      'Returning to the ground releases the standing sheet');
+  } finally {
+    await sheets.dispose();
+  }
+}
+
 async function checkWormDive(page, canvas) {
   const sheets = await page.evaluateHandle(async () => {
     const { cachedResourceImage } = await import('/js/data/loaderList.js');
@@ -659,6 +713,12 @@ async function checkCollection() {
     if (key === 'cockroach-king') await checkKingDisplay(canvas);
     if (key === 'escargot-coulissant') await checkSnailSkin(canvas);
     if (key === 'lezard-louzeux') await checkLizardWatch(canvas);
+    if (key === 'grouille-doigt') {
+      assert.deepEqual(await canvas.evaluate(async node => {
+        const { cachedResourceImage } = await import('/js/data/loaderList.js');
+        return [node.width, node.height, !!cachedResourceImage('./media/entites/grouille-doigt/animation-2.webp')];
+      }), [296, 220, false], 'Only the ground pose is needed to open the card');
+    }
     if (key === 'jeune-salamandron') {
       assert.deepEqual(await salamandronSheets(page), [1296, 0, 0], 'Only the resting sheet is decoded at first');
       assert.ok(await canvas.evaluate(node => node.getContext('2d').getContextAttributes().willReadFrequently));
@@ -762,6 +822,10 @@ async function checkCollection() {
       await page.locator(camera).click();
       await canvas.waitFor();
       assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+      continue;
+    }
+    if (key === 'grouille-doigt') {
+      await checkFingerWatch(page, canvas);
       continue;
     }
     if (key === 'vers-basique') {
