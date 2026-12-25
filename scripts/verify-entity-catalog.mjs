@@ -103,6 +103,10 @@ function checkPower(entity, label) {
 
   const prices = entity.attackDetails.map(attack => calculateAttackPower(attack, entity).score);
   const attacks = power.details.filter(row => row.stat === 'ownedAttack');
+  // Rounding can hide a fallback to the fixed catalogue profile.
+  for (const row of attacks) {
+    assert.equal(row.breakdown.pricing, 'porteur', `${label}: ${row.label} uses its owner's stats`);
+  }
   assert.deepEqual(attacks.map(row => row.score), prices, `${label}: each owned attack priced once`);
   const statsOnly = evaluateEntityPower(entity).score;
   assert.equal(power.score, statsOnly + prices.reduce((sum, price) => sum + price, 0),
@@ -135,7 +139,10 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
       if (template.class === 'jeune-salamandron') {
         const [sting] = e.attackDetails;
         assert.equal(sting.functionName, 'piqure');
-        assert.equal(calculateAttackDamagePreview(e, sting).sources.piercingDamage, 21);
+        const piercingDamage = calculateAttackDamagePreview(e, sting).sources.piercingDamage;
+        assert.equal(piercingDamage, 21);
+        assert.equal(calculateAttackPower(sting, e).reference.impact, piercingDamage,
+          'Piqûre Power uses the level-one Salamandron’s piercing damage');
         const active = getAttackUmbraAccess(e, sting).filter(row => row.usable);
         for (const key of ['criticalPower', 'ambidextry']) {
           assert.equal(active.find(row => row.key === key)?.value, template.baseStats[key], `Piqûre activates ${key}`);
