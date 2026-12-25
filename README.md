@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.28-dev — 24 décembre 2026
+## Version actuelle : 0.105.29-dev — 25 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Lézard louzeux dans le Codex — 0.105.29-dev — 25 décembre 2026
+
+Le Lézard peut maintenant se dresser sur ses pattes, prendre appui sur la
+base épaisse de sa queue et guetter derrière lui avant de redescendre.
+Le Codex tire au sort ce guet ou le geste d’origine. Le portrait réutilise
+sa planche WebP et charge les 420 poses précalculées de la queue dans
+`media/entites/lezard-louzeux/queue.bin` à l’ouverture de la fiche animée.
 
 ### Escargot coulissant dans le Codex — 0.105.28-dev — 24 décembre 2026
 

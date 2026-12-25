@@ -532,6 +532,47 @@ async function checkSnailSkin(canvas) {
     'Snail skin reuse must preserve the pose and leave no trace of the bubble');
 }
 
+async function checkLizardWatch(canvas) {
+  const watch = await canvas.evaluate(async () => {
+    const { portraits } = await import('/js/rendering/portraits/catalog.js');
+    const { cachedResourceImage, cachedResourceUrl } = await import('/js/data/loaderList.js');
+    const { renderer, sources, left, right, above, below, special } = portraits.get('lezard-louzeux');
+    const { createRenderer } = await renderer();
+    const tail = await (await fetch(cachedResourceUrl(sources[1]))).arrayBuffer();
+    const draw = await createRenderer([cachedResourceImage(sources[0]), tail]);
+    const target = document.createElement('canvas');
+    target.width = left + right;
+    target.height = above + below;
+    const ctx = target.getContext('2d', { willReadFrequently: true });
+    ctx.translate(left, above);
+    function pose(frame, variant = 1) {
+      ctx.clearRect(-left, -above, target.width, target.height);
+      draw(ctx, frame, true, variant);
+      // Sample above the first gesture's highest point, then below the hips.
+      const head = ctx.getImageData(0, above - 750, target.width, 220).data;
+      let minX = right, maxX = -left;
+      for (let i = 3; i < head.length; i += 4) {
+        if (head[i] <= 128) continue;
+        const x = (i >> 2) % target.width - left;
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+      }
+      const support = ctx.getImageData(left - 340, above - 180, 500, 192).data;
+      return { minX, maxX, support };
+    }
+    const first = pose(94, 0), up = pose(71), back = pose(94), front = pose(126);
+    const stable = (a, b) => a.support.every((value, i) => value === b.support[i]);
+    return {
+      special, firstLower: first.maxX < first.minX,
+      turns: up.maxX > 100 && back.minX < -280 && back.maxX < 50 && front.maxX > 100,
+      planted: back.support.some(value => value > 128) && stable(up, back) && stable(back, front),
+      restored: stable(back, pose(94))
+    };
+  });
+  assert.deepEqual(watch, { special: [200, 200], firstLower: true, turns: true, planted: true, restored: true },
+    'The lizard looks behind and returns without moving the supporting tail or feet');
+}
+
 async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
@@ -568,6 +609,7 @@ async function checkCollection() {
     assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
       node.classList.contains(key), key), key);
     if (key === 'escargot-coulissant') await checkSnailSkin(canvas);
+    if (key === 'lezard-louzeux') await checkLizardWatch(canvas);
     if (key === 'jeune-salamandron') {
       assert.deepEqual(await salamandronSheets(page), [1296, 0, 0], 'Only the resting sheet is decoded at first');
       assert.ok(await canvas.evaluate(node => node.getContext('2d').getContextAttributes().willReadFrequently));

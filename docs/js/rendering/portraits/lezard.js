@@ -82,7 +82,7 @@ function interp(t, pts) {
   return mix(pts[i + 1], pts[i + 3], ease(z)) + (b - a) * z * (1 - z) * ((1 - z) * slope(i) - z * slope(i + 2));
 }
 const clips = {
-  boucle: [0, 350],
+  boucle: [0, 550],
   reptation: [0, 150],
   lever: [150, 50],
   veille: [200, 100],
@@ -152,11 +152,86 @@ function attitude(frame) {
   b.feet = [pied(b, 0), pied(b, 1)];
   b.arms = [bras(b, 0), bras(b, 1)];
   b.langue = S(0, 0, 92, 0, 95, 40, 98, 109, 99, 151, 102, 234, 104, 219, 105, 182, 107, 208, 109, 126, 111, 52, 113, 0, 246, 0, 250, 42, 253, 86, 255, 124, 259, 251, 261, 274, 265, 195, 269, 282, 271, 256, 274, 133, 276, 66, 278, 0, 350, 0);
-  b.tail = caudales(b);
   b.museau = rot(front, 177, 32, tilt);
   b.bave = rot(rot(front, 1, 1, tilt), 103, 69, tilt + jaw);
   return b;
 }
+// Second geste : l'animal prend appui sur ses pieds et la base de sa queue.
+// Le bassin monte avant le sternum. Le regard se déplace par brèves saccades.
+function sentinelle(frame) {
+  const b = attitude(frame);
+  const t = b.t;
+  if (t <= 182 || t >= 320) return b;
+  // queue.bin commence par les 350 poses du repos et du premier geste.
+  // Le guet ajoute 70 poses, dont une seule pour tout l'appui (219 à 286).
+  b.tailFrame = 350 + (min(t, 219) - 183) + max(0, t - 286);
+  const key = (...pts) => interp(t, pts);
+  const stance = win(t, 182, 199, 300, 320);
+  const high = win(t, 191, 212, 286, 311);
+  const brace = win(t, 183, 192, 193, 201);
+  const lift = high + .044 * win(t, 204, 211, 211, 219) - .035 * win(t, 301, 309, 310, 318);
+  const inhale = sin(T * (t - 216) / 47);
+  const focus = key(182,0, 214,0, 219,.84, 224,.73, 235,.74, 241,-.81, 245,-.68, 261,-.68, 265,.14, 271,.05, 283,.18, 296,0, 320,0);
+  const look = key(182,0, 193,6, 201,-4, 212,-16, 215,-12, 222,-11, 235,-10, 241,10, 244,6, 252,5, 257,2, 261,3, 266,-22, 270,-16, 275,-17, 278,-21, 281,-17, 284,-12, 290,1, 299,8, 320,0);
+  const rib = key(182,0, 192,5, 202,-12, 212,-32, 217,-29, 234,-28, 243,-32, 255,-31, 267,-27, 278,-28, 286,-27, 297,-18, 310,3, 320,0);
+  b.guard = high;
+  b.fold = win(t, 186, 208, 291, 314);
+  b.H = [mix(b.H[0], 239, stance) + 18 * lift - 6 * brace,
+         mix(b.H[1], 404, stance) + 12 * brace - 166 * lift];
+  b.a = mix(b.a, rib + .64 * inhale, stance);
+  b.sc = mix(b.sc, 1 + .014 * inhale - .018 * brace, stance);
+  b.breath = mix(b.breath, inhale, stance);
+  // Le museau mène le regard. Les épaules et le cou suivent avec un léger retard.
+  const alert = win(t, 222, 230, 268, 276);
+  const pivot = win(t, 226, 240, 258, 272);
+  const chest = win(t, 229, 244, 257, 272);
+  const turn = win(t, 226, 242, 258, 274);
+  const glance = key(222,0, 226,-5, 230,0, 235,-4, 240,-15, 243,-10,
+    247,-10, 251,-2, 255,-4, 258,-4, 261,-8, 267,0, 272,-6, 276,0);
+  b.a -= 5.2 * chest;
+  b.facing = cos(PI * pivot);
+
+  const oldB = b.B;
+  b.B = rot(b.H, 140 * b.sc, -210 * b.sc, b.a);
+  const neck = rot(b.B, 88 + 8 * focus, -83 - 2 * inhale, -24 * high + 11 * focus + .32 * look);
+  b.front = blend(add(b.B, b.front[0] - oldB[0], b.front[1] - oldB[1]), neck, stance);
+  b.tilt = mix(b.tilt, look - 2 + 1.4 * inhale, stance);
+  b.rush = mix(b.rush, focus, stance);
+  b.jaw = mix(b.jaw, 1.6 + 1.1 * inhale + 3.2 * win(t, 239, 244, 246, 250) + 2.8 * win(t, 260, 266, 267, 270), stance);
+  if (alert) {
+    const reach = 1 - abs(b.facing);
+    const rear = add(b.B, -53 + 4 * inhale, -100 + 4 * inhale + .38 * glance);
+    b.front = blend(b.front, rear, turn);
+    b.front[1] += 13 * reach + 6 * win(t, 227, 232, 234, 238);
+    b.tilt = mix(b.tilt, -9 + glance + .8 * inhale, alert);
+    b.jaw = mix(b.jaw, .9 + .55 * inhale + 2.8 * win(t, 249, 252, 253, 256), alert);
+  }
+  b.langue = 0;
+  b.feet = [0,1].map(k => {
+    const leg = pied(b, k);
+    const { A, C } = leg;
+    const distance = mag(A, C);
+    const thigh = k ? 113 : 118.5, shin = k ? 116 : 123;
+    const along = (distance * distance + thigh * thigh - shin * shin) / (2 * distance);
+    const out = sqrt(max(0, thigh * thigh - along * along));
+    const dx = (C[0] - A[0]) / distance, dy = (C[1] - A[1]) / distance;
+    leg.B = blend(leg.B, [A[0] + along * dx + out * dy, A[1] + along * dy - out * dx], ease(high * 1.85));
+    return leg;
+  });
+  b.arms = [0,1].map(k => {
+    const arm = bras(b, k);
+    arm.A = add(arm.A, (k ? 3 : -5) * chest, (k ? 7 : -6) * chest);
+    const fold = win(t, 187 - 3*k, 211 - 3*k, 288 + 3*k, 311 + 3*k);
+    const twitch = 5 * win(t, 237+k, 242+k, 243+k, 250+k) + 3 * win(t, 264, 267, 271, 275);
+    const palm = add(arm.A, 61 + 17 * k + 5 * focus - 9 * chest, 66 - k * 17 + 3 * inhale - twitch + 6 * chest);
+    arm.C = blend(arm.C, palm, fold);
+    arm.E = blend(arm.E, coude(arm.A, palm, k ? 96 : 99, k ? 80 : 85), fold);
+    arm.angle = mix(arm.angle, -29 - 9 * k + 3 * inhale, fold);
+    return arm;
+  });
+  return b;
+}
+
 function pas(b, phase) {
   let q = mod(b.q + phase, 50),
     v = clip((q - 31) / 19);
@@ -251,11 +326,6 @@ function bras(b, k) {
     lift
   };
 }
-function poses() {
-  return Array.from({
-    length: 350
-  }, (_, i) => attitude(i));
-}
 const rotationBassin = t => interp(t, [150, 0, 156, 0, 164, -.62, 165, -.59, 171, 1, 173, .91, 180, -.22, 188, .07, 199, 0, 302, 0, 309, .26, 316, -.42, 326, .16, 342, 0]);
 // Les deux pieds prennent le poids avant l'extension. Le bassin amorce
 // la rotation, puis freine quand le thorax revient à la verticale.
@@ -278,6 +348,66 @@ function drive(t) {
 }
 // Dans le repère du bassin, la rotation se propage avec retard.
 // Les coordonnées monde sont intégrées sur 136 segments de longueur imposée.
+// Le bassin se hisse au-dessus d'un appui fixe. La racine sort vers
+// l'arrière, s'aligne sous la croupe puis se recourbe au contact du sol.
+// On répartit les articulations selon la longueur parcourue sur la courbe
+// pour conserver la position des écailles pendant le transfert de poids.
+function queueEnAppui(b, n, length) {
+  const x0 = b.H[0] - 7, y0 = b.H[1] + 6;
+  const heel = 120, floorY = 444;
+  const gap = x0 - heel, height = floorY - y0;
+  const erect = ease(height / 180);
+  const x1 = x0 - gap * (.36 + .59 * erect);
+  const x2 = heel + gap * (.36 + .51 * erect);
+  const y1 = y0 + height * .085, y2 = floorY - height * .022;
+  const steps = 64;
+  const path = new Float64Array((steps + 1) * 3);
+  let lengthToFloor = 0, prevX = x0, prevY = y0;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, s = 1 - t;
+    const px = s*s*s*x0 + 3*s*t*(s*x1 + t*x2) + t*t*t*heel;
+    const py = s*s*s*y0 + 3*s*t*(s*y1 + t*y2) + t*t*t*floorY;
+    lengthToFloor += hypot(px - prevX, py - prevY);
+    path[3*i] = lengthToFloor;
+    path[3*i+1] = prevX = px;
+    path[3*i+2] = prevY = py;
+  }
+
+  const step = length / n, rest = length - lengthToFloor;
+  const chain = [];
+  let x = heel, z = 0, k = 3;
+  for (let i = 0; i <= n; i++) {
+    const distance = i * step, excess = distance - lengthToFloor;
+    if (excess <= 0) {
+      while (k < steps * 3 && path[k] < distance) k += 3;
+      const f = (distance - path[k-3]) / (path[k] - path[k-3]);
+      const px = mix(path[k-2],path[k+1],f);
+      const py = mix(path[k-1],path[k+2],f);
+      const u = distance / lengthToFloor;
+      // La racine s’arrondit derrière la hanche et s’amincit au contact du sol.
+      const muscle = interp(u, [0,44,.075,59,.16,72,.25,69,.43,60,.62,54,.78,51,.88,46,.96,38,1,34]);
+      const radius = min(muscle, 478 - py);
+      chain.push([px,py,radius,0]);
+    } else {
+      // La longueur libre de la queue s'enroule au sol devant les pieds.
+      const u = excess / rest;
+      const radius = interp(excess, [0,34,41,26,97,16,178,12.5,300,10.8,400,9.3,630,7])
+        * (1 - .94 * ease((u - .77) / .23));
+      const d = min(excess,step);
+      const yaw = PI * ease((excess - d * .5 - (rest - 255) * .5) / 210 + .5)
+        - .045 * ease((u - .32) / .24) + .38 * ease((u - .73) / .27);
+      const y = 478 - radius - 7 * ease((u - .81) / .19);
+      const previous = chain[i-1];
+      const dy = y - (previous[1] - .466 * previous[3]);
+      const advance = sqrt(max(0,d*d - dy*dy));
+      x -= cos(yaw) * advance;
+      z += sin(yaw) * advance;
+      chain.push([x,y + .466 * z,radius,z]);
+    }
+  }
+  return chain;
+}
+
 function caudales(b) {
   const {
       t,
@@ -297,6 +427,8 @@ function caudales(b) {
   const N = 136,
     L = 752,
     step = L / N;
+  const brace = b.guard === undefined ? 0 : win(t, 182, 191, 311, 320);
+  if (brace === 1) return {stage, chain:queueEnAppui(b, N, L)};
   const phase = f + .15 * sin(2 * f) + .41 * sg * roll;
   const middle = 205 + 653 * a - 28 * roll,
     span = 246 + (227 - 38 * sg) * roll + 35 * a;
@@ -348,64 +480,56 @@ function caudales(b) {
     y0 += dy;
     chain.push([X, y0 + .466 * Z, r, Z]);
   }
+  if (brace) {
+    const support = queueEnAppui(b, N, L);
+    for (let i = 0; i <= N; i++) {
+      for (let j = 0; j < 4; j++) chain[i][j] = mix(chain[i][j], support[i][j], brace);
+    }
+  }
   return {
     stage,
     chain
   };
 }
-// Les plaques sont liées à la distance sur le squelette.
-function creerCaudale() {
+// Chaque bande de queue.bin code une couleur sur 5 bits et une longueur
+// sur 3 bits, prolongée d'un octet pour les séries de 8 pixels ou plus.
+function restoreTail(pixels, pitch, w, h, palette, runs) {
+  let n = 0;
+  for (let y = 0; y < h; y++) {
+    let pos = y * pitch;
+    const end = pos + w;
+    while (pos < end) {
+      const run = runs[n++], code = run & 31;
+      const count = run < 224 ? 1 + (run >> 5) : 8 + runs[n++];
+      if (code) {
+        const color = palette[code];
+        for (let j = 0; j < count; j++) pixels[pos + j] = color;
+      }
+      pos += count;
+    }
+  }
+}
+
+function creerCaudale(atlas) {
   const shades = ['#040108', '#06020a', '#090210', '#100321', '#1a0527', '#240832', '#310d40', '#3b1145', '#43164b', '#4a1f53', '#532752', '#613358', '#693d60', '#754963', '#825671', '#926777', '#a47a88', '#b7868e', '#c8959c', '#deabb1', '#f5d1b3'];
   const colors = shades.map(s => {
     let v = parseInt(s.slice(1), 16);
     return (0xff000000 | (v & 255) << 16 | v & 65280 | v >> 16) >>> 0;
   });
-  const NX = 752,
-    NY = 128,
-    tex = new Uint8Array((NX + 1) * NY),
-    ridge = new Float32Array(NX + 1),
-    spines = [];
-  let n = 0,
-    c = 0;
-  while (n < NX) {
-    let size = round((9 + 10 * exp(-n / 199)) * (.84 + .34 * hash(c, 1)));
-    if (c > 2 && c < 15) spines.push([n + 2, (17 - .77 * c) * (.7 + .59 * hash(c, 14))]);
-    for (let x = n; x <= min(NX, n + size); x++) {
-      const u = (x - n) / size;
-      ridge[x] = sin(PI * u) ** 2;
-      for (let j = 0; j < NY; j++) {
-        const v = abs(j - NY / 2) / (NY / 2),
-          q = cos(v * PI);
-        let a = u + .72 * v + .094 * sin(v * 19 + c * .8) + .105 * hash(c, j >> 2);
-        let g = a - floor(a),
-          angle = v * PI;
-        const tile = hash(x >> 1, j >> 1),
-          grain = hash(x, j),
-          crack = hash(c, j >> 2);
-        const spot = exp(-(((v - .219) / .127) ** 2)) * .73 + .22 * max(0, q) + .08;
-        const mask = ease((g - .015) / .23) * (1 - ease((g - .66) / .33));
-        let f = mask * (.46 + .47 * ease((.8 - g) / .49) + .13 * sin(PI * g)) + .1;
-        const base = 0.47 + 13.0 * spot * f * (.615 + .57 * hash(c, 6)) * (.78 + .30 * tile + .14 * grain);
-        const rim = (g > .21 && g < .415 ? 1 : 0) * 2.8 * spot * crack + .66 * max(0, cos(angle));
-        let intensity = (base + rim) * (1 - .87 * ease((v - .411) / .21)) * (.21 + .79 * ease((x - 45) / 142));
-        if (x > 635) intensity *= 1 - .28 * ease((x - 635) / 112);
-        tex[x * NY + j] = max(0, min(20, floor(intensity)));
-      }
-    }
-    n += size;
-    c++;
+  const palette = new Uint32Array([0, ...colors]);
+  const offsets = new DataView(atlas.buffer, atlas.byteOffset);
+  let pic, g, data, pixels, canvasWidth, canvasHeight;
+  const scale = .824;
+  const spines = [];
+  for (let n = 0, c = 0; c < 15; c++) {
+    if (c > 2) spines.push([n + 2, (17 - .77 * c) * (.7 + .59 * hash(c, 14))]);
+    n += round((9 + 10 * exp(-n / 199)) * (.84 + .34 * hash(c, 1)));
   }
-  let pic, g, data, pixels, depth, canvasWidth, canvasHeight, cached, save;
-  let scale = .824;
-  const ringN = 24,
-    rings = new Float32Array(2 * (ringN + 1) * 3);
-  return function paint(ctx, b) {
-    if (cached === b) return save;
+  return function paint(ctx, b, P) {
     let left = Infinity,
       top = Infinity,
       right = -Infinity,
       bottom = -Infinity;
-    const P = b.tail.chain;
     for (let [x, y, r] of P) {
       left = min(left, x - r);
       top = min(top, y - r);
@@ -425,97 +549,13 @@ function creerCaudale() {
       g = pic.getContext('2d');
       data = g.createImageData(canvasWidth, canvasHeight);
       pixels = new Uint32Array(data.data.buffer);
-      depth = new Float32Array(pixels.length);
     }
+    const frame = b.tailFrame ?? b.t;
+    const start = offsets.getUint32(4 * frame, true);
+    const end = offsets.getUint32(4 * (frame + 1), true);
     pixels.fill(0, 0, h * canvasWidth);
-    depth.fill(-1e5, 0, h * canvasWidth);
-    function face(A, B, C, s0, t0, s1, t1, s2, t2) {
-      const ax = rings[A],
-        ay = rings[A + 1],
-        az = rings[A + 2],
-        bx = rings[B] - ax,
-        by = rings[B + 1] - ay,
-        bz = rings[B + 2] - az;
-      const cx = rings[C] - ax,
-        cy = rings[C + 1] - ay,
-        cz = rings[C + 2] - az,
-        det = bx * cy - cx * by;
-      if (abs(det) < 1e-5) return;
-      const L = max(0, Math.ceil(ax + min(0, bx, cx))),
-        R = min(w - 1, floor(ax + max(0, bx, cx)));
-      const U = max(0, Math.ceil(ay + min(0, by, cy))),
-        D = min(h - 1, floor(ay + max(0, by, cy)));
-      for (let y = U; y <= D; y++) for (let x = L; x <= R; x++) {
-        const b1 = ((x - ax) * cy - (y - ay) * cx) / det,
-          b2 = ((y - ay) * bx - (x - ax) * by) / det;
-        if (b1 < -.00001 || b2 < -.00001 || b1 + b2 > 1.00001) continue;
-        const idx = y * canvasWidth + x,
-          dep = az + b1 * bz + b2 * cz;
-        if (dep <= depth[idx]) continue;
-        depth[idx] = dep;
-        const si = round(s0 + (s1 - s0) * b1 + (s2 - s0) * b2),
-          ti = round(t0 + (t1 - t0) * b1 + (t2 - t0) * b2) & 127;
-        pixels[idx] = colors[tex[si * 128 + ti]];
-      }
-    }
-    const K = (ringN + 1) * 3;
-    const N = P.length - 1,
-      steps = N * 2;
-    for (let i = 0; i <= steps; i++) {
-      const j = i >> 1,
-        A = P[j],
-        B = P[min(N, j + 1)],
-        a = P[max(0, j - 1)],
-        f = i % 2 / 2;
-      let dx = B[0] - a[0],
-        dz = B[3] - a[3],
-        dy = B[1] - a[1] - .466 * dz;
-      if (f) {
-        dx = B[0] - A[0];
-        dz = B[3] - A[3];
-        dy = B[1] - A[1] - .466 * dz;
-      }
-      const x = mix(A[0], B[0], f),
-        y = mix(A[1], B[1], f),
-        z = mix(A[3], B[3], f);
-      const length = hypot(dx, dz, dy),
-        l = hypot(dx, dz),
-        nx = dx / l,
-        nz = dz / l;
-      const vertical = -l / length,
-        ux = dy * nx / length,
-        uz = dy * nz / length;
-      const si = NX * i / steps,
-        s0 = NX * (i - 1) / steps,
-        M = (i & 1) * K;
-      const radius = mix(A[2], B[2], f) + (.5 + min(1.15, A[2] * .03)) * (ridge[round(si)] - .57) * (1 - ease((si - 730) / 22));
-      for (let k = 0; k <= ringN; k++) {
-        const alpha = T * (k / ringN - .5),
-          r = radius * cos(alpha),
-          e = radius * sin(alpha);
-        const u = ux * r + nz * e,
-          v = vertical * r,
-          d = uz * r - nx * e,
-          idx = M + k * 3;
-        rings[idx] = (x - left + u) * scale;
-        rings[idx + 1] = (y - top + v + .466 * d) * scale;
-        rings[idx + 2] = z + d - .466 * (y - .466 * z + v);
-      }
-      if (i === 0) continue;
-      for (let k = 0; k < ringN; k++) {
-        const j0 = K - M + 3 * k,
-          j1 = M + 3 * k,
-          t0 = 128 * k / ringN,
-          t1 = 128 * (k + 1) / ringN;
-        face(j0, j0 + 3, j1, s0, t0, s0, t1, si, t0);
-        face(j1, j0 + 3, j1 + 3, si, t0, s0, t1, si, t1);
-      }
-    }
-    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-      let k = y * canvasWidth + x;
-      if (depth[k] > -9999) continue;
-      if (depth[k - 1] > -9999 || depth[k + 1] > -9999 || depth[k - canvasWidth] > -9999 || depth[k + canvasWidth] > -9999) pixels[k] = colors[0];
-    }
+    restoreTail(pixels, canvasWidth, w, h, palette, atlas.subarray(start, end));
+    const N = P.length - 1;
     g.putImageData(data, 0, 0, 0, 0, w, h);
     for (let [d, l] of spines) {
       let idx = round(d / 752 * N),
@@ -543,8 +583,7 @@ function creerCaudale() {
       g.stroke();
       g.restore();
     }
-    cached = b;
-    return save = {
+    return {
       left,
       top,
       pic,
@@ -554,13 +593,17 @@ function creerCaudale() {
     };
   };
 }
-export function createRenderer(images) {
+export async function createRenderer(images) {
+  const stream = new Blob([images[1]]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const atlas = new Uint8Array(await new Response(stream).arrayBuffer());
   const image = images[0];
-  const frames = poses(),
-    caudale = creerCaudale();
+  const frames = new Array(550),
+    caudale = creerCaudale(atlas);
+  let appui;
   function at(frame, mode = "boucle") {
     const [start, n] = clips[mode] || clips.boucle;
-    return frames[start + floor(mod(frame, n))];
+    const index = start + floor(mod(frame, n));
+    return frames[index] ??= index < 350 ? attitude(index) : sentinelle(index - 200);
   }
   function draw(c, x, sol, ms, hauteur = 648, details = true, mode = "boucle") {
     const b = at(ms / 40, mode),
@@ -643,20 +686,36 @@ export function createRenderer(images) {
       c.restore();
     }
     function queue() {
-      const P = b.tail.chain,
-        V = caudale(c, b);
+      // L'appui reste fixe pendant le guet. Une seule surface par fiche.
+      const fixed = b.tailFrame !== undefined && t >= 219 && t <= 286;
+      if (!fixed) appui = null;
+      if (!appui) {
+        const chain = caudales(b).chain;
+        const image = caudale(c, b, chain);
+        if (fixed) appui = { chain, image };
+        else return queueTrace(chain, image);
+      }
+      queueTrace(appui.chain, appui.image);
+    }
+    function queueTrace(P, V) {
       c.save();
       c.save();
       c.globalAlpha *= 1 - .91 * win(t, 169, 174, 187, 191);
+      if (b.guard !== undefined) {
+        c.save();
+        c.globalAlpha *= win(t, 182, 191, 311, 320);
+        oval(121,478,92,12,'#08021268');
+        oval(123,477,68,7,'#060311af');
+        c.restore();
+      }
       for (let i = 0; i < 3; i++) {
-        const pts = P.slice(22);
         c.beginPath();
-        for (let j = 0; j < pts.length; j++) {
-          const [x, y, r, d] = pts[j];
+        for (let j = 22; j < P.length; j++) {
+          const [x, y, r, d] = P[j];
           c.lineTo(x, 478 + .466 * min(d, 162) - r * (.79 - .19 * i) - 1);
         }
-        for (let j = pts.length - 1; j >= 0; j--) {
-          const [x, y, r, d] = pts[j];
+        for (let j = P.length - 1; j >= 22; j--) {
+          const [x, y, r, d] = P[j];
           c.lineTo(x, 478 + .466 * min(d, 162) + r * (.49 - .142 * i) + .6);
         }
         c.closePath();
@@ -734,6 +793,13 @@ export function createRenderer(images) {
         d2[1] += 8 * roll;
         d3 = blend([s3[0] + 65, ground - 15], d3, carry);
       }
+      if (b.fold) {
+        const f = b.fold;
+        j1[0] -= 18*f; j2[0] -= 19*f;
+        d1[0] -= 28*f; d1[1] -= 23*f;
+        d2[0] -= 45*f; d2[1] -= 20*f;
+        d3[0] -= 19*f; d3[1] -= 6*f;
+      }
       if (watch > 0) {
         const tan = win(t, 206 + k * 4, 213 + k * 4, 219 + k * 4, 230 + k * 4) + .74 * win(t, 272, 278, 281, 294);
         d1[0] -= tan * 13;
@@ -791,9 +857,61 @@ export function createRenderer(images) {
       line('#08030e', 86, ...v, ...add(front, -4, 21));
       put('ombre_cou', 379, 194, B[0] - 27, B[1] + 2, a - 8, .77, .9);
       limb('cou', [379, 194], [467, 111], B, front, 1.08 + .02 * b.breath);
-      put('nuque', 421, 90, ...rot(front, -46, -21, tilt), tilt + 3 * sin(b.f * 2), 1);
+      // Les épines de la nuque restent derrière les joues.
+      if (b.facing === undefined || b.facing === 1) {
+        put('nuque', 421, 90, ...rot(front, -46, -21, tilt), tilt + 3 * sin(b.f * 2), 1);
+      } else {
+        const facing = b.facing, width = abs(facing), side = facing < 0 ? -1 : 1;
+        const span = .47 + .53 * width;
+        c.save();
+        c.translate(...front);
+        c.scale(side * span, 1);
+        put('nuque', 421, 90, ...rot([0,0], -46, -21, tilt), tilt, 1);
+        c.restore();
+      }
     }
     function tete() {
+      const facing = b.facing ?? 1;
+      if (facing === 1) return profilTete();
+      const depth = 1 - abs(facing);
+      const side = facing > 0 ? 1 : -1;
+      const half = .49 * depth;
+      const snout = 181 * facing;
+      const near = abs(facing) + half;
+      const far = half - .38 * abs(facing);
+      function joue(direction, span) {
+        c.save();
+        c.translate(front[0] + snout - direction * (181 * span - 4.5 * depth), front[1]);
+        c.scale(direction * span, 1);
+        c.translate(-front[0], -front[1]);
+        profilTete();
+        c.restore();
+      }
+      if (far > .01) {
+        chanfrein(side, near, far, snout);
+        joue(-side, far);
+      }
+      joue(side, near);
+    }
+    // Le chanfrein apparaît entre les deux arcades pendant la rotation.
+    // Les deux versants reprennent la texture du dessus du museau.
+    function chanfrein(side, near, far, snout) {
+      c.save();
+      c.translate(front[0] + snout, front[1]);
+      c.scale(side, 1);
+      poly('#190d24', -85 * near, -48, 0, -57, 85 * far, -48,
+        78 * far, 22, 0, 38, -78 * near, 22);
+      const [u,v,,,x,y] = rects.tete;
+      for (const [dir,ratio] of [[-1,near],[1,far]]) {
+        c.save();
+        c.scale(-dir * ratio * 2.95, 1);
+        c.transform(1, -.65 * 1.3, 0, 1.3, 0, 0);
+        c.drawImage(image, u+551-x, v+20-y, 42,120, -40,-115,42,120);
+        c.restore();
+      }
+      c.restore();
+    }
+    function profilTete() {
       c.save();
       c.translate(...front);
       c.rotate(tilt * D);
@@ -917,7 +1035,7 @@ export function createRenderer(images) {
         let [start, len, fall] = motes[i],
           l = t - start;
         if (l < 0 || l >= len + fall) continue;
-        const a = frames[start + min(len, l)],
+        const a = at(start + min(len, l)),
           f = clip((l - len) / fall),
           r = (1 - f ** 3) * clip(l / 5);
         let pos = rot(a.front, [115, 144, 90][i % 3], [68, 68, 62][i % 3], a.tilt + a.jaw);
@@ -957,8 +1075,8 @@ export function createRenderer(images) {
     jambe(0);
     main(b.arms[0], 0);
     tete();
-    if (details) ecoulement();
+    if (details && (b.guard === undefined || t < 199 || t > 301)) ecoulement();
     c.restore();
   }
-  return (ctx, frame, special) => draw(ctx, 0, 0, (special ? frame + 150 : frame) * 40);
+  return (ctx, frame, special, variant = 0) => draw(ctx, 0, 0, (special ? frame + (variant === 1 ? 350 : 150) : frame) * 40);
 }

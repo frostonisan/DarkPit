@@ -60,8 +60,9 @@ export const portraits = new Map([
     left: 236, right: 312, above: 550, below: 24, center: 34,
   }],
   ['lezard-louzeux', {
-    renderer: () => import('./lezard.js'), idle: 150, special: 200,
-    left: 876, right: 536, above: 520, below: 88, center: -170, bodyWidth: 1396,
+    renderer: () => import('./lezard.js'), idle: 150, special: [200, 200],
+    sources: ['./media/entites/lezard-louzeux/animation.webp', './media/entites/lezard-louzeux/queue.bin'],
+    left: 876, right: 536, above: 762, below: 88, center: -170, bodyWidth: 1396,
   }],
   ['mouche-asticoteuse', {
     renderer: () => import('./mouche.js'), continuous: true, fps: 25,
