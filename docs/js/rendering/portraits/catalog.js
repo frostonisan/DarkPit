@@ -1,4 +1,4 @@
-import { aberrationSprite, DEFAULT_DEAD_SPRITE, entityVisuals } from '../../data/entityVisuals.js';
+import { aberrationSprite, cockroachKingVisuals, DEFAULT_DEAD_SPRITE, entityVisuals } from '../../data/entityVisuals.js';
 
 // Poses par cycle aux cadences des planches originales. Les gestes distincts
 // sont tirés au sort. Les marges couvrent aussi les projections et particules.
@@ -16,6 +16,11 @@ export const portraits = new Map([
   ['cloporte-commun', {
     renderer: () => import('./cloporte.js'), idle: 24, special: 120,
     left: 236, right: 256, above: 264, below: 16, center: 10, bodyWidth: 476,
+  }],
+  ['cockroach-king', {
+    renderer: () => import('./souverain.js'), idle: 110, special: 260,
+    sources: [cockroachKingVisuals.sprite],
+    left: 630, right: 630, above: 660, below: 120, center: 60, bodyWidth: 810,
   }],
   ['diarrheux-immortel', {
     renderer: () => import('./immortel.js'), idle: 160, special: 210,

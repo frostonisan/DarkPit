@@ -573,6 +573,54 @@ async function checkLizardWatch(canvas) {
     'The lizard looks behind and returns without moving the supporting tail or feet');
 }
 
+async function checkKingDisplay(canvas) {
+  const result = await canvas.evaluate(async node => {
+    const { portraits } = await import('/js/rendering/portraits/catalog.js');
+    const spec = portraits.get('cockroach-king');
+    const { createRenderer } = await spec.renderer();
+    const draw = createRenderer([node.parentElement.querySelector('img.codex-scan-image')]);
+    const target = document.createElement('canvas');
+    target.width = spec.left + spec.right;
+    target.height = spec.above + spec.below;
+    const ctx = target.getContext('2d', { willReadFrequently: true });
+    ctx.translate(spec.left, spec.above);
+    // Track the two original jaw cutouts and the rear foot in native sprite coordinates.
+    const jaws = new Map(), paint = ctx.drawImage.bind(ctx);
+    let tips, foot, rigid = true;
+    ctx.drawImage = (image, ...args) => {
+      const [x, y] = args;
+      if (x === 72 && y === 274) foot = ctx.getTransform().transformPoint({ x: 82, y: 330 });
+      if ((x === 581 && y === 274) || (x === 641 && y === 292)) {
+        if (!jaws.has(x)) jaws.set(x, image);
+        const m = ctx.getTransform();
+        rigid &&= image === jaws.get(x) && args.length === 2 && ctx.globalAlpha === 1
+          && Math.abs(Math.hypot(m.a, m.b) - 1) < .001 && Math.abs(m.a - m.d) < .001 && Math.abs(m.b + m.c) < .001;
+        tips.push(m.transformPoint(x === 581 ? { x: 631, y: 359 } : { x: 650, y: 354 }));
+      }
+      paint(image, ...args);
+    };
+    function pose(frame, special = true) {
+      ctx.clearRect(-spec.left, -spec.above, target.width, target.height);
+      tips = [];
+      foot = null;
+      draw(ctx, frame, special);
+      if (tips.length !== 2 || !foot) throw Error('Missing jaw or rear foot');
+      return { foot, gap: Math.hypot(tips[0].x - tips[1].x, tips[0].y - tips[1].y) };
+    }
+    const rest = pose(0, false);
+    const threat = Array.from({ length: 60 }, (_, i) => pose(60 + i));
+    pose(176);
+    const wings = ctx.getImageData(0, 0, spec.left - 420, spec.above).data;
+    return {
+      rigid, planted: threat.every(p => Math.hypot(p.foot.x - rest.foot.x, p.foot.y - rest.foot.y) < .01),
+      opens: threat[39].gap > 145, snaps: threat[43].gap < 10,
+      wings: wings.some((v, i) => i % 4 === 3 && v > 100)
+    };
+  });
+  assert.deepEqual(result, { rigid: true, planted: true, opens: true, snaps: true, wings: true },
+    'The king opens and snaps his original jaws in place before spreading his wings');
+}
+
 async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
@@ -608,6 +656,7 @@ async function checkCollection() {
     const canvas = await verifyCard(page, id);
     assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
       node.classList.contains(key), key), key);
+    if (key === 'cockroach-king') await checkKingDisplay(canvas);
     if (key === 'escargot-coulissant') await checkSnailSkin(canvas);
     if (key === 'lezard-louzeux') await checkLizardWatch(canvas);
     if (key === 'jeune-salamandron') {
