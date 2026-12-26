@@ -12,7 +12,7 @@ const server = createServer(async (req, res) => {
   if (path === '..' || path.startsWith('..' + sep)) return res.writeHead(403).end();
   try {
     res.setHeader('Content-Type', ({ '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
-      '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg' })[extname(file)] || 'application/octet-stream');
+      '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm' })[extname(file)] || 'application/octet-stream');
     res.end(await readFile(file));
   } catch { res.writeHead(404).end(); }
 });
@@ -36,7 +36,7 @@ async function setup(page, all = false) {
     const { saveArmyComposition } = await import('/js/storage/gameSession.js');
     const { getProfanationTemplate } = await import('/js/procedural/proc-bareme.js');
     (await import('/js/storage/playerState.js')).setAdminMode(true);
-    const army = [10, 2, 716, 8, 4568773, 1, 20].map((serial, i) => enrichEntityStats({
+    const army = [10, 2, 716, 8, 900015, 1, 20].map((serial, i) => enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === serial)), id: 501 + i,
       side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {}
     }));
@@ -65,6 +65,10 @@ async function setup(page, all = false) {
     if (!all) army.push(enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('versa-soufle'),
       name: 'Versa-Soufflé', id: 526, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
+    }));
+    if (!all) army.push(enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.class === 'mimic')),
+      id: 527, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
     }));
     if (all) {
       const { portraits } = await import('/js/rendering/portraits/catalog.js');
@@ -145,6 +149,7 @@ async function check(mobile) {
     const path = new URL(request.url()).pathname;
     if (/\/pleureuse-transcandee\/(habit\.webp|larmes\.webp|priere\.bin|apparition\.webm)$/.test(path)
       || /\/precheur-eteint\/(veille\.webp|ascension\.webm)$/.test(path)
+      || /\/mimic\/(coffre\.webp|eveil\.webm)$/.test(path)
       || /\/goinfre-vase\/(grattage\.webp|repas\.webm)$/.test(path)
       || path.includes('/media/animations/') || /\/animation(-\d+)?\.webp$/.test(path)) requests.push(path);
   });
@@ -390,6 +395,33 @@ async function check(mobile) {
   await runner.waitFor({ state: 'detached' });
   assert.equal(await page.locator('img.codex-scan-image.versa-soufle').evaluate(node =>
     getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'), true);
+
+  await open(page, 527);
+  const mimicFiles = () => requests.filter(path => path.includes('/mimic/'));
+  assert.deepEqual(mimicFiles(), [], 'The classic Mimic does not load the animation');
+  await page.locator(camera).click();
+  const chest = await verifyCard(page, 527);
+  const closed = await snapshot(chest);
+  await page.clock.fastForward(480);
+  assert.equal(await snapshot(chest), closed, 'The chest stays shut at rest');
+  assert.deepEqual(mimicFiles(), ['/media/entites/mimic/coffre.webp']);
+  for (let step = 0; step < 20 && !await clip.count(); step++) {
+    await page.clock.fastForward(800);
+    await page.waitForTimeout(80);
+  }
+  await clip.waitFor();
+  assert.deepEqual(mimicFiles(), ['/media/entites/mimic/coffre.webp', '/media/entites/mimic/eveil.webm']);
+  assert.deepEqual(await clip.evaluate(v => [v.videoWidth, v.videoHeight, v.duration]), [590, 500, 26.4]);
+  await page.clock.fastForward(5000);
+  await page.waitForFunction(() => {
+    const video = document.querySelector('video.codex-portrait-animation');
+    return video && !video.seeking && video.currentTime >= 5;
+  });
+  await page.locator(card).screenshot({ path: resolve(output, 'mimic-eyes-' + (mobile ? 'mobile' : 'desktop') + '.png') });
+  await page.clock.fastForward(22000);
+  await clip.waitFor({ state: 'detached' });
+  assert.equal(await chest.getAttribute('data-motion'), 'idle');
+  assert.equal(await snapshot(chest), closed, 'The cycle returns to the closed chest');
   await page.close();
 }
 
@@ -775,8 +807,8 @@ async function checkCollection() {
     assert.equal(await canvas.getAttribute('data-motion'), 'special', key);
     // Capture the embrace and the mystic's halo near the eighth second.
     const meal = key === 'goinfre-vase';
-    const film = meal || key === 'pleureuse-transcandee' || key === 'precheur-eteint';
-    await page.clock.fastForward(meal ? 2700 : film ? 7500 : 1100);
+    const film = meal || key === 'pleureuse-transcandee' || key === 'precheur-eteint' || key === 'mimic';
+    await page.clock.fastForward(meal ? 2700 : key === 'mimic' ? 11000 : film ? 7500 : 1100);
     if (film) {
       await page.waitForFunction(({ get, minimum }) => {
         const video = get();
@@ -940,6 +972,16 @@ async function checkRecovery() {
   await page.clock.fastForward(300);
   assert.notEqual(await snapshot(glutton), scratch, 'The glutton keeps scratching without the meal');
   await checkPelvis(glutton);
+  await page.route('**/mimic/eveil.webm', route => route.fulfill({ status: 503, body: 'Unavailable' }));
+  const noMimic = page.waitForEvent('console', message => message.text().includes('Geste de portrait indisponible'));
+  await open(page, 527);
+  const mimic = await verifyCard(page, 527);
+  const closed = await snapshot(mimic);
+  await page.clock.fastForward(5500);
+  await noMimic;
+  await page.clock.fastForward(12000);
+  assert.equal(await mimic.getAttribute('data-motion'), 'idle');
+  assert.equal(await snapshot(mimic), closed, 'A failed video keeps the chest on screen');
   await page.close();
 }
 

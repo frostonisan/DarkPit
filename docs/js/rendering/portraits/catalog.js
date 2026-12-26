@@ -71,6 +71,12 @@ export const portraits = new Map([
     sources: ['./media/entites/lezard-louzeux/animation.webp', './media/entites/lezard-louzeux/queue.bin'],
     left: 876, right: 536, above: 762, below: 88, center: -170, bodyWidth: 1396,
   }],
+  ['mimic', {
+    renderer: () => import('./mimic.js'), idle: 1, special: 660, fps: 25,
+    sources: ['./media/entites/mimic/coffre.webp'],
+    clip: './media/entites/mimic/eveil.webm',
+    left: 295, right: 295, above: 453, below: 47, center: 0,
+  }],
   ['mouche-asticoteuse', {
     renderer: () => import('./mouche.js'), continuous: true, fps: 25,
     left: 320, right: 320, above: 600, below: 40, center: 0,

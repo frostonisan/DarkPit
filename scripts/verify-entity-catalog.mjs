@@ -16,11 +16,16 @@ assert.ok(entitesNest.every(e => e.id === e.serial), 'Catalogue identity is its 
 
 // Dynamic paths escape the static asset scan. Check exact casing even on Windows.
 for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asticoteuse', 'pleureuse-transcandee',
-  'escargot-coulissant', 'grouille-doigt', 'precheur-eteint', 'profanateur-engoulmort', 'jeune-salamandron']) {
+  'escargot-coulissant', 'grouille-doigt', 'precheur-eteint', 'profanateur-engoulmort', 'jeune-salamandron', 'mimic']) {
   assert.ok(portraits.has(key) && entitesNest.some(entity => entity.class === key), key);
 }
 const summon = getProfanationTemplate(1);
 assert.deepEqual(portraits.get(summon.class)?.sources, [summon.sprite, DEFAULT_DEAD_SPRITE]);
+const mimic = portraits.get('mimic');
+assert.deepEqual(mimic.sources, ['./media/entites/mimic/coffre.webp']);
+assert.equal(mimic.clip, './media/entites/mimic/eveil.webm');
+assert.deepEqual([mimic.idle, mimic.special, mimic.fps], [1, 660, 25]);
+assert.deepEqual([mimic.left, mimic.right, mimic.above, mimic.below], [295, 295, 453, 47]);
 const finger = portraits.get('grouille-doigt');
 assert.deepEqual([finger.idle, finger.special, finger.fps], [420, 260, 25]);
 assert.deepEqual([finger.idlePages ?? 1, finger.pages, finger.variantPages, finger.viewBitmap], [1, 2, [2], true]);
