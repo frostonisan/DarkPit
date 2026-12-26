@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.37-dev — 26 décembre 2026
+## Version actuelle : 0.105.38-dev — 26 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,17 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Domingo lacté dans le Codex — 0.105.38-dev — 26 décembre 2026
+
+Le Domingo lacté se couche et se vide de son lait. Les coulées suivent ses
+flancs, puis la crème le recouvre et ondule pendant six secondes. Des filets
+de lait s’étirent quand sa tête et ses pattes émergent.
+
+Le repos et la charge utilisent le sprite articulé. Le Codex ne demande la vidéo
+transparente `creme.webm` qu’à l’approche du bain. Si elle est indisponible,
+la charge prend le relais. Le portrait ne charge plus l’ancienne planche
+`animation.webp`, conservée dans le dépôt.
 
 ### Le Baliseur de soin dans le Codex — 0.105.37-dev — 26 décembre 2026
 

@@ -27,6 +27,18 @@ function releaseGesture(view) {
   view.loading = false;
 }
 
+function selectGesture(view, variant) {
+  const { special, clipVariant } = view.spec;
+  // Une variante vidéo facultative partage le repos des gestes articulés.
+  // La première variante reste disponible même sans décodeur transparent.
+  if (clipVariant !== undefined) {
+    if (variant === clipVariant && view.clipState === 'failed') variant = 0;
+    view.ready = variant !== clipVariant || view.clipState === 'ready';
+  }
+  view.variant = variant;
+  view.duration = (Array.isArray(special) ? special[variant] : special) * view.frameMs;
+}
+
 function rest(view, first = false) {
   const { idle, special } = view.spec;
   if (view.spec.purchase) view.frameMs = 1000 / view.spec.fps;
@@ -35,8 +47,7 @@ function rest(view, first = false) {
   const cycles = view.spec.purchase ? randomInt(1, 2) : first ? randomInt(4000, 8000) / cycleMs
     : randomInt(Math.ceil(10000 / cycleMs), Math.floor(22000 / cycleMs));
   view.elapsed = -cycles * cycleMs;
-  view.variant = Array.isArray(special) ? randomInt(0, special.length - 1) : 0;
-  view.duration = (Array.isArray(special) ? special[view.variant] : special) * view.frameMs;
+  selectGesture(view, Array.isArray(special) ? randomInt(0, special.length - 1) : 0);
   if (view.spec.variantPages) {
     releaseGesture(view);
     view.ready = view.images.length >= view.spec.variantPages[view.variant];
@@ -208,9 +219,14 @@ async function prepareGesture(view) {
         if (request.signal.aborted) return;
         await view.draw.prepare(url);
         if (request.signal.aborted) return;
+        view.clipState = 'ready';
       } catch (error) {
         if (request.signal.aborted) return;
-        view.idleOnly = true;
+        if (spec.clipVariant === undefined) view.idleOnly = true;
+        else {
+          view.clipState = 'failed';
+          selectGesture(view, 0);
+        }
         console.warn('Geste de portrait indisponible', view.key, error);
       }
     } else {
@@ -252,6 +268,7 @@ async function start(view) {
     if (!view.ctx) throw Error('Canvas 2D indisponible');
     view.images = images;
     view.idleOnly = false;
+    view.clipState = null;
     view.ready = !spec.clip && images.length === (spec.sources?.length ?? spec.pages ?? 1);
     view.frameAt = renderer.frameAt;
     view.draw = draw;

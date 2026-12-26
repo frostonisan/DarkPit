@@ -32,8 +32,10 @@ export const portraits = new Map([
     left: 268, right: 268, above: 388, below: 52, center: -8,
   }],
   ['domingo-lacte', {
-    renderer: () => import('./domingo.js'), idle: 48, special: 120,
-    left: 100, right: 104, above: 92, below: 24, center: 0,
+    renderer: () => import('./domingo.js'), idle: 48, special: [120, 444], fps: 25,
+    sources: [entityVisuals('domingo-lacte').sprite],
+    clip: './media/entites/domingo-lacte/creme.webm', clipVariant: 1,
+    left: 480, right: 480, above: 450, below: 90, center: 0,
   }],
   ['escargot-coulissant', {
     renderer: () => import('./escargot.js'), idle: 100, special: 100,

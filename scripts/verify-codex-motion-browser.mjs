@@ -797,6 +797,108 @@ async function checkDummyVisitors(canvas) {
   }, 'The bird returns under the dark helmet and the spider looks around and shuts the mouth on a fixed base');
 }
 
+async function checkDomingo(page, id) {
+  const choose = await page.evaluateHandle(() => {
+    const original = crypto.getRandomValues;
+    let value = 0;
+    crypto.getRandomValues = function (array) {
+      if (array instanceof Uint32Array && array.length === 1) return array.fill(value);
+      return original.call(this, array);
+    };
+    return next => {
+      if (next === null) delete crypto.getRandomValues;
+      else value = next;
+    };
+  });
+  const requests = [];
+  const listener = request => {
+    const path = new URL(request.url()).pathname;
+    if (/\/domingo-lacte\/.*\.(webp|webm)$/.test(path)) requests.push(path.split('/').pop());
+  };
+  page.on('request', listener);
+  try {
+    await open(page, id);
+    const canvas = await verifyCard(page, id);
+    const idle = await snapshot(canvas);
+    await page.clock.fastForward(380);
+    assert.notEqual(await snapshot(canvas), idle, 'Breathing and milk strands move at rest');
+    await page.locator(card).screenshot({ path: resolve(output, 'domingo-lacte-idle.png') });
+    await page.clock.fastForward(5900);
+    assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    await verifyCard(page, id);
+    assert.deepEqual(requests, [], 'The lunge needs only the game sprite');
+    await page.locator(card).screenshot({ path: resolve(output, 'domingo-lacte-attaque.png') });
+
+    // After 4.8 s of articulated motion the median draw gives nine idle cycles.
+    await choose.evaluate(set => set(0x80000000));
+    await page.clock.fastForward(3000);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    const request = page.waitForRequest('**/domingo-lacte/creme.webm');
+    await page.clock.fastForward(15000);
+    await request;
+    assert.deepEqual(requests, ['creme.webm']);
+    const movie = page.locator('video.codex-portrait-animation');
+    for (let n = 0; n < 16 && !await movie.count(); n++) {
+      await page.clock.fastForward(400);
+      await page.waitForTimeout(100);
+    }
+    await movie.waitFor();
+    assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    assert.deepEqual(await movie.evaluate(v => [v.videoWidth, v.videoHeight, Math.round(v.duration * 25), v.muted]),
+      [960, 540, 444, true]);
+    await page.clock.fastForward(7550);
+    await page.waitForFunction(v => !v.paused && !v.seeking && v.currentTime > 6.7, await movie.elementHandle());
+    const sample = await movie.evaluate(v => {
+      const c = document.createElement('canvas');
+      c.width = 960; c.height = 540;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(v, 0, 0);
+      const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+      return [pixel(0, 0)[3] <= 8, pixel(711, 87)[3] <= 8, pixel(480, 373)[3] > 240, pixel(480, 373)[0] > 90];
+    });
+    assert.ok(sample.every(Boolean), 'Transparent corners, submerged head and visible cream');
+    await page.locator(card).screenshot({ path: resolve(output, 'domingo-lacte-creme.png') });
+    const panel = page.locator(card);
+    await panel.evaluate(el => { el.style.visibility = 'hidden'; });
+    await page.waitForFunction(v => v.paused, await movie.elementHandle());
+    const pausedAt = await movie.evaluate(v => v.currentTime);
+    await page.clock.fastForward(4000);
+    assert.equal(await movie.evaluate(v => v.currentTime), pausedAt);
+    await panel.evaluate(el => { el.style.visibility = ''; });
+    await page.clock.fastForward(120);
+    await page.waitForFunction(v => !v.paused, await movie.elementHandle());
+    await page.clock.fastForward(6700);
+    await page.waitForFunction(v => !v.seeking && v.currentTime > 14, await movie.elementHandle());
+    await page.locator(card).screenshot({ path: resolve(output, 'domingo-lacte-remontee.png') });
+    await page.clock.fastForward(4200);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    assert.equal(await movie.count(), 0);
+    await verifyCard(page, id);
+    await page.locator(camera).click();
+    await canvas.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(async () => {
+      const { cachedResourceUrl } = await import('/js/data/loaderList.js');
+      return cachedResourceUrl('./media/entites/domingo-lacte/creme.webm').startsWith('blob:');
+    }), false);
+    await page.route('**/domingo-lacte/creme.webm', route => route.fulfill({ status: 503, body: 'Unavailable' }));
+    await page.locator(camera).click();
+    await canvas.waitFor();
+    const failed = page.waitForEvent('console', message => message.text().includes('Geste de portrait indisponible'));
+    await page.clock.fastForward(4600);
+    await failed;
+    await page.clock.fastForward(2200);
+    assert.equal(await canvas.getAttribute('data-motion'), 'special', 'Missing clip falls back to the lunge');
+    assert.equal(await movie.count(), 0);
+    await verifyCard(page, id);
+    await page.clock.fastForward(5000);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+  } finally {
+    await choose.evaluate(set => set(null));
+    page.off('request', listener);
+    await page.unroute('**/domingo-lacte/creme.webm');
+  }
+}
+
 async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
@@ -824,6 +926,10 @@ async function checkCollection() {
   });
   for (const [i, key] of keys.entries()) {
     const id = 601 + i;
+    if (key === 'domingo-lacte') {
+      await checkDomingo(page, id);
+      continue;
+    }
     if (key === 'fireling') {
       await checkFireling(page, id);
       continue;
