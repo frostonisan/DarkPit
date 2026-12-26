@@ -1076,6 +1076,43 @@ function priceAttack(attack, profile, pricing = 'porteur') {
   initializeAttackPowerRatios(source, { random: createPowerRandom(source.functionName || 'power-reference') });
   const copy = normalizeAttackDefinitionForEntity(source, [], { readOnly: true, projectEssences: true });
   const view = createAttackStatView(profile, copy);
+  const current = measureAttackPower(copy, view);
+  const projected = projectAttackPotential(copy, view, current);
+  return evaluateAttackComponents(copy, { ...current, pricing }, projected);
+}
+
+function projectAttackPotential(attack, view, current) {
+  const { budget, tranche, taux } = POWER_BAREME.attaque_nouvelle.potentiel;
+  if (!(budget > 0 && tranche > 0 && taux > 0)) return null;
+  // Share the budget once per stat, even if several effects use the same ratio.
+  const costs = new Map();
+  const include = (key, ratio) => {
+    if (!powerNumber(ratio)) return;
+    const { stat, coefficient, excluded, fallback } = getPowerStatDefinition(key);
+    if (coefficient > 0 && !excluded && !fallback) costs.set(stat, coefficient);
+  };
+  if (current.usesImpact) {
+    for (const [stat, ratio] of Object.entries(getAttackStatRatios(attack))) include(stat, ratio);
+  }
+  include('intelligence', current.summonRatio);
+  for (const effect of [...current.effects, ...current.selfEffects]) {
+    for (const formula of Object.values(effect.parameterFormulas || {})) {
+      for (const term of formula.ratios || []) include(term.stat, term.coefficient);
+    }
+    if (effect.effectName === 'poison') include('physicalDamage', effect.effectPhysicalRatio);
+    if (['poison', 'lifesteal', 'itemHeal'].includes(effect.effectName)) include('magicalDamage', effect.effectMagicalRatio);
+  }
+  if (!costs.size) return null;
+  // Freeze effective values. Reusing the owner's baseStats would regenerate
+  // derived powers, erasing the investment or counting an attribute twice.
+  const stats = { ...view.stats, speed: currentAttackStat(view, 'speed'),
+    physicalDamage: currentAttackStat(view, 'physicalDamage'), magicalDamage: current.magicalDamage };
+  const share = budget / costs.size;
+  for (const [stat, cost] of costs) stats[stat] = currentAttackStat(view, stat) + share / cost;
+  return measureAttackPower(attack, { stats, seuilUmbra: getUmbraThreshold(view) });
+}
+
+function measureAttackPower(copy, view) {
   const evaluate = effect => evaluateAttackEffect(effect, view);
   const effects = copy.resolvedEffects.map(evaluate);
   const selfEffects = copy.resolvedSelfEffects.map(evaluate);
@@ -1107,12 +1144,14 @@ function priceAttack(attack, profile, pricing = 'porteur') {
       + Math.floor(magicalDamage * powerNumber(drain.effectMagicalRatio));
     hps += heal * 1000 / damage.expectedCycle;
   }
-  return evaluateAttackComponents(copy, {
-    pricing, impact, magicalDamage, summonLevel: effects.some(effect => effect.effectName === 'summonProfanation')
-      ? calculateProfanationSummonLevel(view, copy).level : 0,
+  const summon = effects.some(effect => effect.effectName === 'summonProfanation')
+    ? calculateProfanationSummonLevel(view, copy) : null;
+  return {
+    impact, magicalDamage, summonLevel: summon?.level, summonRatio: summon?.ratio,
+    usesImpact: Boolean(damage || healing || effects.some(effect => ['rez', 'summonJarret'].includes(effect.effectName))),
     dps: damage?.dps || 0, directDps: damage?.directDps || 0, hps, effects, selfEffects,
     mastery: getAttackMastery(copy).level, nature: getAttackNatureRules(copy), flags: getAttackResolutionFlags(copy),
-  });
+  };
 }
 
 export function calculateArmyPower(army = []) {

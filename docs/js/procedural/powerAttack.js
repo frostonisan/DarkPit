@@ -42,13 +42,10 @@ export function evaluatePowerEffect(effect, { self = false, support = false, imp
   return finishPower(details);
 }
 
-export function evaluateAttackComponents(attack, {
+function priceComponents(attack, {
   dps = 0, directDps = dps, hps = 0, effects = [], selfEffects = [], nature = {}, flags = {}, mastery = 0,
   impact = 0, magicalDamage, summonLevel = 0, pricing = 'reference-fixe',
 } = {}) {
-  if (!isPowerCalculationAllowed()) return deferredPower();
-  if (attack.unresolvedPower) return finishPower([pricedPowerLine('unresolvedAttack', 1, {},
-    { fallback: true, path: [attack.attackKey || 'attaque-inconnue'] })]);
   const cfg = POWER_BAREME.attaque_nouvelle;
   const details = [pricedPowerLine('attackAccess', 1, cfg, { category: 'attack' })];
   const add = (key, label, quantity, unit) => {
@@ -102,8 +99,28 @@ export function evaluateAttackComponents(attack, {
   if (percent) details.push(pricedPowerLine('effectMultiplier', 1, { deblocage: total - subtotal }, {
     label: 'Cumul de ' + count + ' effets', category: 'attack', calculation: roundPower(subtotal) + ' × ' + percent + ' %',
   }));
+  return { details, pricing, reference: { dps, hps, directDps, mastery, impact, summonLevel,
+    effects: [...consequences], multiplier: 1 + percent / 100, subtotal, total } };
+}
+
+export function evaluateAttackComponents(attack, current, projected = null) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
+  if (attack.unresolvedPower) return finishPower([pricedPowerLine('unresolvedAttack', 1, {},
+    { fallback: true, path: [attack.attackKey || 'attaque-inconnue'] })]);
+  const cfg = POWER_BAREME.attaque_nouvelle;
+  const { budget, tranche, taux } = cfg.potentiel;
+  const { details, pricing, reference } = priceComponents(attack, current);
+  // Both prices already include the effect multiplier. Round only the final price.
+  const currentTotal = reference.total;
+  const projectedTotal = projected ? priceComponents(attack, projected).reference.total : currentTotal;
+  const normalizedGain = budget > 0 ? (projectedTotal - currentTotal) * tranche / budget : 0;
+  const potentialBonus = normalizedGain * taux;
+  if (potentialBonus) details.push(pricedPowerLine('ratioPotential', normalizedGain, { valeur_par_point: taux }, {
+    label: 'Potentiel des ratios', category: 'attack',
+    calculation: `(${roundPower(projectedTotal)} − ${roundPower(currentTotal)}) × ${tranche}/${budget} × ${roundPower(taux * 100)} %`,
+  }));
+  const total = currentTotal + potentialBonus;
   const rounded = Math.max(cfg.deblocage, Math.round(total / cfg.arrondi) * cfg.arrondi);
   if (rounded !== total) details.push(pricedPowerLine('rounding', 1, { deblocage: rounded - total }, { label: 'Arrondi final' }));
-  return finishPower(details, { pricing, reference: { dps, hps, directDps, mastery, impact, summonLevel,
-    effects: [...consequences], multiplier: 1 + percent / 100, subtotal, total } });
+  return finishPower(details, { pricing, reference: { ...reference, currentTotal, projectedTotal, normalizedGain, potentialBonus, total } });
 }

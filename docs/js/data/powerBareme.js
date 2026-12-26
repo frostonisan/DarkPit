@@ -41,7 +41,7 @@ for (const stat of stats) {
 }
 
 export const POWER_BAREME = {
-  version: 5, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
+  version: 6, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
   case_supplementaire: { nom: 'Cases supplémentaires', valeur_par_point: -100 },
   conversion: { points_par_niveau: 100, niveau_max: 250, qualites: [0, 6, 14, 28, 48, 80, 120] },
   references: { HP: 1000, strength: 150, agility: 150, intelligence: 150,
@@ -56,6 +56,7 @@ export const POWER_BAREME = {
   attaque_nouvelle: {
     nom: 'Socle', deblocage: 100, maitrise: 50, essence: 50, integrite: [0, 100, 225, 400],
     valeur_par_DPS: 50, valeur_par_HPS: 50, distance: 100, arrondi: 5,
+    potentiel: { budget: 1000, tranche: 100, taux: 0.30 },
     cumul: { premiere_majoration: 15, progression: 5 },
   },
   effet_temporaire: { deblocage: 10, fraction_permanent: 0.25, duree_reference_secondes: 10 },
