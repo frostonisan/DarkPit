@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.39-dev — 26 décembre 2026
+## Version actuelle : 0.105.40-dev — 26 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Mouche asticoteuse — 0.105.40-dev — 26 décembre 2026
+
+La Mouche asticoteuse devient un fantassin léger de poids 30. Au niveau 1,
+sans équipement, elle possède 10 PV, 4 en Agilité et 1 en Intelligence.
+Son tour se charge en 2 secondes. Avec Piqûre, elle inflige 6 dégâts
+perçants bruts au corps à corps. Son Hidden Power atteint 1 015, dont
+375 pour Piqûre. Le profil admin reste inchangé.
 
 ### Poids de naissance et portage — 0.105.39-dev — 26 décembre 2026
 
