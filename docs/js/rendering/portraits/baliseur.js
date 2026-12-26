@@ -448,7 +448,7 @@ function head(c, stamp, p) {
   c.restore();
 }
 
-function body(c, stamp, p) {
+function body(c, stamp, p, lining) {
   const {
     lean,
     nod,
@@ -460,6 +460,19 @@ function body(c, stamp, p) {
   } = p;
   const shoulders = nod - 48 * hunch;
   c.save();
+  // La doublure passe derrière les plis. Le col suit les épaules et le
+  // flanc se rétracte sous la manche quand le poing remonte.
+  c.fillStyle = '#050311';
+  c.fill(lining.ourlet);
+  c.save();
+  c.translate(lean * .6, shoulders * .45);
+  c.fill(lining.col);
+  if (names[p.face] === 'retour' && p.dir > 0) c.fill(lining.revers);
+  c.restore();
+  c.save();
+  c.translate(28 * hunch - arm * .95, 0);
+  c.fill(lining.flanc);
+  c.restore();
   piece(c, stamp, 'frange', 126, 405, 5 * sin(cycle * 4) + .48 * arm);
   stamp(c, 'robe');
   const hand = rotate(348, 462, staff, 337, 335);
@@ -737,13 +750,19 @@ function spark(c, light, p, arc) {
 export function createRenderer([image]) {
   const stamp = prepare(image),
     light = glowMap();
+  const lining = {
+    col: new Path2D('M138 283Q143 260 151 252Q153 244 162 221L190 223L211 293H146Z M238 289L246 243Q263 253 277 272L274 294Z'),
+    revers: new Path2D('M113 288Q135 243 161 244L160 279L123 298Z'),
+    flanc: new Path2D('M128 310Q133 338 127 371Q124 383 130 396L146 399L162 376L163 313Z'),
+    ourlet: new Path2D('M119 413Q121 394 138 384L154 376L161 410Z')
+  };
   let energy, arcs;
   return function draw(c, frame, special = false) {
     const p = (special ? trickPoses : idlePoses)[frame];
     c.save();
     c.translate(-250, -462);
     ellipse(c, 221, 462, 164, 9, '#09041448');
-    body(c, stamp, p);
+    body(c, stamp, p, lining);
     head(c, stamp, p);
     staffMagic(c, light, p);
     if (special) {

@@ -649,6 +649,35 @@ async function checkSnailSkin(canvas) {
     'Snail skin reuse must preserve the pose and leave no trace of the bubble');
 }
 
+async function checkBaliseurLining(canvas) {
+  const seams = await canvas.evaluate(async () => {
+    const { portraits } = await import('/js/rendering/portraits/catalog.js');
+    const { cachedResourceImage } = await import('/js/data/loaderList.js');
+    const { createRenderer } = await portraits.get('baliseur-soin').renderer();
+    const draw = createRenderer([cachedResourceImage('./media/entites/baliseur-soin/animation.webp')]);
+    // Sample the left sleeve and collar in the original 560 × 512 artwork.
+    const crop = document.createElement('canvas');
+    crop.width = 20;
+    crop.height = 40;
+    const ctx = crop.getContext('2d', { willReadFrequently: true });
+    function sample(frame, special, x, y, w, h) {
+      ctx.reset();
+      ctx.translate(250 - x, 462 - y);
+      draw(ctx, frame, special);
+      return ctx.getImageData(0, 0, w, h).data.filter((_, i) => i % 4 === 3);
+    }
+    return {
+      turn: Math.min(...sample(25, false, 136, 265, 12, 14)),
+      wrist: Math.min(...sample(95, false, 140, 342, 16, 40)),
+      collar: Math.min(...sample(15, true, 168, 251, 20, 20)),
+      shock: Math.min(...sample(70, true, 154, 244, 10, 14)),
+      underFist: Math.max(...sample(75, true, 120, 371, 10, 10))
+    };
+  });
+  assert.deepEqual(seams, { turn: 255, wrist: 255, collar: 255, shock: 255, underFist: 0 },
+    'The lining closes the seams without filling the space below the raised fist');
+}
+
 async function checkLizardWatch(canvas) {
   const watch = await canvas.evaluate(async () => {
     const { portraits } = await import('/js/rendering/portraits/catalog.js');
@@ -938,6 +967,7 @@ async function checkCollection() {
     const canvas = await verifyCard(page, id);
     assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
       node.classList.contains(key), key), key);
+    if (key === 'baliseur-soin') await checkBaliseurLining(canvas);
     if (key === 'cockroach-king') await checkKingDisplay(canvas);
     if (key === 'training-dummy') await checkDummyVisitors(canvas);
     if (key === 'escargot-coulissant') await checkSnailSkin(canvas);
