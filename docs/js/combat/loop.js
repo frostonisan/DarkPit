@@ -864,7 +864,7 @@ export async function entiteAttack(attacker, target, decision = null, ownsTurn =
         });
         if (result === 'silenced' || result === 'retry') return result;
         if (!canContinue()) return false;
-        if (isEnemy && result !== 'target-invalid') wakeSurprisedArmy(target);
+        if (isEnemy && !attack.noImpact && result !== 'target-invalid') wakeSurprisedArmy(target);
         if (!canContinue()) return false;
         document.dispatchEvent(new CustomEvent('entityTurnCompleted', {
             detail: { entityId: attacker.id, side: attacker.side, turnCount: attacker.turnCount,

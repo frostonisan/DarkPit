@@ -255,6 +255,7 @@ function attackNameWithMastery(attack) {
 }
 
 function createAttackRatePreview(attack, owner) {
+  if (attack.noImpact) return null;
   const isHealing = attack.combatFunction === 'Support';
   const calculate = isHealing ? calculateDirectAttackHps : (currentAttack, currentOwner) =>
     calculateAttackDps(currentAttack, currentOwner, previewAttackEffects(currentAttack, createAttackStatView(currentOwner, currentAttack)));
@@ -1531,6 +1532,7 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
 
   const actualAttack = attack || buildAttackSubmenuFallbackAttack(rangeType, natureType);
   const flags = getAttackResolutionFlags(actualAttack);
+  if (flags.noImpact) return frag;
   if (flags.summonKind !== 'entity' && getAttackNatureRules(actualAttack).isInert) {
     frag.append(createAttackNatureSignature(entite, actualAttack));
     if (r === 'range') appendRangeDamageAdvantage(frag, createAttackStatView(entite, actualAttack));
@@ -2071,7 +2073,8 @@ function createAttackProgressionView(entity, attack) {
   const count = document.createElement('span');
   count.className = 'attack-mastery-count';
   gauge.append(fill, count);
-  root.append(control, label, gauge);
+  root.append(control);
+  if (!attack.noImpact) root.append(label, gauge);
   const update = (owner = entity, definition = attack) => {
     const key = attackSelectionKey(definition);
     checkbox.checked = !owner.attackSelection?.disabled?.[key];
@@ -2081,6 +2084,7 @@ function createAttackProgressionView(entity, attack) {
       && (['attack_1', 'attack_2', 'attack_3'].includes(owner.currentPhase)
         || owner.currentPhase === 'attack_5' && owner.recoveryTime > 0);
     state.textContent = checkbox.checked ? 'Attaque activée' : pending ? 'Désactivation après récupération' : 'Attaque désactivée';
+    if (definition.noImpact) return;
     const progress = getAttackMastery(definition);
     label.textContent = `Niveau de maîtrise ${progress.level}`;
     gauge.setAttribute('aria-label', `${definition.displayName} : niveau de maîtrise ${progress.level}`);

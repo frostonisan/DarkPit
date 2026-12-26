@@ -778,10 +778,17 @@ try {
     check(acceptsSelectedTarget(attacker, resurrectionSpell, target),
       'Resurrection selects a dead ally');
     const expectedHP = calculateAttackDamagePreview(attacker, resurrectionSpell).totalDamage;
-    await executeAttack(attacker, target, {
-      ...resurrectionSpell, preparationTime: 30, executionTime: 200, recoveryTime: 30, cooldown: 40,
-    });
-    await sleep(400);
+    const shortRez = { ...resurrectionSpell, preparationTime: 30, executionTime: 200, recoveryTime: 30, cooldown: 40 };
+    // A magical overload cancels the projectile. Exercise it separately from the ordinary preview.
+    try {
+      Math.random = () => 0;
+      await executeAttack(attacker, target, shortRez);
+      await sleep(400);
+      check(target.isDEAD && target.stats.HP.current === 0, 'Overloaded Resurrection leaves the corpse untouched');
+      Math.random = () => 0.99;
+      await executeAttack(attacker, target, shortRez);
+      await sleep(400);
+    } finally { Math.random = previousRandom; }
     check(!target.isDEAD && expectedHP > 10 && target.stats.HP.current === expectedHP,
       'Resurrection restores the amount shown in the preview, including magical power');
     target.isDEAD = true;

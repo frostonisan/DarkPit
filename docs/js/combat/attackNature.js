@@ -22,6 +22,7 @@ export function getSummonKind(attack) {
 }
 
 export function getAttackResolutionFlags(attack = {}) {
+  const noImpact = attack.noImpact === true;
   const ranges = normArr(attack.attackRange);
   const nature = getAttackNatureRules(attack);
   const natures = nature.natures;
@@ -50,7 +51,7 @@ export function getAttackResolutionFlags(attack = {}) {
   const isPureMagical = hasMagical && natureCount === 1 && hasEssence;
   const isPureHybridal = hasHybridal && natureCount === 1;
   const isPurePiercing = hasPiercing && natureCount === 1 && hasEssence;
-  const canBrokenSpell = isPureMagical
+  const canBrokenSpell = !noImpact && isPureMagical
     && (attack.combatFunction === 'Attaquant' || attack.combatFunction === 'Support');
 
   const hasPhysicalBehavior =
@@ -68,7 +69,7 @@ export function getAttackResolutionFlags(attack = {}) {
     && normArr(attack.effets).includes('rez');
   // An explicit ratio map defines the entire impact. A poison's own ratios
   // and a possible resonance bonus do not make it a direct attack.
-  const effectOnly = !attack.baseDamage && !summonKind && !isResurrection && attack.ratio != null
+  const effectOnly = !noImpact && !attack.baseDamage && !summonKind && !isResurrection && attack.ratio != null
     && !Object.values(attack.ratio).some(value => value !== 0);
   const applyRangeRatio = isRange && summonKind !== 'consumable' && !attack.fromGroundConsumable
     && nature.rangeImmunity < 1 && (hasPhysicalBehavior || nature.isInert);
@@ -107,7 +108,7 @@ export function getAttackResolutionFlags(attack = {}) {
     canMissAccuracy: false,
 
     isUndodgeable: attack.isUndodgeable === true || (hasMagical && !hasPhysicalBehavior),
-    canBeDodged: attack.combatFunction !== 'Support' && attack.isUndodgeable !== true
+    canBeDodged: !noImpact && attack.combatFunction !== 'Support' && attack.isUndodgeable !== true
       && !(hasMagical && !hasPhysicalBehavior),
 
     canBrokenSpell,
@@ -119,25 +120,25 @@ export function getAttackResolutionFlags(attack = {}) {
           : null
       : null,
 
-    canAmbidextry: !attack.natureEffectSecondary,
+    canAmbidextry: !noImpact && !attack.natureEffectSecondary,
 
     // =========================
     // APPLY DAMAGE
     // =========================
-    summonKind, isResurrection, effectOnly,
-    canCrit: (!attack.natureEffectSecondary || attack.criticalExplosion === true)
+    summonKind, isResurrection, effectOnly, noImpact,
+    canCrit: !noImpact && (!attack.natureEffectSecondary || attack.criticalExplosion === true)
       && !effectOnly && (!indirectTarget || Boolean(summonKind) || isResurrection)
       && !(summonKind === 'entity' && nature.isInert)
       && !normArr(attack.type).includes('alteration'),
 
     canBloodFuryExec:
-      isMelee && !attack.natureEffectSecondary,
+      !noImpact && isMelee && !attack.natureEffectSecondary,
 
     canBloodFuryLifesteal:
-      !attack.natureEffectSecondary,
+      !noImpact && !attack.natureEffectSecondary,
 
-	canBloodThirsty:
-	  !attack.natureEffectSecondary || attack.criticalBurn === true || attack.criticalExplosion === true,
+    canBloodThirsty: !noImpact &&
+      (!attack.natureEffectSecondary || attack.criticalBurn === true || attack.criticalExplosion === true),
 
     canBypassArmorGate: isPurePiercing,
     armorBypassPercent: nature.armorBypassPercent,

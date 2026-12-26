@@ -2339,6 +2339,17 @@ function attackNatureHelp(nature, info, shares) {
 
 export function buildAttackAttributeHelpers(nature, info) {
   const { flags, support, terrain, corpse, roleTitle, targetTitle, isJarret } = info;
+  if (flags.noImpact) {
+    const seconds = attackNumber.format(info.executionMs / 1000);
+    return {
+      role: attackHelpCard(roleTitle, 'Observe sa cible sans lui infliger de dégâts ni lui appliquer d’effet.'),
+      target: attackHelpCard(targetTitle, 'Cible un ennemi vivant.'),
+      range: attackHelpCard(attackHelpStat('meleeAttack', 'Corps à corps'),
+        attackHelpStat('executionTime', `Regarde la cible pendant ${seconds} s, puis récupère.`)),
+      nature: attackHelpCard(attackHelpStat(nature.stat, nature.label), 'Aucun impact, aucun critique et aucun effet de nature.'),
+      distribution: '',
+    };
+  }
   const { summonKind, isResurrection, effectOnly } = flags;
   const shares = attackHelpShares(info);
   const role = summonKind === 'entity' ? `Invoque une créature${info.summonLevel ? ' de niveau ' + info.summonLevel : ''} pour ${support ? 'aider son camp' : 'combattre l’ennemi'}.`

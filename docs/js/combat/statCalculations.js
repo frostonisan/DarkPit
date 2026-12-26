@@ -142,12 +142,12 @@ export function getAttackAppliedStats(entity, attack) {
   return withStatReadSnapshot(() => {
     const view = createAttackStatView(entity, attack);
     const nature = getAttackNatureRules(attack), flags = getAttackResolutionFlags(attack);
-    const offensive = attack.combatFunction !== 'Support';
+    const offensive = !flags.noImpact && attack.combatFunction !== 'Support';
     const ratios = getAttackStatRatios(attack);
     const keys = new Set(Object.keys(ratios).filter(key => ratios[key] !== 0));
     for (const key of ['attackCooldownReduc', 'attackPreparationReduc', 'attackExecutionReduc', 'attackRecoveryReduc']) keys.add(key);
     if (flags.isRange) keys.add('attackProjectileSpeed');
-    if (flags.hasPhysicalBehavior || nature.isInert) keys.add('precision');
+    if (!flags.noImpact && (flags.hasPhysicalBehavior || nature.isInert)) keys.add('precision');
     if (flags.applyRangeRatio) keys.add('bullsEye');
     if (flags.canCrit) {
       keys.add('criticalChance');
@@ -214,7 +214,7 @@ export function calculateAttackDamagePreview(attacker, attack) {
     sources: totalDamageSources,
   });
 
-  const finalSources = roundAttackDamageSources(moddedSources);
+  const finalSources = roundAttackDamageSources(flags.noImpact ? {} : moddedSources);
 
   const totalDamage = DAMAGE_SOURCE_KEYS.reduce((n, key) => n + (finalSources[key] || 0), 0);
 
@@ -1065,7 +1065,7 @@ export function calculateAttackPower(attack, owner = null) {
 }
 
 function priceAttack(attack, profile, pricing = 'porteur') {
-  if (attack.unresolvedPower) return evaluateAttackComponents(attack);
+  if (attack.unresolvedPower || attack.noImpact) return evaluateAttackComponents(attack, { pricing });
   // Owned definitions are snapshots. Only an uninstantiated model can still
   // have a partial override (e.g. the prism slots of Grouille-Doigt).
   const template = attack.entityAttackId ? null : powerAttackCatalog.find(row =>

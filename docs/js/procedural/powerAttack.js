@@ -107,6 +107,12 @@ export function evaluateAttackComponents(attack, current, projected = null) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   if (attack.unresolvedPower) return finishPower([pricedPowerLine('unresolvedAttack', 1, {},
     { fallback: true, path: [attack.attackKey || 'attaque-inconnue'] })]);
+  // Targeting alone grants neither an attack unlock nor any scaling potential.
+  if (attack.noImpact) return finishPower([], {
+    pricing: current?.pricing ?? 'reference-fixe',
+    reference: { dps: 0, directDps: 0, hps: 0, impact: 0, mastery: 0, summonLevel: 0, effects: [],
+      multiplier: 1, subtotal: 0, currentTotal: 0, projectedTotal: 0, normalizedGain: 0, potentialBonus: 0, total: 0 },
+  });
   const cfg = POWER_BAREME.attaque_nouvelle;
   const { budget, tranche, taux } = cfg.potentiel;
   const { details, pricing, reference } = priceComponents(attack, current);

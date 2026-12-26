@@ -389,6 +389,26 @@ const gameplayAttacks = [
 	attackAsset: './media/assets/spells/flamme-spell',
 	castingAsset: './media/assets/effects/magic-circle.png',
   },
+  {
+    attackId: 'a17',
+    functionName: 'regard-vide',
+    displayName: 'Regard vide',
+    attackDescription: 'Fixe la cible d’un regard vide. Ne produit absolument rien.',
+    combatFunction: 'Attaquant',
+    attackTarget: ['enemy'],
+    attackRange: ['melee'],
+    attacknature: ['inerte'],
+    noImpact: true,
+    baseDamage: 0,
+    ratio: {},
+    preparationTime: 1000,
+    executionTime: 2000,
+    recoveryTime: 1000,
+    cooldown: 3000,
+    effets: ['none'],
+    tacticalConsequence: [],
+    attackAsset: './media/assets/spells/no-attack',
+  },
 ];
 
 // Preserve the array reference held by already-open views. Only a mode change

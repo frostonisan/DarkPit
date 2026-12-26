@@ -38,7 +38,7 @@ async function fixture(config = {}) {
     const E = await import("/js/entities/runtime.js");
     const C = await import("/js/rendering/entities.js");
     const S = await import("/js/storage/gameStorage.js");
-    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === (config.serial ?? 900013));
     U.createGameContainer(); U.GameUi(); S.setAdminMode(true); window.levelRunning = 'admin';
     document.querySelector('.worldmap')?.remove();
     const store = await import("/js/storage/sessionStorage.js");
@@ -54,8 +54,9 @@ async function fixture(config = {}) {
       hex.style.cssText = `position:absolute;left:${i * 400}px;top:50px;width:180px;height:200px`; grid.append(hex);
       const own = config[side] || {};
       const magic = own.magic || false;
-      const entity = E.enrichEntityStats({ ...structuredClone(template), id: 999820 + i, name: `Simultané ${side}`, side,
-        type: 'sbire', role: 'gueux', position: String(i+1), level: 1, awakening: 1, stuff: {}, stats: {}, modifierStats: {},
+      const actor = { ...structuredClone(template), id: 999820 + i, side, position: String(i + 1), level: 1 };
+      const entity = E.enrichEntityStats(config.native ? actor : { ...actor, name: `Simultané ${side}`,
+        type: 'sbire', role: 'gueux', awakening: 1, stuff: {}, stats: {}, modifierStats: {},
         baseStats: { HP: 1000, strength: 0, intelligence: 0, agility: 0, physicalDamage: 40, magicalDamage: 40,
           speed: config.speed ?? 100, extraLife: own.extraLife || 0 },
         attacks: [{ functionName: 'simultaneous-test', attackId: 'simultaneous-test', displayName: 'Impact simultané',
@@ -289,7 +290,8 @@ try {
     await page.close();console.log('PASS ground expiry, dodge, admin storage isolation, stopped checkpoint invalidation');
   }
   {
-    const page=await fixture({A:{range:'range'},B:{range:'range'}});
+    // Disabling admin mode removes the reserved 900013 actors before combat.
+    const page=await fixture({serial:11,A:{range:'range'},B:{range:'range'}});
     await page.evaluate(async()=>{
       (await import("/js/storage/sessionStorage.js")).endAdminSession();
       (await import("/js/storage/gameStorage.js")).setAdminMode(false);
@@ -304,6 +306,31 @@ try {
     await page.keyboard.press('Space');await page.waitForTimeout(2400);
     assert.ok(await page.evaluate(async()=>(await import("/js/entities/runtime.js")).entites.every(e=>e.stats.HP.current<1000)),'normal restored impacts complete');
     await page.close();console.log('PASS ordinary combat F5 outside admin');
+  }
+  {
+    const page = await fixture({ serial: 17, native: true });
+    await page.evaluate(() => { G.startGame(); });
+    await page.waitForFunction(() => E.entites.every(e => e._phaseTimer?.phase === 'executionTime'));
+    await page.waitForTimeout(500);
+    await page.evaluate(() => P.pauseCombat());
+    const read = () => page.evaluate(async () => {
+      const { entites } = await import('/js/entities/runtime.js');
+      return entites.map(e => [e.stats.HP.current, e.turnCount, e._combatAction?.attack.functionName,
+        e.executionTime, e.attackDetails[0].mastery.points]);
+    });
+    const before = await read();
+    assert.equal(before.length, 2);
+    assert.ok(before.every(([hp, turn, key, time, points]) =>
+      hp === 18 && turn === 1 && key === 'regard-vide' && time > 0 && time < 2000 && points === 0));
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#combat-pause-control')?.textContent === 'Pause tactique · Espace pour reprendre'
+      && !document.querySelector('#combat-pause-control').disabled);
+    assert.deepEqual(await read(), before, 'Regard vide retains the remaining execution time across F5');
+    const roster = await page.evaluateHandle(async () => (await import('/js/entities/runtime.js')).entites);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(units => units.length === 2 && units.every(e => e.turnCount === 2), roster);
+    assert.deepEqual(await read(), Array.from({ length: 2 }, () => [18, 2, undefined, 0, 0]));
+    await page.close(); console.log('PASS Regard vide resumes without damage or mastery');
   }
   {
     const page=await fixture({speed:10000});

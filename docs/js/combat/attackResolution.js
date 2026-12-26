@@ -56,7 +56,7 @@ export function syncAttackMastery(entity, attack) {
   attack.mastery = { points: progress.points, level: progress.level };
   attack.essenceSlots ||= [];
   // Removed sockets stay removed; only a newly reached mastery level grants one.
-  for (let level = grantedLevel + 1; level <= progress.level; level++) {
+  for (let level = grantedLevel + 1; !attack.noImpact && level <= progress.level; level++) {
     attack.essenceSlots.push({ slotId: `mastery-${level}`, source: 'attack-mastery', kind: 'open', locked: false,
       color: null, essenceSource: '', linkedColor: '' });
   }
@@ -65,7 +65,7 @@ export function syncAttackMastery(entity, attack) {
 }
 
 export function awardAttackMastery(entity, attack, { launch = false, impact = false, critical = false, periodic = false } = {}) {
-  if (!entity || entity.isDEAD || !(entity.stats?.HP?.current > 0) || periodic) return null;
+  if (!entity || entity.isDEAD || !(entity.stats?.HP?.current > 0) || periodic || attack?.noImpact) return null;
   const owned = entity.attackDetails?.find(candidate => candidate.entityAttackId === attack?.entityAttackId);
   if (!owned) return null;
   const gains = balanceData.attackMastery.gains;

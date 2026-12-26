@@ -36,7 +36,7 @@ try {
     const damage = await import("/js/combat/statistics.js"), _damage = await import("/js/ui/statistics/details.js");
     const combat = await import("/js/combat/attacks.js");
     const { createAttackFlight } = await import("/js/combat/attacks.js");
-    const { selectAttackDecision, entiteTurn } = await import("/js/combat/loop.js");
+    const { selectAttackDecision, entiteTurn, entiteAttack } = await import("/js/combat/loop.js");
     const progressionUI = await import("/js/ui/attacks.js");
     const ui = await import("/js/ui/statistics/components.js"), _ui = await import("/js/ui/attacks.js"), _ui2 = await import("/js/ui/codex/index.js");
     const reports = [];
@@ -341,6 +341,29 @@ try {
     owner.modifierStats.durable.stuff.orfevre.effectiveById = {};
     check(flight.source.stats.brutality === frozen, 'Projectile retains the allowed contributions captured at launch');
     target.side = 'B'; // The following scenarios exercise offensive impacts.
+    const [gaze] = resolution.setEntityAttackDefinitions(caster, ['regard-vide'], catalog);
+    Object.assign(gaze, { preparationTime: 100, executionTime: 250, recoveryTime: 100, cooldown: 3000 });
+    const decision = await selectAttackDecision(caster);
+    check(decision.status === 'ready' && decision.target === target && decision.attack.noImpact,
+      'Regard vide selects a living enemy normally');
+    const targetStatus = target.targetStatut;
+    const casterHP = caster.stats.HP.current;
+    const looking = entiteAttack(caster, target, decision);
+    check(caster.currentPhase === 'attack_1', 'Regard vide prepares normally');
+    for (let i = 0; i < 30 && caster.currentPhase === 'attack_1'; i++) await sleep(20);
+    check(caster.currentPhase === 'attack_3' && caster._combatAction.flights.length === 0,
+      'Regard vide executes without launching a hit');
+    check(await looking && caster.currentPhase === 'attack_5' && !caster._combatAction,
+      'Regard vide completes recovery and finishes the turn');
+    check((await selectAttackDecision(caster)).status === 'cooldown', 'Regard vide respects its cooldown');
+    check(gaze.mastery.points === 0 && caster.stats.HP.current === casterHP
+      && target.stats.HP.current === hpBefore && target.targetStatut === targetStatus,
+      'No mastery, health or target state changes from Regard vide');
+    const gazeCard = progressionUI.AttackDetailInfos(gaze, caster, false, 0, { codexLayout: true });
+    check(gazeCard.textContent.includes('Ne produit absolument rien.')
+      && gazeCard.querySelector('.attack-role-value').dataset.helperText.includes('sans lui infliger')
+      && !gazeCard.querySelector('.attack-mastery-gauge, .attack-dps-preview'),
+      'Regard vide has a neutral description and no misleading mastery or damage display');
     const striker = fixture(['piercingDamage']);
     Object.assign(striker.stats, { criticalPower: 1000, criticalChance: 1000, ambidextry: 0 });
     target.stats.HP = { current: 100000, max: 100000 };

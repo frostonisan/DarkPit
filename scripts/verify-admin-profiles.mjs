@@ -6,7 +6,8 @@ import { adminAttackDetails, isAdminAttack } from '../docs/js/data/adminAttacks.
 import { attackDetails, allAttackDetails } from '../docs/js/data/attackList.js';
 
 const shotKeys = ['shot-p-r', 'shot-p-c', 'shot-m-c', 'shot-m-r', 'shot-h-r', 'shot-h-c', 'shot-b-r'];
-assert.equal(attackDetails.length, 15);
+assert.equal(attackDetails.length, 16);
+assert.ok(attackDetails.some(attack => attack.functionName === 'regard-vide'));
 assert.ok(attackDetails.every(a => !isAdminAttack(a)));
 assert.deepEqual(adminAttackDetails.map(a => a.functionName), shotKeys);
 assert.equal(new Set(adminAttackDetails.map(a => a.displayName)).size, shotKeys.length);

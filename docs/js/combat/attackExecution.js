@@ -48,7 +48,7 @@ import { isBattleFinished } from './battleState.js';
 import { entites } from '../entities/battleRoster.js';
 import { updateTimerDisplay } from "../rendering/hud.js";
 import { LifeandDeath, applyDamage, applyDamageToDead, applyDamageToHex, estimateCancelledAttackHp } from './vitals.js';
-import { runEntityRecovery } from './phases.js';
+import { runEntityRecovery, runPhaseTimer } from './phases.js';
 import { updateTargetStatut } from './targeting.js';
 import { animatePreparation, mysticismBoostedAttackAnimation, mysticismAttackGif } from "../rendering/animations.js";
 
@@ -178,9 +178,11 @@ virtualProgressMs += getPhaseElapsed(attacker, cursor, now, 'preparationTime') *
   console.log(
     `🔮 Lancement sous Mysticisme : ${wasLaunchedUnderMysticism ? "OUI" : "NON"}`
   );
-const equilibreAttack = attemptEquilibreAttack(attacker);
-attacker.equilibreAttackDebug = equilibreAttack;
-if (equilibreAttack.success) recordEntityCombatProc(attacker, 'equilibre');
+  if (!action.attack.noImpact) {
+    const equilibreAttack = attemptEquilibreAttack(attacker);
+    attacker.equilibreAttackDebug = equilibreAttack;
+    if (equilibreAttack.success) recordEntityCombatProc(attacker, 'equilibre');
+  }
   if (attacker.mysticismTranceEndTO) {
     clearTimeout(attacker.mysticismTranceEndTO);
     attacker.mysticismTranceEndTO = null;
@@ -621,7 +623,7 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
         state.interruptedBySilence = true;
         return 'silenced';
       }
-      if (!restoring) {
+      if (!restoring && !flags.noImpact) {
         clearOccultismInvisibleState(attacker);
         attacker.occultismInvisibilityDebug = attemptOccultismInvisibility(attacker);
         if (attacker.occultismInvisibilityDebug?.success) recordEntityCombatProc(attacker, 'occultism');
@@ -643,7 +645,7 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
         state.targetInvalidated = true;
         return 'target-invalid';
       }
-      if (wasInvisible) applyOccultismExitCritBoost(attacker);
+      if (wasInvisible && !flags.noImpact) applyOccultismExitCritBoost(attacker);
       Object.assign(attack, timings, {
         effectiveExecutionTime: timings.executionTime,
         isLaunchedUnderMysticism: attacker.currentAttack.isLaunchedUnderMysticism,
@@ -652,7 +654,7 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
       if (attack.isLaunchedUnderMysticism) {
         mysticismBoostedAttackAnimation(attacker.id); mysticismAttackGif(attacker.id);
       }
-      if (!isHexTarget(target)) {
+      if (!flags.noImpact && !isHexTarget(target)) {
         target.targetStatut = 'activeTarget';
         if (isLord(attacker)) updateTargetStatut(attacker, target);
       }
@@ -664,46 +666,53 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
         attacker.meleeExecDebug = melee.debug;
         secondDelay = applyReducToMs(500, Number(melee.debug?.totalReduc) || 0);
       }
-      const damageContext = attemptAttackerDamages(attacker, attack);
       attacker.currentPhase = flags.isRange ? 'attack_2' : 'attack_3';
       attacker.currentAttack.executionTime = attack.executionTime;
-      const broken = flags.canBrokenSpell
-        ? flags.isRange ? attemptRangeBrokenSpell(attacker, target, attack, flags) : attemptMeleeBrokenSpell(attacker, target, attack, flags)
-        : null;
       state.stage = 'transport';
-      if (broken?.success) {
-        recordEntityCombatProc(attacker, 'brokenSpell');
-        state.backfireSources = buildScaledDamageSources(damageContext.totalDamageSources,
-          Math.round(damageContext.totalDamage * broken.damagePct / 100));
-        state.backfireAttack = { ...attack, launchContextId: `backfire-${crypto.randomUUID()}`,
-          isBrokenSpell: true, attackTarget: attack.combatFunction === 'Support' ? ['ally'] : ['enemy'], selfEffects: [] };
-        if (flags.isMelee) {
-          const flight = createAttackFlight(attacker, target, state.backfireAttack, state.backfireSources);
+      if (!flags.noImpact) {
+        const damageContext = attemptAttackerDamages(attacker, attack);
+        const broken = flags.canBrokenSpell
+          ? flags.isRange ? attemptRangeBrokenSpell(attacker, target, attack, flags) : attemptMeleeBrokenSpell(attacker, target, attack, flags)
+          : null;
+        if (broken?.success) {
+          recordEntityCombatProc(attacker, 'brokenSpell');
+          state.backfireSources = buildScaledDamageSources(damageContext.totalDamageSources,
+            Math.round(damageContext.totalDamage * broken.damagePct / 100));
+          state.backfireAttack = { ...attack, launchContextId: `backfire-${crypto.randomUUID()}`,
+            isBrokenSpell: true, attackTarget: attack.combatFunction === 'Support' ? ['ally'] : ['enemy'], selfEffects: [] };
+          if (flags.isMelee) {
+            const flight = createAttackFlight(attacker, target, state.backfireAttack, state.backfireSources);
+            state.flights.push(flight.id);
+            void launchAttackTransport(flight, { broken: true });
+          }
+        } else {
+          const attackView = createAttackStatView(attacker, attack);
+          const ambidextry = flags.canAmbidextry && Math.random() * 100 < calculateAmbidextryTotalChance(attackView);
+          const flight = createAttackFlight(attacker, target, attack, damageContext.totalDamageSources);
           state.flights.push(flight.id);
-          void launchAttackTransport(flight, { broken: true });
+          const primary = launchAttackTransport(flight, { ambidextry });
+          let secondary = Promise.resolve();
+          if (ambidextry) {
+            const sources = buildScaledDamageSources(flight.sources,
+              Math.round(damageContext.totalDamage * calculateAmbidextryDamageBonus(attackView) / 100));
+            const id = `second-${crypto.randomUUID()}`;
+            state.flights.push(id);
+            secondary = queueSecondFlight({ id, at: combatNow() + secondDelay, attacker: attacker.id,
+              target: combatReference(target), attack: combatData(attack), sources });
+          }
+          if (flags.isRange) Promise.all([primary, secondary]).then(() => checkGameOver(entites))
+            .catch(error => console.error('[AttackFlight]', flight.id, error));
         }
-      } else {
-        const attackView = createAttackStatView(attacker, attack);
-        const ambidextry = flags.canAmbidextry && Math.random() * 100 < calculateAmbidextryTotalChance(attackView);
-        const flight = createAttackFlight(attacker, target, attack, damageContext.totalDamageSources);
-        state.flights.push(flight.id);
-        const primary = launchAttackTransport(flight, { ambidextry });
-        let secondary = Promise.resolve();
-        if (ambidextry) {
-          const sources = buildScaledDamageSources(flight.sources,
-            Math.round(damageContext.totalDamage * calculateAmbidextryDamageBonus(attackView) / 100));
-          const id = `second-${crypto.randomUUID()}`;
-          state.flights.push(id);
-          secondary = queueSecondFlight({ id, at: combatNow() + secondDelay, attacker: attacker.id,
-            target: combatReference(target), attack: combatData(attack), sources });
-        }
-        if (flags.isRange) Promise.all([primary, secondary]).then(() => checkGameOver(entites))
-          .catch(error => console.error('[AttackFlight]', flight.id, error));
       }
     }
     if (state.stage === 'transport') {
-      if (flags.isMelee) await Promise.all(state.flights.map(id =>
-        activeFlights.get(id)?.promise || delayedFlights.get(id)?.promise));
+      if (flags.noImpact) {
+        // Keep the normal action clock and pause/resume, without launching a hit.
+        const duration = Math.max(200, attack.executionTime);
+        if (await runPhaseTimer(attacker, 'executionTime', duration, { canContinue: canAct }) === false) return;
+      } else if (flags.isMelee) {
+        await Promise.all(state.flights.map(id => activeFlights.get(id)?.promise || delayedFlights.get(id)?.promise));
+      }
       if (attacker._combatAction !== state) return;
       if (state.backfireSources && !state.backfireApplied && isAttackEntityAlive(attacker)) {
         state.backfireApplied = true;
@@ -711,7 +720,7 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
           { ...state.backfireAttack, forceDamageSources: state.backfireSources }, state.backfireSources, []);
       }
       attacker.executionTime = 0;
-      if (target && !isHexTarget(target)) {
+      if (!flags.noImpact && target && !isHexTarget(target)) {
         target.targetStatut = 'lastTarget';
         if (isLord(attacker)) updateTargetStatut(attacker, target);
       }

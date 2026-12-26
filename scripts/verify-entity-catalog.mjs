@@ -140,13 +140,31 @@ function createProfile(template, level) {
 }
 
 const unavailable = [];
-const births = new Map([[15, 10], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
+const births = new Map([[15, 10], [17, 30], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
   [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90]]);
 let checks = 0;
 for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
   for (const level of [1, 10, 25, 40]) {
     const e = createProfile(template, level);
     const power = checkPower(e, `${template.name} level ${level}`);
+    if (template.serial === 17) {
+      assert.deepEqual(e.attackDetails.map(a => a.functionName), ['regard-vide']);
+      const [gaze] = e.attackDetails;
+      assert.deepEqual(gaze.essenceSlots, []);
+      assert.deepEqual(gaze.attacknature, ['inerte']);
+      assert.equal(calculateAttackPower(gaze, e).score, 0);
+      assert.equal(power, evaluateEntityPower(e).score);
+      const preview = calculateAttackDamagePreview(e, gaze);
+      assert.equal(preview.totalDamage, 0);
+      for (const key of ['canCrit', 'canAmbidextry', 'canBeDodged', 'canBrokenSpell', 'canBloodFuryExec']) {
+        assert.equal(preview.flags[key], false, key);
+      }
+      if (level === 1) {
+        assert.deepEqual([e.stats.HP.max, e.stats.speed, e.stats.physicalResistance, e.stats.magicalResistance, power],
+          [18, 5000, 5, 0, 293]);
+        assert.deepEqual([e.stats.shift.current, e.stats.shift.max, calculateShiftDailyStartingCharges(e)], [1, 1, 1]);
+      }
+    }
     if (births.has(template.serial)) {
       const birth = births.get(template.serial);
       assert.equal(e.baseStats.weight, birth, 'Progression preserves birth weight');

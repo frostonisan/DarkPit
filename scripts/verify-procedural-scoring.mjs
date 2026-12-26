@@ -83,7 +83,7 @@ try {
     const prices = {
       sneeze: 235, autoAttack: 530, impulsion: 530, piqure: 530, quickAttack: 400, asticoterie: 455, venin: 595, incineration: 1345,
       soin: 700, resurrection: 1470, lancedejarret: 465, profanation: 2235, deadshot: 605,
-      'morsure-goulue': 705, boulassefeu: 895, 'shot-p-r': 950, 'shot-p-c': 575, 'shot-m-c': 575,
+      'morsure-goulue': 705, boulassefeu: 895, 'regard-vide': 0, 'shot-p-r': 950, 'shot-p-c': 575, 'shot-m-c': 575,
       'shot-m-r': 540, 'shot-h-r': 1175, 'shot-h-c': 800, 'shot-b-r': 540,
     };
     const ratioPrice = (baseDamage, ratio, owner) => D.calculateAttackPower({

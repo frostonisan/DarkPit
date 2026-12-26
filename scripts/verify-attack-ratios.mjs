@@ -142,7 +142,7 @@ const { defaultEffect, previewAttackEffects } = await import('../docs/js/combat/
 
 const expected = [
   [0,0,0], [.5,0,0], [0,.5,0], [0,0,.5], [0,0,0], [0,0,0], [0,0,0], [0,1,0], [0,1,0], [0,.5,0],
-  [.75,0,0], [0,1,0], [0,0,1.5], [.3,0,0], [0,.75,0], ...Array(7).fill([.5,.5,0]),
+  [.75,0,0], [0,1,0], [0,0,1.5], [.3,0,0], [0,.75,0], [0,0,0], ...Array(7).fill([.5,.5,0]),
 ];
 assert.deepEqual(catalog.map(attack => Object.values(getAttackPowerRatios(attack))), expected);
 assert.equal(new Set(catalog.map(a => a.attackId)).size, catalog.length);
