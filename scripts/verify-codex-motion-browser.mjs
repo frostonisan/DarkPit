@@ -43,7 +43,12 @@ async function setup(page, all = false) {
     const summon = getProfanationTemplate(1);
     army.push(enrichEntityStats({ ...summon, id: 508, side: 'A', statut: ['alive'],
       stats: {}, stuff: {}, resourceStocks: {} }));
-    // Keep a static portrait for the no-renderer check now that the dummy moves.
+    // Une classe sans rendu conserve son sprite même si le fichier est aussi utilisé ailleurs.
+    if (!all) army.push(enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('baliseur-soin'),
+      class: 'sans-animation', name: 'Portrait fixe', id: 529, side: 'A', level: 1,
+      statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
+    }));
     if (!all) army.push(enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('baliseur-soin'),
       name: 'Baliseur', id: 528, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
@@ -167,7 +172,7 @@ async function check(mobile) {
   await open(page, 505);
   await verifyCard(page, 505);
   assert.equal(await page.locator(camera).isEnabled(), true);
-  await open(page, 528);
+  await open(page, 529);
   await page.locator('[data-portrait-ready=true]').waitFor();
   assert.equal(await page.locator(motion).count(), 0);
   assert.equal(await page.locator(camera).count(), 0);
@@ -430,6 +435,24 @@ async function check(mobile) {
   await clip.waitFor({ state: 'detached' });
   assert.equal(await chest.getAttribute('data-motion'), 'idle');
   assert.equal(await snapshot(chest), closed, 'The cycle returns to the closed chest');
+
+  await open(page, 528);
+  const beacon = await verifyCard(page, 528);
+  const still = await snapshot(beacon);
+  await page.clock.fastForward(480);
+  assert.notEqual(await snapshot(beacon), still, 'The Baliseur moves at rest');
+  await page.clock.fastForward(7800);
+  assert.equal(await beacon.getAttribute('data-motion'), 'special');
+  assert.deepEqual(requests.filter(path => path.includes('/baliseur-soin/')),
+    ['/media/entites/baliseur-soin/animation.webp'], 'One sheet for the nervous idle and the spark');
+  await page.locator(camera).click();
+  await beacon.waitFor({ state: 'detached' });
+  assert.ok(await page.locator('img.codex-scan-image.baliseur-soin').evaluate(node =>
+    getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'));
+  assert.equal(await page.evaluate(async () => {
+    const { cachedResourceImage } = await import('/js/data/loaderList.js');
+    return cachedResourceImage('./media/entites/baliseur-soin/animation.webp');
+  }), null, 'Stopping the spark releases the Baliseur sheet');
   await page.close();
 }
 

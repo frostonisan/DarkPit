@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.36-dev — 26 décembre 2026
+## Version actuelle : 0.105.37-dev — 26 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Le Baliseur de soin dans le Codex — 0.105.37-dev — 26 décembre 2026
+
+Le Baliseur surveille les alentours, serre les dents et se crispe en fermant
+les yeux. Son nez continue de ballotter quand il tourne la tête. Une étincelle
+verte s'échappe parfois de son bâton et lui donne deux petites décharges
+avant de repartir. La caméra barrée rétablit le sprite et sa veille CSS.
+Le [lecteur du Baliseur](docs/baliseur.html) permet aussi de voir les deux
+séquences sans avoir l'entité dans son armée. Seule cette page charge le
+décor `scene.webp`. Le Codex et le lecteur utilisent la même planche `animation.webp`.
 
 ### L’araignée du mannequin — 0.105.36-dev — 26 décembre 2026
 

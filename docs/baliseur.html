@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Le Baliseur de soin · DarkPit</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--or:#d0ad70;--vert:#cceda4;--fin:#b8c5bb;--bord:#ba986740}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 34% 50%,#143333 0,#091515 51%,#060909 85%);color:#ede2c9;font:15px/1.5 system-ui,sans-serif;padding:32px}
+main{width:min(1080px,100%);margin:auto}
+header,.playback,.time,.row,.game,.controls{display:flex;align-items:center}
+header,.time,.row{justify-content:space-between}
+header,.small,.game{font-size:11px;letter-spacing:2.5px;text-transform:uppercase;font-weight:600}
+header{margin-bottom:19px;color:var(--or)}
+.brand{display:flex;gap:14px;align-items:center}
+.brand svg{height:31px;width:28px;stroke:var(--or)}
+.rule{height:1px;flex:auto;background:linear-gradient(to right,#bf995871,#bf995828);margin:0 24px;position:relative}
+.rule:before{content:"";position:absolute;background:var(--or);top:-2px;left:-2px;width:5px;height:5px;transform:rotate(45deg)}
+.frame{box-shadow:0 24px 80px #0008,0 0 0 4px #071211,0 0 0 5px #9a83413b;border:1px solid #806c466e;background:#0b1413;display:grid;grid-template-columns:59.25% 1fr}
+.scene{position:relative;display:grid;align-items:center;background:#061012;isolation:isolate;overflow:hidden}
+.scene img{width:72%;margin:auto}
+canvas{background:url('./media/entites/baliseur-soin/scene.webp') center / contain no-repeat;display:block;width:100%;height:auto;max-height:100%;object-fit:contain}
+.scene:before,.scene:after{content:"";position:absolute;inset:0;pointer-events:none}
+.scene:before{box-shadow:inset 0 0 45px #06101188}
+.scene:after{inset:12px;background:linear-gradient(90deg,#c7a86f 20px,transparent 20px calc(100% - 20px),#c7a86f 0) top left/100% 1px,linear-gradient(90deg,#c7a86f 20px,transparent 20px calc(100% - 20px),#c7a86f 0) bottom left/100% 1px,linear-gradient(#c7a86f 20px,transparent 20px calc(100% - 20px),#c7a86f 0) top left/1px 100%,linear-gradient(#c7a86f 20px,transparent 20px calc(100% - 20px),#c7a86f 0) top right/1px 100%;background-repeat:no-repeat;opacity:.78}
+section{padding:clamp(22px,3.8vw,48px);display:flex;flex-direction:column;justify-content:center;border-left:1px solid var(--bord);background:radial-gradient(ellipse at 0% 40%,#14221c,#0c1615 68%)}
+.chap{display:flex;align-items:center;gap:12px;color:var(--vert)}
+.chap svg{width:20px;height:20px}
+h1{font:normal clamp(39px,4.1vw,56px)/1.07 Georgia,serif;letter-spacing:-.04em;margin:12px 0 0;color:#f4e7cd}
+p{font:italic 18px/1.5 Georgia,serif;color:#b9bca9;margin:14px 0 30px;text-wrap:pretty}
+button,input{cursor:pointer;touch-action:manipulation}
+button{font:inherit;color:inherit;padding:0;border:0;background:transparent;transition:background .15s,color .15s,border-color .15s}
+button:hover,.game:hover{color:#f4d28c}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #e6ca82;outline-offset:4px}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.row{width:100%;padding:14px 15px;gap:14px;font:19px/1.3 Georgia,serif;text-align:left;border:1px solid var(--bord);margin-bottom:10px;background:#050d0c77;position:relative}
+.row:hover{border-color:var(--or)}
+.row span{flex:auto}
+.row svg{width:26px;height:26px;color:var(--or)}
+.row em,.time,.speed{font:13px/1.5 system-ui,sans-serif;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.row em{color:var(--fin)}
+.row[aria-pressed=true]{color:var(--vert);border-color:#9cbe7188;background:linear-gradient(100deg,#a5da7525,#a5d87508)}
+.row[aria-pressed=true] svg,.row[aria-pressed=true] em{color:var(--vert)}
+.row[aria-pressed=true]:before{content:"";position:absolute;left:-2px;width:3px;height:52%;background:var(--vert);box-shadow:0 0 10px #caf79855}
+.time{color:var(--fin);margin-top:16px;font-size:12px}
+input{display:block;width:100%;height:28px;appearance:none;background:transparent;margin:0;--avance:0%}
+input::-webkit-slider-runnable-track{height:3px;background:linear-gradient(to right,var(--or) var(--avance),#35413a var(--avance))}
+input::-webkit-slider-thumb{appearance:none;width:10px;height:10px;transform:rotate(45deg);background:#ecd392;margin-top:-3.5px;box-shadow:0 0 0 2px #111c16}
+input::-moz-range-progress{background:var(--or)}
+input::-moz-range-track{height:3px;background:#35413a}
+input::-moz-range-thumb{width:10px;height:10px;transform:rotate(45deg);background:#ecd392;border:0;border-radius:0}
+.playback{justify-content:space-between;gap:8px;margin:6px 0 24px}
+.controls{gap:6px;margin-left:-7px}
+.controls button{display:grid;place-items:center;width:39px;height:39px}
+#toggle{width:44px;height:44px;border-radius:50%;border:1px solid #bc9e66;color:#edce90;background:#bc9e6612}
+#toggle:hover{background:#bc9e662e}
+#toggle svg{fill:currentColor;stroke-width:1}
+#toggle[data-play=true] .start,#toggle[data-play=false] .stop{display:none}
+.speed{display:flex;gap:3px;color:#aab8ae}
+.speed button{min-width:40px;height:32px;padding:0 5px}
+.speed [aria-pressed=true]{color:#efd69f;background:#d3ac6f14;box-shadow:inset 0 0 0 1px #d3ac6f44}
+.game{color:#d7be8a;text-decoration:none;gap:11px;border-top:1px solid var(--bord);width:100%;padding:23px 0 0;letter-spacing:1.7px;justify-content:center}
+@media(min-width:861px) and (max-width:1070px){body{padding:22px}section{padding:24px}.row{font-size:18px;padding:12px}.speed button{min-width:32px}.controls{gap:0}p{margin:10px 0 20px}.time{margin-top:9px}.playback{margin:4px 0 15px}.game{padding-top:16px}}
+@media(max-width:860px){body{padding:18px 16px}main{max-width:580px}.frame{grid-template-columns:100%}header{font-size:10px;letter-spacing:1.3px;margin:0 0 13px}.brand{gap:7px}.brand svg{height:24px}.rule{margin:0 12px}.scene{max-height:52svh}.scene canvas{max-height:52svh}section{border-left:0;border-top:1px solid var(--bord);padding:22px}h1{font-size:36px}h1 br{display:none}.chap{font-size:10px;letter-spacing:2px}p{font-size:16px;margin:8px 0 18px}.row{padding:11px 15px;font-size:18px}.time{margin-top:7px}.playback{margin:4px 0 15px}.game{padding-top:16px}.controls{gap:0}.speed button{min-width:37px}}
+@media(max-width:400px){h1{font-size:clamp(27px,8.2vw,33px)}section{padding:18px}.speed button{min-width:30px;font-size:12px}.controls button{width:34px}.row{gap:10px}.game{font-size:10px;letter-spacing:1.2px}}
+</style>
+<main>
+<noscript>Active JavaScript pour voir le portrait animé.</noscript>
+<header><span class="brand"><svg viewBox="0 0 32 34" aria-hidden="true"><path d="M16 1l5 8 9 2-4 14-10 7L6 25 2 11l9-2Z M16 1v31M2 11l14 6 14-6M6 25l10-8 10 8"/><path d="M16 6l-4 8 4 9 4-9Z" fill="#d0ad70"/></svg>Codex</span><i class="rule"></i>DarkPit</header>
+<div class="frame">
+<div class="scene"><canvas id="stage" width="640" height="600" role="img" aria-label="Le Baliseur, petit sorcier au long nez et au bâton lumineux, dans une forêt de nuit."></canvas></div>
+<section aria-label="Lecture">
+<div class="chap small"><svg viewBox="0 0 24 24"><path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10Z" fill="#9bb87830"/><path d="M8 12h8m-4-4v8"/></svg>Bestiaire &nbsp; / &nbsp; Soigneur</div>
+<h1>Le Baliseur <br>de soin</h1>
+<p>Une étincelle s’échappe de son bâton. Son nez fait paratonnerre.</p>
+<button class="row" id="idle" aria-pressed="true"><svg viewBox="0 0 28 28"><path d="M2 14q12-16 24 0Q14 30 2 14Zm12-7V3M5 8 3 6m20 2 2-2"/><circle cx="14" cy="14" r="4.3"/><circle cx="15" cy="13" r="1" fill="currentColor"/></svg><span>Veille nerveuse</span><em>5,2 s</em></button>
+<button class="row" id="spark" aria-pressed="false"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M17 2 6 16h7l-2 10 11-15h-7z" fill="currentColor" fill-opacity=".12"/><path d="M5 5l2 3M2 11l2 1m16 8 3 3m0-7 3 1M9 2l1 3"/></svg><span>L’étincelle verte</span><em>6 s</em></button>
+<div class="time"><span id="counter"></span><span id="time"></span></div>
+<input type="range" min="0" max="129" value="0" aria-label="Image de la séquence" id="seek">
+<div class="playback">
+<div class="controls">
+<button id="prev" title="Image précédente (←)" aria-label="Image précédente"><svg viewBox="0 0 24 24"><path d="M6 5v14m12-13-9 6 9 6Z"/></svg></button>
+<button id="toggle" data-play="true" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="stop" d="M6 5h4v14H6zm8 0h4v14h-4z"/><path class="start" d="M7 4v16l13-8Z"/></svg></button>
+<button id="next" title="Image suivante (→)" aria-label="Image suivante"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6Z"/></svg></button>
+</div>
+<div class="speed" role="group" aria-label="Vitesse"><button data-rate=".25" aria-pressed="false">¼×</button><button data-rate=".5" aria-pressed="false">½×</button><button data-rate="1" aria-pressed="true">1×</button></div>
+</div>
+<a class="game" href="./index.html">Ouvrir DarkPit <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+</section>
+</div>
+</main>
+<script type="module">
+import { portraits } from './js/rendering/portraits/catalog.js';
+
+const $ = id => document.getElementById(id);
+const spec = portraits.get('baliseur-soin');
+const ctx = $('stage').getContext('2d');
+const slider = $('seek');
+const toggle = $('toggle');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const period = 1000 / spec.fps;
+let special = false, index = 0, rate = 1, elapsed = 0, last = null, raf;
+let running = !reduced.matches;
+
+// Le lecteur permet le ralenti et le pas à pas sur les poses du Codex.
+const count = () => special ? spec.special : spec.idle;
+function present() {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.save();
+  ctx.translate(312, 483);
+  draw(ctx, index, special);
+  ctx.restore();
+  slider.value = index;
+  slider.style.setProperty('--avance', 100 * index / (count() - 1) + '%');
+  $('counter').textContent = 'Image ' + (index + 1) + ' / ' + count();
+  $('time').textContent = (index / spec.fps).toFixed(2).replace('.', ',') + ' s';
+}
+function select(trick) {
+  special = trick;
+  slider.max = count() - 1;
+  $('idle').setAttribute('aria-pressed', !trick);
+  $('spark').setAttribute('aria-pressed', trick);
+  index = 0;
+  elapsed = 0;
+  present();
+}
+function tick(time) {
+  if (last !== null) elapsed = Math.min(1.5 * period, elapsed + (time - last) * rate);
+  last = time;
+  if (elapsed >= period) {
+    elapsed -= period;
+    if (++index >= count()) select(!special);
+    else present();
+  }
+  raf = requestAnimationFrame(tick);
+}
+function play(go) {
+  running = go;
+  cancelAnimationFrame(raf);
+  last = null;
+  toggle.dataset.play = String(go);
+  toggle.title = (go ? 'Pause' : 'Lecture') + ' (espace)';
+  toggle.setAttribute('aria-label', go ? 'Pause' : 'Lecture');
+  if (go && !document.hidden) raf = requestAnimationFrame(tick);
+}
+function seek(n) {
+  play(false);
+  elapsed = 0;
+  index = (n + count()) % count();
+  present();
+}
+
+const sheet = new Image();
+sheet.src = './media/entites/baliseur-soin/animation.webp';
+let draw;
+try {
+  const [renderer] = await Promise.all([spec.renderer(), sheet.decode()]);
+  draw = renderer.createRenderer([sheet]);
+  select(false);
+} catch (error) {
+  $('stage').replaceWith(Object.assign(new Image(), {
+    src: './media/entites/baliseur-soin/sprite.png', alt: 'Le Baliseur de soin'
+  }));
+  $('counter').textContent = 'Animation indisponible';
+  slider.disabled = true;
+  for (const button of document.querySelectorAll('button')) button.disabled = true;
+  draw = null;
+  console.warn('Animation de portrait indisponible', error);
+}
+if (draw) {
+  $('prev').onclick = () => seek(index - 1);
+  $('next').onclick = () => seek(index + 1);
+  toggle.onclick = () => play(!running);
+  slider.oninput = () => seek(+slider.value);
+  $('idle').onclick = () => { select(false); play(true); };
+  $('spark').onclick = () => { select(true); play(true); };
+  const speeds = document.querySelectorAll('[data-rate]');
+  for (const el of speeds) el.onclick = () => {
+    rate = +el.dataset.rate;
+    for (const item of speeds) item.setAttribute('aria-pressed', el === item);
+  };
+  document.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      seek(index + (event.key === 'ArrowRight' ? 1 : -1));
+    } else if (event.code === 'Space' && event.target.tagName !== 'BUTTON') {
+      event.preventDefault();
+      play(!running);
+    }
+  });
+  document.addEventListener('visibilitychange', () => play(running));
+  reduced.addEventListener('change', () => { if (reduced.matches) play(false); });
+  play(running);
+}
+</script>
+</html>

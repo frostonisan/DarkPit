@@ -13,6 +13,11 @@ export const portraits = new Map([
     renderer: () => import('./alphaPoulet.js'), idle: 80, special: [120, 100],
     left: 264, right: 220, above: 448, below: 24, center: -21,
   }],
+  ['baliseur-soin', {
+    renderer: () => import('./baliseur.js'), idle: 130, special: 150, fps: 25, viewBitmap: true,
+    // Marge au-dessus du chapeau et à droite du bâton pour l'étincelle.
+    left: 260, right: 344, above: 488, below: 50, center: 0,
+  }],
   ['cloporte-commun', {
     renderer: () => import('./cloporte.js'), idle: 24, special: 120,
     left: 236, right: 256, above: 264, below: 16, center: 10, bodyWidth: 476,
