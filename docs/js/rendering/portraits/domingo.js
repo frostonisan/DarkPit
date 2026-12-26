@@ -179,6 +179,11 @@ function split(image) {
     el.height = h;
     const c = el.getContext('2d');
     c.translate(-x, -y);
+    if (id === 'chest') {
+      // Revers du flanc sous la hanche mobile, découpé une fois avec le buste.
+      c.fillStyle = '#030613';
+      c.fill(new Path2D('M296 106 Q309 130 322 149 L337 129 L319 103 Z'));
+    }
     c.clip(new Path2D(d));
     c.drawImage(image, 0, 0);
     if (id === 'chest') {

@@ -423,6 +423,8 @@ export function createRenderer(images) {
       c.translate(...b.head);
       c.rotate(tilt * D);
       const d = ease((yaw - 32) / 40);
+      // La base sombre de la crête suit le front quand les plumes se soulèvent.
+      oval(-10 + 12 * d, -38, 12 - 5 * d, 5, '#160613');
       oval(-7 + 7 * d, -1, 44 + 10 * d, 37 + 3 * d, '#281309');
       put('curl', 321, 82, -30 - 3 * d, 0, 0, 1 - .16 * d, 1);
       if (d > .003) {

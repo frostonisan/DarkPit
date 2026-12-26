@@ -623,6 +623,8 @@ function createRenderer() {
     limb('avantD', [398, 264], [419, 222], elbow, po);
     sprite('genou', 229, 395, ...elbow, 122, .9);
     oval(...elbow, 10, 10, '#16332677');
+    // Revers de l'épaule sous le bijou de l'oreille et la sangle du sac.
+    oval(...around(A, -8, -111, p.spine), 11, 9, '#09120c');
     // Sac et provisions.
     local(p.bag, p.bagAngle, 239, 183);
     oval(172, 187, 86, 75, '#160d0e', 19);

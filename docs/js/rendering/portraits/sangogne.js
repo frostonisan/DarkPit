@@ -1813,6 +1813,8 @@ function animer(draw, o) {
     fleur,
     far,
     arm,
+    dos,
+    nearLeg,
     A,
     vue: visage.vue
   };
@@ -1965,6 +1967,12 @@ function effets(c, rig, o, jet) {
       shake,
       roll
     } = o;
+  // Sous les maillages, sans repeindre les pétales ni les épines de la queue.
+  c.save();
+  c.globalCompositeOperation = 'destination-over';
+  ellipse(c, ...rig.nearLeg(610, 489), 7, 29, '#080714');
+  if (pi === 'venin' && o.fan > .6) ellipse(c, ...rig.dos(449, 270), 54, 34, '#090815', -1);
+  c.restore();
   if (pi === 'affut') return accessoires(c, o, rig);
   let E = tete(330, 123.5),
     lock = hit + .82 * roar + .71 * vise;

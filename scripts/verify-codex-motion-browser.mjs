@@ -678,6 +678,52 @@ async function checkBaliseurLining(canvas) {
     'The lining closes the seams without filling the space below the raised fist');
 }
 
+async function checkPortraitSeams(page) {
+  const failures = await page.evaluate(async () => {
+    const { portraits } = await import('/js/rendering/portraits/catalog.js');
+    // Native canvas coordinates. Each row samples the seam at maximum separation
+    // and, where applicable, a nearby opening which must remain transparent.
+    const samples = {
+      'cloporte-commun': [[0, 99, 373, 90, 410, 80]],
+      'sangogne-viperine': [[1, 57, 488, 392], [2, 7, 661, 615, 648, 657]],
+      'domingo-lacte': [[0, 63, 397, 207]],
+      'diarrheux-immortel': [[0, 41, 172, 291, 186, 316]],
+      'alpha-poulet': [[0, 93, 288, 80]],
+      'lance-jarret': [[0, 68, 242, 255]],
+      'escargot-coulissant': [[null, 50, 279, 210, 296, 189]],
+    };
+    const failed = [];
+    for (const [key, poses] of Object.entries(samples)) {
+      const spec = portraits.get(key);
+      const mod = await spec.renderer();
+      const image = new Image();
+      image.src = spec.sources?.[0] ?? './media/entites/' + key + '/animation.webp';
+      await image.decode();
+      const request = new AbortController();
+      try {
+        const draw = mod.createRenderer ? await mod.createRenderer([image], request.signal)
+          : (ctx, frame, special) => mod.draw(ctx, image, frame, special);
+        const canvas = document.createElement('canvas');
+        canvas.width = spec.left + spec.right;
+        canvas.height = spec.above + spec.below;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const alpha = (x, y) => ctx.getImageData(x - 1, y - 1, 3, 3).data.filter((_, i) => i % 4 === 3);
+        for (const [variant, frame, x, y, gapX, gapY] of poses) {
+          ctx.reset();
+          ctx.translate(spec.left, spec.above);
+          draw(ctx, frame, variant !== null, variant ?? 0);
+          if (Math.min(...alpha(x, y)) < 250) failed.push([key, frame, 'open seam']);
+          if (gapX !== undefined && Math.max(...alpha(gapX, gapY)) > 8) failed.push([key, frame, 'filled silhouette']);
+        }
+      } finally {
+        request.abort();
+      }
+    }
+    return failed;
+  });
+  assert.deepEqual(failures, [], 'Portrait joints stay covered without filling adjacent gaps');
+}
+
 async function checkLizardWatch(canvas) {
   const watch = await canvas.evaluate(async () => {
     const { portraits } = await import('/js/rendering/portraits/catalog.js');
@@ -1179,6 +1225,7 @@ async function checkCollection() {
     await page.clock.fastForward(15000);
     assert.equal(await canvas.getAttribute('data-motion'), 'idle', key);
   }
+  await checkPortraitSeams(page);
   await page.close();
 }
 

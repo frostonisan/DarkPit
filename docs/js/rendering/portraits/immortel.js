@@ -432,6 +432,9 @@ export function createRenderer(images) {
       }
       if (details) slime(tip[0] - .2, tip[1], 1.35, 2.1);
     }
+    // L'ombre ne se découvre que quand la patte arrière se déplie.
+    const rear = b.legs[0];
+    if (rear.B[1] - rear.A[1] > 54) oval(...seat(b, 141, 245), 20, 6, '#100507', b.a * D - .66);
     hook(true);
     leg(3);
     const mid = seat(b, 216, 218);

@@ -170,6 +170,8 @@ export function createRenderer(images) {
       k = (t % n + n) % n;
     return Number.isInteger(k) ? (walk ? march : base)[k] : motion(k, walk);
   }
+  // Bord intérieur de la dernière plaque, découvert quand la tête s'abaisse.
+  const lining = new Path2D('M97 -24 Q103 -65 138 -78 Q164 -79 164 -63 L127 -42 Z');
   // Limites de chaque plaque dans la planche du Cloporte.
   const plates = [
     [14, 96, -53, -115, 'M2 206V77H29 Q28 132 66 144 L60 169 L2 165Z'],
@@ -579,6 +581,14 @@ export function createRenderer(images) {
     }
     function armor() {
       if (!roll || !roll.bend) {
+        if (!roll) {
+          c.save();
+          c.translate(...body);
+          c.rotate(tilt * R);
+          c.fillStyle = '#070416';
+          c.fill(lining);
+          c.restore();
+        }
         part('coque', body, tilt);
         return;
       }

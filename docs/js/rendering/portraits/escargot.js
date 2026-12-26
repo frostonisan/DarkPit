@@ -604,6 +604,18 @@ export function createRenderer(images) {
     }
     oval(208, 211, 95, 34, ink);
     oval(238 - 12 * p.shock, 206 + 10 * p.shock, 51, 35, ink);
+    // La jonction suit les deux bords quand le cou s'étire sous la coquille.
+    const lip = coquille(p, 293 - 57 * p.shock, 144 + 26 * p.shock);
+    const back = peau(p, 299 - 23 * p.shock, 158 + 7 * p.shock);
+    c.beginPath();
+    c.moveTo(218, 198);
+    c.lineTo(226, 151);
+    c.lineTo(...lip);
+    c.quadraticCurveTo(lip[0] + 4, lip[1] + 18, ...back);
+    c.lineTo(265, 198);
+    c.closePath();
+    c.fillStyle = ink;
+    c.fill();
     c.save();
     c.translate(189 + p.shellX, 193 + p.shellY);
     c.rotate(p.sa * D);
