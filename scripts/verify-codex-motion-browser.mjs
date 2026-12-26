@@ -826,8 +826,8 @@ async function checkDummyVisitors(canvas) {
   }, 'The bird returns under the dark helmet and the spider looks around and shuts the mouth on a fixed base');
 }
 
-async function checkDomingo(page, id) {
-  const choose = await page.evaluateHandle(() => {
+function controlGestureDraw(page) {
+  return page.evaluateHandle(() => {
     const original = crypto.getRandomValues;
     let value = 0;
     crypto.getRandomValues = function (array) {
@@ -839,6 +839,57 @@ async function checkDomingo(page, id) {
       else value = next;
     };
   });
+}
+
+async function checkCloporte(page, id) {
+  const choose = await controlGestureDraw(page);
+  try {
+    // Tirage médian : 6 s de marche, puis la roulade à 60 images/s.
+    await choose.evaluate(set => set(0x80000000));
+    await open(page, id);
+    const canvas = await verifyCard(page, id);
+    const span = () => canvas.evaluate(node => {
+      const { width, height } = node;
+      const data = node.getContext('2d').getImageData(0, 0, width, height).data;
+      let left = width, right = 0;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] < 128) continue;
+        const x = (i >> 2) % width;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+      return (right - left + 1) / width;
+    });
+    assert.ok(await span() > .8);
+    await page.locator(card).screenshot({ path: resolve(output, 'cloporte-commun-idle.png') });
+    await page.clock.fastForward(8950);
+    assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    const ball = await span();
+    assert.ok(ball > .39 && ball < .44, 'The closed shell is 204 units across');
+    const first = await snapshot(canvas);
+    await page.clock.fastForward(250);
+    assert.notEqual(await snapshot(canvas), first, 'The closed shell keeps rolling');
+    await page.locator(card).screenshot({ path: resolve(output, 'cloporte-commun-gesture.png') });
+    await page.clock.fastForward(3900);
+    assert.ok(await span() > .8, 'The legs are out during the dizzy recovery');
+    assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    // Le prochain tirage sélectionne 11 cycles de 960 ms puis le rire de 4,8 s.
+    await choose.evaluate(set => set(0));
+    await page.clock.fastForward(2500);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    await page.clock.fastForward(11000);
+    assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    await page.clock.fastForward(3000);
+    assert.equal(await canvas.getAttribute('data-motion'), 'special', 'Laughter still runs at 25 fps');
+    await page.clock.fastForward(2000);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+  } finally {
+    await choose.evaluate(set => set(null));
+  }
+}
+
+async function checkDomingo(page, id) {
+  const choose = await controlGestureDraw(page);
   const requests = [];
   const listener = request => {
     const path = new URL(request.url()).pathname;
@@ -955,6 +1006,10 @@ async function checkCollection() {
   });
   for (const [i, key] of keys.entries()) {
     const id = 601 + i;
+    if (key === 'cloporte-commun') {
+      await checkCloporte(page, id);
+      continue;
+    }
     if (key === 'domingo-lacte') {
       await checkDomingo(page, id);
       continue;

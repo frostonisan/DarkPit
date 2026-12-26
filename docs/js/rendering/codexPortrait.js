@@ -28,7 +28,7 @@ function releaseGesture(view) {
 }
 
 function selectGesture(view, variant) {
-  const { special, clipVariant } = view.spec;
+  const { special, specialFps, clipVariant } = view.spec;
   // Une variante vidéo facultative partage le repos des gestes articulés.
   // La première variante reste disponible même sans décodeur transparent.
   if (clipVariant !== undefined) {
@@ -36,7 +36,9 @@ function selectGesture(view, variant) {
     view.ready = variant !== clipVariant || view.clipState === 'ready';
   }
   view.variant = variant;
-  view.duration = (Array.isArray(special) ? special[variant] : special) * view.frameMs;
+  // La cadence d’un geste ne modifie ni la durée ni les poses du cycle de repos.
+  if (specialFps) view.gestureFrameMs = 1000 / specialFps[variant];
+  view.duration = (Array.isArray(special) ? special[variant] : special) * (view.gestureFrameMs ?? view.frameMs);
 }
 
 function rest(view, first = false) {
@@ -70,7 +72,8 @@ function tick(now) {
         view.elapsed = (view.elapsed % cycle) - cycle;
       }
     }
-    const index = Math.floor(view.elapsed / view.frameMs);
+    const frameMs = view.elapsed < 0 ? view.frameMs : view.gestureFrameMs ?? view.frameMs;
+    const index = Math.floor(view.elapsed / frameMs);
     if (index !== view.index) {
       try {
         paint(view, index);

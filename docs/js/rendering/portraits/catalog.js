@@ -19,7 +19,8 @@ export const portraits = new Map([
     left: 260, right: 344, above: 488, below: 50, center: 0,
   }],
   ['cloporte-commun', {
-    renderer: () => import('./cloporte.js'), idle: 24, special: 120,
+    // Marche et rire à 25 images/s, roulade sur place à 60 images/s.
+    renderer: () => import('./cloporte.js'), idle: 24, special: [120, 552], specialFps: [25, 60],
     left: 236, right: 256, above: 264, below: 16, center: 10, bodyWidth: 476,
   }],
   ['cockroach-king', {
