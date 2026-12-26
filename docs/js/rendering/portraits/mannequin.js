@@ -292,8 +292,216 @@ function visit(g, f, hat, art) {
   swing(g,hat,163,168,a,lift);
 }
 
+// L'araignée prend appui sous deux dents et pousse de part et d'autre de la charnière.
+const lever = [0,0, 5,0, 10,.115, 13,.04, 19,.27, 21,.21, 30,1.04, 34,.94, 40,1,
+  49,.98, 56,1.035, 64,.94, 72,1.025, 84,.975, 91,.94, 96,1.075, 101,.99, 108,.97,
+  113,1.02, 117,.87, 122,.54, 125,.52, 130,0, 133,.075, 137,0];
+const surprise = [0,0, 10,-.5, 13,.3, 21,1, 31,-2, 39,-.5, 55,-2.3, 65,-1.7, 76,.8, 87,.4,
+  98,-2.4, 105,-.7, 116,-1.2, 125,-.7, 130,2.4, 134,-1.1, 140,.2, 144,0];
+const stepOut = [0,0, 15,0, 22,.255, 25,.33, 31,.69, 37,1.055, 41,.97, 44,1,
+  56,.995, 66,.94, 76,1, 90,.97, 96,1.08, 100,1, 106,1.02, 110,.98, 115,.55, 119,.22, 124,0];
+const attention = [0,0, 40,0, 45,-1, 61,-1, 63,-.9, 68,1, 85,1, 89,.92, 92,0];
+const peer = [0,0, 41,0, 50,-1.1, 55,-.9, 62,-1, 66,-.8, 74,1.08, 80,.9, 86,1, 90,.97, 96,-.08, 99,0];
+const cant = [0,0, 30,0, 37,-6, 43,1, 50,-9, 58,-12, 65,-5, 74,6, 80,13, 88,9, 95,-5, 99,1, 106,-3, 111,0, 116,5, 120,0];
+
+function behindTeeth(g, jawAngle) {
+  // Le bord droit suit le menton. Le fond passe derrière les dents et le fil du sourire.
+  const a = jawAngle * rad, ca = cos(a), sa = sin(a);
+  g.beginPath();
+  g.moveTo(202,189); g.lineTo(291,206); g.lineTo(389,229);
+  g.quadraticCurveTo(387-61*a,251+70*a,209+175*ca-39*sa,213+175*sa+39*ca);
+  g.lineTo(209+128*ca-66*sa,213+128*sa+66*ca);
+  g.lineTo(209+59*ca-49*sa,213+59*sa+49*ca);
+  g.lineTo(206,231); g.closePath();
+  g.fillStyle = '#090607'; g.fill();
+}
+
+// Texture duveteuse et reflets, préparés une seule fois à la première visite.
+function makeSpider() {
+  const tile = document.createElement('canvas');
+  tile.width = 98; tile.height = 80;
+  const g = tile.getContext('2d');
+  g.translate(49, 40);
+  let seed = 43;
+  const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const fur = new Path2D();
+  for (let i = 0; i < 114; i++) {
+    const t = Math.PI * 2 * i / 114;
+    const r = i % 2 ? .99 : 1 + .11 * rand();
+    fur.lineTo(38 * cos(t) * r, 28 * sin(t) * r);
+  }
+  fur.closePath();
+  const velvet = g.createLinearGradient(-5, -30, 7, 26);
+  velvet.addColorStop(0, '#9e9bd7'); velvet.addColorStop(.19, '#625a98');
+  velvet.addColorStop(.62, '#30204e'); velvet.addColorStop(1, '#160f23');
+  g.lineJoin = 'round';
+  g.strokeStyle = '#0c0714'; g.lineWidth = 5; g.stroke(fur);
+  g.fillStyle = velvet; g.fill(fur);
+  for (let i = 0; i < 230; i++) {
+    const t = rand() * 6.28, r = .65 + rand() * .42;
+    g.strokeStyle = i % 3 ? '#120c2690' : sin(t) < -.2 ? '#f5cbefbd' : '#a9a0ff88';
+    g.lineWidth = rand() + .7;
+    g.beginPath(); g.moveTo(30 * cos(t) * r, 20 * sin(t) * r);
+    g.lineTo(38 * cos(t+.06) * r, 28 * sin(t+.06) * r); g.stroke();
+  }
+  for (let s = -1; s <= 1; s += 2) {
+    const tuft = new Path2D();
+    tuft.moveTo(s*5,-24); tuft.quadraticCurveTo(s*7,-31,s*20,-34);
+    tuft.lineTo(s*15,-28); tuft.lineTo(s*25,-30); tuft.lineTo(s*20,-22);
+    g.lineWidth = 3.5; g.strokeStyle = '#100c19'; g.stroke(tuft);
+    g.fillStyle = '#7874b0'; g.fill(tuft);
+    g.strokeStyle = '#cfbde4'; g.lineWidth = 2; g.beginPath(); g.moveTo(9*s,-27); g.lineTo(16*s,-31); g.stroke();
+  }
+  return tile;
+}
+
+const blink = [0,1, 39,1, 40,.05, 42,1, 59,1, 61,.04, 63,1, 87,1, 88,.12, 90,1, 111,1, 114,0, 130,0];
+const startle = [0,0, 91,0, 96,1, 104,.86, 109,1, 113,0];
+const watchY = [0,0, 28,-.45, 37,0, 46,0, 52,-.65, 60,-.65, 66,.08, 75,.02, 79,-.56, 88,-.43, 92,0];
+
+// La première paire de pattes prend appui sur deux dents fixes.
+// Les trois autres suivent les points du menton quand la mâchoire pivote.
+const leftFeet = [[274, 233], [269, 253], [299, 269], [325, 279]];
+const rightFeet = [[369, 239], [388, 247], [382, 261], [365, 272]];
+const chin = [[393, 245], [373, 261], [337, 274], [285, 259], [243, 237]];
+
+function peek(g, f, angle, fur) {
+  const a = angle * rad, ca = cos(a), sa = sin(a);
+  const reach = curve(f, stepOut);
+  const run = Math.min(1, reach * 2.4);
+  const look = curve(f, attention), lean = curve(f, peer);
+  const awake = curve(f, blink), startled = curve(f, startle);
+  const x = 314 + lean * 11 + startled * sin(2*f) * 1.15 + 3 * sin(.3*f) * (1-run);
+  const y = 279 + sa * 142 - 52 * reach + 9 * Math.max(0, 1 - reach * 3.4) + 1.35 * sin(.46*f) * run - 3 * startled;
+  const scale = .82 + .215 * reach + .055*startled;
+  const dark = '#0d0716';
+  function dot(cx, cy, w, h, color, outline = 0) {
+    g.beginPath(); g.ellipse(cx, cy, w, h, 0, 0, Math.PI * 2);
+    g.fillStyle = color; g.fill();
+    if (outline) {
+      g.lineWidth = outline; g.strokeStyle = dark; g.stroke();
+    }
+  }
+  function line(color, width, x0, y0, x1, y1, x2, y2) {
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1);
+    if (x2 !== undefined) g.lineTo(x2, y2);
+    g.strokeStyle = color; g.lineWidth = width; g.stroke();
+  }
+  function jawX(u,v) {return 209+(u-209)*ca-(v-213)*sa;}
+  function jawY(u,v) {return 213+(u-209)*sa+(v-213)*ca;}
+  function leg(s,n) {
+    const push = n === 0;
+    const [u, v] = (s < 0 ? leftFeet : rightFeet)[n];
+    const tipX = push ? u : jawX(u,v);
+    const tipY = push ? v : jawY(u,v);
+    const plant = push ? Math.min(1, (f-7-(s > 0?4:0))/6, (130-f+(s > 0?-2:0))/5)
+      : Math.min(1, Math.max(0, (reach-.21-.105*n+.04*s) * 3.8));
+    if (plant <= 0) return;
+    const rootX = x+s*(n === 3?14:20)*scale;
+    const rootY = y+(push?-4:14)*scale;
+    const endX = push ? tipX-5*s*(1-plant) : rootX+(tipX-rootX)*plant;
+    const endY = push ? tipY+20*(1-plant) : rootY+(tipY-rootY)*plant;
+    const flex = 2*sin(f*.51+n+s);
+    const elbowX = endX + s * (push ? 16 : (n === 3 ? 6 : n === 2 ? 13 : 5)) * (push ? 1 : plant) + flex * reach;
+    const elbowY = push ? tipY + 11 + 7*reach + flex*reach :
+      endY - ((s > 0 ? 6 : 1) + (n === 3 ? 19 : n === 1 ? 8 : 27) + flex)*plant;
+    // Le fémur courbé est plus épais que la pointe. Les pattes arrière restent à l'ombre.
+    const z = (n === 1 ? 4.4 : 6.8) * (push ? .42+.58*plant : scale);
+    const midX = (rootX+elbowX)*.5 + (push ? s*6 : s*4)*plant;
+    const midY = (rootY+elbowY)*.5 - (push ? -5 : 6)*plant;
+    const color = n === 1 ? '#362442' : '#655082';
+    for (let k = 0; k<2; k++) {
+      g.lineWidth = k ? z : z+3.6;
+      g.strokeStyle = k ? color : dark;
+      g.beginPath(); g.moveTo(rootX,rootY);
+      g.quadraticCurveTo(midX,midY,elbowX,elbowY);
+      g.lineTo(endX,endY); g.stroke();
+    }
+    const bx = midX*.5+(rootX+elbowX)*.25,by = midY*.5+(rootY+elbowY)*.25;
+    line('#ae91be',1.45,bx,by-z*.25,elbowX,elbowY-z*.32,endX,endY-z*.28);
+    if (push || n === 2) {
+      line('#180d22',1.65,bx,by,bx+4*s,by+5, bx+5*s,by-1);
+      dot(bx,by,z*.56,z*.58,'#b56332',.9);
+      dot(bx-.7,by-1,z*.38,z*.29,'#ffc678');
+      line(dark,1.25,elbowX,elbowY,elbowX+6*s,elbowY-4);
+    }
+    dot(elbowX,elbowY,z*.61,z*.57,'#453156',1.5);
+    dot(elbowX-1,elbowY-1,z*.39,z*.29,'#b297bb');
+    const toeX = .4*elbowX+.6*endX, toeY = .4*elbowY+.6*endY;
+    line('#28132c',z*.86,toeX,toeY,endX,endY);
+    dot(toeX,toeY,z*.5,z*.48,'#d39054');
+    dot(endX,endY,z*.85,z*.76,'#42283f',1.95);
+    dot(endX-.5,endY-1.1,z*.56,z*.43,'#e69b45');
+    dot(endX-1.3,endY-1.8,z*.35,z*.18,'#fff2a1');
+  }
+  g.save();
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  // Le bord de la mâchoire masque d'abord le corps. Les pattes passent par-dessus.
+  const extra = Math.max(0, reach-.35)*93;
+  if (reach < .87) {
+    g.beginPath(); g.moveTo(238,212); g.lineTo(397,211);
+    for (const [u, v] of chin) {
+      g.lineTo(jawX(u,v),jawY(u,v)+extra);
+    }
+    g.closePath(); g.clip();
+  }
+  for (let s = -1; s <= 1; s += 2) {
+    leg(s,0); leg(s,1); leg(s,2); leg(s,3);
+  }
+  if (reach > 0) {
+    g.save();
+    g.globalAlpha = Math.min(1, reach * 6.5);
+    g.translate(x,y);
+    g.rotate((curve(f,cant)+angle*.47)*rad);
+    g.scale(scale,scale);
+    g.drawImage(fur,-49,-40);
+    g.translate(lean*3,0);
+    // Deux grands yeux et deux petits ocelles de chaque côté.
+    for (let s = -1; s <= 1; s += 2) {
+      for (let j = 0; j<2; j++) {
+        const px = s*(32-j*2), py = -1+j*9;
+        dot(px,py,4.7-j,5.1-j,'#eca951',1.9);
+        dot(px+.65*look,py,2.9-j,3.8-j,dark);
+        dot(px-.5,py-2,1.35,1.35,'#fffbea');
+      }
+    }
+    const gazeY = curve(f, watchY) * 6;
+    for (let s = -1; s <= 1; s += 2) {
+      const cx = 14.75*s, cy=(s < 0?-5:-7)-2*startled;
+      const h=(16+(s < 0?1:0)+startled*2.7)*awake;
+      dot(cx,cy,14.4,h+1.6,'#4c2940',3);
+      if (awake > .15) {
+        g.save();
+        dot(cx,cy,13.3,h,'#ffecaf');
+        g.clip();
+        dot(cx-.6,cy-2,12.7,h-1,'#fffbea');
+        const px = cx + 6.7*look - s * (2.1 + startled * 1.3);
+        const py = cy + gazeY + .9;
+        const iris = 8.6 - 3.2*startled;
+        dot(px,py,iris,iris*1.17,'#245260',1.5);
+        dot(px,py-.8,iris*.83,iris*1.02,'#100d17');
+        dot(px-2.6,py-4.1,2.8,2.8,'#fff');
+        dot(px+3,py+1.8,1.2,1.2,'#b3edff');
+        g.restore();
+      } else {
+        line('#f5a651',1.6,cx-10,cy+1,cx+3,cy-1,cx+10,cy+1);
+      }
+    }
+    dot(0,16,9,4+startled*3,'#0c0811');
+    dot(0,18,4,1.8+startled*2,'#f7715e');
+    for (let s = -1; s <= 1; s += 2) {
+      const dy = 1.4*sin(f*.87+s);
+      dot(s*11,16+dy,5.7,7.3,'#574265',1.8);
+      dot(s*11-1,14+dy,3,2,'#ab8fb4');
+      line('#ffdd9e',2.5,s*6,13+dy,s*5,16+dy);
+    }
+    g.restore();
+  }
+  g.restore();
+}
+
 export function createRenderer([image]) {
-  let art;
+  let art, spiderFur;
   const body = cut(image, 0, 292, 594, 387,
     'M0 297 H223 L243 310 L246 295 H319 L331 319 L365 321 V325 H594 V465 H510 L499 393 H400 L394 417 L407 516 L396 679 H320 V600 H258 V679 H147 V413 L169 393 H80 L72 465 H0 Z');
   const red = cut(image, 69, 378, 109, 154,
@@ -330,15 +538,20 @@ export function createRenderer([image]) {
     const hit = special && variant === 1;
     const taunt = special && variant === 0;
     const bird = special && variant === 2;
-    const phase = bird ? frame * Math.PI * 4 / 199 : special ? 0 : frame * Math.PI / 50;
+    const spider = special && variant === 3;
+    const gap = spider ? curve(frame, lever) : 0;
+    const phase = spider ? frame * Math.PI * 2 / 144
+      : bird ? frame * Math.PI * 4 / 199 : special ? 0 : frame * Math.PI / 50;
     const breeze = sin(phase);
     const wobble = hit ? curve(frame, post) : taunt ? -.8 * sin(frame * Math.PI * 2 / 53) : .59 * breeze;
-    const nod = bird ? curve(frame, glance) : hit ? curve(frame, recoil) : taunt ? curve(frame, tilt) : 1.65 * breeze - .6 * sin(phase * 2);
-    const grin = hit ? curve(frame, chatter) : taunt ? curve(frame, laugh) : .39 * (1 - cos(phase * 2));
+    const nod = spider ? curve(frame, surprise) : bird ? curve(frame, glance)
+      : hit ? curve(frame, recoil) : taunt ? curve(frame, tilt) : 1.65 * breeze - .6 * sin(phase * 2);
+    const grin = spider ? 21 * gap : hit ? curve(frame, chatter) : taunt ? curve(frame, laugh) : .39 * (1 - cos(phase * 2));
     const flap = hit ? curve(frame, rattle) : taunt ? .35 * grin : 2.2 * sin(phase * 2) + .75 * sin(phase * 5);
     const pan = hit ? flap : taunt ? -.4 * grin : -.49 * sin(phase * 2);
     const air = hit ? (frame - 6) / 9 : 0;
-    const lift = air > 0 && air < 1 ? 84 * air * (1 - air) : 0;
+    const lift = spider && frame > 130 && frame < 137 ? 6 * sin((frame - 130) * Math.PI / 7)
+      : air > 0 && air < 1 ? 84 * air * (1 - air) : 0;
 
     g.save();
     g.translate(-297, -892);
@@ -352,11 +565,16 @@ export function createRenderer([image]) {
     swing(g, green, 449, 394, .78 * flap + 1.55 * sin(phase * 3));
     g.drawImage(body.tile, body.x, body.y);
     rotate(g, 285, 303, nod);
-    g.save();
-    rotate(g, 209, 213, grin * .61);
-    g.fillStyle = '#080505';
-    g.fill(opening);
-    g.restore();
+    if (gap) {
+      rotate(g, 209, 213, -10 * gap);
+      behindTeeth(g, grin);
+    } else {
+      g.save();
+      rotate(g, 209, 213, grin * .61);
+      g.fillStyle = '#080505';
+      g.fill(opening);
+      g.restore();
+    }
     if (bird) {
       const up = curve(frame, cap);
       if (up > 0) {
@@ -371,7 +589,14 @@ export function createRenderer([image]) {
       }
     }
     g.drawImage(head.tile, head.x, head.y);
+    if (gap) {
+      g.beginPath();
+      g.moveTo(217,215); g.lineTo(275,245); g.lineTo(327,268);
+      g.lineTo(326,273); g.lineTo(276,260); g.lineTo(220,226);
+      g.fillStyle = '#090607'; g.fill();
+    }
     swing(g, jaw, 209, 213, grin);
+    if (spider && frame >= 7 && frame < 130) peek(g, frame, grin, spiderFur ??= makeSpider());
     if (bird) visit(g, frame, hat, art ??= makeRobin());
     else swing(g, hat, 251, 103, pan, lift);
     g.restore();

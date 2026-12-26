@@ -117,7 +117,7 @@ export const portraits = new Map([
     left: 640, right: 640, above: 920, below: 160, center: 0,
   }],
   ['training-dummy', {
-    renderer: () => import('./mannequin.js'), idle: 100, special: [54, 42, 200],
+    renderer: () => import('./mannequin.js'), idle: 100, special: [54, 42, 200, 145],
     sources: [entityVisuals('training-dummy').sprite],
     left: 328, right: 458, above: 1062, below: 62, center: 0,
   }],

@@ -715,7 +715,7 @@ async function checkKingDisplay(canvas) {
     'The king opens and snaps his original jaws in place before spreading his wings');
 }
 
-async function checkDummyNest(canvas) {
+async function checkDummyVisitors(canvas) {
   const result = await canvas.evaluate(async node => {
     const { portraits } = await import('/js/rendering/portraits/catalog.js');
     const spec = portraits.get('training-dummy');
@@ -738,6 +738,7 @@ async function checkDummyNest(canvas) {
       return pixels(200, -1037, 245, 310).some((v, i) => i % 4 === 3 && v > 128);
     }
     pose(0, -1);
+    const restingFace = pixels(-110, -820, 260, 260);
     pose(24, 0);
     pose(10, 1);
     const flight = [pose(0), pose(64), pose(76)];
@@ -748,10 +749,29 @@ async function checkDummyNest(canvas) {
     }
     flight.push(pose(108), pose(spec.special[2] - 1));
     const closed = !pixels(-150, -1030, 300, 120).some((v, i) => i % 4 === 3 && v > 128);
-    return { planted, flight, interior: black > 500, closed };
+    // Track the two bright eyes between the teeth as the spider looks both ways.
+    function eyes(frame) {
+      pose(frame, 3);
+      const mouth = pixels(-60, -676, 150, 90);
+      let count = 0, sumX = 0;
+      for (let i = 0; i < mouth.length; i += 4) {
+        if (mouth[i] > 246 && mouth[i + 1] > 242 && mouth[i + 2] > 215 && mouth[i + 3] === 255) {
+          count++;
+          sumX += (i / 4) % 150;
+        }
+      }
+      return { count, x: sumX / Math.max(1, count) };
+    }
+    const left = eyes(52), right = eyes(81);
+    const looksAround = left.count > 400 && right.count > 400 && right.x - left.x > 10;
+    const hides = eyes(spec.special[3] - 1).count === 0
+      && pixels(-110, -820, 260, 260).every((v, i) => v === restingFace[i]);
+    return { planted, flight, interior: black > 500, closed, looksAround, hides };
   });
-  assert.deepEqual(result, { planted: true, flight: [false, true, false, true, false], interior: true, closed: true },
-    'The bird leaves and returns under a dark helmet while the dummy stays anchored');
+  assert.deepEqual(result, {
+    planted: true, flight: [false, true, false, true, false], interior: true, closed: true,
+    looksAround: true, hides: true,
+  }, 'The bird returns under the dark helmet and the spider looks around and shuts the mouth on a fixed base');
 }
 
 async function checkCollection() {
@@ -790,7 +810,7 @@ async function checkCollection() {
     assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
       node.classList.contains(key), key), key);
     if (key === 'cockroach-king') await checkKingDisplay(canvas);
-    if (key === 'training-dummy') await checkDummyNest(canvas);
+    if (key === 'training-dummy') await checkDummyVisitors(canvas);
     if (key === 'escargot-coulissant') await checkSnailSkin(canvas);
     if (key === 'lezard-louzeux') await checkLizardWatch(canvas);
     if (key === 'grouille-doigt') {
