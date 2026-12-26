@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.41.1-dev — 26 décembre 2026
+## Version actuelle : 0.105.42-dev — 26 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Jeune Salamandron — 0.105.42-dev — 26 décembre 2026
+
+Au niveau 1, le Jeune Salamandron possède 23 PV, 24 de puissance physique,
+12 de résistance physique et 6 de résistance magique. Il commence avec
+2 charges de déplacement sur 3 et un poids léger de 30. Morsure goulue
+remplace Piqûre. Elle inflige 7 dégâts hybrides bruts et lui rend 1 PV
+par tranche de 5 PV retirés à la cible. Sans équipement, son Hidden Power
+atteint 2 145, dont 660 pour Morsure goulue.
 
 ### Raccords des portraits du Codex — 0.105.41.1-dev — 26 décembre 2026
 

@@ -6,7 +6,8 @@ import { installEntityTestEnvironment } from './entity-test-environment.mjs';
 await installEntityTestEnvironment();
 const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/entityNest.js');
 const { enrichEntityStats } = await import('../docs/js/entities/runtime.js');
-const { calculateEntityPower, calculateAttackPower, calculateAttackDamagePreview, getAttackUmbraAccess } =
+const { calculateEntityPower, calculateAttackPower, calculateAttackDamagePreview, getAttackUmbraAccess,
+  calculateShiftDailyStartingCharges } =
   await import('../docs/js/combat/statistics.js');
 const { evaluateEntityPower, getProfanationTemplate } = await import('../docs/js/procedural/proc-bareme.js');
 const { POWER_BAREME } = await import('../docs/js/data/powerBareme.js');
@@ -166,15 +167,36 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(e.attackDetails[0].essenceSlots.map(s => s.color), ['red']);
       }
       if (template.class === 'jeune-salamandron') {
+        assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.intelligence, e.stats.will],
+          [23, 4, 3, 1, 1]);
+        assert.deepEqual([e.stats.speed, e.stats.physicalDamage, e.stats.physicalResistance, e.stats.magicalResistance, e.stats.dodge],
+          [2200, 24, 12, 6, 2]);
+        assert.deepEqual(e.stats.shift, { current: 2, max: 3 });
+        assert.equal(calculateShiftDailyStartingCharges(e), 2);
+        assert.deepEqual(e.attackDetails.map(a => a.functionName), ['morsure-goulue']);
+        const [bite] = e.attackDetails;
+        assert.deepEqual(bite.essenceSlots.map(s => s.color), ['red', 'blue']);
+        assert.deepEqual(bite.selfEffects, ['lifesteal']);
+        const damage = calculateAttackDamagePreview(e, bite).sources.hybridalDamage;
+        assert.equal(damage, 7);
+        const price = calculateAttackPower(bite, e);
+        assert.equal(price.reference.impact, damage);
+        assert.equal(price.score, 660);
+        assert.equal(power, 2145);
+      }
+      if (template.class === 'mouche-asticoteuse') {
         const [sting] = e.attackDetails;
         assert.equal(sting.functionName, 'piqure');
         const piercingDamage = calculateAttackDamagePreview(e, sting).sources.piercingDamage;
-        assert.equal(piercingDamage, 21);
-        assert.equal(calculateAttackPower(sting, e).reference.impact, piercingDamage,
-          'Piqûre Power uses the level-one Salamandron’s piercing damage');
-        const active = getAttackUmbraAccess(e, sting).filter(row => row.usable);
+        assert.equal(piercingDamage, 6);
+        assert.equal(calculateAttackPower(sting, e).reference.impact, piercingDamage);
+        // Check the yellow attack's Umbra access independently of the creature's native kit.
+        const boosted = createProfile({ ...template, baseStats: { ...template.baseStats,
+          piercingDamage: 32, criticalPower: 12, ambidextry: 6 } }, 1);
+        assert.equal(calculateAttackDamagePreview(boosted, boosted.attackDetails[0]).sources.piercingDamage, 21);
+        const active = getAttackUmbraAccess(boosted, boosted.attackDetails[0]).filter(row => row.usable);
         for (const key of ['criticalPower', 'ambidextry']) {
-          assert.equal(active.find(row => row.key === key)?.value, template.baseStats[key], `Piqûre activates ${key}`);
+          assert.equal(active.find(row => row.key === key)?.value, boosted.baseStats[key], `Piqûre activates ${key}`);
         }
       }
       const owned = new Set(access.filter(row => row.owned > 0).map(row => row.key));
