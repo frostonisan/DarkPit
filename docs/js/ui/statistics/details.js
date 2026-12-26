@@ -13,6 +13,7 @@ import { normalizeStatKey, getDisplayStatKey } from '../../entities/statModifier
 import { getAttackNatureRules, getAttackResolutionFlags } from '../../combat/attackNature.js';
 import { calculateVitalityBonus, BaseDayHpRegen, getMovementWeightMalus, getStatBeforeGeneration } from '../../entities/statSummary.js';
 import { calculateVelocityReduction, calculateWeaponMasteryCharge } from '../../entities/model.js';
+import { getWeightDetails } from '../../entities/weight.js';
 import { calculateLvlMaxBonus } from '../../entities/levelRules.js';
 import { calculateRobustnessArmorDetails } from '../../items/armor.js';
 import { getStatSystemInputs, getWeaponOrfevrePreviewActivePercent } from '../../entities/statInputs.js';
@@ -1102,6 +1103,9 @@ if (statKey === "weight" || statKey === "shift") {
   result.shiftWeightClass = weight.weightClass;
   result.shiftWeightLabel = weight.label;
   result.shiftWeightMalus = weight.malus;
+  if (statKey === 'weight') {
+    result.weightDetails = getWeightDetails(entite, entite.modifierStats?.preview?.total ?? entite.stats);
+  }
 }
 
 // === Marathon ===

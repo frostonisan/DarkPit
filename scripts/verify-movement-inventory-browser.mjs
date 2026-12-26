@@ -52,7 +52,8 @@ try {
     actor.side = 'A';
     actor.name = 'Test déplacements';
     actor.level = { current: 1, max: 250 };
-    actor.baseStats = { HP: 100, shift: 10, agility: 17, charge: 5, extraLife: { current: 5, max: 5 } };
+    actor.baseStatSources = {};
+    actor.baseStats = { HP: 100, weight: 30, shift: 10, agility: 17, charge: 5, extraLife: { current: 5, max: 5 } };
     actor.stats = {};
     actor.modifierStats = {};
     actor.stuff = {};
@@ -171,7 +172,8 @@ try {
       };
       const makeActor = id => {
         const entity = structuredClone(E.entitesNestUp[0]); entity.id=id; entity.side='A';
-        entity.baseStats={HP:100, shift:10, agility:17, charge:1}; entity.stats={}; entity.modifierStats={}; entity.stuff={};
+        entity.baseStatSources = {};
+        entity.baseStats={HP:100, weight:30, shift:10, agility:17, charge:1}; entity.stats={}; entity.modifierStats={}; entity.stuff={};
         E.recomputeEntityStats(entity,{equippedItems:[],skipReverseArchetype:true}); return entity;
       };
       const a=makeActor(810001), b=makeActor(810002);
@@ -194,6 +196,7 @@ try {
       equal(a.stats.shift.current,10,'Inventory replacement grants current stock once');
       check(M.getBattleInventoryState().Playerinventory.some(i=>i.itemId===capacity.itemId),'Replaced inventory gear returns to inventory');
       check(M.validateBattleInventoryState().ok,'Replacement retains a valid item registry');
+      equal(E.getMovementWeightMalus(a).malus,0,'The light carrier spends only the requested charges');
       check(D.consumeEntityMovement(a,2).consumed,'Spend two charges before the exchange'); saveEntityMovementState(a);
       const mixed=M.acquireItem(ItemDetails.find(i=>i.functionName==='DevMovementMixed'),'sprite-test');
       drop(sb,mixed.itemId); await waitFor(()=>b.stuff.slot1?.[0]==='e'+mixed.itemId);

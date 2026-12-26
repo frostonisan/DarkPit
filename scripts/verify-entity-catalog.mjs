@@ -139,11 +139,19 @@ function createProfile(template, level) {
 }
 
 const unavailable = [];
+const births = new Map([[15, 10], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
+  [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90]]);
 let checks = 0;
 for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
   for (const level of [1, 10, 25, 40]) {
     const e = createProfile(template, level);
     const power = checkPower(e, `${template.name} level ${level}`);
+    if (births.has(template.serial)) {
+      const birth = births.get(template.serial);
+      assert.equal(e.baseStats.weight, birth, 'Progression preserves birth weight');
+      assert.ok(Math.abs(e.stats.weight - birth) <= 20, 'Natural evolution stays within twenty points');
+      if (level === 1) assert.equal(e.stats.weight, birth, 'No generation surcharge at birth');
+    }
     assert.ok(e.stats.HP.max > 0 && e.stats.HP.current === e.stats.HP.max, `${template.name}: complete initial health`);
     for (const [key, value] of Object.entries(e.stats)) {
       if (typeof value === 'number') assert.ok(Number.isFinite(value), `${template.name}: ${key}`);
@@ -152,6 +160,11 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
       assert.equal(power, calculateEntityPower(template, { equipment: [] }).score,
         `${template.name}: instantiation preserves native Power`);
       const access = e.attackDetails.flatMap(attack => getAttackUmbraAccess(e, attack));
+      if (template.serial === 11) {
+        assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed, power], [7, 2, 2, 2800, 740]);
+        assert.deepEqual(e.attackDetails.map(a => a.functionName), ['autoAttack']);
+        assert.deepEqual(e.attackDetails[0].essenceSlots.map(s => s.color), ['red']);
+      }
       if (template.class === 'jeune-salamandron') {
         const [sting] = e.attackDetails;
         assert.equal(sting.functionName, 'piqure');

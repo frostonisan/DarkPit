@@ -2594,8 +2594,8 @@ try {
     localStorage.setItem('selectedArmyA', JSON.stringify([entity]));
     const host = document.createElement('main');
     host.id = 'dedicated-helper-test';
-    host.style.cssText = 'position:fixed;inset:0;overflow:auto;background:#240000;z-index:100000';
-    document.body.append(host);
+    host.style.cssText = 'position:fixed;inset:0;overflow:auto;background:#240000;z-index:110';
+    document.querySelector('#game-shell').append(host);
     UI.createCodexEntityScan(entity, host, `codex-entity_${entity.id}`);
     host.querySelector('.codex-inner-menu:has(.codex-stat)').click();
     host.querySelector('.section-content.stats [data-mode="stat"]').click();
@@ -2719,6 +2719,8 @@ try {
         check(helper.shiftWeightScore === weight.weight && !/NaN|undefined/.test(helper.helpContent), `${key}: real weight field, no missing values`);
       }
       check(!display.umbraHelperCalculations?.weightTotal, 'No reconstructed weight formula remains in the helper');
+      check(display.helpContent.includes('Poids de naissance') && display.helpContent.includes('capacité de portage')
+        && display.helpContent.includes('±20'), 'Weight helper describes birth, carrying capacity and variation limit');
       check(movement.shiftWeightClass === weight.weightClass && movement.shiftWeightLabel === weight.label
         && movement.shiftWeightMalus === weight.malus, 'Movement reads the engine category and penalty');
       check(before === JSON.stringify(probe), 'Weight and movement helpers are read-only');
@@ -2729,13 +2731,10 @@ try {
       for (const intelligence of [0, 30]) for (const hp of [1, 80, 10000]) {
         const probe = { level: { current: 3 }, stats: { strength, agility, intelligence, HP: { current: 1, max: hp } } };
         const generated = E.calculateGeneratedWeight(probe);
-        const force = Math.max(1, strength);
-        const agi = Math.max(1, agility);
-        const relay = agi <= force / cfg.strengthRelayThreshold ? force * cfg.strengthRelayRatio : 0;
-        const carrying = Math.max(cfg.minCarryingPower, Math.max(agi, relay)
-          + intelligence * cfg.intelligenceRatio + force * cfg.strengthPassiveRatio);
-        const expected = Math.max(0, Math.min(100, Math.round(hp / 3 / carrying * cfg.weightMultiplier)));
-        check(generated === expected, 'Original weight formula still uses HP max, level and attribute relay');
+        const detail = D.calculateStatsDisplay('weight', probe).weightDetails;
+        check(detail.portage === 2 + agility + strength / 2 + intelligence / 3, 'All three attributes contribute to carrying capacity');
+        check(detail.birth === generated && !detail.variation && E.calculateGeneratedWeight({ ...probe, level: 1 }) === generated,
+          'The level alone never changes weight');
         probe.stats.weight = generated - 5;
         check(inspectWeight(probe).weight === Math.max(0, generated - 5), 'Weight modifiers are applied once');
       }
@@ -2756,7 +2755,7 @@ try {
       cfg.intelligenceRatio = .5;
       const probe = { level: 2, stats: { strength: 1, agility: 10, intelligence: 20, HP: { max: 100 } } };
       probe.stats.weight = E.calculateGeneratedWeight(probe);
-      check(inspectWeight(probe).weight === 50, 'Weight uses the live balance values');
+      check(inspectWeight(probe).weight === 44, 'Weight uses the live balance values');
     } finally { cfg.intelligenceRatio = oldRatio; }
     return count;
   });
@@ -2794,7 +2793,7 @@ try {
     _UI8.syncStatCurseMarker(row, { stats: { weight: 0 }, modifierStats: { preview: { total: { weight: 80 } } } }, 'weight');
     check(row.querySelector('.picto-stat').classList.contains('super-heavy-weight'), 'Weight preview changes the icon and category');
     const example = { level: 10, stats: { HP: { max: 300, current: 1 }, strength: 30, agility: 8, intelligence: 6 } };
-    check(E.calculateGeneratedWeight(example) === 35 && E.getMovementWeightMalus(example).weightClass === 'light-weight', 'Documented numerical example matches the engine');
+    check(E.calculateGeneratedWeight(example) === 61 && E.getMovementWeightMalus(example).weightClass === 'heavy-weight', 'Automatic birth weight uses maximum HP over carrying capacity');
     _UI8.syncStatCurseMarker(row, original, 'weight');
     check(JSON.stringify(original) === before, 'Original entity is unchanged after weight display checks');
     return count;
@@ -2818,12 +2817,21 @@ try {
   });
   await dedicatedHost.locator('.codex-attack-stat-block .stat-container[data-stat="weight"]').dispatchEvent('click');
   const weightCard = page.locator('[data-umbra-pinned]');
-  assert.match(await weightCard.locator('.stat-hover-body').innerText(), /Poids .* : \d+.*déplacements.*charges?/s);
-  assert.doesNotMatch(await weightCard.locator('.stat-hover-body').innerText(), /HP max|Intelligence|arrondi|capacité de déplacement/);
+  const weightText = await weightCard.locator('.stat-hover-body').innerText();
+  assert.match(weightText, /Poids .* · \d+.*déplacement coûte.*charges?/s);
+  assert.match(weightText, /Poids de naissance \d+.*Évolution.*PV max.*Agilité.*Force.*Intelligence.*portage.*±20/s);
+  assert.doesNotMatch(weightText, /arrondi|capacité de déplacement|NaN|undefined/);
   assert.equal(await weightCard.locator('.helper-calculation, [data-autonomous-calculation]').count(), 0);
   assert.equal(await page.locator('[data-umbra-detail]').count(), 0);
-  for (const [width, height] of [[1280, 900], [390, 844]]) {
+  const resizeWeightView = async (width, height) => {
     await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => {
+      const bounds = document.querySelector('[data-umbra-pinned]')?.getBoundingClientRect();
+      return bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1;
+    });
+  };
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    await resizeWeightView(width, height);
     const bounds = await weightCard.boundingBox();
     assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1);
     await page.screenshot({ path: resolve(output, `weight-movement-${width}.png`), animations: 'disabled' });
@@ -2855,16 +2863,16 @@ try {
     const body = page.locator('[data-umbra-pinned] .stat-hover-body');
     const headerLine = page.locator('[data-umbra-pinned] .stat-hover-header > .separation-line');
     assert.match(await headerLine.evaluate(node => getComputedStyle(node).backgroundImage), /rgb\(217, 155, 0\)/);
-    assert.equal((await headerLine.boundingBox()).height, 1);
+    assert.equal(await headerLine.evaluate(node => getComputedStyle(node).height), '1px');
     assert.match(await body.innerText(), /Poids lourd/);
     assert.match(await body.innerText(), /3 charges/);
     const category = body.locator('[data-helper-stat="heavy-weight"]');
     assert.match(await category.innerText(), /67/);
     assert.equal(await category.locator('span.heavy-weight:not(.picto-stat)').evaluate(node => getComputedStyle(node).color), 'rgb(255, 116, 0)');
     assert.match(await category.locator('.picto-stat').evaluate(node => getComputedStyle(node).backgroundImage), /picto-weight-heavy\.svg/);
-    if (stat === 'shift') assert.match(await body.innerText(), /Déplacements disponibles : 11.*Déplacements max : 20.*Poids actuel : 67 · Poids lourd/s);
+    if (stat === 'shift') assert.match(await body.innerText(), /Déplacements disponibles : 11.*Déplacements max : 20.*Poids actuel · 67 · Poids lourd/s);
     for (const [width, height] of [[1280, 900], [390, 844]]) {
-      await page.setViewportSize({ width, height });
+      await resizeWeightView(width, height);
       const bounds = await page.locator('[data-umbra-pinned]').boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1);
       await page.screenshot({ path: resolve(output, `${stat}-preview-${width}.png`), animations: 'disabled' });

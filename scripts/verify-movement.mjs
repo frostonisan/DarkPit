@@ -7,6 +7,7 @@ const D = await import('../docs/js/combat/statistics.js');
 const UI = await import('../docs/js/ui/statistics/details.js');
 const R = await import('../docs/js/items/resourceStocks.js');
 const Progress = await import('../docs/js/entities/progression.js');
+const { getStatContributions } = await import('../docs/js/entities/statProvenance.js');
 const P = globalThis.umbraProgression;
 let id = 997300, checks = 0;
 const equal = (a, b, label) => { assert.deepEqual(a, b, label); checks++; };
@@ -18,6 +19,55 @@ const make = (movement, agility = movement, seuilUmbra = 1500, extra = {}) => re
   level: { current: 1, max: 250 }, seuilUmbra, attacks: ['autoAttack'], stuff: {},
   baseStats: { HP: 100, strength: 1, intelligence: 1, movement, agility, ...extra },
 });
+
+// 100 HP, 10 carrying capacity. Changes to the ratio alone affect natural weight.
+const born = (weight = 30) => make(0, 5, 1500, { HP: 100, strength: 4, intelligence: 3, weight });
+const weighted = born();
+equal(weighted.stats.weight, 30, 'Explicit birth replaces automatic weight');
+equal(born(0).stats.weight, 0, 'An explicit zero is a valid birth weight');
+weighted.stats.HP.current = 1;
+weighted.level.current = 40;
+equal(recompute(weighted).stats.weight, 30, 'Level and wounds do not affect weight');
+weighted.baseStats.HP = 300;
+equal(recompute(weighted).stats.weight, 40, 'Tripling max HP adds ten points');
+const restored = JSON.parse(JSON.stringify(weighted));
+equal(recompute(recompute(restored)).stats.weight, 40, 'No drift on reload or recomputation');
+restored.baseStats.HP = 100;
+equal(recompute(restored).stats.weight, 30, 'Original HP restores birth weight');
+for (const [stat, gain] of [['agility', 20], ['strength', 40], ['intelligence', 60]]) {
+  const carrier = born();
+  carrier.modifierStats.preview = { statLeveled: { [stat]: gain } };
+  equal(Progress.ComputeStatPreview(carrier).weight, 20, stat + ' preview triples carrying capacity');
+  equal(carrier.stats.weight, 30, 'Preview preserves actual weight');
+  carrier.modifierStats.preview = {};
+  carrier.baseStats[stat] += gain;
+  equal(recompute(carrier).stats.weight, 20, stat + ' confirmed weight agrees with preview');
+}
+const gear = born();
+gear.baseStats.charge = 1;
+gear.stuff = { slot1: ['e-weight-gear'] };
+const equippedItems = [{ itemId: 'i-weight-gear', equippedId: 'e-weight-gear', equippedTo: gear.id, Stuffeffets: [
+  { type: 'stat-buff', stat: 'agility', value: 20 }, { type: 'stat-malus', stat: 'weight', value: 5 },
+] }];
+E.recomputeEntityStats(gear, { equippedItems, persistEquipment: false });
+equal(gear.stats.weight, 15, 'Equipment improves portage and applies its direct reduction once');
+gear.stuff = {};
+equal(recompute(gear).stats.weight, 30, 'Removing equipment restores the original weight');
+const extreme = born();
+extreme.baseStats.HP = 100000;
+equal(recompute(extreme).stats.weight, 50, 'Natural gain is capped at twenty');
+extreme.baseStatSources.crystal = { weight: -7 };
+equal(recompute(extreme).stats.weight, 43, 'Permanent modifiers apply outside natural variation');
+equal(getStatContributions(extreme, 'weight').map(row => [row.source, row.value]), [['Base', 30], ['Cristaux', -7]],
+  'The helper attributes the reduction to the crystal without changing birth');
+extreme.baseStats.HP = 1;
+equal(recompute(extreme).stats.weight, 3, 'Natural reduction and crystal can exceed twenty together');
+extreme.baseStatSources.crystal.weight = -40;
+equal(recompute(extreme).stats.weight, 0, 'The final value cannot be negative');
+equal(Progress.ComputeStatPreview(extreme).weight, 0, 'Preview preserves saturation');
+for (const [hp, expected] of [[10, 20], [30, 40], [100, 60], [300, 80], [1000, 100], [5000, 100]]) {
+  equal(make(0, 5, 1500, { HP: hp, strength: 4, intelligence: 3 }).stats.weight, expected, 'Automatic birth at ' + hp + ' HP');
+}
 
 // Approved examples are fixed expectations, independent of the implemented formula.
 for (const [points, start, max] of [[1, 1, 3], [5, 2, 4], [10, 2, 5], [30, 4, 9],

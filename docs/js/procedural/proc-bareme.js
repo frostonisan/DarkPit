@@ -416,9 +416,11 @@ export function evaluateItemPower(item = {}) {
 export function evaluateEntityPower(entity, { equipment = [], attacks = [] } = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   const base = entity?.baseStats || entity?.stats || {};
-  const effects = Object.entries(base).filter(([key]) => key !== 'speed' && !isUmbraRestricted(entity, key))
+  const effects = Object.entries(base).filter(([key]) => key !== 'speed' && key !== 'weight' && !isUmbraRestricted(entity, key))
     .filter(([, value]) => typeof value === 'number' || (value && typeof value === 'object' && ('current' in value || 'max' in value)))
     .map(([stat, value]) => ({ stat, value, source: 'base' }));
+  const weightDelta = entity?.baseStatSources?.crystal?.weight;
+  if (weightDelta) effects.push({ stat: 'weight', value: weightDelta, source: 'crystal' });
   const durable = entity?.modifierStats?.durable || {};
   let speed = powerNumber(base.speed, POWER_BAREME.references.speed);
   for (const source of ['level', 'adminLevel', 'archetype', 'statLeveled']) {

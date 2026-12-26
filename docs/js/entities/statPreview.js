@@ -3,7 +3,8 @@ import { STAT_SYSTEM_ORIGINS } from '../data/statSources.js';
 import { applyStatSystemTotals } from './statTotals.js';
 import { getPointLimitedStatKeys } from './statFormula.js';
 import { calculateVitalityBonus } from './statSummary.js';
-import { rescaleHPCurrent, calculateVelocityReduction, calculateWeaponMasteryCharge, calculateGeneratedWeight } from './model.js';
+import { rescaleHPCurrent, calculateVelocityReduction, calculateWeaponMasteryCharge } from './model.js';
+import { calculateTotalWeight } from './weight.js';
 import { calculateRobustnessBonus } from '../items/armor.js';
 import { getStatSystemInputs, getWeaponOrfevrePreviewActivePercent, getWeaponOrfevreStuffPreviewDelta } from './statInputs.js';
 import { calculateTranscendenceExtraLife } from './statMath.js';
@@ -412,10 +413,6 @@ function calculateGeneratedTrailerFromStats(stats) {
   return Number(calculateMovementTrailerChance({ stats }) || 0);
 }
 
-function calculateGeneratedWeightFromStats(stats, entite) {
-  return Number(calculateGeneratedWeight({ ...entite, stats }) || 0);
-}
-
 function calculateGeneratedUmbraTargetFromStats(stats, targetKey) {
   const generated = calculateGeneratedUmbraStats({ stats });
   return Number(generated?.[targetKey] || 0);
@@ -547,13 +544,6 @@ function applyGeneratedPreviewStats(entite, total) {
     );
   });
 
-  applyGeneratedStat(
-    entite,
-    total,
-    "weight",
-    calculateGeneratedWeightFromStats
-  );
-
   syncPreviewShiftFromMovement(entite, total);
 }
 
@@ -678,7 +668,8 @@ export function ComputeStatPreview(entite) {
   // 8) Dérivés complets identiques au recalcul final, mais seulement dans l'aperçu.
   applyGeneratedPreviewStats(entite, total);
   Object.assign(entite.modifierStats.preview.statLeveled, sourceDeltas);
-  applyStatSystemTotals(entite, total, getStatSystemInputs(entite));
+  const inputs = getStatSystemInputs(entite);
+  applyStatSystemTotals(entite, total, inputs);
 
   if (total.shift) {
     total.shift.current = Number(base.shift?.current || 0)
@@ -695,6 +686,10 @@ export function ComputeStatPreview(entite) {
     }
   }
 
+  const weightSource = entite.battleBoosts?.weight?.length
+    ? getStatSystemInputs(entite, { combat: false }).weight : inputs.weight;
+  total.weight = calculateTotalWeight(entite, total, weightSource);
+  addPreviewGeneratedStat(entite, 'weight', total.weight - (base.weight || 0));
   entite.modifierStats.preview.total = total;
 
   return total;

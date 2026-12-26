@@ -1,6 +1,7 @@
 // Stat contribution provenance from native values, levels, equipment and battle modifiers.
 import { STAT_SYSTEM_ORIGINS } from '../data/statSources.js';
 import { getDirectingStatResult } from './statRead.js';
+import { getWeightDetails } from './weight.js';
 import { stats as statDefinitions } from '../data/statsData.js';
 import { balanceData } from '../data/balanceData.js';
 import { normalizeStatKey, getDisplayStatKey } from './statModifiers.js';
@@ -19,8 +20,9 @@ export function getStatContributions(entity, stat, { resolveLabels = true, inclu
   };
   const pointLimited = resolveLabels && (['strength', 'intelligence', 'agility'].includes(key)
     || statDefinitions.some(definition => definition.key === key && definition.nature === 'umbra'));
-  const crystal = pointLimited ? number(entity?.baseStatSources?.crystal?.[key]) : 0;
-  add(crystal ? number(entity?.baseStats?.[key]) - crystal : entity?.baseStats?.[key], 'Base');
+  const crystal = pointLimited || key === 'weight' ? number(entity?.baseStatSources?.crystal?.[key]) : 0;
+  if (key === 'weight') add(getWeightDetails(entity).birth, 'Base');
+  else add(crystal ? number(entity?.baseStats?.[key]) - crystal : entity?.baseStats?.[key], 'Base');
   if (crystal) add(crystal, 'Cristaux');
   add(durable.summonCritical?.[key], 'Invocation critique');
   for (const [layer, label] of [['level', 'Niveaux'], ['adminLevel', 'Niveaux admin'], ['archetype', 'Archétype'], ['statLeveled', 'Progression']]) {
@@ -64,8 +66,8 @@ export function getStatContributions(entity, stat, { resolveLabels = true, inclu
     if (pointLimited) {
       source.improvementKind = source.source === 'Cristaux' ? 'intense' : source.external || source.source === 'Niveaux admin' ? 'external' : 'standard';
       source.underflow = pointResult?.[source.improvementKind === 'intense' ? 'crystalUnderflow' : source.improvementKind === 'external' ? 'otherUnderflow' : 'naturalUnderflow'] || 0;
-      if (source.source === 'Cristaux') source.provenance = 'crystal';
     }
+    if (source.source === 'Cristaux') source.provenance = 'crystal';
     source.malus = source.source !== 'Base' && source.category !== 'umbra' && !isBeneficialStuffNumber(baseKey, source.value);
   }
   if (includePlus && Object.hasOwn(STAT_SYSTEM_ORIGINS, key)) {

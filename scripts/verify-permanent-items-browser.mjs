@@ -90,7 +90,8 @@ try {
       const target = fixture(++nextId);
       E.recomputeEntityStats(target);
       S.saveToLocalStorage('selectedArmyA', [target]);
-      const before = Number(target.baseStats[choice.key] || 0);
+      const readGrant = () => choice.key === 'weight' ? target.stats.weight : target.baseStats[choice.key];
+      const before = Number(readGrant() || 0);
       const crystal = P.createUmbraCrystal({ statKey: choice.key, amount: 6, origin: 'admin-spawn' });
       const icon = document.createElement('span'); icon.className = `picto-stat ${choice.icon}`;
       document.body.appendChild(icon);
@@ -100,11 +101,11 @@ try {
       const result = await I.itemApplyEffect(target, 'itemPermanentStat', crystal);
       const expected = choice.key === 'speed' ? before / 1.06 : before + (choice.key === 'weight' ? -6 : 6);
       const delta = expected - before;
-      check(result.ok && target.baseStats[choice.key] === expected, `Permanent gain applied: ${choice.key}`);
+      check(result.ok && readGrant() === expected, `Permanent gain applied: ${choice.key}`);
       check(target.baseStatSources.crystal[choice.key] === delta, `Crystal provenance records applied delta: ${choice.key}`);
       E.recomputeEntityStats(target);
       E.recomputeEntityStats(target);
-      check(target.baseStats[choice.key] === expected, `Recompute never duplicates: ${choice.key}`);
+      check(readGrant() === expected, `Recompute never duplicates: ${choice.key}`);
       check(target.baseStatSources.crystal[choice.key] === delta, `Recompute preserves provenance: ${choice.key}`);
     }
     for (const [key, origin, attribute] of [['physicalDamage', 'vigueur', 'strength'],
@@ -144,15 +145,16 @@ try {
     S.saveToLocalStorage('selectedArmyA', [lightened]);
     const weightBefore = E.getMovementWeightMalus(lightened);
     await I.itemApplyEffect(lightened, 'itemPermanentStat', create('weight', 3));
-    check(lightened.stats.weight === weightBefore.weight - 3 && lightened.baseStatSources.crystal.weight === -3,
+    check(lightened.baseStats.weight === 9 && lightened.stats.weight === weightBefore.weight - 3 && lightened.baseStatSources.crystal.weight === -3,
       'Weight crystal lightens generated weight by the announced points');
     const crossing = fixture(++nextId);
-    crossing.baseStats = { ...lightened.baseStats, weight: 11 };
+    crossing.baseStats = { ...lightened.baseStats, weight: 41 };
     E.recomputeEntityStats(crossing);
     S.saveToLocalStorage('selectedArmyA', [crossing]);
     const beforeCost = E.getMovementWeightMalus(crossing).malus;
     await I.itemApplyEffect(crossing, 'itemPermanentStat', create('weight', 3));
-    check(E.getMovementWeightMalus(crossing).malus < beforeCost, 'Lightening across a weight tier lowers movement cost');
+    check(beforeCost === 1 && crossing.stats.weight === 38 && E.getMovementWeightMalus(crossing).malus === 0,
+      'Lightening from 41 to 38 reduces the cost from two charges to one');
     const weightReload = S.loadFromLocalStorage('selectedArmyA', [])[0];
     E.recomputeEntityStats(weightReload);
     check(weightReload.stats.weight === crossing.stats.weight, 'Lightening persists after reload');
@@ -160,8 +162,8 @@ try {
     E.recomputeEntityStats(noOffset);
     const generatedWeight = noOffset.stats.weight;
     await I.itemApplyEffect(noOffset, 'itemPermanentStat', create('weight', 3));
-    check(noOffset.baseStats.weight === -3 && noOffset.stats.weight === generatedWeight - 3,
-      'A crystal can lighten native generated weight when no base offset exists');
+    check(noOffset.baseStats.weight == null && noOffset.baseStatSources.crystal.weight === -3 && noOffset.stats.weight === generatedWeight - 3,
+      'A crystal can lighten an automatic weight without setting a birth weight');
     const display = await import('/js/ui/display.js');
     display.showStatGainFeedback(noOffset, [{ stat: 'weight', amount: 3, sign: -1 }]);
     check([...document.querySelectorAll('[data-stat-gain="weight"]')].some(row =>

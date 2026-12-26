@@ -105,11 +105,19 @@ try {
     check(['lifesteal','rangeAttack','brutality-old','fracass'].every(key => !permanentKeys.includes(key)),
       'Derived attack mechanics are not selectable permanent stats');
     const grouille = entitesNest.find(e => e.serial === 11);
-    const prism = D.calculateAttackPower(grouille.attackDetails[0]);
+    const prismAttack = entitesNest.find(e => e.name === 'grouille-doigt-admin').attackDetails[0];
+    const prism = D.calculateAttackPower(prismAttack);
     equal(prism.reference.mastery, 10, 'Ten mastery slots on the prism override');
     equal(prism.score, 1380, 'Empty mastery slots are not priced as active essences');
-    equal(D.calculateAttackPower(grouille.attackDetails[0], grouille).score, 1270, 'Owned prism uses the bearer');
-    equal(D.calculateEntityPower(grouille, { equipment: [] }).score, 4024, 'Native prism override included once');
+    const bearer = { ...grouille, baseStats: { ...grouille.baseStats, physicalDamage: 8, speed: 1100 }, attackDetails: [prismAttack] };
+    equal(D.calculateAttackPower(prismAttack, bearer).score, 1270, 'Owned prism uses the bearer');
+    const priced = entity => D.calculateEntityPower(entity, { equipment: [] });
+    equal(priced(bearer).details.filter(line => line.stat === 'ownedAttack').map(line => line.score).join(), '1270',
+      'Native prism override included once');
+    equal(priced(grouille).score, 740, 'Regular Grouille-Doigt has a simple physical attack');
+    equal(priced({ ...grouille, baseStats: { ...grouille.baseStats, weight: 90 } }).score, 740, 'Birth weight is neutral');
+    equal(priced({ ...grouille, baseStatSources: { crystal: { weight: -3 } } }).score, 890,
+      'Permanent lightening earns 50 Power per point exactly once');
     const { inheritSummonEssences } = await import('/js/entities/summonTemplate.js');
     const summon = inheritSummonEssences(P.getProfanationTemplate(1), attackDetails.find(a => a.functionName === 'profanation'));
     const spawned = structuredClone(summon);
@@ -117,7 +125,7 @@ try {
     ensureEntityAttackInstances(spawned, attackDetails);
     equal(D.calculateEntityPower(summon, { equipment: [] }).score, 840, 'Summon uses native ratios and inherited blue essence');
     equal(D.calculateEntityPower(spawned, { equipment: [] }).score, 840, 'Spawning preserves the summon price');
-    equal(D.calculateArmyPower([grouille, summon]).score, 4024 + 840, 'Army counts the potential of each attack once');
+    equal(D.calculateArmyPower([grouille, summon]).score, 740 + 840, 'Army counts the potential of each attack once');
     const drain = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'morsure-goulue'));
     equal(drain.reference.directDps, 9 / 8, 'Neutral bite excludes resonance and uses the native cycle');
     equal(drain.reference.hps, (1 + 3) / 8, 'Bite heals from 20% of 9 HP lost and 10% of 30 magical power');

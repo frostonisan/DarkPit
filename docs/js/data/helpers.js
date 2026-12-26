@@ -607,6 +607,27 @@ function buildResurrectionHealingHelper(result) {
   return rows ? `<div class="resurrection-healing">${rows}</div>` : '<p>Aucune vie de résurrection possédée.</p>';
 }
 
+function movementCostFigure(result) {
+  const cost = 1 + result.shiftWeightMalus;
+  return helperFigure('shift', cost, cost === 1 ? ' charge' : ' charges');
+}
+
+function movementWeightLine(result) {
+  return `Poids actuel · ${helperFigure(result.shiftWeightClass, `${result.shiftWeightScore} · ${result.shiftWeightLabel}`)}.<br>Chaque déplacement coûte ${movementCostFigure(result)}.`;
+}
+
+function weightHelper(result) {
+  const weightInfo = result.weightDetails;
+  if (!weightInfo) return '';
+  const signed = value => (value > 0 ? '+' : '') + formatStatNumber(value);
+  return `${helperFigure(result.shiftWeightClass, `${result.shiftWeightLabel} · ${result.shiftWeightScore}`)}.<br>
+Chaque déplacement coûte ${movementCostFigure(result)}.<br><br>
+Poids de naissance <b>${weightInfo.birth}</b> · Évolution <b>${signed(weightInfo.variation)}</b>${result.shiftWeightScore !== weightInfo.generated
+    ? ` · Modificateurs <b>${signed(result.shiftWeightScore - weightInfo.generated)}</b>` : ''}.<br>
+Les PV max alourdissent l’entité. L’Agilité, la Force et l’Intelligence augmentent sa capacité de portage (<b>${formatStatNumber(weightInfo.portage)}</b>).<br>
+Ces variations sont limitées à ±${weightInfo.maximumVariation} points. Les effets directs s’appliquent ensuite.`;
+}
+
 export function buildPlayerStatHelper(stat, result, fallback = '', { includeDescription = true } = {}) {
   if (stat === 'improvedResurrection') return buildResurrectionHealingHelper(result);
   const figure = (key, value, unit = '') => helperFigure(key, value, unit, { icon: null,
@@ -616,9 +637,9 @@ export function buildPlayerStatHelper(stat, result, fallback = '', { includeDesc
   if (stat === 'speed' && result.umbraHelperCalculations?.speedTotal) {
     effect = `L’entité met ${figure(stat, result.umbraHelperCalculations.speedTotal.value / 1000, ' s')} à charger son tour.`;
   } else if (stat === 'weight') {
-    effect = `${escapeEssenceHTML(result.shiftWeightLabel)} : ${figure(stat, result.shiftWeightScore)}. Chaque déplacement coûte ${figure('shift', 1 + result.shiftWeightMalus, result.shiftWeightMalus ? ' charges' : ' charge')}.`;
+    effect = weightHelper(result);
   } else if (stat === 'shift') {
-    effect = `Déplacements disponibles : ${figure(stat, result.shiftCurrent)}. Déplacements max : ${figure(stat, result.shiftMax)}.${result.shiftSupplementalCharges > 0 ? ` Déplacements sup. restants : ${figure(stat, result.shiftSupplementalCharges)}.` : ''} Réserve au début de la journée : ${figure(stat, result.shiftStartingCharges)}.`;
+    effect = `Déplacements disponibles : ${figure(stat, result.shiftCurrent)}. Déplacements max : ${figure(stat, result.shiftMax)}.${result.shiftSupplementalCharges > 0 ? ` Déplacements sup. restants : ${figure(stat, result.shiftSupplementalCharges)}.` : ''} Réserve au début de la journée : ${figure(stat, result.shiftStartingCharges)}.<br>${movementWeightLine(result)}`;
   } else if (stat === 'hpBattleRegen') {
     effect = `L’entité restaure ${figure(stat, result.hpBattleRegenPercent, ' %')} de ses HP maximum, soit ${figure('HP', result.hpBattleRegenAmount, ' HP')} par déclenchement.`;
   } else if (stat === 'astralReturn' && result.astralReturn) {
@@ -1076,23 +1097,12 @@ output.statEffectHelpers = {
   mysticismPreparationAcceleration: `Durant une transe mystique, la vitesse de préparation de l'attaque est ${umbra('mysticismPreparationAcceleration', '')} plus rapide.`,
   mysticismDamageBonus: `Une attaque lancée pendant la transe mystique inflige ${umbra('mysticismDamageBonus', '')} de dégâts supplémentaires.`,
 };
-const movementChargeCost = 1 + result.shiftWeightMalus;
-const movementCost = figure('shift', movementChargeCost, movementChargeCost === 1 ? ' charge' : ' charges');
-const weightMovementText = {
-  'feather-weight': `Ses déplacements ne coûtent que ${movementCost} chacun.`,
-  'light-weight': `Ses déplacements coûtent ${movementCost} chacun.`,
-  'middle-weight': `L'entité effectue des déplacements moyens, qui coûtent chacun ${movementCost}.`,
-  'heavy-weight': `L'entité effectue des déplacements lourds, qui coûtent chacun ${movementCost}.`,
-  'super-heavy-weight': `L'entité effectue des déplacements grotesques, qui coûtent chacun ${movementCost}.`,
-};
-const weightDetailHelper = `${figure(result.shiftWeightClass, `${result.shiftWeightLabel} : ${result.shiftWeightScore}`)}.<br><br>${weightMovementText[result.shiftWeightClass] || ''}`;
 const movementRefillRule = `La récupération naturelle, ${effectTitle('trailer', 'Trailer')} compris, s'arrête aux ${helperEffectTitle('shift', 'Déplacements max')}. Elle ne recharge pas les charges de l'équipement et ne retire pas les déplacements déjà au-delà du maximum.`;
 const shiftDetailHelper = `Déplacements disponibles : ${figure('shift', result.shiftCurrent)}.<br>
 ${helperEffectTitle('shift', 'Déplacements max')} : ${autonomous(figure('shift', result.shiftMax), { icon: null })}.${result.shiftSupplementalCharges > 0 ? `<br>Dont ${helperEffectTitle('shift', 'Déplacements sup.')} : ${figure('shift', result.shiftSupplementalCharges)}.` : ''}<br><br>
 À chaque nouvelle journée, sa réserve revient à ${umbra('shiftStartingCharges', figure('shift', result.shiftStartingCharges))} déplacements disponibles${result.shiftEquipmentCharges > 0 ? `, dont ${figure('shift', result.shiftEquipmentCharges)} ${helperEffectTitle('shift', 'Déplacements sup.')} restants du stuff équipé` : ''}.<br><br>
 ${movementRefillRule}<br><br>
-Poids actuel : ${figure(result.shiftWeightClass, `${result.shiftWeightScore} · ${result.shiftWeightLabel}`)}.<br>
-Coût d'un déplacement : ${movementCost}.`;
+${movementWeightLine(result)}`;
 const chargeNaturalSlots = Math.max(0, result.chargeEquipmentSlots - result.weaponMasteryChargeBonus);
 const fullAttackDamagePercent = balanceData.attackDamage.basePercent;
 const hybridSplitPercent = roundBalance(balanceData.resistance.hybrid.splitRatio * 100, 0);
@@ -1206,8 +1216,8 @@ rangeAttackPiercing: `${piercingRecupHelperBlock}Le projectile perçant vise la 
   controlledSpeed: `${STAT_HELPER_DESCRIPTIONS.controlledSpeed}<br><br>Atténuation : ${autonomous(percent('controlledSpeed', result.statSystem?.value ?? safe('controlledSpeed', 0)))}.`,
   agileRetreat: `${STAT_HELPER_DESCRIPTIONS.agileRetreat}<br><br>Chance par tentative : ${figure('agileRetreat', result.agileRetreatChance, ' %')}.`,
   speed: `L'entité met ${umbra('speedTotal', figure('speed', turnSeconds, ' s'), { displayValue: turnSeconds, displayUnit: ' s' })} à charger son tour.`,
-	HP: `Les <div class="picto-stat HP"></div><span class="HP">points de vie</span> de l'entité determinent combien elle peut encaisser de dégats avant de mourir.<br>Ils determinent aussi le<div class="picto-stat picto-malus-hp"></div><span class="danger">poids de l'entité</span>.`,
-	weight: weightDetailHelper,
+	HP: `Les <div class="picto-stat HP"></div><span class="HP">points de vie</span> déterminent combien de dégâts l’entité peut encaisser avant de mourir.<br>Augmenter ses PV max peut l’alourdir. Perdre des PV en combat ne change pas son poids.`,
+	weight: weightHelper(result),
 cooldownTimeDetail: cooldownTimeDetailHelper,
 preparationTimeDetail: preparationTimeDetailHelper,
 executionTimeDetail: executionTimeDetailHelper,

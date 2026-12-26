@@ -13,6 +13,8 @@ import { corruptHealthCapacity, blessHealthCapacity } from './healthCapacity.js'
 import { gameStorage as localStorage } from '../storage/sessionStorage.js';
 import { filterRestrictedUmbras } from '../procedural/proc-bareme.js';
 import { applyStatSystemTotals } from './statTotals.js';
+import { initializeWeightBirth, calculateTotalWeight } from './weight.js';
+export { calculateGeneratedWeight, getMovementWeightConfig } from './weight.js';
 import { getStatSystemResult } from './statRead.js';
 import { calculateStatSources, getUmbraThreshold } from './statFormula.js';
 import { removeFromEquippedItemsStorage } from '../storage/equipmentStorage.js';
@@ -588,14 +590,6 @@ function removeGeneratedStatsFromDurableLeveled(entite) {
   }
 }
 
-function readSnapshotStatCapacity(entity, key, fallback = 0) {
-  return statCapacityValue(
-    entity?.stats?.[key] ??
-    entity?.baseStats?.[key] ??
-    fallback
-  );
-}
-
 export function buildStuffModifierDelta(item) {
   const delta = {};
   const effects = Array.isArray(item?.Stuffeffets) ? item.Stuffeffets : [];
@@ -988,6 +982,7 @@ export function projectEntityForPower(entity) {
   projected.stats = computeFinalStats(values, null, undefined, null, null, undefined,
     base.extraLife, base.eternalLife, base.fadedLife, base.dayHpRegen || 0);
   applyStatSystemTotals(projected, projected.stats, getStatSystemInputs(projected, { preview: false, combat: false }));
+  projected.stats.weight = calculateTotalWeight(projected, projected.stats, values.weight);
   return projected;
 }
 
@@ -1015,6 +1010,7 @@ export function recomputeEntityStats(entite, options = {}) {
   entite.level.baseMax ??= calculateLvlMaxBaseEntite(entite, { baseMaxLevel: BASE_MAX_LEVEL });
 
   const baseStatsRaw = entite.baseStats || {};
+  initializeWeightBirth(entite);
   syncEntityStuffModifiers(entite, { equippedItems });
   if (!options.skipReverseArchetype) {
     applyReverseArchetypeGeneration(entite, { maxLevel: entite.level.max });
@@ -1087,10 +1083,6 @@ export function recomputeEntityStats(entite, options = {}) {
 };
 
 capAttackTimeReducStats(basePlusMods);
-
-  basePlusMods.weight =
-  calculateGeneratedWeight({ ...entite, stats: basePlusMods }) +
-  Number(basePlusMods.weight || 0);
 
   basePlusMods.marathon =
   Number(basePlusMods.marathon || 0) +
@@ -1213,6 +1205,7 @@ else delete basePlusMods.hpBattleRegen;
     { ...computed.HP, current: hpBeforeRecompute.current }, hpBeforeRecompute.blessingGain);
   if (hpBeforeRecompute?.corruptionLoss > 0) computed.HP = corruptHealthCapacity(
     { ...computed.HP, current: hpBeforeRecompute.current }, hpBeforeRecompute.corruptionLoss, computed.HP.max);
+  computed.weight = calculateTotalWeight(entite, computed, basePlusMods.weight);
   entite.stats = computed;
   syncEntityResourceStocks(entite, equippedItems, resourceStatsBeforeRecompute, getGameDaySafe());
   syncEntityArmorLayers(entite, {
@@ -1380,59 +1373,6 @@ export function normalizeStuffSlots(entity, charge = 0, { preserve = true, persi
     changed: uniqueRemovedEquippedIds.length > 0,
     removedEquippedIds: uniqueRemovedEquippedIds,
   };
-}
-
-export function getMovementWeightConfig() {
-  return { ...balanceData.movement.weight };
-}
-
-export function calculateGeneratedWeight(entity, config = {}) {
-  if (entity?.adminZeroBaseline && readSnapshotStatCapacity(entity, 'HP', 1) <= 1
-      && ['strength', 'agility', 'intelligence'].every(key => !readSnapshotStatCapacity(entity, key, 0))) return 0;
-  const {
-    weightMultiplier,
-    strengthRelayThreshold,
-    strengthRelayRatio,
-    intelligenceRatio,
-    strengthPassiveRatio,
-    minCarryingPower,
-  } = {
-    ...getMovementWeightConfig(),
-    ...config,
-  };
-
-  const hpMax = Math.max(1, readSnapshotStatCapacity(entity, "HP", 1));
-
-  const level = Math.max(
-    1,
-    Number(entity?.level?.current ?? entity?.level ?? 1) || 1
-  );
-
-  const strength = Math.max(1, readSnapshotStatCapacity(entity, "strength", 1));
-
-  const agility = Math.max(1, readSnapshotStatCapacity(entity, "agility", 1));
-
-  const intelligence = Math.max(0, readSnapshotStatCapacity(entity, "intelligence", 0));
-
-  const hpPerLevel = hpMax / level;
-
-  const strengthCanRelayAgility = agility <= strength / strengthRelayThreshold;
-
-  const agilityFromStrength = strengthCanRelayAgility
-    ? strength * strengthRelayRatio
-    : 0;
-
-  const agilityFromIntelligence = intelligence * intelligenceRatio;
-
-  const effectiveAgility =
-    Math.max(agility, agilityFromStrength) +
-    agilityFromIntelligence +
-    strength * strengthPassiveRatio;
-
-  const carryingPower = Math.max(minCarryingPower, effectiveAgility);
-  const weightIndex = hpPerLevel / carryingPower;
-
-  return Math.max(0, Math.min(100, Math.round(weightIndex * weightMultiplier)));
 }
 
 export function calculateVelocityReduction(velocity, baseSpeed) {

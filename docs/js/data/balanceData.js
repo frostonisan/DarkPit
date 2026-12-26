@@ -298,15 +298,14 @@ export const balanceData = {
     // charges de déplacement initiales et chances liées au mouvement.
     charges: globalThis.umbraProgression.movement.charges,
 
-    // Pilote calculateGeneratedWeight/getMovementWeightMalus :
-    // poids généré, relais Force/Intelligence et malus de coût de déplacement.
+    // Poids de naissance, portage par attribut et coût des déplacements.
     weight: {
-      weightMultiplier: 20,
-      strengthRelayThreshold: 3,
-      strengthRelayRatio: 0.5,
+      baseCarryingPower: 2,
+      agilityRatio: 1,
+      strengthRatio: 0.5,
       intelligenceRatio: 1 / 3,
-      strengthPassiveRatio: 0,
-      minCarryingPower: 1,
+      maximumVariation: 20,
+      automaticRatios: [0, 1, 3, 10, 30, 100],
       featherLimit: 20,
       lightLimit: 40,
       middleLimit: 60,

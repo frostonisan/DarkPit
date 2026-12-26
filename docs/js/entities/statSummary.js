@@ -1,5 +1,5 @@
 // Derived stat summaries and equipment maluses, independent of scene creation.
-import { getMovementWeightConfig, calculateGeneratedWeight } from './model.js';
+import { calculateGeneratedWeight } from './weight.js';
 import { applyModifiers } from './statInputs.js';
 import { getStatSystemResult } from './statRead.js';
 import { toNumber } from './derivedStats.js';
@@ -35,7 +35,7 @@ export function getStatMalusSources(entity, stat) {
 
 export function getMovementWeightMalus(entity, config = {}) {
   const cfg = {
-    ...getMovementWeightConfig(),
+    ...balanceData.movement.weight,
     ...config,
   };
 
@@ -43,7 +43,7 @@ export function getMovementWeightMalus(entity, config = {}) {
     0,
     Math.min(
       100,
-      Number(getSafe(entity, "weight", calculateGeneratedWeight(entity))) || 0
+      Number(getSafe(entity, "weight", null) ?? calculateGeneratedWeight(entity, config)) || 0
     )
   );
 

@@ -158,14 +158,16 @@ export async function itemApplyEffect(target, effectName, item, { canApply = () 
                 const fallback = grant.key === 'speed' ? 1000 : 0;
                 const previous = Number(base?.max ?? base?.current ?? base ?? fallback) || 0;
                 // Speed is a duration: +2% rate means dividing its base delay by 1.02.
-                // Weight is an offset added to generated weight, so it may be negative.
+                // Weight adjustments stay separate from the birth weight, including when automatic.
                 const value = grant.key === 'speed' ? Math.max(1, previous / (1 + grant.amount / 100))
                     : previous + (grant.key === 'weight' ? -grant.amount : grant.amount);
                 const delta = value - previous;
-                target.baseStats[grant.key] = base && typeof base === 'object'
-                    ? { ...base, [base.max != null ? 'max' : 'current']: value }
-                    : value;
-                if (item.serial === 'umbra-crystal') {
+                if (grant.key !== 'weight') {
+                    target.baseStats[grant.key] = base && typeof base === 'object'
+                        ? { ...base, [base.max != null ? 'max' : 'current']: value }
+                        : value;
+                }
+                if (item.serial === 'umbra-crystal' || grant.key === 'weight') {
                     target.baseStatSources ??= {};
                     target.baseStatSources.crystal ??= {};
                     target.baseStatSources.crystal[grant.key] = (Number(target.baseStatSources.crystal[grant.key]) || 0) + delta;

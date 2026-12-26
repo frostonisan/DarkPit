@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.105.38.1-dev';
+export const GAME_VERSION = '0.105.39-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { syncAdminPhotoControl } from '../ui/display.js';
@@ -816,6 +816,8 @@ function replaceAdminBaseStats(entity, nextBaseStats = {}) {
     if (!entity) return;
 
     entity.baseStats = cloneAdminPlainData(nextBaseStats, {});
+    delete entity.baseStatSources?.weightBirth;
+    delete entity.baseStatSources?.crystal?.weight;
 }
 
 function refreshAdminEditedLiveEntity(entite, oldStats) {
