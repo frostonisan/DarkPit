@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.33-dev — 26 décembre 2026
+## Version actuelle : 0.105.34-dev — 26 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Mannequin de frappe dans le Codex — 0.105.34-dev — 26 décembre 2026
+
+Le mannequin oscille sur son socle fixe. Par moments, il rit, encaisse un
+choc ou laisse un oiseau sortir de son casque. Sous le casque soulevé, on
+aperçoit le fond noir et trois œufs dans un nid. L’oiseau revient, soulève
+le casque du bec et se glisse à l’intérieur. La caméra barrée rétablit le
+sprite d’origine.
 
 ### Potentiel des ratios d’attaque — 0.105.33-dev — 26 décembre 2026
 

@@ -116,6 +116,11 @@ export const portraits = new Map([
     renderer: () => import('./torcheNoire.js'), idle: 120, special: 120,
     left: 640, right: 640, above: 920, below: 160, center: 0,
   }],
+  ['training-dummy', {
+    renderer: () => import('./mannequin.js'), idle: 100, special: [54, 42, 200],
+    sources: [entityVisuals('training-dummy').sprite],
+    left: 328, right: 458, above: 1062, below: 62, center: 0,
+  }],
   ['vers-basique', {
     renderer: () => import('./verCyclope.js'), idle: 100, special: 125, pages: 2,
     // La seconde planche ne sert que pendant le plongeon et la remontée.

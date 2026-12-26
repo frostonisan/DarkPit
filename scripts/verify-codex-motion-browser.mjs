@@ -43,6 +43,11 @@ async function setup(page, all = false) {
     const summon = getProfanationTemplate(1);
     army.push(enrichEntityStats({ ...summon, id: 508, side: 'A', statut: ['alive'],
       stats: {}, stuff: {}, resourceStocks: {} }));
+    // Keep a static portrait for the no-renderer check now that the dummy moves.
+    if (!all) army.push(enrichEntityStats({
+      ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('baliseur-soin'),
+      name: 'Baliseur', id: 528, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
+    }));
     const keys = [];
     // The portrait exists before a recruitable Sangogne is in the roster.
     const sangogne = entitesNest.find(unit => unit.class === 'sangogne-viperine') ?? {
@@ -74,7 +79,7 @@ async function setup(page, all = false) {
       const { portraits } = await import('/js/rendering/portraits/catalog.js');
       for (const key of portraits.keys()) {
         const model = [summon, sangogne].find(unit => unit.class === key)
-          ?? entitesNest.find(unit => unit.class === key && !unit.adminOnly);
+          ?? entitesNest.find(unit => unit.class === key && (!unit.adminOnly || unit.isTrainingDummy));
         const base = './media/entites/' + key + '/';
         const template = model || { ...entitesNest.find(unit => unit.serial === 1), class: key,
           name: key, sprite: base + 'sprite.png', portrait: base + 'portrait.jpg' };
@@ -160,6 +165,9 @@ async function check(mobile) {
   assert.ok((await label.textContent()).includes(await page.evaluate(async () => (await import('/js/debug/admin.js')).GAME_VERSION)));
   await page.clock.install();
   await open(page, 505);
+  await verifyCard(page, 505);
+  assert.equal(await page.locator(camera).isEnabled(), true);
+  await open(page, 528);
   await page.locator('[data-portrait-ready=true]').waitFor();
   assert.equal(await page.locator(motion).count(), 0);
   assert.equal(await page.locator(camera).count(), 0);
@@ -707,6 +715,45 @@ async function checkKingDisplay(canvas) {
     'The king opens and snaps his original jaws in place before spreading his wings');
 }
 
+async function checkDummyNest(canvas) {
+  const result = await canvas.evaluate(async node => {
+    const { portraits } = await import('/js/rendering/portraits/catalog.js');
+    const spec = portraits.get('training-dummy');
+    const { createRenderer } = await spec.renderer();
+    const draw = createRenderer([node.parentElement.querySelector('img.codex-scan-image')]);
+    const target = document.createElement('canvas');
+    target.width = spec.left + spec.right;
+    target.height = spec.above + spec.below;
+    const ctx = target.getContext('2d', { willReadFrequently: true });
+    ctx.translate(spec.left, spec.above);
+    const pixels = (x, y, w, h) => ctx.getImageData(spec.left + x, spec.above + y, w, h).data;
+    let base, planted = true;
+    function pose(frame, variant = 2) {
+      ctx.clearRect(-spec.left, -spec.above, target.width, target.height);
+      draw(ctx, frame, variant >= 0, variant);
+      const foot = pixels(-180, -200, 360, 232);
+      base ??= foot;
+      planted &&= foot.every((v, i) => v === base[i]);
+      // Only the bird crosses the space to the right of the helmet.
+      return pixels(200, -1037, 245, 310).some((v, i) => i % 4 === 3 && v > 128);
+    }
+    pose(0, -1);
+    pose(24, 0);
+    pose(10, 1);
+    const flight = [pose(0), pose(64), pose(76)];
+    const lining = pixels(-242, -992, 250, 145);
+    let black = 0;
+    for (let i = 0; i < lining.length; i += 4) {
+      if (lining[i] + lining[i + 1] + lining[i + 2] === 0 && lining[i + 3] === 255) black++;
+    }
+    flight.push(pose(108), pose(spec.special[2] - 1));
+    const closed = !pixels(-150, -1030, 300, 120).some((v, i) => i % 4 === 3 && v > 128);
+    return { planted, flight, interior: black > 500, closed };
+  });
+  assert.deepEqual(result, { planted: true, flight: [false, true, false, true, false], interior: true, closed: true },
+    'The bird leaves and returns under a dark helmet while the dummy stays anchored');
+}
+
 async function checkCollection() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const keys = await setup(page, true);
@@ -743,6 +790,7 @@ async function checkCollection() {
     assert.ok(await page.locator('img.codex-scan-image').evaluate((node, key) =>
       node.classList.contains(key), key), key);
     if (key === 'cockroach-king') await checkKingDisplay(canvas);
+    if (key === 'training-dummy') await checkDummyNest(canvas);
     if (key === 'escargot-coulissant') await checkSnailSkin(canvas);
     if (key === 'lezard-louzeux') await checkLizardWatch(canvas);
     if (key === 'grouille-doigt') {
