@@ -760,24 +760,43 @@ async function checkIdleTurns(page) {
       return right;
     });
     // Track the violet eye above the shoulder, away from the staff and the hand.
-    const eye = await idle('profanateur-engoulmort', [100, 121, 150, 185], ctx => {
-      const data = ctx.getImageData(530, 195, 160, 70).data;
+    // Prime the canvas on the previous frame. The first draw of the translucent
+    // ground shadow differs even when redrawing the same pose in Chromium.
+    const [, start, front, back, end] = await idle('profanateur-engoulmort', [99, 100, 121, 150, 185], ctx => {
+      const data = ctx.getImageData(410, 195, 280, 70).data;
       let min = Infinity, max = -Infinity;
       for (let i = 0; i < data.length; i += 4) {
         if (data[i + 3] < 180 || data[i + 2] < 210 || data[i + 2] <= data[i + 1] + 15) continue;
-        const x = 530 + (i >> 2) % 160;
+        const x = 410 + (i >> 2) % 280;
         min = Math.min(min, x);
         max = Math.max(max, x);
       }
-      return { x: (min + max) / 2, span: max - min };
+      // The bright ribs cross the waist. Frames 100 and 150 share the same
+      // breathing pose, so the grip and feet should match pixel for pixel.
+      const ribs = ctx.getImageData(485, 345, 144, 65).data;
+      let sum = 0, count = 0;
+      for (let i = 0; i < ribs.length; i += 4) {
+        if (ribs[i] > 215 && ribs[i + 1] > 200 && ribs[i + 2] > 158 && ribs[i + 3] > 230) {
+          sum += (i >> 2) % 144;
+          count++;
+        }
+      }
+      return {
+        x: (min + max) / 2, span: max - min, chest: sum / count,
+        grip: ctx.getImageData(736, 350, 24, 32).data,
+        feet: ctx.getImageData(440, 745, 300, 58).data
+      };
     });
+    const stable = (a, b) => a.some(value => value > 128) && a.every((value, i) => value === b[i]);
     return {
       breathes: beak[0] > 245 && beak[1] > beak[0] + 8 && beak[2] > 245,
       glances: beak[3] === 0 && beak[4] > 245,
-      looksBack: eye[0].x > 650 && eye[1].span > 28 && eye[2].x < 590 && eye[3].x > 650
+      looksBack: start.x > 650 && front.span > 28 && back.x < 500 && end.x > 650,
+      torsoTurns: start.chest - back.chest > 22 && Math.abs(start.chest - end.chest) < 10,
+      anchored: stable(start.grip, back.grip) && stable(start.feet, back.feet)
     };
   });
-  assert.deepEqual(turns, { breathes: true, glances: true, looksBack: true });
+  assert.deepEqual(turns, { breathes: true, glances: true, looksBack: true, torsoTurns: true, anchored: true });
 }
 
 async function checkLizardWatch(canvas) {

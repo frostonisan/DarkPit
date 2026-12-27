@@ -104,6 +104,29 @@ function elbow(A, B, L, M, k = 1) {
     v = sqrt(max(0, L * L - h * h)) * k;
   return [A[0] + h * cos(theta) - v * sin(theta), A[1] + h * sin(theta) + v * cos(theta)];
 }
+// Les deux épaules suivent la taille. La main droite garde sa prise sur le
+// sceptre et le bras libre termine son balancement après le pivot.
+function articulerBuste(b, pivot = 0, swing = 0) {
+  if (pivot) {
+    b.waist = add(b.waist, 9 * pivot, -7 * pivot);
+    b.a -= 39 * pivot;
+  }
+  const point = (x, y) => rot(b.waist, (x - 276) * (1 + b.twist), y - 348, b.a);
+  const spread = 4 * pivot * (1 - pivot);
+  b.sh = point(248 - 15 * spread, 241 + 9 * pivot);
+  b.socket = [356 + 14 * spread, 284 - 11 * pivot];
+  b.far = point(...b.socket);
+  b.n = point(342, 184);
+  b.breach = point(289, 271);
+  b.bend = elbow(b.far, b.wrist, 96, 116);
+  b.freeA -= 18 * swing;
+  b.freeB += 26 * swing;
+  b.hand += 26 * swing;
+  b.elbowL = rot(b.sh, -78, 79, b.freeA + b.a * .42);
+  b.palm = rot(b.elbowL, 40, 94, b.freeB + b.flinch * 4);
+  b.aura = rot(b.palm, 16, 122, b.hand);
+  return b;
+}
 function attitude(frame) {
   const t = mod(frame, 300),
     S = (...p) => interp(t, p),
@@ -127,11 +150,7 @@ function attitude(frame) {
   const H = [294 + dx + flinch * 2, 435 + dy],
     a = fin([0, 0, 17, 4.2, 25, 5, 39, -3.3, 50, 0, 54, 4, 66, -5, 74, 1, 79, 8, 94, -3, 100, 0, 111, 10, 125, -6, 131, -9, 135, 14, 138, 10, 147, 2, 168, -9, 183, -15, 195, -13, 203, -7, 211, -19, 221, -4, 227, -16], [240, 15, 248, 14, 261, 8, 276, -3, 300, 0], [236, -2.8, 239, -3.3, 244, 14.4, 247, 14, 253, 11.8, 271, 10.6, 281, 10.1, 295, -.75, 300, 0]) + flinch * 3.1;
   const twist = .09 * cast + .04 * sin(T * q / 50);
-  const waist = rot(H, -18, -87, a * .44),
-    T1 = (x, y) => rot(waist, (x - 276) * (1 + twist), y - 348, a);
-  const sh = T1(248, 241),
-    far = T1(356, 284),
-    n = T1(342, 184);
+  const waist = rot(H, -18, -87, a * .44);
   const skull = fin([0, 0, 14, 8, 22, 10, 28, 5, 32, 8, 36, -8, 42, -7, 50, 0, 58, 8, 66, -4, 75, 6, 81, 12, 91, -6, 100, 0, 111, 11, 128, -19, 135, 13, 143, 6, 158, -13, 179, -33, 192, -28, 198, -22, 206, 8, 211, -32, 219, 2, 227, -28], [237, 17, 244, 20, 255, 15, 267, 3, 276, -10, 288, -2, 300, 0], [235, -6, 239, -6, 241, -7.2, 246, 16, 250, 15.2, 261, 8.2, 274, 5.6, 282, 4, 295, -2.3, 300, 0]) + 2.8 * flinch;
   const jaw = fin([0, 0, 12, -16, 21, -24, 24, -16, 26, -21, 28, -14, 31, -21, 37, -4, 46, -7, 50, 0, 59, -15, 63, -7, 70, -17, 79, -5, 83, -19, 92, -8, 100, 0, 110, -22, 123, -26, 133, -16, 137, 4, 149, -11, 166, 5, 182, 12, 197, 9, 203, -12, 210, 11, 216, -7, 223, 9, 228, 11], [236, -22, 247, -24, 253, -17, 258, -24, 271, -14, 281, 3, 300, 0], [236, -18, 239, -19, 247, -17, 258, -14, 280, -13, 300, 0]);
   const step = (x, y, l, r, dy) => {
@@ -148,16 +167,11 @@ function attitude(frame) {
   base[1] -= S(0, 0, 109, 0, 122, 31, 129, 51, 131, 49, 135, 0, 284, 0, 289, 9, 295, 0, 300, 0);
   const wrist = rot(base, -3, -414, staffTilt),
     orb = rot(base, 9, -611, staffTilt);
-  const bend = elbow(far, wrist, 96, 116);
   const freeA = fin([0, 0, 17, -6, 41, 7, 50, 0, 61, -22, 76, 15, 86, 19, 100, 0, 112, -11, 129, 14, 135, -14, 143, -11, 157, 6, 174, 18, 188, 23, 199, 21, 210, 7, 219, 22, 229, 14], [242, -19, 254, -13, 267, 4, 281, -6, 300, 0], [239, -4, 243, 1, 250, -15, 260, -10.9, 281, -10, 295, 1, 300, 0]);
   const freeB = fin([0, 0, 17, -6, 32, 2, 42, 12, 50, 0, 60, -11, 72, 17, 79, 26, 92, -6, 100, 0, 110, -15, 127, 22, 135, -10, 144, 13, 154, 53, 168, 99, 184, 121, 196, 112, 208, 63, 215, 95, 225, 83], [242, -8, 248, -13, 257, 17, 266, 2, 278, -6, 300, 0], [238, 7, 243, 12, 251, -14, 262, -4, 279, -3.5, 289, -6, 300, 0]);
   const thorax = S(0, 0, 239, 0, 244, .37, 256, .055, 274, 0, 300, 0);
-  const elbowL = rot(sh, -78, 79, freeA + a * .42),
-    palm = rot(elbowL, 40, 94, freeB + flinch * 4);
   const hand = freeB * 1.12 + 9 * cast + 5 * sin(2 * f) + 5 * flinch;
-  const aura = rot(palm, 16, 122, hand),
-    breach = T1(289, 271);
-  return {
+  return articulerBuste({
     thorax,
     geste: articulation(t),
     t,
@@ -177,9 +191,6 @@ function attitude(frame) {
     a,
     twist,
     waist,
-    sh,
-    far,
-    n,
     skull,
     jaw,
     L,
@@ -189,16 +200,11 @@ function attitude(frame) {
     base,
     wrist,
     orb,
-    bend,
     freeA,
     freeB,
-    elbowL,
-    palm,
     hand,
-    aura,
-    breach,
     advance: q * 132 / 50
-  };
+  });
 }
 function chair() {
   // Relief des fibres, âge d'apparition et front de lyse, dans le repère des côtes.
@@ -1059,7 +1065,12 @@ export function createRenderer(images) {
   const tissu = chair();
   let os, cycler, soussol, viande, modeleMort;
   function draw(c, x, sol, ms, hauteur = 900, details = true, mode = "boucle") {
-    const b = pose(ms / 40, mode),
+    const idle = mode === 'veille' ? ms / 40 : 0;
+    const pivot = win(idle, 111, 134, 156, 179);
+    const swing = win(idle, 114, 139, 158, 183);
+    const basePose = pose(ms / 40, mode);
+    // Garder intactes les 50 poses de respiration communes aux quatre cycles.
+    const b = pivot || swing ? articulerBuste({ ...basePose }, pivot, swing) : basePose,
       {
         t,
         q,
@@ -1101,7 +1112,6 @@ export function createRenderer(images) {
       } = b;
     // Quatre respirations par veille. Les yeux partent les premiers, puis
     // le cou se redresse pendant que le crâne pivote au-dessus de l'épaule.
-    const idle = mode === 'veille' ? ms / 40 : 0;
     const turn = win(idle, 113, 129, 161, 175);
     const lean = win(idle, 116, 135, 157, 181);
     const lift = win(idle, 108, 121, 164, 185);
@@ -1287,7 +1297,7 @@ export function createRenderer(images) {
     }
     function tete() {
       c.save();
-      c.translate(n[0] - 25 * lean, n[1] - 14 * lift);
+      c.translate(...rot(n, -25 * lean * (1 + twist), -14 * lift, a));
       const facing = 1 - 2 * turn;
       const side = abs(facing);
       c.rotate((skull * facing - 8 * lift + 12 * lean) * D);
@@ -1444,15 +1454,60 @@ export function createRenderer(images) {
       put('tendon', 201, 407, ...rot(palm, -9, -7, freeB), mix(freeB * .54 - 18 + 17 * wave + 12 * flinch, -39 + 13 * wave + 3 * flinch, suspendu), 1 - .16 * suspendu, 1 - .16 * suspendu);
       libre();
     }
+    function cageThoracique() {
+      const sx = 1 + .017 * wave + .026 * heart + .055 * b.thorax;
+      const sy = 1 + .023 * wave + .029 * b.thorax;
+      if (!pivot) return put('cotes', 284, 292, 284, 292, 0, sx, sy);
+      // L'axe du sternum est incliné de 22° dans la découpe des côtes.
+      // Chaque flanc se raccourcit ou se découvre autour de cet axe commun.
+      c.save();
+      c.translate(284, 292);
+      c.scale(sx, sy);
+      c.rotate(22 * D);
+      c.translate(26 - 48 * pivot, 0);
+      function flanc(x, width, scale) {
+        c.save();
+        c.scale(scale, 1);
+        c.beginPath();
+        c.rect(x, -90, width, 180);
+        c.clip();
+        c.translate(-26, 0);
+        c.rotate(-22 * D);
+        c.translate(-284, -292);
+        tile('cotes');
+        c.restore();
+      }
+      const reveal = ease(pivot / .2);
+      if (reveal < 1) flanc(0, 60, 1 + 1.48 * pivot);
+      if (reveal > 0) {
+        c.save();
+        c.globalAlpha *= reveal;
+        flanc(-100, 102, -.42 - .63 * pivot);
+        c.restore();
+      }
+      flanc(-100, 102, 1 - .61 * pivot);
+      c.restore();
+    }
     function squelette() {
       c.save();
       torso();
-      appendices();
+      if (pivot || swing) {
+        c.save();
+        c.translate(248 + 75 * pivot, 221 + 24 * pivot);
+        c.rotate((112 * pivot - 6 * (swing - pivot)) * D);
+        c.translate(-248, -221);
+        appendices();
+        c.restore();
+      } else appendices();
       oval(281, 292, 41, 57, '#170408', .38);
       tile('torse');
       if (lift) limb('cou', [311, 236], [342, 184], [311, 236], [342 - 25 * lean, 184 - 14 * lift]);
       else tile('cou');
-      put('cotes', 284, 292, 284, 292, 0, 1 + .017 * wave + .026 * heart + .055 * b.thorax, 1 + .023 * wave + .029 * b.thorax);
+      cageThoracique();
+      if (pivot) {
+        c.globalAlpha *= ease(pivot / .42);
+        put('deltoide', 248, 241, b.socket[0] - 6, b.socket[1], 44, -.87, .87);
+      }
       c.restore();
     }
     function lueur(A, R, col, op = 1) {
