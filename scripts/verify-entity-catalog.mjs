@@ -155,7 +155,7 @@ const startingProfiles = new Map([
   [26, [7, 0, 1, 0, 970, [['soin', 5]]]],
   [27, [25, 1, 2, 1, 1600, [['autoAttack', 10]]]],
   [20, [27, 1, 1, 1, 2257, [['soin', 17]]]],
-  [28, [40, 1, 3, 2, 2682, [['deadshot', 68]]]],
+  [28, [27, 1, 3, 2, 2979, [['deadshot', 53]]]],
   [24, [16, 1, 3, 2, 2628, [['incineration', 15]]]],
   [25, [45, 1, 2, 1, 2754, [['autoAttack', 12], ['venin', 0]]]],
   [716, [25, 1, 3, 1, 2826, [['lancedejarret', 25]]]],
@@ -311,13 +311,13 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
       }
       if (template.serial === 28) {
         assert.equal(e.class, 'foudre-fange');
-        assert.deepEqual([e.stats.agility, e.stats.dodge, e.stats.physicalResistance, e.stats.magicalResistance],
-          [8, 3, 3, 3]);
+        assert.deepEqual([e.stats.piercingDamage, e.stats.agility, e.stats.dodge,
+          e.stats.physicalResistance, e.stats.magicalResistance], [22, 12, 3, 3, 3]);
         const [shot] = e.attackDetails;
         assert.deepEqual(shot.attackRange, ['range']);
         const { sources, flags } = calculateAttackDamagePreview(e, shot);
         const impact = calculateImpactDefenseInput(sources, flags, 0, 0, calculateRangeRatio(e, shot));
-        assert.equal(impact.sources.piercingDamage, 50, 'Dead-shot after the range penalty, before resistances');
+        assert.equal(impact.sources.piercingDamage, 39, 'Dead-shot after the range penalty, before resistances');
         const timing = getEffectiveAttackTimings(shot, e);
         assert.deepEqual([timing.effective.preparationTime, timing.impactExecutionTime], [16000, 500]);
       }
