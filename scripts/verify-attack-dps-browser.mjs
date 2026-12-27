@@ -53,7 +53,7 @@ try {
     const liveTimings = buildAttackTimingsWithHaste(entity, melee);
     const uiTimings = getEffectiveAttackTimings(melee, entity);
     const catalog = name => attackDetails.find(attack => attack.displayName === name);
-    const catalogEntity = structuredClone(entitesNestUp.find(entry => entry.name === 'Mouche asticoteuse'));
+    const catalogEntity = structuredClone(entitesNestUp.find(entry => entry.class === 'goinfre-vase'));
     const display = name => AttackDetailInfos(catalog(name), catalogEntity, false, 0, {
       codexLayout: true, showProgression: false, showUmbraPanel: false, showActivation: false,
     }).querySelector('.attack-dps-preview');
@@ -120,7 +120,8 @@ try {
       direct, directPreview: calculateAttackDamagePreview(entity, melee).totalDamage, varied, range,
       critical, criticalBonus: calculateCritDamageBonus(criticalEntity), ambidextry, brokenSpell, magicalDamage,
       liveTimings, uiTimings, liveMeleeExecution: attemptMeleeExecBonus(entity, melee, melee.executionTime).finalExecMs,
-      shown: { text: shown?.textContent, helper: shown?.dataset.helperText, hover: shown?.dataset.hover },
+      shown: { text: shown?.textContent, value: shown?.querySelector('.attack-dps-value')?.textContent,
+        helper: shown?.dataset.helperText, hover: shown?.dataset.hover },
       ratioCases: { piercingPhysical: piercingPhysical.sources, piercingMagical: piercingMagical.sources,
         piercingYellow: piercingYellow.sources, piercingYellowTotal: piercingYellow.totalDamage,
         fracassWithoutPhysicalRatio: fracassWithoutPhysicalRatio.totalDamage,
@@ -203,6 +204,7 @@ try {
     && result.shown.helper?.includes('Dégâts par seconde bruts estimés')
     && !result.shown.helper?.includes('100 cycles') && result.shown.hover === 'true',
   'Codex displays compact DPS with a player explanation, without admin calculations');
+  assert.equal(result.shown.value, '2,21', 'Goinfre-Vase deals 15 damage every 6.78 seconds at level one');
   assert.ok(result.excluded.every(entry => entry.calculation === null && entry.visible === ['Venin', 'Incinération'].includes(entry.name)),
     JSON.stringify(result.excluded));
   assert.ok(result.excluded.filter(entry => entry.visible).every(entry => entry.helper.includes('DPS total, effets inclus')
@@ -432,7 +434,7 @@ try {
     host.className = 'section-content attaques';
     host.id = 'attack-dps-test';
     host.style.cssText = 'position:fixed;inset:0;overflow:auto;background:#130f10;z-index:999999';
-    const owner = structuredClone(entitesNestUp.find(entity => entity.name === 'Mouche asticoteuse'));
+    const owner = structuredClone(entitesNestUp.find(entity => entity.class === 'goinfre-vase'));
     const attack = readAttackDefinitionsForEntity(owner).find(attack => attack.functionName === 'autoAttack');
     host.append(AttackDetailInfos(attack,
       owner,

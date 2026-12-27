@@ -157,7 +157,7 @@ const startingProfiles = new Map([
   [24, [16, 1, 3, 2, 2628, [['incineration', 15]]]],
   [25, [45, 1, 2, 1, 2754, [['autoAttack', 12], ['venin', 0]]]],
   [716, [25, 1, 3, 1, 2826, [['lancedejarret', 25]]]],
-  [23, [134, 1, 1, 1, 3002, [['autoAttack', 22]]]],
+  [23, [134, 1, 1, 1, 2882, [['autoAttack', 15]]]],
   [22116, [35, 1, 2, 1, 3635, [['resurrection', 20]]]],
   [10, [56, 1, 3, 2, 4523, [['incineration', 25], ['boulassefeu', 28]]]],
   [666, [300, 1, 3, 1, 6245, [['venin', 0], ['quickAttack', 5]]]],
@@ -219,6 +219,10 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         const impacts = e.attackDetails.map(a => [a.functionName, calculateAttackDamagePreview(e, a).totalDamage]);
         assert.deepEqual([e.stats.HP.max, e.stats.shift.current, e.stats.shift.max,
           calculateShiftDailyStartingCharges(e), power, impacts], startingProfiles.get(template.serial), template.name);
+      }
+      if (template.serial === 23) {
+        assert.deepEqual([e.stats.physicalDamage, e.stats.physicalResistance, e.stats.magicalResistance],
+          [20, 35, 8], 'Goinfre-Vase keeps its defenses with 20 starting physical power');
       }
       if (template.serial === 666) {
         assert.deepEqual([e.stats.robustness, e.stats.armor.current, e.stats.armor.regenMax, e.footprint.length],
