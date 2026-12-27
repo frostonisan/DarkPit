@@ -127,14 +127,16 @@ function fit(view) {
   if (spec === merchantPortrait) {
     // La boutique seule réserve 320 px au marchand. Réduire le même cadrage
     // en vue partagée, y compris pour l'image fixe sans animation.
-    const size = 542 * Math.min(1, sprite.clientWidth / 320);
+    const size = Math.min(320, sprite.clientWidth);
     if (!size) return;
     if (size !== view.shopSize) {
       view.shopSize = size;
       sprite.style.setProperty('--seller-size', size + 'px');
     }
     if (!canvas) return;
-    scale = size / w;
+    // Conserver la résolution de dessin du marchand (542 px avant densité).
+    // Le cadre CSS reste identique pour la vente, les autres gestes et le sprite.
+    scale = (size / 320) * 542 / w;
   } else {
     const half = card.clientWidth / 2 - 8;
     const height = sprite.clientHeight * view.footY;

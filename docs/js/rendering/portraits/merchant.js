@@ -2833,20 +2833,9 @@ export async function createRenderer([image], signal) {
     offsetX: 72,
     offsetY: 96
   }, animer, (ctx, rig, o) => effets(ctx, rig, o, true, parts));
-  // Du bout des doigts au sac, la vente occupe les colonnes 24 à 616
-  // du carré de 640. Reculer avant le lancer et revenir après le coup
-  // d’épaule. Un autre achat repart du cadrage courant, sans saut.
-  let recul = 0, depart = 0;
   return (ctx, frame, special, variant) => {
     const achat = variant === 'vente';
     const phase = achat ? 'vente' : special ? gestes[variant] : 'idle';
-    if (achat && frame === 0) depart = recul;
-    const cadrage = achat ? mix(depart, 1, ramp(frame, 0, 42)) * ramp(frame, 287, 234) : 0;
-    if (cadrage !== recul) {
-      recul = cadrage;
-      ctx.canvas.style.transform = recul
-        ? `translate(${-5.2 * recul}%, ${-10 * recul}%) scale(${1 - .4 * recul})` : '';
-    }
     render(ctx, pose(frame / (achat ? 60 : 30), phase));
   };
 }

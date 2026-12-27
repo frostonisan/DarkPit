@@ -57,9 +57,17 @@ try {
     node.addEventListener('shopPurchase', () => { node.dataset.sales = String(Number(node.dataset.sales) + 1); });
   });
   const sales = () => shop.locator('.shop-right').getAttribute('data-sales');
+  // Measure the rendered rectangle, including any CSS zoom or translation.
+  const restingFrame = await merchant.boundingBox();
+  const checkFraming = async label => {
+    const frame = await merchant.boundingBox();
+    check(['x', 'y', 'width', 'height'].every(key => Math.abs(frame[key] - restingFrame[key]) < .5),
+      `The merchant keeps the same framing ${label}`);
+  };
   const checkSale = async (count, label) => {
     await shop.locator('.seller-animation[data-motion="vente"]').waitFor();
     check(await sales() === String(count), label);
+    await checkFraming('when a sale starts or restarts');
   };
   const search = shop.getByRole('searchbox');
   const tiles = shop.locator('.shop-item-mosaic > .item-wrapper');
@@ -123,8 +131,10 @@ try {
   await page.clock.runFor(20);
   await checkSale(1, 'Buying an item starts the sale');
   await page.clock.fastForward(950);
+  await checkFraming('during the coin toss');
   await shop.screenshot({ path: resolve(output, 'merchant-coin.png') });
   await page.clock.fastForward(450);
+  await checkFraming('during the wink');
   await shop.screenshot({ path: resolve(output, 'merchant-wink.png') });
   const fistVisible = () => merchant.evaluate(canvas => {
     const side = Math.floor(canvas.width * .06);
@@ -137,17 +147,21 @@ try {
   });
   check(await fistVisible(), 'The closed fist fills the foreground during the wink');
   await page.clock.fastForward(1800);
+  await checkFraming('at the widest swing of the bag');
   await shop.screenshot({ path: resolve(output, 'merchant-bag.png') });
   check(!await fistVisible(), 'The merchant withdraws his fist to catch the bag');
   check(await merchant.evaluate(canvas => {
     const rect = canvas.getBoundingClientRect();
     return rect.left + rect.width * 616 / 640 <= canvas.closest('.shop-interface').getBoundingClientRect().right;
   }), 'The bag remains visible at its widest swing');
-  await page.clock.fastForward(1500);
+  await page.clock.fastForward(1000);
+  await checkFraming('as the merchant settles back');
+  await page.clock.fastForward(500);
   check(await merchant.getAttribute('data-motion') === 'vente', 'The sale is still playing after 4.7 seconds');
   await page.clock.fastForward(200);
   check(await merchant.getAttribute('data-motion') === 'idle', 'The merchant returns to idle after 4.8 seconds');
-  check(await merchant.evaluate(canvas => !canvas.style.transform), 'The merchant recovers his original framing');
+  await checkFraming('after the sale');
+  check(await merchant.evaluate(canvas => !canvas.style.transform), 'No camera transform remains after the sale');
   await page.clock.resume();
   check(await visible.count() === 0 && await shop.locator('.shop-empty').isVisible(), 'Buying the last match updates the empty state');
   check(!(await ids()).includes(purchasedId), 'Purchased offer stays removed');
@@ -187,6 +201,7 @@ try {
   await visible.first().dblclick();
   await checkSale(3, 'A second purchase by double-click gets its own reaction');
   await page.clock.fastForward(2200);
+  await checkFraming('during a repeated purchase');
   check(await merchant.getAttribute('data-motion') === 'vente', 'A new purchase restarts the full sale during another sale');
   const recruitedLord = await page.evaluate(() => JSON.parse(localStorage.getItem('selectedArmyA')).at(-1));
   check(recruitedLord.name === 'Torche Noire' && recruitedLord.type === 'lord' && recruitedLord.side === 'A', 'Admin double-click recruits a Lord without converting its type');
@@ -260,8 +275,8 @@ try {
       return { width: canvas.clientWidth, height: canvas.clientHeight, left: frame.clientWidth / 2 - parseFloat(style.left),
         bottom: frame.clientHeight * .11 - parseFloat(style.bottom), pointerEvents: style.pointerEvents };
     });
-    check(framing.width === 542 && framing.height === 542
-      && Math.abs(framing.left - 233) < .1 && Math.abs(framing.bottom - 128.475) < .1,
+    check(framing.width === 320 && framing.height === 320
+      && Math.abs(framing.left - 147.2) < .1 && Math.abs(framing.bottom - 40.5) < .1,
       `The merchant keeps the shop framing at ${viewport.width}px`);
     check(framing.pointerEvents === 'none', 'The portrait cannot intercept clicks on offers');
     check(await shop.evaluate(node => {

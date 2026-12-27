@@ -7076,11 +7076,11 @@ width: 200px;
   justify-content: center;
 }
 
-/* Le carré transparent inclut la trajectoire de la pièce et le paquetage. */
+/* Même cadre pour le repos et la vente, du bout des doigts au bord du sac. */
 .sellerimg-container {
-  --seller-size: 542px;
-  --seller-left: calc(50% - var(--seller-size) * 233 / 542);
-  --seller-bottom: calc(11% - var(--seller-size) * 128.475 / 542);
+  --seller-size: 320px;
+  --seller-left: calc(50% - var(--seller-size) * .46);
+  --seller-bottom: calc(11% - var(--seller-size) * 81 / 640);
   position: relative;
   width: 116%;
   aspect-ratio: 1;
