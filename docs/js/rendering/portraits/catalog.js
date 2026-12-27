@@ -111,7 +111,7 @@ export const portraits = new Map([
     left: 116, right: 128, above: 224, below: 28, center: 10,
   }],
   ['profanateur-engoulmort', {
-    renderer: () => import('./profanateur.js'), idle: 50, special: 250,
+    renderer: () => import('./profanateur.js'), idle: 200, special: 250,
     left: 588, right: 620, above: 800, below: 52, center: 20,
   }],
   ['sangogne-viperine', {
@@ -136,7 +136,7 @@ export const portraits = new Map([
     left: 116, right: 116, above: 152, below: 16, center: -4,
   }],
   ['versa-soufle', {
-    renderer: () => import('./versaSoufflet.js'), idle: 72, special: 198, fps: 30,
+    renderer: () => import('./versaSoufflet.js'), idle: 240, special: 198, fps: 30,
     left: 184, right: 132, above: 128, below: 12, center: 12, bodyWidth: 226,
   }],
 ]);

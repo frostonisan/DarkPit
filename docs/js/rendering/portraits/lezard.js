@@ -737,8 +737,9 @@ export async function createRenderer(images) {
         } = l;
       line('#0b0510', 42, ...A, ...B);
       line('#09040e', 32, ...B, ...C);
-      limb('tibia', [344, 349], [267, 445], B, C, 1 + .10 * b.hip.thrust);
+      // Quand la patte se replie sous le bassin, le tibia passe devant la cuisse.
       limb('cuisse', [239, 404], [344, 349], A, B, 1 + .12 * b.hip.load + .08 * b.hip.thrust);
+      limb('tibia', [344, 349], [267, 445], B, C, 1 + .10 * b.hip.thrust);
       put('genou', 344, 349, ...B, -1.7 * b.w, 1);
       put('pied', 267, 445, ...C, theta, 1 - .145 * (1 - up), 1);
     }

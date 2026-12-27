@@ -124,5 +124,13 @@ function drawSprint(ctx, frame, special) {
   return sprintBounds;
 }
 
-export const createRenderer = nativeAtlasRenderer(frames, (frame, special) =>
-  special ? frame + 72 : frame, drawSprint);
+// Trois respirations, puis les 72 poses du regard en arrière. Les poses
+// autour de la jonction des deux séquences gardent les quatre pattes en appui.
+function pose(frame, special) {
+  if (special) return 72 + frame;
+  if (frame >= 168) return frame - 168;
+  const phase = 2 * Math.PI * frame / 56;
+  return 72 + Math.round((6.5 + 1.5 * Math.sin(phase / 3)) * Math.sin(phase));
+}
+
+export const createRenderer = nativeAtlasRenderer(frames, pose, drawSprint);

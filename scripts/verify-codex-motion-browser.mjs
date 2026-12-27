@@ -691,6 +691,8 @@ async function checkPortraitSeams(page) {
       'alpha-poulet': [[0, 93, 288, 80]],
       'lance-jarret': [[0, 68, 242, 255]],
       'escargot-coulissant': [[null, 50, 279, 210, 296, 189]],
+      // Fractional scaling exposed the join between head and body at x = 196.
+      'poisson-macabe': [[null, 0, 196, 110], [0, 118, 196, 110]],
     };
     const failed = [];
     for (const [key, poses] of Object.entries(samples)) {
@@ -704,12 +706,15 @@ async function checkPortraitSeams(page) {
         const draw = mod.createRenderer ? await mod.createRenderer([image], request.signal)
           : (ctx, frame, special) => mod.draw(ctx, image, frame, special);
         const canvas = document.createElement('canvas');
-        canvas.width = spec.left + spec.right;
-        canvas.height = spec.above + spec.below;
+        const scale = key === 'poisson-macabe' ? 1.88 : 1;
+        canvas.width = Math.round((spec.left + spec.right) * scale);
+        canvas.height = Math.round((spec.above + spec.below) * scale);
+        const sx = canvas.width / (spec.left + spec.right), sy = canvas.height / (spec.above + spec.below);
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        const alpha = (x, y) => ctx.getImageData(x - 1, y - 1, 3, 3).data.filter((_, i) => i % 4 === 3);
+        const alpha = (x, y) => ctx.getImageData(x * sx - 1, y * sy - 1, 3, 3).data.filter((_, i) => i % 4 === 3);
         for (const [variant, frame, x, y, gapX, gapY] of poses) {
           ctx.reset();
+          ctx.scale(sx, sy);
           ctx.translate(spec.left, spec.above);
           draw(ctx, frame, variant !== null, variant ?? 0);
           if (Math.min(...alpha(x, y)) < 250) failed.push([key, frame, 'open seam']);
@@ -722,6 +727,57 @@ async function checkPortraitSeams(page) {
     return failed;
   });
   assert.deepEqual(failures, [], 'Portrait joints stay covered without filling adjacent gaps');
+}
+
+async function checkIdleTurns(page) {
+  const turns = await page.evaluate(async () => {
+    const { portraits } = await import('/js/rendering/portraits/catalog.js');
+    async function idle(key, frames, sample) {
+      const spec = portraits.get(key);
+      const image = new Image();
+      image.src = './media/entites/' + key + '/animation.webp';
+      await image.decode();
+      const draw = (await spec.renderer()).createRenderer([image]);
+      const canvas = document.createElement('canvas');
+      canvas.width = spec.left + spec.right;
+      canvas.height = spec.above + spec.below;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.translate(spec.left, spec.above);
+      return frames.map(frame => {
+        if (frame >= spec.idle) throw Error(key + ' idle ends before frame ' + frame);
+        if (!draw.nativeAtlas) ctx.clearRect(-spec.left, -spec.above, canvas.width, canvas.height);
+        draw(ctx, frame, false);
+        return sample(ctx);
+      });
+    }
+    // The beak moves as the creature breathes, then disappears behind the shoulders.
+    const beak = await idle('versa-soufle', [14, 42, 110, 208, 239], ctx => {
+      const data = ctx.getImageData(240, 24, 48, 48).data;
+      let right = 0;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] > 190) right = Math.max(right, 240 + (i >> 2) % 48);
+      }
+      return right;
+    });
+    // Track the violet eye above the shoulder, away from the staff and the hand.
+    const eye = await idle('profanateur-engoulmort', [100, 121, 150, 185], ctx => {
+      const data = ctx.getImageData(530, 195, 160, 70).data;
+      let min = Infinity, max = -Infinity;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 180 || data[i + 2] < 210 || data[i + 2] <= data[i + 1] + 15) continue;
+        const x = 530 + (i >> 2) % 160;
+        min = Math.min(min, x);
+        max = Math.max(max, x);
+      }
+      return { x: (min + max) / 2, span: max - min };
+    });
+    return {
+      breathes: beak[0] > 245 && beak[1] > beak[0] + 8 && beak[2] > 245,
+      glances: beak[3] === 0 && beak[4] > 245,
+      looksBack: eye[0].x > 650 && eye[1].span > 28 && eye[2].x < 590 && eye[3].x > 650
+    };
+  });
+  assert.deepEqual(turns, { breathes: true, glances: true, looksBack: true });
 }
 
 async function checkLizardWatch(canvas) {
@@ -754,15 +810,23 @@ async function checkLizardWatch(canvas) {
     }
     const first = pose(94, 0), up = pose(71), back = pose(94), front = pose(126);
     const stable = (a, b) => a.support.every((value, i) => value === b.support[i]);
+    const restored = stable(back, pose(94));
+    const layers = [], paint = ctx.drawImage.bind(ctx);
+    ctx.drawImage = (image, u, v, ...args) => {
+      if (u === 3 && v === 655) layers.push('thigh');
+      if (u === 732 && v === 506) layers.push('shin');
+      paint(image, u, v, ...args);
+    };
+    draw(ctx, 4, false);
     return {
       special, firstLower: first.maxX < first.minX,
       turns: up.maxX > 100 && back.minX < -280 && back.maxX < 50 && front.maxX > 100,
       planted: back.support.some(value => value > 128) && stable(up, back) && stable(back, front),
-      restored: stable(back, pose(94))
+      restored, layers
     };
   });
-  assert.deepEqual(watch, { special: [200, 200], firstLower: true, turns: true, planted: true, restored: true },
-    'The lizard looks behind and returns without moving the supporting tail or feet');
+  assert.deepEqual(watch, { special: [200, 200], firstLower: true, turns: true, planted: true, restored: true,
+    layers: ['thigh', 'shin'] }, 'The lizard stays planted during its watch and keeps the shin in front when crawling');
 }
 
 async function checkKingDisplay(canvas) {
@@ -1226,6 +1290,7 @@ async function checkCollection() {
     assert.equal(await canvas.getAttribute('data-motion'), 'idle', key);
   }
   await checkPortraitSeams(page);
+  await checkIdleTurns(page);
   await page.close();
 }
 

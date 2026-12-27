@@ -280,12 +280,21 @@ const flight = [
   [[729,420,36,-36,4,-51],[497,251,41,23,0,-59],[325,362,-46,-15,7,-58],[712,93,-47,-3,5,-61],[976,396,-49,-27,6,-53],[546,182,-50,16,3,-55],[934,167,-54,35,5,-67],[765,158,56,-3,3,-53],[929,542,56,5,4,81],[170,333,-62,-37,1,-64],[793,650,64,31,0,100],[490,515,68,23,1,100],[760,330,-70,-4,7,100],[964,602,-78,-13,7,100],[1048,582,78,-8,0,100],[963,450,95,28,4,100]],
 ];
 
-export function draw(ctx, image, frame, special) {
+export function createRenderer([image]) {
+  // Assembler à l'échelle native avant le filtrage, sinon le fond transparaît
+  // entre les deux rectangles aux échelles fractionnaires. Une pose par fiche.
+  const fish = document.createElement('canvas');
+  const [, , width, height, left, top] = body[0];
+  fish.width = width + head[2];
+  fish.height = height;
+  const layer = fish.getContext('2d');
+  let previous;
   const [fx, fy, stride, size] = wings;
   function part([u, v, w, h, x, y]) {
-    ctx.drawImage(image, u, v, w, h, x - 160, y - 159, w, h);
+    layer.drawImage(image, u, v, w, h, x - left, y - top, w, h);
   }
-  function flies(front) {
+  part(head);
+  function flies(ctx, frame, front) {
     for (const [a, b, z, angle, k, alpha] of flight[frame]) {
       if ((alpha > 0) !== front) continue;
       ctx.save();
@@ -297,8 +306,15 @@ export function draw(ctx, image, frame, special) {
       ctx.restore();
     }
   }
-  flies(false);
-  part(special ? body[frame - 94] ?? body[0] : body[0]);
-  part(head);
-  flies(true);
+  return (ctx, frame, special) => {
+    const pose = special ? body[frame - 94] ?? body[0] : body[0];
+    if (pose !== previous) {
+      layer.clearRect(0, 0, width, height);
+      part(pose);
+      previous = pose;
+    }
+    flies(ctx, frame, false);
+    ctx.drawImage(fish, left - 160, top - 159);
+    flies(ctx, frame, true);
+  };
 }

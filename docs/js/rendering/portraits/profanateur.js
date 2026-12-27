@@ -1099,6 +1099,12 @@ export function createRenderer(images) {
         aura,
         breach
       } = b;
+    // Quatre respirations par veille. Les yeux partent les premiers, puis
+    // le cou se redresse pendant que le crâne pivote au-dessus de l'épaule.
+    const idle = mode === 'veille' ? ms / 40 : 0;
+    const turn = win(idle, 113, 129, 161, 175);
+    const lean = win(idle, 116, 135, 157, 181);
+    const lift = win(idle, 108, 121, 164, 185);
     c.save();
     c.translate(x, sol);
     c.scale(hauteur / 900, hauteur / 900);
@@ -1281,8 +1287,67 @@ export function createRenderer(images) {
     }
     function tete() {
       c.save();
-      c.translate(...n);
-      c.rotate(skull * D);
+      c.translate(n[0] - 25 * lean, n[1] - 14 * lift);
+      const facing = 1 - 2 * turn;
+      const side = abs(facing);
+      c.rotate((skull * facing - 8 * lift + 12 * lean) * D);
+      if (facing < 0) c.scale(-1, 1);
+      if (side >= .56) {
+        if (side < 1) c.scale(.72 + .28 * side, 1);
+        profil();
+      } else {
+        // Les deux orbites se partagent la face autour de l'arête nasale.
+        const depth = 1 - side, nose = 50 * side;
+        const near = side + .78 * depth, far = .78 * Math.sqrt(1 - 1.5 * side);
+        const centre = 8 * side, radius = 36 + 10 * side;
+        c.beginPath();
+        c.ellipse(centre, -4, radius, 38, 0, 0, T);
+        c.moveTo(centre - radius, 0);
+        c.lineTo(centre + radius, 0);
+        c.lineTo(centre + radius - 4, 21);
+        c.lineTo(nose + 14 * depth - 9 * side, 69);
+        c.lineTo(-22, 69);
+        c.lineTo(centre - radius, 23);
+        c.clip();
+        // Une seule voûte crânienne, même de face.
+        c.save();
+        c.beginPath();
+        c.rect(-46, -50, 100, 57);
+        c.clip();
+        c.translate(centre, 0);
+        c.scale(1 - .1 * depth, 1);
+        c.translate(-350, -184);
+        tile('crane');
+        c.restore();
+        function joue(direction, span) {
+          c.save();
+          c.translate(nose, 0);
+          c.scale(direction * span, 1);
+          c.beginPath();
+          c.moveTo(-90, -7);
+          c.quadraticCurveTo(-40, -9, -29, -20);
+          c.quadraticCurveTo(-18, -30, 2 + 6 * side, -15);
+          c.lineTo(2 + 6 * side, 72);
+          c.lineTo(-90, 72);
+          c.clip();
+          c.translate(-50, 0);
+          profil();
+          c.restore();
+        }
+        oval(centre, 3, radius - 4, 15, black);
+        oval(nose - 10 * side, 18, 19, 34, black);
+        // Le menton relie les extrémités mobiles de la mandibule.
+        const [dx, y] = rot([-39, 6], 15, 47, jaw);
+        const l = [nose + near * dx, y], r = [nose - far * dx, y];
+        quad(black, 12, l, [nose, y + 6], r);
+        quad('#813125', 8, l, [nose, y + 6], r);
+        quad('#f6b682', 4, l, [nose, y + 5], r);
+        joue(-1, far);
+        joue(1, near);
+      }
+      c.restore();
+    }
+    function profil() {
       c.translate(-342, -184);
       oval(351, 185, 18, 24, black);
       const J = [353, 190],
@@ -1302,7 +1367,6 @@ export function createRenderer(images) {
       c.restore();
       tile('crane');
       yeux();
-      c.restore();
     }
     function gauche() {
       function libre() {
@@ -1386,7 +1450,8 @@ export function createRenderer(images) {
       appendices();
       oval(281, 292, 41, 57, '#170408', .38);
       tile('torse');
-      tile('cou');
+      if (lift) limb('cou', [311, 236], [342, 184], [311, 236], [342 - 25 * lean, 184 - 14 * lift]);
+      else tile('cou');
       put('cotes', 284, 292, 284, 292, 0, 1 + .017 * wave + .026 * heart + .055 * b.thorax, 1 + .023 * wave + .029 * b.thorax);
       c.restore();
     }
@@ -1474,7 +1539,8 @@ export function createRenderer(images) {
     }
     function yeux() {
       let e = .19 + .12 * sin(2 * f) + .63 * tension + .37 * heart + .75 * burst;
-      let A = [376, 175];
+      e += .38 * lift;
+      let A = [376 - 4 * win(idle, 106, 110, 117, 122) + 3 * lean, 175 - 2 * lift];
       if (t > 244 && t < 296) {
         // La lumière se pince dans l'orbite et se rallume à peine plus vive.
         const s = win(t, 244, 257, 284, 296),
@@ -2030,5 +2096,6 @@ export function createRenderer(images) {
     cimetiere(1);
     c.restore();
   }
-  return (ctx, frame, special) => draw(ctx, 0, 0, (special ? frame + 50 : frame) * 40);
+  return (ctx, frame, special) => draw(ctx, 0, 0, (special ? frame + 50 : frame) * 40,
+    900, true, special ? 'boucle' : 'veille');
 }
