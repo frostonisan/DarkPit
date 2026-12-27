@@ -756,7 +756,7 @@ try {
       'Mystique eteint catalogue stats and dead ally resurrection');
     const profaner = entitesNest.find(e => e.class === 'profanateur-engoulmort');
     const profanationSpell = attackDetails.find(a => a.functionName === profaner?.attacks[0]);
-    check(profaner?.level === 1 && profaner.baseStats.HP === 130 && profaner.baseStats.speed === 1600
+    check(profaner?.level === 1 && profaner.baseStats.HP === 45 && profaner.baseStats.speed === 2500
       && profanationSpell?.attackTarget.includes('enemy') && profanationSpell?.deadTarget.includes('yes'),
       'Profanateur EngoulMort catalogue stats and dead enemy profanation');
     check(profanationSpell.summonLevelIntelligenceRatio === 0.3,
@@ -1048,6 +1048,31 @@ try {
       && poisonAfter.consumableDamageReceived - poisonBefore.consumableDamageReceived
         === poisonAfter.damageReceived - poisonBefore.damageReceived,
       'A rotten Jarret counts once while its actual periodic damage accumulates separately');
+    // A natural faded life must be exhausted before the enemy can claim the corpse.
+    const caster = makeEntity(spawnHex, 'A', profaner.serial);
+    const corpseHex = document.createElement('div');
+    corpseHex.className = 'hex SideB'; corpseHex.dataset.position = 'hex_1904';
+    host.appendChild(corpseHex);
+    invalidateFootprintGeometry(host);
+    const immortal = makeEntity(corpseHex, 'B', 29);
+    const [spell] = caster.attackDetails;
+    immortal.stats.HP.current = 0;
+    LifeandDeath(immortal);
+    check(!immortal.isDEAD && immortal.stats.HP.current === 14 && !immortal.stats.fadedLife
+      && !acceptsSelectedTarget(caster, spell, immortal),
+      'Diarrheux revives at 14 HP and offers no corpse for Profanation');
+    recomputeEntityStats(immortal, { equippedItems: [], persistEquipment: false });
+    check(immortal.stats.HP.current === 14 && !immortal.stats.fadedLife,
+      'Recomputing stats does not refill the spent natural life');
+    immortal.stats.HP.current = 0;
+    LifeandDeath(immortal);
+    check(immortal.isDEAD && acceptsSelectedTarget(caster, spell, immortal),
+      'Only the second lethal hit leaves a target for Profanation');
+    const nativeFlight = createAttackFlight(caster, immortal, spell);
+    check(await resolveAttackImpact(nativeFlight) === 'hit', 'Native Profanation claims the corpse');
+    const aberration = entites.find(entity => entity.summonOrigin?.sourceCorpseId === immortal.id);
+    check(immortal.corpseConsumed && aberration?.side === caster.side && aberration.level.current === 5,
+      'Level-one Profanateur summons a level-five ally with 12 Intelligence');
     (await import("/js/combat/summons.js")).clearGroundItems();
     StopGame();
     return reports;

@@ -14,6 +14,7 @@ const { calculateImpactDefenseInput } = await import('../docs/js/combat/vitalRul
 const { describeAttackChoices, startAttackCooldown, resetAttackSelectionRuntime } =
   await import('../docs/js/combat/attackResolution.js');
 const { calculateEntityPower, calculateAttackPower, calculateAttackDamagePreview, calculateAttackDps, getAttackUmbraAccess,
+  calculateProfanationSummonLevel,
   calculateShiftDailyStartingCharges, getEffectiveAttackTimings, calculateRangeRatio } =
   await import('../docs/js/combat/statistics.js');
 const { evaluateEntityPower, getProfanationTemplate } = await import('../docs/js/procedural/proc-bareme.js');
@@ -149,11 +150,12 @@ function createProfile(template, level) {
 const unavailable = [];
 const births = new Map([[15, 10], [17, 30], [18, 30], [19, 30], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
   [21, 50], [22, 50], [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90],
-  [23, 90], [24, 10], [25, 50], [26, 10], [27, 50], [28, 30]]);
+  [23, 90], [24, 10], [25, 50], [26, 10], [27, 50], [28, 30], [29, 50]]);
 // HP, starting charges, capacity, daily charges, Power and direct impact per attack.
 const startingProfiles = new Map([
   [26, [7, 0, 1, 0, 970, [['soin', 5]]]],
   [27, [25, 1, 2, 1, 1600, [['autoAttack', 10]]]],
+  [29, [28, 1, 1, 1, 1712, [['autoAttack', 12]]]],
   [20, [27, 1, 1, 1, 2257, [['soin', 17]]]],
   [28, [27, 1, 3, 2, 2979, [['deadshot', 53]]]],
   [24, [16, 1, 3, 2, 2628, [['incineration', 15]]]],
@@ -316,6 +318,25 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(e.stats.shift, { current: 1, max: 4 }, 'Recalculation preserves spent movement');
         resetDailyMovement(e, calculateShiftDailyStartingCharges(e));
         assert.deepEqual(e.stats.shift, { current: 2, max: 4 }, 'Daily allowance differs from starting stock');
+      }
+      if (template.serial === 29) {
+        assert.equal(e.class, 'diarrheux-immortel');
+        assert.deepEqual([e.stats.strength, e.stats.agility, e.stats.intelligence, e.stats.will], [7, 1, 1, 1]);
+        assert.deepEqual([e.stats.speed, e.stats.physicalDamage, e.stats.physicalResistance, e.stats.magicalResistance],
+          [3500, 14, 5, 0]);
+        assert.equal(e.stats.fadedLife, 1);
+        assert.equal(e.resourceStocks.fadedLife.natural, 1);
+      }
+      if (template.serial === 3521) {
+        assert.deepEqual([e.stats.strength, e.stats.agility, e.stats.intelligence, e.stats.will], [1, 1, 12, 2]);
+        assert.deepEqual([e.stats.HP.max, e.stats.speed, e.stats.magicalDamage, e.stats.physicalResistance,
+          e.stats.magicalResistance], [45, 2500, 18, 5, 25]);
+        assert.deepEqual([e.stats.shift.current, e.stats.shift.max, calculateShiftDailyStartingCharges(e)], [1, 2, 1]);
+        assert.deepEqual(e.attackDetails.map(a => a.functionName), ['profanation']);
+        const [spell] = e.attackDetails;
+        assert.equal(calculateProfanationSummonLevel(e, spell).level, 5);
+        assert.equal(calculateAttackPower(spell, e).score, 2340);
+        assert.equal(power, 4475);
       }
       if (template.serial === 28) {
         assert.equal(e.class, 'foudre-fange');
