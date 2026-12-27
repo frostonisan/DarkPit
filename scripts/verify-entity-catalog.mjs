@@ -8,9 +8,10 @@ const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/e
 const { enrichEntityStats, recomputeEntityStats } = await import('../docs/js/entities/runtime.js');
 const { resetEntityAttackEssences } = await import('../docs/js/items/essenceInventory.js');
 const { resetDailyMovement, spendMovementCharges } = await import('../docs/js/items/resourceStocks.js');
+const { previewAttackEffects } = await import('../docs/js/combat/effectParameters.js');
 const { describeAttackChoices, startAttackCooldown, resetAttackSelectionRuntime } =
   await import('../docs/js/combat/attackResolution.js');
-const { calculateEntityPower, calculateAttackPower, calculateAttackDamagePreview, getAttackUmbraAccess,
+const { calculateEntityPower, calculateAttackPower, calculateAttackDamagePreview, calculateAttackDps, getAttackUmbraAccess,
   calculateShiftDailyStartingCharges, getEffectiveAttackTimings } =
   await import('../docs/js/combat/statistics.js');
 const { evaluateEntityPower, getProfanationTemplate } = await import('../docs/js/procedural/proc-bareme.js');
@@ -145,16 +146,20 @@ function createProfile(template, level) {
 
 const unavailable = [];
 const births = new Map([[15, 10], [17, 30], [18, 30], [19, 30], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
-  [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90]]);
+  [21, 50], [22, 50], [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90]]);
 const versa = entitesNest.find(e => e.serial === 19);
 assert.ok(isEntityAvailableInMode(versa) && versa.class === 'versa-soufle' && portraits.has(versa.class),
   'Versa-Soufflé is playable with its own portrait');
+for (const [serial, key] of [[21, 'lezard-louzeux'], [22, 'sangogne-viperine']]) {
+  const template = entitesNest.find(e => e.serial === serial);
+  assert.ok(isEntityAvailableInMode(template) && template.class === key && portraits.has(key), key);
+}
 let checks = 0;
 for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
   for (const level of [1, 10, 25, 40]) {
     const e = createProfile(template, level);
     const power = checkPower(e, `${template.name} level ${level}`);
-    if ([1, 12, 666].includes(template.serial)) {
+    if ([1, 12, 22, 666].includes(template.serial)) {
       const venom = e.attackDetails.find(a => a.functionName === 'venin');
       assert.equal(venom?.cooldown, template.serial === 1 ? 15000 : 5000, `${template.name}: native Venin cooldown`);
     }
@@ -239,6 +244,28 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(e.stats.shift, { current: 1, max: 4 }, 'Recalculation preserves spent movement');
         resetDailyMovement(e, calculateShiftDailyStartingCharges(e));
         assert.deepEqual(e.stats.shift, { current: 2, max: 4 }, 'Daily allowance differs from starting stock');
+      }
+      if (template.serial === 21 || template.serial === 22) {
+        const lizard = template.serial === 21;
+        assert.deepEqual(e.stats.shift, { current: 1, max: 3 });
+        assert.equal(calculateShiftDailyStartingCharges(e), 1);
+        assert.deepEqual([e.stats.HP.max, e.stats.physicalResistance, e.stats.magicalResistance],
+          lizard ? [34, 20, 15] : [48, 6, 6]);
+        assert.deepEqual(e.attackDetails.map(a => a.functionName), lizard ? ['autoAttack'] : ['venin', 'autoAttack']);
+        const strike = e.attackDetails.find(a => a.functionName === 'autoAttack');
+        assert.equal(calculateAttackDamagePreview(e, strike).sources.physical, lizard ? 15 : 10);
+        assert.equal(power, lizard ? 2326 : 2955);
+        if (!lizard) {
+          assert.deepEqual([e.stats.strength, e.stats.intelligence, e.stats.physicalDamage, e.stats.magicalDamage],
+            [5, 5, 10, 20]);
+          const [venom] = e.attackDetails;
+          const effects = previewAttackEffects(venom, e);
+          assert.deepEqual(effects.map(effect => [effect.effectName, effect.effectDuration]), [['poison', 8.5]]);
+          const rate = calculateAttackDps(venom, e, effects);
+          assert.equal(rate.directDamage, 0);
+          assert.ok(Math.abs(rate.expectedDamage - 17 * (1 - rate.brokenChance)) < 1e-8,
+            'A successful Venin applies 17 damage over its full duration');
+        }
       }
       if (template.class === 'mouche-asticoteuse') {
         assert.deepEqual([e.stats.HP.max, e.stats.intelligence, power], [10, 1, 1495]);
