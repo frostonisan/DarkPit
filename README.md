@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.58-dev — 27 décembre 2026
+## Version actuelle : 0.105.59-dev — 27 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Dégâts et soins dans le Hidden Power — 0.105.59-dev — 27 décembre 2026
+
+Le Power de l’entité conserve 70 % du tarif des dégâts et des soins. Les 30 %
+restants dépendent des PV gagnés ou retirés par seconde en rotation automatique.
+Les attaques partagent le temps du lanceur. Le calcul tient compte des statistiques
+générées par les Umbras compatibles, des critiques, des effets périodiques, du vol
+de vie et des surcharges. La prime de résurrection reste indépendante des PV rendus.
+
+L’estimation suppose des cibles disponibles sans défense, des soins entièrement
+utiles et des Jarrets ramassés par des alliés. Le poison des Jarrets foireux
+réduit le rendement. Le détail du Power et les exports indiquent la correction.
+Les prix individuels des attaques et les règles de combat restent inchangés.
 
 ### Interactions défensives du Hidden Power — 0.105.58-dev — 27 décembre 2026
 

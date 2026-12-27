@@ -134,8 +134,14 @@ function checkPower(entity, label) {
   }
   assert.deepEqual(attacks.map(row => row.score), prices, `${label}: each owned attack priced once`);
   const statsOnly = evaluateEntityPower(entity).score;
-  assert.equal(power.score, statsOnly + prices.reduce((sum, price) => sum + price, 0),
-    `${label}: permanent stats, footprint and attacks without equipment`);
+  const rotation = power.details.find(row => row.stat === 'rotationInteraction');
+  if (rotation) {
+    const { damage, healing, losses, tariff, weight, rate } = rotation.rotation;
+    assert.equal(weight, 0.30);
+    assert.equal(rotation.score, Math.round(weight * ((damage + healing - losses) * rate - tariff)), label);
+  }
+  assert.equal(power.score, statsOnly + prices.reduce((sum, price) => sum + price, 0) + (rotation?.score || 0),
+    `${label}: permanent stats, footprint, attacks and rotation without equipment`);
   return power.score;
 }
 
@@ -153,19 +159,19 @@ const births = new Map([[15, 10], [17, 30], [18, 30], [19, 30], [20, 10], [11, 3
   [23, 90], [24, 10], [25, 50], [26, 10], [27, 50], [28, 30], [29, 50]]);
 // HP, starting charges, capacity, daily charges, Power and direct impact per attack.
 const startingProfiles = new Map([
-  [26, [7, 0, 1, 0, 953, [['soin', 5]]]],
-  [27, [25, 1, 2, 1, 1579, [['autoAttack', 10]]]],
-  [29, [28, 1, 1, 1, 1726, [['autoAttack', 12]]]],
-  [20, [27, 1, 1, 1, 2255, [['soin', 17]]]],
-  [28, [27, 1, 3, 2, 2954, [['deadshot', 53]]]],
-  [24, [16, 1, 3, 2, 2602, [['incineration', 15]]]],
-  [25, [45, 1, 2, 1, 2806, [['autoAttack', 12], ['venin', 0]]]],
-  [716, [25, 1, 3, 1, 2790, [['lancedejarret', 25]]]],
-  [23, [134, 1, 1, 1, 3717, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
-  [22116, [35, 1, 2, 1, 3638, [['resurrection', 20]]]],
-  [10, [56, 1, 3, 2, 4352, [['incineration', 15], ['boulassefeu', 21]]]],
-  [666, [300, 1, 3, 1, 6509, [['venin', 0], ['quickAttack', 5]]]],
-  [12, [15, 1, 1, 1, 3092, [['venin', 0], ['carapace', 0]]]],
+  [26, [7, 0, 1, 0, 957, [['soin', 5]]]],
+  [27, [25, 1, 2, 1, 1593, [['autoAttack', 10]]]],
+  [29, [28, 1, 1, 1, 1740, [['autoAttack', 12]]]],
+  [20, [27, 1, 1, 1, 2264, [['soin', 17]]]],
+  [28, [27, 1, 3, 2, 2978, [['deadshot', 53]]]],
+  [24, [16, 1, 3, 2, 2604, [['incineration', 15]]]],
+  [25, [45, 1, 2, 1, 2785, [['autoAttack', 12], ['venin', 0]]]],
+  [716, [25, 1, 3, 1, 2831, [['lancedejarret', 25]]]],
+  [23, [134, 1, 1, 1, 3712, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
+  [22116, [35, 1, 2, 1, 3641, [['resurrection', 20]]]],
+  [10, [56, 1, 3, 2, 4245, [['incineration', 15], ['boulassefeu', 21]]]],
+  [666, [300, 1, 3, 1, 6491, [['venin', 0], ['quickAttack', 5]]]],
+  [12, [15, 1, 1, 1, 3079, [['venin', 0], ['carapace', 0]]]],
 ]);
 for (const serial of startingProfiles.keys()) {
   const template = entitesNest.find(e => e.serial === serial);
@@ -225,8 +231,8 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual([e.stats.HP.max, e.stats.shift.current, e.stats.shift.max,
           calculateShiftDailyStartingCharges(e), power, impacts], startingProfiles.get(template.serial), template.name);
       }
-      if (template.serial === 15) assert.equal(power, 610, template.name);
-      if (template.serial === 16) assert.equal(power, 785, template.name);
+      if (template.serial === 15) assert.equal(power, 616, template.name);
+      if (template.serial === 16) assert.equal(power, 792, template.name);
       if (template.serial === 666) {
         const defense = evaluateEntityPower(e).details.find(row => row.stat === 'defenseInteraction');
         assert.equal(defense.survival.alreadyPriced, 14, 'Robustesse armor is not paid twice');
@@ -276,7 +282,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
           attackDetails.find(a => a.functionName === key).preparationTime), [3000, 4000], 'Shared cast times unchanged');
       }
       if (template.serial === 11) {
-        assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed, power], [7, 2, 2, 2800, 729]);
+        assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed, power], [7, 2, 2, 2800, 737]);
         assert.deepEqual(e.attackDetails.map(a => a.functionName), ['autoAttack']);
         assert.deepEqual(e.attackDetails[0].essenceSlots.map(s => s.color), ['red']);
       }
@@ -296,7 +302,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         const price = calculateAttackPower(bite, e);
         assert.equal(price.reference.impact, damage);
         assert.equal(price.score, 675);
-        assert.equal(power, 2094);
+        assert.equal(power, 2104);
       }
       if (template.class === 'alpha-poulet') {
         assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed], [17, 4, 4, 1800]);
@@ -307,7 +313,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         const [strike] = e.attackDetails;
         assert.equal(calculateAttackDamagePreview(e, strike).sources.piercingDamage, 4);
         assert.equal(calculateAttackPower(strike, e).score, 360);
-        assert.equal(power, 1723);
+        assert.equal(power, 1734);
       }
       if (template === versa) {
         assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.intelligence, e.stats.will, e.stats.speed],
@@ -317,7 +323,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         const [strike] = e.attackDetails;
         assert.equal(calculateAttackDamagePreview(e, strike).sources.piercingDamage, 4);
         assert.equal(calculateAttackPower(strike, e).score, 370);
-        assert.equal(power, 1895);
+        assert.equal(power, 1906);
         assert.deepEqual(e.stats.shift, { current: 3, max: 4 });
         spendMovementCharges(e, 2);
         recomputeEntityStats(e, { equippedItems: [], persistEquipment: false });
@@ -365,7 +371,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(e.attackDetails.map(a => a.functionName), lizard ? ['autoAttack'] : ['venin', 'autoAttack']);
         const strike = e.attackDetails.find(a => a.functionName === 'autoAttack');
         assert.equal(calculateAttackDamagePreview(e, strike).sources.physical, lizard ? 15 : 10);
-        assert.equal(power, lizard ? 2291 : 2967);
+        assert.equal(power, lizard ? 2312 : 2948);
         if (!lizard) {
           assert.deepEqual([e.stats.strength, e.stats.intelligence, e.stats.physicalDamage, e.stats.magicalDamage],
             [5, 5, 10, 20]);
@@ -379,7 +385,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         }
       }
       if (template.class === 'mouche-asticoteuse') {
-        assert.deepEqual([e.stats.HP.max, e.stats.intelligence, power], [10, 1, 1486]);
+        assert.deepEqual([e.stats.HP.max, e.stats.intelligence, power], [10, 1, 1484]);
         assert.deepEqual(e.attackDetails.map(a => a.functionName), ['piqure', 'venin']);
         const [sting, venom] = e.attackDetails;
         const piercingDamage = calculateAttackDamagePreview(e, sting).sources.piercingDamage;
@@ -420,3 +426,44 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
 console.log(`PASS: unique catalogue identities, ${checks} level profiles and additive Power.`);
 assert.deepEqual(unavailable, [], 'Native offensive Umbras must work with at least one attack');
 console.log('PASS: compatible native offensive Umbras.');
+
+function rotationFor(serial, bonus = {}) {
+  const template = entitesNest.find(t => t.serial === serial);
+  const entity = createProfile({ ...template, baseStats: { ...template.baseStats, ...bonus } }, 1);
+  return calculateEntityPower(entity, { equipment: [] }).details.find(row => row.stat === 'rotationInteraction')?.rotation;
+}
+const closeRate = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} ≠ ${expected}`);
+const balise = rotationFor(26), pleureuse = rotationFor(20), mystique = rotationFor(22116);
+closeRate(balise.healing, (5 * 0.718 + 1 * 0.282) / 7.8);
+closeRate(pleureuse.healing, (17 * 0.741 + 2 * 0.259) / 7);
+closeRate(mystique.healing, (20 * 0.757 + 3 * 0.243) / 20);
+assert.equal(mystique.tariff, 50, 'Keep the resurrection premium outside the HP budget');
+const jarret = rotationFor(716);
+assert.equal(jarret.tariff, 25);
+closeRate(jarret.healing, 25 * 0.85 / 8.4);
+closeRate(jarret.losses, 25 * 0.15 / 8.4);
+closeRate(jarret.net, 25 * 0.70 / 8.4);
+const bite = rotationFor(9);
+closeRate(bite.damage, 8 / 8.1);
+closeRate(bite.healing, 1 / 8.1);
+closeRate(rotationFor(9, { esprit: 5 }).healing, 2 / 8.1);
+assert.ok(rotationFor(20, { esprit: 5 }).healing > pleureuse.healing);
+assert.ok(rotationFor(20, { haste: 5 }).healing > pleureuse.healing);
+closeRate(rotationFor(11, { vigueur: 5 }).damage, rotationFor(11, { physicalDamage: 13 }).damage);
+closeRate(rotationFor(11, { esprit: 5 }).damage, rotationFor(11).damage);
+const flyRotation = rotationFor(1);
+assert.deepEqual(flyRotation.contributions.map(row => row.count), [5, 2]);
+assert.equal(flyRotation.durationMs, 46240);
+const yellow = rotationFor(1, { finesse: 5 });
+assert.ok(yellow.contributions[0].damage > flyRotation.contributions[0].damage);
+closeRate(yellow.contributions[1].periodic, flyRotation.contributions[1].periodic);
+assert.ok(rotationFor(1, { criticalPower: 5, ambidextry: 5 }).damage > flyRotation.damage);
+const torch = rotationFor(10);
+assert.deepEqual(torch.contributions.map(row => row.count), [1, 2]);
+assert.equal(torch.durationMs, 26400);
+closeRate(torch.losses, 0.254 * (2 + 2 * 3) / 26.4);
+closeRate(rotationFor(24).damage, 5.104114689);
+assert.deepEqual(rotationFor(12).contributions.map(row => row.count), [1, 2], 'Carapace shares the action clock');
+assert.equal(rotationFor(17), undefined, 'Regard vide has no HP budget');
+assert.equal(rotationFor(3521), undefined, 'Profanation retains its separate summon price');
+console.log('PASS: shared rotation, periodic effects, overloads, healing and compatible Umbra sources.');

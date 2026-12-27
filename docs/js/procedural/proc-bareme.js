@@ -415,7 +415,7 @@ export function evaluateItemPower(item = {}) {
   return finishPower(details);
 }
 
-export function evaluateEntityPower(entity, { equipment = [], attacks = [] } = {}) {
+export function evaluateEntityPower(entity, { equipment = [], attacks = [], rotation = null } = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   const base = entity?.baseStats || entity?.stats || {};
   const effects = Object.entries(base).filter(([key]) => key !== 'speed' && key !== 'weight' && !isUmbraRestricted(entity, key))
@@ -449,6 +449,14 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [] } = {
   if (cells > 1) details.push(pricedPowerLine('footprint', cells - 1, POWER_BAREME.case_supplementaire));
   for (const { attack, power } of attacks) details.push({ ...premiumDetail('ownedAttack', power.score,
     attack.entityAttackId || attack.attackKey || attack.functionName), label: attack.displayName || attack.functionName, breakdown: power, category: 'attack' });
+  if (rotation) {
+    const { adjustment, damage, healing, losses, tariff, weight, rate, target } = rotation;
+    // The correction applies to the already rounded entity score, including defense.
+    details.push({ ...premiumDetail('rotationInteraction', integerPower(adjustment)), category: 'attack',
+      unit: 'interaction', kind: 'interaction', label: 'Rotation (dégâts et soins par seconde)',
+      rotation, coefficient: weight, quantity: target - tariff,
+      calculation: `${roundPower(weight * 100)} % × ((${roundPower(damage)} + ${roundPower(healing)} − ${roundPower(losses)}) × ${Number(rate.toFixed(5))} − ${roundPower(tariff)})` });
+  }
   const seen = new Set();
   for (const item of equipment) {
     const id = item?.equippedId || item?.itemId || item;
@@ -489,6 +497,23 @@ export function evaluateActionRates(actions, { horizonMs = null } = {}) {
   if (!usable.length) return { dps: 0, hps: 0, directDps: 0, directHps: 0, summonDps: 0, summonHps: 0, attackCount: 0, durationMs: 0, actions: [], incomplete: false };
   const longest = Math.max(...usable.map(action => Math.max(action.busyMs, action.cooldownMs)));
   const horizon = Math.max(1, powerNumber(horizonMs ?? Math.max(POWER_RULES.minimumHorizonMs, longest * POWER_RULES.rateActions), POWER_RULES.minimumHorizonMs));
+  const { counts, iterations, time, impacts } = schedulePowerActions(usable, horizon);
+  return accumulateActionRates(usable, horizon, counts, iterations, time, impacts);
+}
+
+// Use the same selection credits and deadlines for rate previews and entity pricing.
+// A recurring state gives the exact long-run cadence, without counting startup twice.
+export function powerRotationCycle(actions) {
+  if (actions.length === 1) {
+    const { busyMs, cooldownMs } = actions[0];
+    return { durationMs: Math.max(busyMs, cooldownMs), counts: [1], approximate: false };
+  }
+  return schedulePowerActions(actions, Infinity, true);
+}
+
+function schedulePowerActions(usable, horizon, rotation = false) {
+  const states = rotation ? new Map() : null;
+  const limit = rotation ? POWER_RULES.rateActions : POWER_RULES.maxRateActions;
   const ready = usable.map(() => 0);
   const credits = usable.map(() => 0);
   const counts = usable.map(() => 0);
@@ -496,10 +521,11 @@ export function evaluateActionRates(actions, { horizonMs = null } = {}) {
   let time = 0;
   const impacts = [];
   let iterations = 0;
-  while (time < horizon && iterations < POWER_RULES.maxRateActions) {
+  while (time < horizon && iterations < limit) {
     const available = usable.map((action, index) => ({ action, index }))
       .filter(({ action, index }) => ready[index] <= time && (!action.summon || !action.summon.maxActive || summons[index].filter(end => end > time).length < action.summon.maxActive));
-    available.sort((a, b) => (credits[b.index] + (b.action.weight || 1)) - (credits[a.index] + (a.action.weight || 1)) || a.index - b.index);
+    available.sort((a, b) => (credits[b.index] + (b.action.weight || 1)) - (credits[a.index] + (a.action.weight || 1))
+      || (rotation ? b.action.weight - a.action.weight : 0) || a.index - b.index);
     const index = available[0]?.index ?? -1;
     if (index < 0) {
       const future = ready.filter(value => value > time);
@@ -508,13 +534,20 @@ export function evaluateActionRates(actions, { horizonMs = null } = {}) {
       time = Math.min(...future);
       continue;
     }
+    if (states) {
+      const key = credits.join(',') + '/' + ready.map(at => Math.round(Math.max(0, at - time) * 1000)).join(',');
+      const previous = states.get(key);
+      if (previous) return { durationMs: time - previous.time, approximate: false,
+        counts: counts.map((n, i) => n - previous.counts[i]) };
+      states.set(key, { time, counts: counts.slice() });
+    }
     const action = usable[index];
     const totalWeight = available.reduce((sum, entry) => sum + (entry.action.weight || 1), 0);
     for (const entry of available) credits[entry.index] += (entry.action.weight || 1) - (entry.index === index ? totalWeight : 0);
     iterations++;
     counts[index]++;
     const impact = time + Math.max(0, powerNumber(action.impactMs));
-    if (impact <= horizon) {
+    if (!rotation && impact <= horizon) {
       impacts.push({ at: impact, action });
       if (action.summon) {
         const end = Math.min(horizon, impact + Math.max(0, powerNumber(action.summon.durationMs, horizon)));
@@ -524,6 +557,11 @@ export function evaluateActionRates(actions, { horizonMs = null } = {}) {
     ready[index] = time + Math.max(0, action.cooldownMs);
     time += action.busyMs;
   }
+  if (rotation) return { durationMs: time, counts, approximate: true };
+  return { counts, iterations, time, impacts };
+}
+
+function accumulateActionRates(usable, horizon, counts, iterations, time, impacts) {
   const incomplete = iterations >= POWER_RULES.maxRateActions && time < horizon;
   const durationMs = incomplete ? Math.max(1, time) : horizon;
   let damage = 0;

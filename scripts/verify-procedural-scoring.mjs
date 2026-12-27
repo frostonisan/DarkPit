@@ -115,18 +115,18 @@ try {
     const priced = entity => D.calculateEntityPower(entity, { equipment: [] });
     equal(priced(bearer).details.filter(line => line.stat === 'ownedAttack').map(line => line.score).join(), '1270',
       'Native prism override included once');
-    equal(priced(grouille).score, 729, 'Regular Grouille-Doigt has a simple physical attack');
-    equal(priced({ ...grouille, baseStats: { ...grouille.baseStats, weight: 90 } }).score, 729, 'Birth weight is neutral');
-    equal(priced({ ...grouille, baseStatSources: { crystal: { weight: -3 } } }).score, 879,
+    equal(priced(grouille).score, 737, 'Regular Grouille-Doigt has a simple physical attack');
+    equal(priced({ ...grouille, baseStats: { ...grouille.baseStats, weight: 90 } }).score, 737, 'Birth weight is neutral');
+    equal(priced({ ...grouille, baseStatSources: { crystal: { weight: -3 } } }).score, 887,
       'Permanent lightening earns 50 Power per point exactly once');
     const { inheritSummonEssences } = await import('/js/entities/summonTemplate.js');
     const summon = inheritSummonEssences(P.getProfanationTemplate(1), attackDetails.find(a => a.functionName === 'profanation'));
     const spawned = structuredClone(summon);
     const { ensureEntityAttackInstances } = await import('/js/combat/attackResolution.js');
     ensureEntityAttackInstances(spawned, attackDetails);
-    equal(D.calculateEntityPower(summon, { equipment: [] }).score, 852, 'Summon uses native ratios and inherited blue essence');
-    equal(D.calculateEntityPower(spawned, { equipment: [] }).score, 852, 'Spawning preserves the summon price');
-    equal(D.calculateArmyPower([grouille, summon]).score, 729 + 852, 'Army counts the potential of each attack once');
+    equal(D.calculateEntityPower(summon, { equipment: [] }).score, 858, 'Summon uses native ratios and inherited blue essence');
+    equal(D.calculateEntityPower(spawned, { equipment: [] }).score, 858, 'Spawning preserves the summon price');
+    equal(D.calculateArmyPower([grouille, summon]).score, 737 + 858, 'Army counts the potential of each attack once');
     const drain = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'morsure-goulue'));
     equal(drain.reference.directDps, 12 / 7.5, 'Neutral bite excludes resonance and uses the native cycle');
     equal(drain.reference.hps, (2 + 3) / 7.5, 'Bite heals from 20% of 12 HP lost and 10% of 30 magical power');
@@ -315,7 +315,18 @@ try {
     document.body.append(panel, attackPanel, itemPanel);
     check(panel.textContent.startsWith('Power : ') && panel.title.includes('Barème'), 'Admin label and detailed tooltip');
     check(panel.title.includes('Survie moyenne') && panel.title.includes('30 %'), 'Defense interaction in the entity tooltip');
+    check(panel.title.includes('Rotation (dégâts et soins par seconde)'), 'Entity tooltip explains net output');
     const initialScore = panel._powerResult.score;
+    const correction = panel._powerResult.details.find(row => row.stat === 'rotationInteraction');
+    const rotation = P.POWER_BAREME.rotation;
+    const weight = rotation.taux;
+    rotation.taux = 0;
+    U.refreshDisplayedPowers();
+    equal(panel._powerResult.score, initialScore - correction.score, 'Disabling rotation restores the prior entity price');
+    equal(attackPanel._powerResult.score, 480, 'Entity rotation never changes individual prices');
+    rotation.taux = weight;
+    U.refreshDisplayedPowers();
+    equal(panel._powerResult.score, initialScore, 'Restoring rotation refreshes the same display');
     const survival = P.POWER_BAREME.survie;
     const oldWeight = survival.taux;
     survival.taux = 0;
@@ -374,6 +385,8 @@ try {
     const savedExport = JSON.stringify({ ...localStorage });
     const report = Report.createSessionPowerReport();
     const exported = report.entities.find(row => row.id === projected.id);
+    const exportedRotation = exported.power.details.find(row => row.stat === 'rotationInteraction').rotation;
+    check(exportedRotation.damage > 0 && exportedRotation.weight === 0.30, 'Session export preserves rotation and its weight');
     equal(exported.power.details.find(row => row.stat === 'defenseInteraction').survival.effectiveHp, 100,
       'Export preserves the intrinsic survival estimate');
     equal(exported.attacks[0].power.score, 500, 'Export uses the same bearer as the attack panel');
@@ -403,16 +416,17 @@ try {
     const report = JSON.parse(await readFile(await download.path(), 'utf8'));
     if (id === 'downloadSessionPower') {
       assert.equal(download.suggestedFilename(), 'PowerPartie.json');
-      assert.equal(report.bareme.version, 7);
+      assert.equal(report.bareme.version, 8);
+      assert.equal(report.bareme.rotation.taux, 0.30);
       assert.equal(report.bareme.survie.taux, 0.30);
       assert.equal(report.counts.entities, 3);
       assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 380);
     } else assert.equal(report.side, 'A');
   }
-  await mkdir('outputs/power-bareme-v7', { recursive: true });
-  await page.screenshot({ path: 'outputs/power-bareme-v7/desktop.png', fullPage: true });
+  await mkdir('outputs/power-bareme-v8', { recursive: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v8/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'outputs/power-bareme-v7/mobile.png', fullPage: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v8/mobile.png', fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile overflow');
   assert.deepEqual(errors, [], 'Browser runtime errors');
   const combat = await page.evaluate(async () => {
