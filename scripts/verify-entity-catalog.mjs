@@ -5,9 +5,12 @@ import { DEFAULT_DEAD_SPRITE } from '../docs/js/data/entityVisuals.js';
 import { installEntityTestEnvironment } from './entity-test-environment.mjs';
 await installEntityTestEnvironment();
 const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/entityNest.js');
-const { enrichEntityStats } = await import('../docs/js/entities/runtime.js');
+const { enrichEntityStats, recomputeEntityStats } = await import('../docs/js/entities/runtime.js');
+const { resetEntityAttackEssences } = await import('../docs/js/items/essenceInventory.js');
+const { describeAttackChoices, startAttackCooldown, resetAttackSelectionRuntime } =
+  await import('../docs/js/combat/attackResolution.js');
 const { calculateEntityPower, calculateAttackPower, calculateAttackDamagePreview, getAttackUmbraAccess,
-  calculateShiftDailyStartingCharges } =
+  calculateShiftDailyStartingCharges, getEffectiveAttackTimings } =
   await import('../docs/js/combat/statistics.js');
 const { evaluateEntityPower, getProfanationTemplate } = await import('../docs/js/procedural/proc-bareme.js');
 const { POWER_BAREME } = await import('../docs/js/data/powerBareme.js');
@@ -17,7 +20,7 @@ assert.ok(entitesNest.every(e => e.id === e.serial), 'Catalogue identity is its 
 
 // Dynamic paths escape the static asset scan. Check exact casing even on Windows.
 for (const key of ['torche-noire', 'porc-bas-fond', 'lance-jarret', 'mouche-asticoteuse', 'pleureuse-transcandee',
-  'escargot-coulissant', 'grouille-doigt', 'precheur-eteint', 'profanateur-engoulmort', 'jeune-salamandron', 'mimic']) {
+  'escargot-coulissant', 'grouille-doigt', 'precheur-eteint', 'profanateur-engoulmort', 'jeune-salamandron', 'alpha-poulet', 'mimic']) {
   assert.ok(portraits.has(key) && entitesNest.some(entity => entity.class === key), key);
 }
 const summon = getProfanationTemplate(1);
@@ -140,13 +143,17 @@ function createProfile(template, level) {
 }
 
 const unavailable = [];
-const births = new Map([[15, 10], [17, 30], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
+const births = new Map([[15, 10], [17, 30], [18, 30], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
   [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90]]);
 let checks = 0;
 for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
   for (const level of [1, 10, 25, 40]) {
     const e = createProfile(template, level);
     const power = checkPower(e, `${template.name} level ${level}`);
+    if ([1, 12, 666].includes(template.serial)) {
+      const venom = e.attackDetails.find(a => a.functionName === 'venin');
+      assert.equal(venom?.cooldown, template.serial === 1 ? 15000 : 5000, `${template.name}: native Venin cooldown`);
+    }
     if (template.serial === 17) {
       assert.deepEqual(e.attackDetails.map(a => a.functionName), ['regard-vide']);
       const [gaze] = e.attackDetails;
@@ -202,12 +209,37 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.equal(price.score, 660);
         assert.equal(power, 2145);
       }
+      if (template.class === 'alpha-poulet') {
+        assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed], [17, 4, 4, 1800]);
+        assert.deepEqual([e.stats.physicalResistance, e.stats.magicalResistance, e.stats.dodge], [5, 2, 4]);
+        assert.deepEqual(e.stats.shift, { current: 2, max: 3 });
+        assert.equal(calculateShiftDailyStartingCharges(e), 2);
+        assert.deepEqual(e.attackDetails.map(a => a.functionName), ['quickAttack']);
+        const [strike] = e.attackDetails;
+        assert.equal(calculateAttackDamagePreview(e, strike).sources.piercingDamage, 4);
+        assert.equal(calculateAttackPower(strike, e).score, 360);
+        assert.equal(power, 1764);
+      }
       if (template.class === 'mouche-asticoteuse') {
-        const [sting] = e.attackDetails;
-        assert.equal(sting.functionName, 'piqure');
+        assert.deepEqual([e.stats.HP.max, e.stats.intelligence, power], [10, 1, 1495]);
+        assert.deepEqual(e.attackDetails.map(a => a.functionName), ['piqure', 'venin']);
+        const [sting, venom] = e.attackDetails;
         const piercingDamage = calculateAttackDamagePreview(e, sting).sources.piercingDamage;
         assert.equal(piercingDamage, 6);
         assert.equal(calculateAttackPower(sting, e).reference.impact, piercingDamage);
+        assert.deepEqual(venom.effets, ['poison']);
+        assert.equal(calculateAttackDamagePreview(e, venom).totalDamage, 0);
+        assert.equal(calculateAttackPower(venom, e).score, 480);
+        const cooldown = attack => getEffectiveAttackTimings(attack, e).effective.cooldown;
+        assert.deepEqual(e.attackDetails.map(cooldown), [3000, 15000]);
+        startAttackCooldown(e, venom, cooldown(venom), 1000);
+        const remaining = now => describeAttackChoices(e, e.attackDetails, cooldown, now).map(c => c.remaining);
+        assert.deepEqual(remaining(15999), [0, 1], 'Piqûre remains available while Venin recharges');
+        assert.deepEqual(remaining(16000), [0, 0]);
+        resetAttackSelectionRuntime();
+        resetEntityAttackEssences(e);
+        recomputeEntityStats(e, { equippedItems: [], persistEquipment: false });
+        assert.deepEqual(e.attackDetails.map(cooldown), [3000, 15000], 'Native cooldowns survive an essence reset');
         // Check the yellow attack's Umbra access independently of the creature's native kit.
         const boosted = createProfile({ ...template, baseStats: { ...template.baseStats,
           piercingDamage: 32, criticalPower: 12, ambidextry: 6 } }, 1);

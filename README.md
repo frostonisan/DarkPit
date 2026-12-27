@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.44-dev — 27 décembre 2026
+## Version actuelle : 0.105.45-dev — 27 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Venin de la Mouche et Alpha Poulet — 0.105.45-dev — 27 décembre 2026
+
+La Mouche asticoteuse conserve Piqûre et gagne Venin à distance. La recharge
+de base de Venin est de 15 secondes pour elle et reste de 5 secondes pour
+les autres porteurs. Au niveau 1, avec 1 en Intelligence et sans équipement,
+la Mouche atteint 1 495 de Hidden Power, dont 480 pour Venin.
+
+L’Alpha Poulet rejoint le bestiaire jouable avec 17 PV, 4 en Force, 4 en
+Agilité et 2 charges de déplacement sur 3. Il possède 5 points de résistance
+physique, 2 de résistance magique et 4 d’esquive. Au niveau 1, sans équipement,
+Frappe vive inflige 4 dégâts perçants bruts et contribue pour 360 à son
+Hidden Power de 1 764.
 
 ### Poisson macabe et Regard vide — 0.105.44-dev — 27 décembre 2026
 
