@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.57-dev — 27 décembre 2026
+## Version actuelle : 0.105.58-dev — 27 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Interactions défensives du Hidden Power — 0.105.58-dev — 27 décembre 2026
+
+La part défensive du Power conserve 70 % du tarif des statistiques et attribue
+30 % à la survie moyenne contre les dégâts physiques, magiques et perçants.
+Les PV, l’armure, les résistances, l’esquive et les Vies fanées sont évalués
+ensemble. Le coefficient de conversion est fixé sur les 24 profils de niveau 1.
+Le détail du Power et les exports indiquent la correction. Les blessures et les
+bonus temporaires ne modifient pas cette estimation. Les dégâts en combat et
+les tarifs des attaques et des objets restent inchangés.
 
 ### Diarrheux immortel et Profanateur Engoul’Mort — 0.105.57-dev — 27 décembre 2026
 

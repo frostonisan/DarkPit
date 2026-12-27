@@ -8,6 +8,13 @@ export function piercingResistanceMultiplier(physicalResistance, magicalResistan
   return 1 + (delta >= 0 ? increase : decrease) * delta / (constant + Math.abs(delta));
 }
 
+// Only damage pays the shared reduction. Healing uses the differential alone.
+export function piercingDamageMultiplier(physicalResistance, magicalResistance, physicalRatio, magicalRatio) {
+  const sharedReduction = Math.max(0, Math.min(physicalRatio, magicalRatio));
+  return piercingResistanceMultiplier(physicalResistance, magicalResistance)
+    * (1 - sharedReduction * balanceData.resistance.piercing.sharedReductionRatio);
+}
+
 // C is already reduced by the victim's critical resistance. All amounts are raw:
 // their respective impact/tick still goes through armor and ordinary defenses once.
 export function criticalNaturePlan(nature, damage, bonusPercent, survivingSources = null) {

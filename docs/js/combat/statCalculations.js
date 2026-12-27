@@ -856,6 +856,8 @@ const profanationPowerSamples = new Map();
 export function getPowerConfigurationSignature() {
   const seen = new WeakSet();
   return JSON.stringify([POWER_BAREME, TACTICAL_RULES, powerAttackCatalog, attackEffects,
+    balanceData.resurrection.fadedLifeRatio, balanceData.attackNature.armorBypassPerLevel,
+    balanceData.resistance, balanceData.baseUmbraCurves.dodge, balanceData.generatedUmbraStats.sources,
     attackEffects.map(effect => {
       const handler = getAttackEffectMechanics(effect.effectName) || getAttackEffectMechanics(effect.effectName, { self: true });
       return [handler?.tacticalConsequence, handler?.tacticalEffects, handler?.tacticalScope, handler?.tacticalMechanics];

@@ -3,7 +3,7 @@ import { getSafe } from '../entities/statAccess.js';
 import { clampPenetrationPercent } from '../entities/statMath.js';
 import { getStatSystemResult } from '../entities/statRead.js';
 import { balanceData } from '../data/balanceData.js';
-import { piercingResistanceMultiplier } from './damageRules.js';
+import { piercingDamageMultiplier } from './damageRules.js';
 
 const toPositiveNumber = (value) => Math.max(0, Number(value) || 0);
 
@@ -66,10 +66,7 @@ export function calculateResistances(target, totalDamageSources = {}, attacker =
   // the unlocked floor precede the single shared (signed) conversion.
   const physicalRatio = physical.reduction;
   const magicalRatio = magical.reduction;
-  // Only damage pays the shared defense. Piercing heals use the raw differential.
-  const sharedReduction = Math.max(0, Math.min(physicalRatio, magicalRatio));
-  const piercingMultiplier = piercingResistanceMultiplier(physicalResistance, magicalResistance)
-    * (1 - sharedReduction * balanceData.resistance.piercing.sharedReductionRatio);
+  const piercingMultiplier = piercingDamageMultiplier(physicalResistance, magicalResistance, physicalRatio, magicalRatio);
   const round = precise ? value => value : Math.floor;
   const physicalDamageAfter = damage => round(toPositiveNumber(damage) * (1 - physicalRatio));
   const magicalDamageAfter = damage => round(toPositiveNumber(damage) * (1 - magicalRatio));

@@ -1216,7 +1216,7 @@ let powerPassArmy = null;
 let powerPassConfiguration = null;
 
 function powerEntityInputs(entity) {
-  return [entity.id, entity.type, entity.level, entity.stats, entity.baseStats,
+  return [entity.id, entity.type, entity.level, entity.stats, entity.baseStats, entity.seuilUmbra,
     entity.footprint, entity.sizeInCells, entity._gigantismBaseSize,
     entity.modifierStats, entity.battleBoosts, entity.stuff, entity.armorLayers,
     entity.Archetype, entity.archetypeFrozen, entity.summonOrigin, entity.attackDetails, entity.attacks,

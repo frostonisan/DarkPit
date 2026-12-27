@@ -4,6 +4,7 @@ import { entitySizeInCells } from '../board/model.js';
 import { stats as definitions, STAT_KEY_ALIASES } from '../data/statsData.js';
 
 import { POWER_BAREME } from '../data/powerBareme.js';
+import { evaluateDefenseInteraction } from './powerDefense.js';
 export { POWER_BAREME };
 
 // This module is pure: evaluation never creates items, restores pools or saves.
@@ -435,6 +436,15 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [] } = {
   }
   if (speed > 0) effects.push({ stat: 'speed', mode: 'speed-percent', value: (POWER_BAREME.references.speed / speed - 1) * 100 });
   const details = [...evaluatePowerEffects(effects).details];
+  const survival = evaluateDefenseInteraction(details, entity?.seuilUmbra);
+  if (survival) {
+    const { adjustment, effectiveHp, alreadyPriced, rate, tariff, weight } = survival;
+    const capacity = alreadyPriced ? `(${roundPower(effectiveHp)} − ${alreadyPriced})` : roundPower(effectiveHp);
+    details.push({ ...premiumDetail('defenseInteraction', adjustment), category: 'defense',
+      unit: 'interaction', kind: 'interaction',
+      label: 'Survie moyenne (PV effectifs)', survival, coefficient: weight, quantity: survival.target - tariff,
+      calculation: `${roundPower(weight * 100)} % × (${capacity} × ${Number(rate.toFixed(5))} − ${tariff})` });
+  }
   const cells = entity?._gigantismBaseSize ?? entitySizeInCells(entity);
   if (cells > 1) details.push(pricedPowerLine('footprint', cells - 1, POWER_BAREME.case_supplementaire));
   for (const { attack, power } of attacks) details.push({ ...premiumDetail('ownedAttack', power.score,

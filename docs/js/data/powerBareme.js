@@ -41,7 +41,10 @@ for (const stat of stats) {
 }
 
 export const POWER_BAREME = {
-  version: 6, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
+  version: 7, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
+  // Calibration fixe sur les 24 profils de niveau 1 de la 0.105.57-dev.
+  // Un changement de catalogue ne doit pas modifier le prix des autres profils.
+  survie: { taux: 0.30, power_par_pv_effectif: 5550 / 1147.6708825228923 },
   case_supplementaire: { nom: 'Cases supplémentaires', valeur_par_point: -100 },
   conversion: { points_par_niveau: 100, niveau_max: 250, qualites: [0, 6, 14, 28, 48, 80, 120] },
   references: { HP: 1000, strength: 150, agility: 150, intelligence: 150,

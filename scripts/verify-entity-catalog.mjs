@@ -153,19 +153,19 @@ const births = new Map([[15, 10], [17, 30], [18, 30], [19, 30], [20, 10], [11, 3
   [23, 90], [24, 10], [25, 50], [26, 10], [27, 50], [28, 30], [29, 50]]);
 // HP, starting charges, capacity, daily charges, Power and direct impact per attack.
 const startingProfiles = new Map([
-  [26, [7, 0, 1, 0, 970, [['soin', 5]]]],
-  [27, [25, 1, 2, 1, 1600, [['autoAttack', 10]]]],
-  [29, [28, 1, 1, 1, 1712, [['autoAttack', 12]]]],
-  [20, [27, 1, 1, 1, 2257, [['soin', 17]]]],
-  [28, [27, 1, 3, 2, 2979, [['deadshot', 53]]]],
-  [24, [16, 1, 3, 2, 2628, [['incineration', 15]]]],
-  [25, [45, 1, 2, 1, 2754, [['autoAttack', 12], ['venin', 0]]]],
-  [716, [25, 1, 3, 1, 2826, [['lancedejarret', 25]]]],
-  [23, [134, 1, 1, 1, 3617, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
-  [22116, [35, 1, 2, 1, 3635, [['resurrection', 20]]]],
-  [10, [56, 1, 3, 2, 4338, [['incineration', 15], ['boulassefeu', 21]]]],
-  [666, [300, 1, 3, 1, 6165, [['venin', 0], ['quickAttack', 5]]]],
-  [12, [15, 1, 1, 1, 3208, [['venin', 0], ['carapace', 0]]]],
+  [26, [7, 0, 1, 0, 953, [['soin', 5]]]],
+  [27, [25, 1, 2, 1, 1579, [['autoAttack', 10]]]],
+  [29, [28, 1, 1, 1, 1726, [['autoAttack', 12]]]],
+  [20, [27, 1, 1, 1, 2255, [['soin', 17]]]],
+  [28, [27, 1, 3, 2, 2954, [['deadshot', 53]]]],
+  [24, [16, 1, 3, 2, 2602, [['incineration', 15]]]],
+  [25, [45, 1, 2, 1, 2806, [['autoAttack', 12], ['venin', 0]]]],
+  [716, [25, 1, 3, 1, 2790, [['lancedejarret', 25]]]],
+  [23, [134, 1, 1, 1, 3717, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
+  [22116, [35, 1, 2, 1, 3638, [['resurrection', 20]]]],
+  [10, [56, 1, 3, 2, 4352, [['incineration', 15], ['boulassefeu', 21]]]],
+  [666, [300, 1, 3, 1, 6509, [['venin', 0], ['quickAttack', 5]]]],
+  [12, [15, 1, 1, 1, 3092, [['venin', 0], ['carapace', 0]]]],
 ]);
 for (const serial of startingProfiles.keys()) {
   const template = entitesNest.find(e => e.serial === serial);
@@ -202,7 +202,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
       }
       if (level === 1) {
         assert.deepEqual([e.stats.HP.max, e.stats.speed, e.stats.physicalResistance, e.stats.magicalResistance, power],
-          [18, 5000, 5, 0, 293]);
+          [18, 5000, 5, 0, 291]);
         assert.deepEqual([e.stats.shift.current, e.stats.shift.max, calculateShiftDailyStartingCharges(e)], [1, 1, 1]);
       }
     }
@@ -224,6 +224,12 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         const impacts = e.attackDetails.map(a => [a.functionName, calculateAttackDamagePreview(e, a).totalDamage]);
         assert.deepEqual([e.stats.HP.max, e.stats.shift.current, e.stats.shift.max,
           calculateShiftDailyStartingCharges(e), power, impacts], startingProfiles.get(template.serial), template.name);
+      }
+      if (template.serial === 15) assert.equal(power, 610, template.name);
+      if (template.serial === 16) assert.equal(power, 785, template.name);
+      if (template.serial === 666) {
+        const defense = evaluateEntityPower(e).details.find(row => row.stat === 'defenseInteraction');
+        assert.equal(defense.survival.alreadyPriced, 14, 'Robustesse armor is not paid twice');
       }
       if (template.serial === 23) {
         assert.deepEqual([e.stats.physicalDamage, e.stats.physicalResistance, e.stats.magicalResistance],
@@ -270,7 +276,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
           attackDetails.find(a => a.functionName === key).preparationTime), [3000, 4000], 'Shared cast times unchanged');
       }
       if (template.serial === 11) {
-        assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed, power], [7, 2, 2, 2800, 740]);
+        assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed, power], [7, 2, 2, 2800, 729]);
         assert.deepEqual(e.attackDetails.map(a => a.functionName), ['autoAttack']);
         assert.deepEqual(e.attackDetails[0].essenceSlots.map(s => s.color), ['red']);
       }
@@ -290,7 +296,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         const price = calculateAttackPower(bite, e);
         assert.equal(price.reference.impact, damage);
         assert.equal(price.score, 675);
-        assert.equal(power, 2140);
+        assert.equal(power, 2094);
       }
       if (template.class === 'alpha-poulet') {
         assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed], [17, 4, 4, 1800]);
@@ -301,7 +307,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         const [strike] = e.attackDetails;
         assert.equal(calculateAttackDamagePreview(e, strike).sources.piercingDamage, 4);
         assert.equal(calculateAttackPower(strike, e).score, 360);
-        assert.equal(power, 1764);
+        assert.equal(power, 1723);
       }
       if (template === versa) {
         assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.intelligence, e.stats.will, e.stats.speed],
@@ -311,7 +317,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         const [strike] = e.attackDetails;
         assert.equal(calculateAttackDamagePreview(e, strike).sources.piercingDamage, 4);
         assert.equal(calculateAttackPower(strike, e).score, 370);
-        assert.equal(power, 1931);
+        assert.equal(power, 1895);
         assert.deepEqual(e.stats.shift, { current: 3, max: 4 });
         spendMovementCharges(e, 2);
         recomputeEntityStats(e, { equippedItems: [], persistEquipment: false });
@@ -336,7 +342,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         const [spell] = e.attackDetails;
         assert.equal(calculateProfanationSummonLevel(e, spell).level, 5);
         assert.equal(calculateAttackPower(spell, e).score, 2340);
-        assert.equal(power, 4475);
+        assert.equal(power, 4466);
       }
       if (template.serial === 28) {
         assert.equal(e.class, 'foudre-fange');
@@ -359,7 +365,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(e.attackDetails.map(a => a.functionName), lizard ? ['autoAttack'] : ['venin', 'autoAttack']);
         const strike = e.attackDetails.find(a => a.functionName === 'autoAttack');
         assert.equal(calculateAttackDamagePreview(e, strike).sources.physical, lizard ? 15 : 10);
-        assert.equal(power, lizard ? 2326 : 2955);
+        assert.equal(power, lizard ? 2291 : 2967);
         if (!lizard) {
           assert.deepEqual([e.stats.strength, e.stats.intelligence, e.stats.physicalDamage, e.stats.magicalDamage],
             [5, 5, 10, 20]);
@@ -373,7 +379,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         }
       }
       if (template.class === 'mouche-asticoteuse') {
-        assert.deepEqual([e.stats.HP.max, e.stats.intelligence, power], [10, 1, 1495]);
+        assert.deepEqual([e.stats.HP.max, e.stats.intelligence, power], [10, 1, 1486]);
         assert.deepEqual(e.attackDetails.map(a => a.functionName), ['piqure', 'venin']);
         const [sting, venom] = e.attackDetails;
         const piercingDamage = calculateAttackDamagePreview(e, sting).sources.piercingDamage;

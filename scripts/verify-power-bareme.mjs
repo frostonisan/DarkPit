@@ -36,6 +36,31 @@ assert.equal(evaluateItemPower(armor).score, 1100);
 armor.armorReserve.current = 80;
 assert.equal(evaluateItemPower(armor).score, 1100);
 assert.equal(evaluateEntityPower(example, { equipment: [armor, armor] }).score, 1480);
+// Only intrinsic defenses take part. Spent pools, gear and combat buffs stay separate.
+const defenseOf = (entity, options) => evaluateEntityPower(entity, options).details.find(row => row.stat === 'defenseInteraction');
+assert.equal(defenseOf(example), undefined);
+const immortal = { baseStats: { HP: 101, armor: 20, fadedLife: 1 } };
+const defense = defenseOf(immortal);
+assert.equal(defense.survival.restored, 51, 'Faded life restores half the max HP rounded up, without armor');
+assert.equal(defense.survival.effectiveHp, 172);
+assert.equal(defense.survival.tariff, 506);
+assert.equal(defense.score, Math.round(0.30 * (172 * B.survie.power_par_pv_effectif - 506)));
+assert.deepEqual(defenseOf({ ...immortal, stats: { HP: { current: 1, max: 101 }, armor: 0, fadedLife: 0 },
+  modifierStats: { durable: { stuff: { armor: 80 } } }, battleBoosts: { armor: [{ value: 999 }] } },
+  { equipment: [armor] }), defense);
+assert.equal(defenseOf({ ...immortal, modifierStats: { durable: { level: { HP: 50 } } } }).survival.restored, 76);
+assert.equal(defenseOf({ baseStats: { HP: 100 }, modifierStats: { durable: { level: { HP: { percent: 10 } } } } })
+  .survival.effectiveHp, 110);
+const shell = defenseOf({ baseStats: { HP: 10, armor: 1000 } }).survival;
+assert.deepEqual([shell.physicalHp, shell.magicalHp, shell.piercingHp], [1010, 1010, 100],
+  'Armor bypass can kill before armor runs out');
+const agile = defenseOf({ baseStats: { HP: 100, dodge: 2 } }).survival;
+assert.ok(agile.physicalHp > 100 && agile.physicalHp === agile.piercingHp);
+assert.equal(agile.magicalHp, 100);
+const resistant = defenseOf({ baseStats: { HP: 100, physicalResistance: 20 } }).survival;
+assert.ok(resistant.physicalHp > 100 && resistant.piercingHp < 100);
+assert.equal(resistant.magicalHp, 100);
+assert.equal(resistant.effectiveHp, (resistant.physicalHp + resistant.magicalHp + resistant.piercingHp) / 3);
 const gear = stat => ({ itemType: ['stuff'], Stuffeffets: [{ type: 'stat-buff', stat, value: 1 }] });
 assert.equal(evaluateItemPower(gear('vigueur')).score, 260);
 assert.equal(evaluateEntityPower(example, { equipment: [gear('vigueur')] }).score, 640);
