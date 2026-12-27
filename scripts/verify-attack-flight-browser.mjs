@@ -118,7 +118,9 @@ try {
           check(blocked(victim, now) && blocked(victim, start + 2599) && !blocked(victim, start + 2600),
             'Smash applies exactly 2600 ms of ' + kind + ' at 12 strength');
         }
-        snail.stats.HP.current -= 50;
+        check(snail.stats.HP.current === 15 && snail.stats.armor.current === 24,
+          'The level-one snail enters combat with 15 HP and 24 armor');
+        snail.stats.HP.current -= 5;
         const hp = snail.stats.HP.current, armor = snail.stats.armor.current;
         snail.controlEffects = { sample: { kind: 'folie', expiresAt: now + 30000 } };
         const candidates = collectAttackTargetCandidates(snail, shell);

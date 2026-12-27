@@ -163,7 +163,7 @@ const startingProfiles = new Map([
   [22116, [35, 1, 2, 1, 3635, [['resurrection', 20]]]],
   [10, [56, 1, 3, 2, 4338, [['incineration', 15], ['boulassefeu', 21]]]],
   [666, [300, 1, 3, 1, 6165, [['venin', 0], ['quickAttack', 5]]]],
-  [12, [495, 1, 3, 1, 7840, [['venin', 0], ['carapace', 0]]]],
+  [12, [15, 1, 1, 1, 3208, [['venin', 0], ['carapace', 0]]]],
 ]);
 for (const serial of startingProfiles.keys()) {
   const template = entitesNest.find(e => e.serial === serial);
@@ -236,7 +236,13 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.equal(calculateAttackPower(smash, e).score, 795);
       }
       if (template.serial === 12) {
-        const shell = e.attackDetails[1];
+        assert.deepEqual([e.stats.strength, e.stats.agility, e.stats.intelligence, e.stats.will], [1, 1, 12, 2]);
+        assert.deepEqual([e.stats.speed, e.stats.physicalResistance, e.stats.magicalResistance], [3000, 10, 5]);
+        assert.deepEqual([e.stats.armor.current, e.stats.armor.totalMax, e.stats.armor.regenMax],
+          [24, 24, 0], 'The snail starts with fixed armor, independent of Robustness');
+        const [venom, shell] = e.attackDetails;
+        assert.equal(previewAttackEffects(venom, e)[0].effectDuration, 6.4);
+        assert.equal(calculateAttackPower(venom, e).score, 540);
         assert.deepEqual(shell.attackTarget, ['self']);
         assert.deepEqual([shell.preparationTime, shell.executionTime, shell.recoveryTime, shell.cooldown],
           [2500, 1000, 1500, 6000]);
