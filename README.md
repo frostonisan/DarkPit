@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.48-dev — 27 décembre 2026
+## Version actuelle : 0.105.49-dev — 27 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Retour après une fuite — 0.105.49-dev — 27 décembre 2026
+
+Si votre armée a réussi à fuir un niveau encore inachevé, le combat démarre
+automatiquement trois secondes après la disparition de l’écran de chargement
+quand vous y revenez. Vous pouvez à nouveau fuir dès le début du combat,
+sauf si l’ennemi vous surprend.
 
 ### Dix profils du bestiaire — 0.105.48-dev — 27 décembre 2026
 
@@ -3562,6 +3569,13 @@ npm run test:smoke   # Démarrage, modules UI et lancement du combat
 npm run test:browser # Scénarios navigateur hors mesures de performances
 npm run test:all     # Régressions Node et navigateur, hors bancs de performances
 ```
+
+Pour vérifier le retour après une fuite sur un niveau sans attaque surprise,
+lancer le premier combat à la main et fuir jusqu’au retour sur la carte.
+Recharger la page, puis rentrer dans ce niveau. Vérifier qu’aucun bouton
+« Lancer les combats » n’apparaît, que les deux camps jouent et que l’ordre
+de fuite est disponible. Après une victoire, revenir dans le même niveau
+et vérifier qu’aucun combat ne démarre.
 
 L'entrée PowerShell existante reste utilisable après `npm ci` :
 

@@ -35,8 +35,8 @@ import {
   BATTLE_ACTION_MODE, resetBattleResolution, configureBattleActionManager, isBattleDialogueVisible,
   manageBattleActions, startGame, StopGame, triggerAdminStageGameOver, triggerAdminStageVictory,
 } from './state.js';
-import { setStageInterfaceLoading, hasSideBThreat } from './stageAccess.js';
-import { gameStarted, setOrderSide } from '../combat/battleState.js';
+import { setStageInterfaceLoading, hasSideBThreat, isStagePassive } from './stageAccess.js';
+import { gameStarted, isBattleFinished, setOrderSide } from '../combat/battleState.js';
 import { launchOrderCycleForSide, getPlayerOrderType } from "../combat/orders.js";
 import { advanceLifeRegen } from "../items/resourceStocks.js";
 import {
@@ -46,7 +46,7 @@ import { recordEntityCombatAmount, recordEntityDays } from '../storage/combatLed
 import {
   clearBattleTargetDisplays, resetLevelBattleStats,
 } from "../rendering/hud.js";
-import { battleLogs } from "../combat/journal.js";
+import { battleLogs, getBattleLogsIndex, loadBattleLogByKey } from "../combat/journal.js";
 import { attackSurprise, configureEventRuntime, initializeEvents, resetActiveEventsImmediately } from "../events/runtime.js";
 import { getSafe } from '../entities/statAccess.js';
 import { restoreBattleGroundItems, clearBattleGroundItems } from "../items/itemManager.js";
@@ -57,9 +57,9 @@ let selectedBiome = null;
 let selectedDifficulty = null;
 let selectedSurpriseAttack = null;
 const REPEAT_SURPRISE_CHANCE = 0.30;
-let preparedStageSurprise = null;
+let preparedEncounter = null;
 let surpriseFleeLocked = false;
-let surpriseAutoStartTimer = null;
+let autoStartTimer = null;
 let battleSystemsConfigured = false;
 
 function isAdminLevel() {
@@ -79,17 +79,48 @@ function rollStageSurprise(stage, side = stage?.surpriseAttack) {
     return normalized === 'sidea' ? 'sideA' : 'sideB';
 }
 
+const battleVerdicts = new Set(['battle_escape', 'battle_defeat', 'battle_draw', 'battle_victory']);
+
+function isReturnAfterEscape(stage) {
+    if (!['scripted', 'randomized'].includes(stage?.level_type) || window.__combatSimulation) return false;
+    // « visited » est posé dès l'entrée. Seul le verdict de l'armée A confirme
+    // la fuite. Un rechargement peut intercaler un rapport sans verdict.
+    const logs = getBattleLogsIndex()?.logs;
+    if (!Array.isArray(logs)) return false;
+    const stageId = String(stage.id);
+    for (let i = logs.length - 1; i >= 0; i--) {
+        const log = logs[i];
+        if (!log?.key || String(log.stageId) !== stageId) continue;
+        const entries = loadBattleLogByKey(log.key)?.entries;
+        if (!Array.isArray(entries)) continue;
+        const verdict = entries.findLast(entry => battleVerdicts.has(entry?.type));
+        if (verdict) return verdict.type === 'battle_escape';
+    }
+    return false;
+}
+
+function bothArmiesPresent() {
+    return ['A', 'B'].every(side => entites.some(entity => entity.side === side
+        && !entity.hasFled && !entity.isDEAD && !entity.statut?.includes('dead')
+        && Number(entity.stats?.HP?.current) > 0));
+}
+
+function clearPreparedEncounter() {
+    if (autoStartTimer !== null) clearTimeout(autoStartTimer);
+    autoStartTimer = null;
+    preparedEncounter = null;
+}
+
 function beginStageSurpriseEncounter() {
     if (window.__combatSimulation || !gameStarted) return;
     const stageId = String(getCurrentLevel());
+    const prepared = preparedEncounter?.stageId === stageId ? preparedEncounter : null;
+    clearPreparedEncounter();
     const stages = loadFromLocalStorage('GameStages', { stages: [] });
     const stage = stages.stages.find(entry => String(entry.id) === stageId);
-    if (!stage || !['A', 'B'].every(side => entites.some(entity => entity.side === side
-        && !entity.isDEAD && !entity.statut?.includes('dead')
-        && Number(entity.stats?.HP?.current) > 0))) return;
+    if (!stage || !bothArmiesPresent()) return;
 
-    const prepared = preparedStageSurprise?.stageId === stageId;
-    const configuredSide = prepared ? preparedStageSurprise.side : stage.surpriseAttack;
+    const configuredSide = prepared ? prepared.side : stage.surpriseAttack;
     if (!configuredSide) return; // Event-triggered ambushes keep their own rules.
     if (!prepared) {
         // A restart on the same board also gets one new roll. A loaded stage
@@ -100,28 +131,10 @@ function beginStageSurpriseEncounter() {
         document.querySelector('.IngameAlert.surpriseAttack')?.remove();
         showSurpriseAttackAnnouncement(selectedSurpriseAttack);
     }
-    preparedStageSurprise = null;
     if (!stage.surpriseEncountered) {
         stage.surpriseEncountered = true;
         saveToLocalStorage('GameStages', stages);
     }
-}
-
-function removeSurpriseLockedCombatControls() {
-    document.querySelectorAll([
-        '#startButton',
-        '.launch-combat-button',
-        '.flee-button',
-        '.escape-button',
-        '.runaway-button',
-        '.run-away-button',
-        '.cancelrunaway-button',
-        '[data-action="flee"]',
-        '[data-order="flee"]',
-        '[data-order="escape"]',
-        '[data-order="runaway"]',
-        '[data-order="cancelrunaway"]'
-    ].join(',')).forEach(element => element.remove());
 }
 
 function unlockFleeAfterFirstCompletedTurn(event) {
@@ -164,6 +177,11 @@ export function configureBattleSystemsOnce() {
 
     document.addEventListener('entityTurnCompleted', unlockFleeAfterFirstCompletedTurn);
     window.addEventListener('battleStarted', beginStageSurpriseEncounter);
+    window.addEventListener('battleActionContextChanged', event => {
+        if (preparedEncounter?.autoStart && event.detail?.dialogueActive === false) {
+            initializeBattleActionsForLoadedStage();
+        }
+    });
 
     battleSystemsConfigured = true;
 }
@@ -187,18 +205,20 @@ export async function launchLevel({ biome, difficulty, levelId, surpriseAttack =
 
     updateSelectedBiome(stage?.biome_serial ?? biome);
     updateSelectedDifficulty(difficulty ?? stage?.difficulty ?? {});
-    if (surpriseAutoStartTimer !== null) {
-        clearTimeout(surpriseAutoStartTimer);
-        surpriseAutoStartTimer = null;
-    }
-    const configuredSurprise = surpriseAttack ?? stage?.surpriseAttack ?? null;
+    clearPreparedEncounter();
+    const finished = stage?.victory || stage?.statut === 'finished';
+    const configuredSurprise = finished ? null : surpriseAttack ?? stage?.surpriseAttack ?? null;
     selectedSurpriseAttack = rollStageSurprise(stage, configuredSurprise);
-    preparedStageSurprise = { stageId: String(stageId), side: configuredSurprise };
     surpriseFleeLocked = isPlayerSurprised();
+    preparedEncounter = {
+        stageId: String(stageId),
+        side: configuredSurprise,
+        autoStart: surpriseFleeLocked || (!finished && isReturnAfterEscape(stage))
+    };
     activeLevelLoad = loadGame();
     try {
         const loaded = await activeLevelLoad;
-        if (!loaded) preparedStageSurprise = null;
+        if (!loaded) clearPreparedEncounter();
         return loaded;
     }
     finally { activeLevelLoad = null; }
@@ -300,7 +320,9 @@ function initializeBattleActionsForLoadedStage() {
     const dialogueActive = isDialogueActive();
 
     const surpriseActionLock = isPlayerSurprised() && surpriseFleeLocked;
-    const requestedMode = dialogueActive || surpriseActionLock
+    const autoStart = preparedEncounter?.autoStart && sideBThreat && !gameStarted && !isBattleFinished();
+    if (autoStart && !dialogueActive) scheduleStageCombatStart();
+    const requestedMode = dialogueActive || surpriseActionLock || autoStart
         ? BATTLE_ACTION_MODE.HIDDEN
         : isAdminLevel()
             // Un niveau admin doit pouvoir être lancé même avant que son
@@ -452,9 +474,7 @@ function createStartCombatButton(battleActions = null) {
     startButton.style.transition = 'opacity 2s ease';
 
     startButton.addEventListener('click', () => {
-        saveCurrentGameData();
-        battleLogs('battle_start');
-        startGame();
+        startStageCombat();
         startButton.remove();
     });
 
@@ -498,23 +518,20 @@ export function showSurpriseAttackAnnouncement(side) {
     return announcement;
 }
 
-function schedulePlayerSurprisedCombatStart() {
-    if (!isPlayerSurprised()) return;
+function startStageCombat() {
+    if (gameStarted) return;
+    saveCurrentGameData();
+    battleLogs('battle_start');
+    startGame();
+}
 
-    removeSurpriseLockedCombatControls();
-    if (surpriseAutoStartTimer !== null) {
-        clearTimeout(surpriseAutoStartTimer);
-    }
-
-    surpriseAutoStartTimer = setTimeout(() => {
-        surpriseAutoStartTimer = null;
-        removeSurpriseLockedCombatControls();
-
-        if (gameStarted) return;
-
-        saveCurrentGameData();
-        battleLogs('battle_start');
-        startGame();
+function scheduleStageCombatStart() {
+    if (autoStartTimer !== null || document.getElementById('loadingScreen')) return;
+    autoStartTimer = setTimeout(() => {
+        autoStartTimer = null;
+        if (preparedEncounter?.stageId !== String(getCurrentLevel()) || isBattleFinished()
+            || !isStagePassive() || isDialogueActive() || !bothArmiesPresent()) return;
+        startStageCombat();
     }, 3000);
 }
 
@@ -538,7 +555,6 @@ function displayStartMessage(startMessage, loadingScreen) {
 
                 // Le niveau est désormais visible : l'annonce traverse .Game-UI.
                 showSurpriseAttackAnnouncement(selectedSurpriseAttack);
-                schedulePlayerSurprisedCombatStart();
 
                 /*
                  * SÉCURITÉ 1 :
@@ -1158,17 +1174,13 @@ export function bumpDayHpRegenInStorage(deltaDays = 1) {
 
 export function QuitCurrentLevel() {
     const wasAdmin = isAdminSessionActive();
-    preparedStageSurprise = null;
+    clearPreparedEncounter();
     clearBattleGroundItems();
     window.dispatchEvent(new Event('stageInterfaceClosing'));
   // ⛔ Anti double-clic / double event
   if (window.__QUIT_LEVEL_LOCK__) return;
   window.__QUIT_LEVEL_LOCK__ = true;
 
-  if (surpriseAutoStartTimer !== null) {
-    clearTimeout(surpriseAutoStartTimer);
-    surpriseAutoStartTimer = null;
-  }
   surpriseFleeLocked = false;
 
   try {
