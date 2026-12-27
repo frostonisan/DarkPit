@@ -159,7 +159,7 @@ const startingProfiles = new Map([
   [24, [16, 1, 3, 2, 2628, [['incineration', 15]]]],
   [25, [45, 1, 2, 1, 2754, [['autoAttack', 12], ['venin', 0]]]],
   [716, [25, 1, 3, 1, 2826, [['lancedejarret', 25]]]],
-  [23, [134, 1, 1, 1, 3827, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
+  [23, [134, 1, 1, 1, 3617, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
   [22116, [35, 1, 2, 1, 3635, [['resurrection', 20]]]],
   [10, [56, 1, 3, 2, 4338, [['incineration', 15], ['boulassefeu', 21]]]],
   [666, [300, 1, 3, 1, 6165, [['venin', 0], ['quickAttack', 5]]]],
@@ -230,8 +230,10 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual([smash.preparationTime, smash.executionTime, smash.recoveryTime, smash.cooldown],
           [3500, 1000, 1500, 12000]);
         const control = owner => previewAttackEffects(smash, owner).map(f => [f.effectName, f.effectDuration]);
-        assert.deepEqual(control(e), [['stun', 8], ['immobilisation', 8]]);
-        assert.deepEqual(control({ stats: { strength: 5 } }), [['stun', 4.5], ['immobilisation', 4.5]]);
+        assert.deepEqual(control(e), [['stun', 2.6], ['immobilisation', 2.6]]);
+        assert.deepEqual(control({ stats: { strength: 0 } }), [['stun', 2], ['immobilisation', 2]]);
+        assert.deepEqual(control({ stats: { strength: 5 } }), [['stun', 2.25], ['immobilisation', 2.25]]);
+        assert.equal(calculateAttackPower(smash, e).score, 795);
       }
       if (template.serial === 12) {
         const shell = e.attackDetails[1];

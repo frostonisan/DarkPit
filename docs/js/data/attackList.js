@@ -6,7 +6,7 @@ export const ATTACK_ESSENCE_COLORS = Object.freeze({ RED: "red", BLUE: "blue", Y
 export const ATTACK_ESSENCE_MAX_SLOTS = 10;
 export const PROFANATION_INTELLIGENCE_RATIO = 0.3;
 const MORSURE_HEAL_MAGICAL_RATIO = 0.1;
-const smashControlDuration = { flat: 2, ratios: [{ stat: 'strength', coefficient: 0.5 }] };
+const smashControlDuration = { flat: 2, ratios: [{ stat: 'strength', coefficient: 0.05 }] };
 export const ATTACK_ESSENCE_SLOT_SOURCES = Object.freeze({
   INITIAL_FAMILY: "initial-attack-family",
   MASTERY: "attack-mastery",

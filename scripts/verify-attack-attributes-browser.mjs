@@ -65,7 +65,7 @@ try {
       expect(grant?.textContent.includes('60 points d’armure') && grant.querySelector('.picto-stat.physicalDamage'),
         'Carapace shows armor scaled from 100 physical power with its stat icon: ' + grant?.textContent);
       const smash = see(spell('frappe-fracassante', [red]));
-      expect(smash.textContent.includes('Suspend les actions pendant 17 s') && smash.textContent.includes('Bloque les déplacements pendant 17 s'),
+      expect(smash.textContent.includes('Suspend les actions pendant 3.5 s') && smash.textContent.includes('Bloque les déplacements pendant 3.5 s'),
         'Both control descriptions account for 30 strength: ' + smash.textContent);
       for (const support of [false, true]) {
         const make = colors => spell('boulassefeu', colors, { combatFunction: support ? 'Support' : 'Attaquant',

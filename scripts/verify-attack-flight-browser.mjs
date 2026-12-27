@@ -113,9 +113,10 @@ try {
         await resolveAttackImpact(createAttackFlight(goinfre, victim, smash, preview.sources));
         const now = combatNow();
         check(hpBefore - victim.stats.HP.current === 13, 'Smash deals its direct damage once');
-        for (const blocked of [isEntityActionPaused, isEntityMovementBlocked]) {
-          check(blocked(victim, now) && blocked(victim, now + 7500) && !blocked(victim, now + 8100),
-            'Smash applies eight seconds of ' + blocked.name);
+        for (const [kind, blocked] of [['stun', isEntityActionPaused], ['immobilisation', isEntityMovementBlocked]]) {
+          const { start } = victim.controlIntervals[kind][0];
+          check(blocked(victim, now) && blocked(victim, start + 2599) && !blocked(victim, start + 2600),
+            'Smash applies exactly 2600 ms of ' + kind + ' at 12 strength');
         }
         snail.stats.HP.current -= 50;
         const hp = snail.stats.HP.current, armor = snail.stats.armor.current;
