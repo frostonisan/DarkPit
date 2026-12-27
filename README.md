@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.45-dev — 27 décembre 2026
+## Version actuelle : 0.105.46-dev — 27 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Versa-Soufflé — 0.105.46-dev — 27 décembre 2026
+
+Le Versa-Soufflé rejoint le bestiaire jouable. Au niveau 1, ce fantassin léger
+possède 15 PV, 4 en Force, 5 en Agilité, 2 points d’esquive, 3 de résistance
+physique et 1 de résistance magique. Il commence avec 3 charges de déplacement
+sur 4 et repasse à 2 sur 4 au changement de jour. Son tour se charge en 1,4 s.
+Frappe vive inflige 4 dégâts perçants bruts. Sans équipement, son Hidden Power
+atteint 1 931, dont 370 pour Frappe vive.
 
 ### Venin de la Mouche et Alpha Poulet — 0.105.45-dev — 27 décembre 2026
 

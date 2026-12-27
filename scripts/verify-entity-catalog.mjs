@@ -7,6 +7,7 @@ await installEntityTestEnvironment();
 const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/entityNest.js');
 const { enrichEntityStats, recomputeEntityStats } = await import('../docs/js/entities/runtime.js');
 const { resetEntityAttackEssences } = await import('../docs/js/items/essenceInventory.js');
+const { resetDailyMovement, spendMovementCharges } = await import('../docs/js/items/resourceStocks.js');
 const { describeAttackChoices, startAttackCooldown, resetAttackSelectionRuntime } =
   await import('../docs/js/combat/attackResolution.js');
 const { calculateEntityPower, calculateAttackPower, calculateAttackDamagePreview, getAttackUmbraAccess,
@@ -143,8 +144,11 @@ function createProfile(template, level) {
 }
 
 const unavailable = [];
-const births = new Map([[15, 10], [17, 30], [18, 30], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
+const births = new Map([[15, 10], [17, 30], [18, 30], [19, 30], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
   [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90]]);
+const versa = entitesNest.find(e => e.serial === 19);
+assert.ok(isEntityAvailableInMode(versa) && versa.class === 'versa-soufle' && portraits.has(versa.class),
+  'Versa-Soufflé is playable with its own portrait');
 let checks = 0;
 for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
   for (const level of [1, 10, 25, 40]) {
@@ -219,6 +223,22 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.equal(calculateAttackDamagePreview(e, strike).sources.piercingDamage, 4);
         assert.equal(calculateAttackPower(strike, e).score, 360);
         assert.equal(power, 1764);
+      }
+      if (template === versa) {
+        assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.intelligence, e.stats.will, e.stats.speed],
+          [15, 4, 5, 1, 1, 1400]);
+        assert.deepEqual([e.stats.physicalResistance, e.stats.magicalResistance, e.stats.dodge], [3, 1, 2]);
+        assert.deepEqual(e.attackDetails.map(a => a.functionName), ['quickAttack']);
+        const [strike] = e.attackDetails;
+        assert.equal(calculateAttackDamagePreview(e, strike).sources.piercingDamage, 4);
+        assert.equal(calculateAttackPower(strike, e).score, 370);
+        assert.equal(power, 1931);
+        assert.deepEqual(e.stats.shift, { current: 3, max: 4 });
+        spendMovementCharges(e, 2);
+        recomputeEntityStats(e, { equippedItems: [], persistEquipment: false });
+        assert.deepEqual(e.stats.shift, { current: 1, max: 4 }, 'Recalculation preserves spent movement');
+        resetDailyMovement(e, calculateShiftDailyStartingCharges(e));
+        assert.deepEqual(e.stats.shift, { current: 2, max: 4 }, 'Daily allowance differs from starting stock');
       }
       if (template.class === 'mouche-asticoteuse') {
         assert.deepEqual([e.stats.HP.max, e.stats.intelligence, power], [10, 1, 1495]);
