@@ -90,7 +90,8 @@ export function collectTacticalConsequences(root = {}, { effects = [], mechanicF
   const visited = new Set();
   let nodes = 0;
   const list = value => Array.isArray(value) ? value : [];
-  const rootTarget = list(root.attackTarget).includes('hexa') ? 'terrain'
+  const rootTarget = list(root.attackTarget).includes('self') ? 'self'
+    : list(root.attackTarget).includes('hexa') ? 'terrain'
     : `${list(root.attackTarget).includes('ally') ? 'ally' : 'enemy'}${list(root.deadTarget).includes('yes') ? '-corpse' : ''}`;
   const diagnose = (reason, path) => diagnostics.push({ reason, path: [...path] });
   function visit(node, context, path, depth = 0) {

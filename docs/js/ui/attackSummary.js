@@ -68,7 +68,7 @@ function getAttackCombatFunctionClass(attack) {
   if (explicit === 'support') return 'Support';
   if (explicit === 'attaquant') return 'Attaquant';
   const targets = normArr(attack?.attackTarget);
-  if (targets.includes('ally')) return 'Support';
+  if (targets.includes('ally') || targets.includes('self')) return 'Support';
   if (targets.includes('enemy')) return 'Attaquant';
   return '';
 }
@@ -102,12 +102,14 @@ function renderAttackEffects(root, attack, entity, preview) {
   root.dataset.effectTypes = [...new Set([...resolved.effectTypes, ...resolved.selfEffectTypes])].join(' ');
   bindHelperEntity(root, entity);
   for (const self of [false, true]) {
-    for (const effect of previewAttackEffects(attack, source, self).filter(effect => !effect.tacticalVisualOnly)) {
+    const effects = previewAttackEffects(attack, source, self).filter(effect => !effect.tacticalVisualOnly);
+    const fullStop = effects.some(e => e.effectName === 'stun') && effects.some(e => e.effectName === 'immobilisation');
+    for (const effect of effects) {
       const row = document.createElement('div');
       row.className = 'effect-description';
       row.dataset.effectName = effect.effectName;
       row.dataset.effectTypes = effect.type.join(' ');
-      row.dataset.effectTarget = self ? 'self' : 'target';
+      row.dataset.effectTarget = self || attack.attackTarget?.includes('self') ? 'self' : 'target';
       const heading = document.createElement('strong');
       const flags = effect.summonType && !self && getAttackResolutionFlags(attack);
       const summon = flags?.summonKind && (attributes?.summon || getAttackCriticalPresentation(attack, source, getAttackNatureRules(attack), flags));
@@ -136,7 +138,24 @@ function renderAttackEffects(root, attack, entity, preview) {
       }
       if (effect.effectDescription) {
         const detail = document.createElement('div');
-        detail.textContent = formatStatText(describeAttackEffect(effect));
+        if (fullStop && effect.effectName === 'stun') {
+          detail.textContent = `Suspend les actions pendant ${formatStatNumber(effect.effectDuration)} s.`;
+        } else if (fullStop && effect.effectName === 'immobilisation') {
+          detail.textContent = `Bloque les déplacements pendant ${formatStatNumber(effect.effectDuration)} s.`;
+        } else {
+          detail.textContent = formatStatText(describeAttackEffect(effect));
+        }
+        if (effect.effectName === 'armorGrant') {
+          const formula = effect.parameterFormulas?.effectAmount;
+          if (formula?.ratios?.length === 1 && formula.ratios[0].stat === 'physicalDamage') {
+            const ratio = formula.ratios[0].coefficient.toLocaleString('fr-FR');
+            detail.append(` (${formula.flat} + ${ratio} × `);
+            const stat = document.createElement('span');
+            stat.className = 'physicalDamage';
+            stat.innerHTML = '<span class="picto-stat physicalDamage" aria-hidden="true"></span>Puissance physique';
+            detail.append(stat, ')');
+          }
+        }
         if (effect.effectImpactPercent > 0) {
           const hit = (preview || calculateAttackDamagePreview(source, attack)).totalDamage;
           detail.textContent += ` Dégâts de brûlure avant protections : ${formatStatNumber(impactBurnDamage(effect, hit))}.`;
@@ -176,8 +195,9 @@ function buildAttackDescriptionContent(attack, entity, descriptionOnly, compact)
     const roleLabel = functionClass === 'Support' ? 'Support' : 'Attaque';
     const isNecro = normArr(attack?.deadTarget).includes('yes');
     const isHex = !isNecro && normArr(attack?.attackTarget).includes('hexa');
-    const targetLabel = isNecro ? 'Cadavre' : isHex ? 'Terrain' : 'Entité';
-    const targetDomain = isNecro ? 'domain-necro' : isHex ? 'domain-invocateur' : 'domain-combattant';
+    const self = preview.flags.isSelfTarget;
+    const targetLabel = self ? 'Soi-même' : isNecro ? 'Cadavre' : isHex ? 'Terrain' : 'Entité';
+    const targetDomain = self ? 'domain-self' : isNecro ? 'domain-necro' : isHex ? 'domain-invocateur' : 'domain-combattant';
 
     const roleInfoDiv = document.createElement('div');
     roleInfoDiv.className = 'ciblage-attack-detail-infos attack-attribute-row';
@@ -313,6 +333,7 @@ function createAttackLightDescription(attack, entity, { compact = false } = {}) 
     description.prepend(attributes);
   }
   const preview = (attack.combatFunction === 'Support' || hasDirectAmount(attack))
+    && !getAttackResolutionFlags(attack).effectOnly
     && !normArr(attack.attackTarget).includes('hexa') && !normArr(attack.deadTarget).includes('yes')
     && !description.querySelector('.attack-damage-summary') ? calculateAttackDamagePreview(view, attack) : null;
   const content = buildAttackLightDescription({
@@ -350,7 +371,10 @@ function attackNatureRange(attack, entity = null, helperText = '') {
   let rangeLabel = "—";
   let rangeKey = "unknownRange";
 
-  if (rangeArr.includes("melee")) {
+  if (attack.attackTarget?.includes('self')) {
+    rangeLabel = 'Personnelle';
+    rangeKey = 'rangeAttack';
+  } else if (rangeArr.includes("melee")) {
     rangeLabel = "Corps à corps";
     rangeKey = "meleeAttack";
   } else if (rangeArr.includes("range") || rangeArr.includes("ranged") || rangeArr.includes("distance")) {

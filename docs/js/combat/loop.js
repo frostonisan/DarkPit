@@ -693,6 +693,7 @@ function readAttackChoices(attacker) {
 }
 
 export function collectAttackTargetCandidates(attacker, attack) {
+    if (attack.attackTarget.includes('self')) return acceptsSelectedTarget(attacker, attack, attacker) ? [attacker] : [];
     const candidates = attack.attackTarget.includes('hexa') ? [...calculateHexes(getCombatSide(attacker)).availableHexes] : [];
     if (getControlState(attacker, 'folie') || attack.attackTarget.some(type => type === 'ally' || type === 'enemy')) candidates.push(...entites);
     return candidates.filter(target => (getControlState(attacker, 'folie') || target.id !== attacker.id) && acceptsSelectedTarget(attacker, attack, target));
@@ -700,6 +701,9 @@ export function collectAttackTargetCandidates(attacker, attack) {
 
 export async function selectTargetForAttack(attacker, attack, candidates = collectAttackTargetCandidates(attacker, attack), canContinue = () => canContinueTargetSearch(attacker)) {
     if (!candidates.length) return null;
+    if (attack.attackTarget.includes('self')) {
+        return canContinue() && candidates.includes(attacker) && acceptsSelectedTarget(attacker, attack, attacker) ? attacker : null;
+    }
     const madness = getControlState(attacker, 'folie');
     if (!madness && attack.attackTarget.includes('enemy')) {
         const preferred = candidates.filter(target => isHexTarget(target) || !isCharmedEnemyTarget(attacker, target));

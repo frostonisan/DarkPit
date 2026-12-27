@@ -6,6 +6,7 @@ export const ATTACK_ESSENCE_COLORS = Object.freeze({ RED: "red", BLUE: "blue", Y
 export const ATTACK_ESSENCE_MAX_SLOTS = 10;
 export const PROFANATION_INTELLIGENCE_RATIO = 0.3;
 const MORSURE_HEAL_MAGICAL_RATIO = 0.1;
+const smashControlDuration = { flat: 2, ratios: [{ stat: 'strength', coefficient: 0.5 }] };
 export const ATTACK_ESSENCE_SLOT_SOURCES = Object.freeze({
   INITIAL_FAMILY: "initial-attack-family",
   MASTERY: "attack-mastery",
@@ -355,7 +356,7 @@ const gameplayAttacks = [
     attackDescription: `Mord la cible et lui inflige {$totalDamage}. Le lanceur récupère 20 % des PV réellement retirés à la cible, plus ${MORSURE_HEAL_MAGICAL_RATIO * 100} % de sa propre puissance magique.`,
     functionName: 'morsure-goulue',
     tacticalConsequence: [],
-    preparationTime: 3000,
+    preparationTime: 2500,
     executionTime: 3000,
     recoveryTime: 1000,
     cooldown: 500,
@@ -366,7 +367,7 @@ const gameplayAttacks = [
 	castingAsset: './media/assets/effects/castingfx-base.gif',
 	attacknature: ['hybridalDamage'],
 	baseDamage: 0,
-	ratio: { physicalDamage: 0.3 },
+	ratio: { physicalDamage: 0.4 },
 	
 	 },{
     attackId: 'a12',
@@ -408,6 +409,33 @@ const gameplayAttacks = [
     effets: ['none'],
     tacticalConsequence: [],
     attackAsset: './media/assets/spells/no-attack',
+  },
+  {
+    attackId: 'a18', functionName: 'carapace', displayName: 'Carapace',
+    combatFunction: 'Support', attackTarget: ['self'], attackRange: ['melee'],
+    attacknature: ['physicalDamage'], baseDamage: 0, ratio: {},
+    attackDescription: 'Renforce sa propre armure. Les points gagnés se cumulent jusqu’à absorption.',
+    preparationTime: 2500, executionTime: 1000, recoveryTime: 1500, cooldown: 6000,
+    effets: ['armorGrant'],
+    effectOverrides: {
+      armorGrant: { effectAmount: { flat: 10, ratios: [{ stat: 'physicalDamage', coefficient: 0.5 }] } },
+    },
+    tacticalConsequence: [],
+    attackAsset: './media/assets/spells/heal-balise',
+  },
+  {
+    attackId: 'a19', functionName: 'frappe-fracassante', displayName: 'Frappe fracassante',
+    combatFunction: 'Attaquant', attackTarget: ['enemy'], attackRange: ['melee'],
+    attacknature: ['physicalDamage'], baseDamage: 5, ratio: { strength: 0.7 },
+    attackDescription: 'Inflige {$totalDamage}, étourdit la cible et l’immobilise.',
+    preparationTime: 3500, executionTime: 1000, recoveryTime: 1500, cooldown: 12000,
+    effets: ['stun', 'immobilisation'],
+    effectOverrides: {
+      stun: { effectDuration: smashControlDuration },
+      immobilisation: { effectDuration: smashControlDuration },
+    },
+    tacticalConsequence: [],
+    attackAsset: './media/assets/spells/frappe-assomante',
   },
 ];
 

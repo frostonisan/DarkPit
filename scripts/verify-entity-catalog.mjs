@@ -157,10 +157,11 @@ const startingProfiles = new Map([
   [24, [16, 1, 3, 2, 2628, [['incineration', 15]]]],
   [25, [45, 1, 2, 1, 2754, [['autoAttack', 12], ['venin', 0]]]],
   [716, [25, 1, 3, 1, 2826, [['lancedejarret', 25]]]],
-  [23, [134, 1, 1, 1, 2882, [['autoAttack', 15]]]],
+  [23, [134, 1, 1, 1, 3827, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
   [22116, [35, 1, 2, 1, 3635, [['resurrection', 20]]]],
-  [10, [56, 1, 3, 2, 4523, [['incineration', 25], ['boulassefeu', 28]]]],
-  [666, [300, 1, 3, 1, 6245, [['venin', 0], ['quickAttack', 5]]]],
+  [10, [56, 1, 3, 2, 4338, [['incineration', 15], ['boulassefeu', 21]]]],
+  [666, [300, 1, 3, 1, 6165, [['venin', 0], ['quickAttack', 5]]]],
+  [12, [495, 1, 3, 1, 7840, [['venin', 0], ['carapace', 0]]]],
 ]);
 for (const serial of startingProfiles.keys()) {
   const template = entitesNest.find(e => e.serial === serial);
@@ -222,7 +223,26 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
       }
       if (template.serial === 23) {
         assert.deepEqual([e.stats.physicalDamage, e.stats.physicalResistance, e.stats.magicalResistance],
-          [20, 35, 8], 'Goinfre-Vase keeps its defenses with 20 starting physical power');
+          [20, 23, 8]);
+        const smash = e.attackDetails[1];
+        assert.deepEqual([smash.preparationTime, smash.executionTime, smash.recoveryTime, smash.cooldown],
+          [3500, 1000, 1500, 12000]);
+        const control = owner => previewAttackEffects(smash, owner).map(f => [f.effectName, f.effectDuration]);
+        assert.deepEqual(control(e), [['stun', 8], ['immobilisation', 8]]);
+        assert.deepEqual(control({ stats: { strength: 5 } }), [['stun', 4.5], ['immobilisation', 4.5]]);
+      }
+      if (template.serial === 12) {
+        const shell = e.attackDetails[1];
+        assert.deepEqual(shell.attackTarget, ['self']);
+        assert.deepEqual([shell.preparationTime, shell.executionTime, shell.recoveryTime, shell.cooldown],
+          [2500, 1000, 1500, 6000]);
+        assert.equal(calculateAttackDamagePreview(e, shell).flags.canCrit, false);
+        assert.equal(previewAttackEffects(shell, e)[0].effectAmount, 10);
+        assert.equal(previewAttackEffects(shell, { stats: { physicalDamage: 15 } })[0].effectAmount, 18);
+        assert.equal(calculateAttackPower(shell, e).score, 295);
+      }
+      if ([10, 666, 12].includes(template.serial)) {
+        assert.equal(e.stats.magicalDamage, ({ 10: 14, 666: 22, 12: 18 })[template.serial]);
       }
       if (template.serial === 666) {
         assert.deepEqual([e.stats.robustness, e.stats.armor.current, e.stats.armor.regenMax, e.footprint.length],
@@ -246,7 +266,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.intelligence, e.stats.will],
           [23, 4, 3, 1, 1]);
         assert.deepEqual([e.stats.speed, e.stats.physicalDamage, e.stats.physicalResistance, e.stats.magicalResistance, e.stats.dodge],
-          [2200, 24, 12, 6, 2]);
+          [2200, 20, 12, 6, 2]);
         assert.deepEqual(e.stats.shift, { current: 2, max: 3 });
         assert.equal(calculateShiftDailyStartingCharges(e), 2);
         assert.deepEqual(e.attackDetails.map(a => a.functionName), ['morsure-goulue']);
@@ -254,11 +274,11 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(bite.essenceSlots.map(s => s.color), ['red', 'blue']);
         assert.deepEqual(bite.selfEffects, ['lifesteal']);
         const damage = calculateAttackDamagePreview(e, bite).sources.hybridalDamage;
-        assert.equal(damage, 7);
+        assert.equal(damage, 8);
         const price = calculateAttackPower(bite, e);
         assert.equal(price.reference.impact, damage);
-        assert.equal(price.score, 660);
-        assert.equal(power, 2145);
+        assert.equal(price.score, 675);
+        assert.equal(power, 2140);
       }
       if (template.class === 'alpha-poulet') {
         assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed], [17, 4, 4, 1800]);

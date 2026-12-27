@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.50.1-dev — 27 décembre 2026
+## Version actuelle : 0.105.51-dev — 27 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Carapace et Frappe fracassante — 0.105.51-dev — 27 décembre 2026
+
+L’Escargot coulissant gagne de l’armure avec Carapace. Le double chevron
+« Soi-même » signale les attaques réservées au lanceur. Leur contribution
+au Hidden Power baisse de 5 % avant arrondi.
+
+Le Goinfre-Vase passe à 23 de résistance physique et apprend Frappe
+fracassante, qui étourdit et immobilise. Le Jeune Salamandron commence
+avec 20 de puissance physique et prépare sa Morsure goulue en 2,5 s
+avec un ratio de 0,40. La Torche Noire, le Souverain des Blattes et
+l’Escargot coulissant perdent chacun 10 points de puissance magique.
 
 ### Épaule du Profanateur Engoul’Mort — 0.105.50.1-dev — 27 décembre 2026
 

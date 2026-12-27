@@ -2222,6 +2222,11 @@ function attackOverloadLimit({ flags, chance, returned, support, isJarret, power
 function attackRangeHelp(nature, info) {
   const { flags, flightMode, terrain, range, direct, support } = info;
   const seconds = attackNumber.format((range?.executionMs ?? info.executionMs) / 1000);
+  if (flags.isSelfTarget) {
+    return attackHelpCard(attackHelpStat('rangeAttack', 'Personnelle'),
+      attackHelpStat('executionTime', `Exécution en ${seconds} s`),
+      ['Le sort reste sur le lanceur quand il se déplace.'], flags.canBrokenSpell ? [attackOverloadLimit(info)] : [], support);
+  }
   if (flags.isMelee) {
     const limits = ['Le lanceur doit atteindre sa cible. La récupération commence après le coup.'];
     if (flags.canBrokenSpell) limits.push(attackOverloadLimit(info));
@@ -2360,7 +2365,8 @@ export function buildAttackAttributeHelpers(nature, info) {
   const roleNote = summonKind === 'consumable' && nature.signature && nature.signature.key !== 'resonance'
     ? `Seul un critique applique ${support ? 'le bonus' : 'le malus'} de nature au ramassage.`
     : summonKind === 'entity' ? 'La créature utilise ses propres statistiques et attaques.' : '';
-  const target = terrain ? 'Cible une case du plateau.'
+  const target = flags.isSelfTarget ? 'Seul le lanceur peut être ciblé, même sous l’effet de Folie.'
+    : terrain ? 'Cible une case du plateau.'
     : corpse ? (info.ally ? 'Le sort cible les cadavres alliés.' : 'Le sort cible les cadavres ennemis.')
     : info.ally ? 'Cible un allié vivant.' : 'Cible un ennemi vivant.';
   const targetNote = terrain && summonKind === 'consumable' ? 'La première entité qui le ramasse en reçoit les effets.'
@@ -3481,6 +3487,10 @@ export function buildCombatProfileHelper({ entity, domains, attacks, describeAtt
     for (const domain of domains) {
         const concerned = attacks.filter(attack => describeAttackCombat(attack).domains.includes(domain));
         const sides = concerned.flatMap(attack => attack.attackTarget);
+        if (sides.includes('self')) {
+            scope.push('elle-même');
+            if (sides.every(side => side === 'self')) continue;
+        }
         scope.push(domain === 'necro' ? `les cadavres ${joinSides(sides)}`
             : domain === 'combattant' ? `les êtres vivants ${joinSides(sides)}` : 'les cases du terrain');
     }

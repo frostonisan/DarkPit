@@ -56,6 +56,7 @@ export const POWER_BAREME = {
   attaque_nouvelle: {
     nom: 'Socle', deblocage: 100, maitrise: 50, essence: 50, integrite: [0, 100, 225, 400],
     valeur_par_DPS: 50, valeur_par_HPS: 50, distance: 100, arrondi: 5,
+    decote_soi_meme: 0.05,
     potentiel: { budget: 1000, tranche: 100, taux: 0.30 },
     cumul: { premiere_majoration: 15, progression: 5 },
   },
@@ -77,6 +78,7 @@ export const POWER_BAREME = {
   primes_alterations: [0, 50, 100, 200],
   effets: {
     none: {}, deadshotfx: {}, heal: {}, lifesteal: {},
+    armorGrant: { nom: 'Gain d’armure', tarifs_parametres: { effectAmount: 1 } },
     itemHeal: { nom: 'Soin par effet', tarifs_parametres: { HP_soigne_sur_reference: 1 } },
     rez: { nom: 'Résurrection', deblocage: 1000, par_pv_restitue: 2.5 },
     summonJarret: { nom: 'Invocation du jarret', deblocage: 30, tarifs_parametres: { point_de_soin_de_la_ressource: 1 } },

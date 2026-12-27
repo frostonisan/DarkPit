@@ -7,7 +7,8 @@ import { bindEffectMechanics } from '../data/effectMechanics.js';
 import { resetInterruptedPreparationBar, updateSpectralTimingFeedback, clearSpectralTimingFeedback } from "../rendering/timers.js";
 import { updateScore } from "./score.js";
 import { advanceCombatTimerState } from "./timerState.js";
-import { updateHealthBar, presentEntityVitals } from "../rendering/vitalFeedback.js";
+import { updateHealthBar, presentEntityVitals, updateArmorCounter } from "../rendering/vitalFeedback.js";
+import { grantEntityExternalArmor } from '../items/armor.js';
 import { corruptHealthCapacity, blessHealthCapacity } from '../entities/healthCapacity.js';
 import { spendMovementCharges, addMovementCharges } from '../items/resourceStocks.js';
 import { pullEntityToward, moveEntityRandomly, setEntitySizeInCells } from '../board/placement.js';
@@ -45,7 +46,7 @@ import { attackDetails } from "../data/attackList.js";
 import { attemptEffectRunaway } from "./orders.js";
 import { defaultEffect } from './effectParameters.js';
 
-import { saveEntityHPToStorage, saveEntityMovementState, updateEntityStatusInStorage } from '../storage/entityStorage.js';
+import { saveEntityArmorState, saveEntityHPToStorage, saveEntityMovementState, updateEntityStatusInStorage } from '../storage/entityStorage.js';
 import { recordEntityCombatStat, recordEntityLifeSteal, recordEntityHealingReceived } from '../storage/combatLedger.js';
 import { createEntiteInDOM } from "../rendering/entities.js";
 import { entiteTurn } from './turnRequests.js';
@@ -1039,6 +1040,19 @@ export function clearCombatEffects(target = null) {
 export function heal(target, restoredHP = 0) {
     return showHealingFeedback(target, restoredHP);
 }
+
+export function armorGrant(target, effect, attacker, onEnd) {
+  const gained = grantEntityExternalArmor(target, effect.effectAmount, 'spell');
+  if (gained > 0) {
+    saveEntityArmorState(target);
+    presentEntityVitals(target);
+    updateArmorCounter(target);
+    EffectMessage(target, `+${gained} armure`, 'support-properties');
+  }
+  onEnd?.();
+  return gained;
+}
+bindEffectMechanics(armorGrant, 'armorGrant');
 
 // Read-only scoring metadata. Resolving these properties never runs combat.
 bindEffectMechanics(poison, 'poison');

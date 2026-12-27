@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 37" fill="#ffe89d">
+  <path id="chevron" d="M1 5 5 1Q6 0 7 1L16 10 25 1Q26 0 27 1L31 5Q32 6 31 7L17 21Q16 22 15 21L1 7Q0 6 1 5Z"/>
+  <use href="#chevron" y="15"/>
+</svg>

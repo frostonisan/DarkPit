@@ -48,7 +48,7 @@ import { updateKillsCounter, updateTotalDamageCounter, updateTotalHealCounter, u
 
 import { EffectMessage } from '../rendering/effectFeedback.js';
 import {
-  toggleEffectClass, poison, brulure, heal, rez, lifesteal, LifestealBloodFury, applyAttackNatureEffect,
+  toggleEffectClass, poison, brulure, heal, armorGrant, rez, lifesteal, LifestealBloodFury, applyAttackNatureEffect,
   applyCriticalNatureEffects, prepareCriticalImpact, applySpectralRecoil, enphasage, benedictionPrismatique,
   clearCombatEffects, exaust, dephasage, corruptionPrismatique, grab, lourdeur, gigantisme, statModifier,
   immobilisation, stun, silence, interruption, bafouillage, lenteur, folie, confusion, charme, insolence,
@@ -695,6 +695,7 @@ function resolveDamage(
     && (normArr(attackDetail.deadTarget).includes('yes') || getSummonKind(attackDetail) !== null);
   if (cancelledIndirect) attackDetail = { ...attackDetail, deadTarget: [], effets: [] };
   const flags = getAttackResolutionFlags(attackDetail);
+  if (flags.isSelfTarget && attacker.id !== target.id) return;
   if (getAttackNatureRules(attackDetail).isInert) attacker = createAttackStatView(attacker, attackDetail);
 
   const isSupport = attackDetail?.combatFunction === 'Support';
@@ -702,6 +703,16 @@ function resolveDamage(
 
   if (isSupport) {
     if (!target.isDEAD) {
+      // Resource grants are evaluated from the launch snapshot. They do not
+      // restore HP, trigger life steal or generate healing statistics.
+      if (flags.effectOnly && attackDetail.effets?.includes('armorGrant')) {
+        if (attackDetail.isBrokenSpell) return { hit: false };
+        const applyGrant = () => {
+          for (const name of attackDetail.effets) applyEffect(target, name, attacker, attackDetail);
+        };
+        if (!deferCombatEffect(applyGrant)) applyGrant();
+        return { hit: true, critical: false, healedHP: 0 };
+      }
       const nature = getAttackNatureRules(attackDetail);
       const supplied = currentAttack?.forceDamageSources || totalDamageSources;
       let sources = DAMAGE_SOURCE_KEYS.some(key => Number(supplied?.[key]) > 0)
@@ -1631,6 +1642,7 @@ export async function applyDamageToHex(target, attacker, attack) {
 // Combat and scoring resolve the same handler; scoring only reads its metadata.
 export function getAttackEffectHandler(effectName, { self = false } = {}) {
   if (self) return effectName === 'lifesteal' ? lifesteal : null;
+  if (effectName === 'armorGrant') return armorGrant;
   if (/^(bonus|malus)-/.test(effectName)) return statModifier;
   if (effectName === 'gigantisme') return gigantisme;
   const handlers = { poison, brulure, exaust, dephasage, corruptionPrismatique, heal, rez, summonJarret, summonProfanation, grab, lourdeur, immobilisation, stun, silence, interruption, bafouillage, lenteur, folie, confusion, charme, insolence, effroi, sommeil };

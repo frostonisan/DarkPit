@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.105.50.1-dev';
+export const GAME_VERSION = '0.105.51-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { syncAdminPhotoControl } from '../ui/display.js';
@@ -164,7 +164,7 @@ const ADMIN_ATTACK_LIST_FIELDS = Object.freeze([
     Object.freeze({ key: 'combatFunction', label: 'Fonction', options: ['Attaquant', 'Support'], multi: false, scalar: true, required: true }),
     Object.freeze({ key: 'attackRange', label: 'Portée', options: ['melee', 'range'], multi: false }),
     Object.freeze({ key: 'attacknature', label: 'Nature', options: ['physicalDamage', 'magicalDamage', 'hybridalDamage', 'piercingDamage', ...ADMIN_ATTACK_NATURE_PRESETS], multi: true }),
-    Object.freeze({ key: 'attackTarget', label: 'Cible', options: ['enemy', 'ally', 'hexa'], multi: true }),
+    Object.freeze({ key: 'attackTarget', label: 'Cible', options: ['enemy', 'ally', 'hexa', 'self'], multi: true }),
     Object.freeze({ key: 'effets', label: 'Effets', get options() { return listAttackEffects().map(effect => effect.effectName); }, multi: true }),
     Object.freeze({ key: 'selfEffects', label: 'Effets soi', get options() { return listAttackEffects().map(effect => effect.effectName); }, multi: true }),
     Object.freeze({ key: 'deadTarget', label: 'Cible morte', options: ['yes'], multi: false })
@@ -6092,6 +6092,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             ? buildAdminAttackNaturePatch(entity, attack, nextValue)
             : ratioStat ? attackRatioPatch(attack, ratioStat, nextValue)
             : { [fieldKey]: nextValue };
+        if (fieldKey === 'attackTarget' && nextValue.includes('self')) patch.deadTarget = [];
         const updated = updateEntityAttackDefinition(entity, attack, patch, ADMIN_ATTACK_DETAILS);
 
         if (!updated) return null;
@@ -6319,7 +6320,8 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             }
             const preset = nature && ADMIN_ATTACK_NATURE_PRESETS.includes(option)
                 ? getAttackNatureRules({ attacknature: [option] }) : null;
-            const label = preset?.label || option;
+            if (field.key === 'deadTarget' && attack.attackTarget.includes('self')) return;
+            const label = field.key === 'attackTarget' && option === 'self' ? 'Soi-même' : preset?.label || option;
             const active = preset ? nature.key === preset.key : currentValues.has(option);
             rows.push(createRow({
                 label: active ? `✓ ${label}` : label,
@@ -6333,6 +6335,8 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
                         nextValues = active ? [] : [option];
                     } else if (field.multi === false) {
                         nextValues = active && !field.required && field.key !== 'attackRange' ? [] : [option];
+                    } else if (field.key === 'attackTarget' && (option === 'self' || currentValues.has('self'))) {
+                        nextValues = [option];
                     } else if (active) {
                         nextValues = [...currentValues].filter(value => value !== option);
                         if (field.key === 'attackTarget' && !nextValues.length) return;

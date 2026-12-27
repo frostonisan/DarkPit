@@ -41,7 +41,7 @@ try {
       const { adminAttackDetails, isAdminAttack } = await import('/js/data/adminAttacks.js');
       const { resolveAttackDefinitionForEntity } = await import('/js/combat/attackResolution.js');
       const checkCatalog = enabled => {
-        check(attackDetails.length === (enabled ? 23 : 16), 'Catalogue size for admin=' + enabled);
+        check(attackDetails.length === (enabled ? 25 : 18), 'Catalogue size for admin=' + enabled);
         for (const shot of adminAttackDetails) {
           const resolved = resolveAttackDefinitionForEntity({}, shot.functionName, attackDetails);
           check(Boolean(resolved) === enabled, shot.functionName + ' availability for admin=' + enabled);
@@ -144,7 +144,7 @@ try {
         const { attackDetails } = await import('/js/data/attackList.js');
         return attackDetails.map(a => a.functionName);
       });
-      assert.equal(names.length, enabled ? 23 : 16);
+      assert.equal(names.length, enabled ? 25 : 18);
       assert.ok(names.includes('regard-vide'));
       assert.equal(names.filter(name => name.startsWith('shot-')).length, enabled ? 7 : 0);
     }

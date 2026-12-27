@@ -193,7 +193,7 @@ export function createEntiteScanInDOM(entityId) {
 
 const shownAttack = getBattleTargetAttack(entite);
 const isHexAttack = shownAttack?.attackTarget?.includes('hexa');
-const listingFocusContent = isHexAttack ? '' : IngameListingFocus(entite.role,
+const listingFocusContent = shownAttack?.attackTarget?.includes('self') ? 'Soi-même' : isHexAttack ? '' : IngameListingFocus(entite.role,
     shownAttack?.attackTarget?.includes('enemy') ? AttackerSbireTargetPriority : AllySbireTargetPriority);
 const combatProfile = applyCombatProfileView(entityScan, entite);
 

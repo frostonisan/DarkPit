@@ -27,11 +27,13 @@ export function getAttackResolutionFlags(attack = {}) {
   const nature = getAttackNatureRules(attack);
   const natures = nature.natures;
 
-  const isRange =
+  // A personal action spends its execution time on the caster. It has no flight.
+  const isSelfTarget = attack.attackTarget?.includes('self') === true;
+  const isRange = !isSelfTarget && (
     ranges.includes("range") ||
     ranges.includes("ranged") ||
-    ranges.includes("distance");
-  const isMelee = ranges.includes("melee") || ranges.length === 0;
+    ranges.includes("distance"));
+  const isMelee = isSelfTarget || ranges.includes("melee") || ranges.length === 0;
 
   const hasPhysical = natures.includes("physicalDamage");
   const hasMagical = natures.includes("magicalDamage");
@@ -125,7 +127,7 @@ export function getAttackResolutionFlags(attack = {}) {
     // =========================
     // APPLY DAMAGE
     // =========================
-    summonKind, isResurrection, effectOnly, noImpact,
+    summonKind, isResurrection, effectOnly, noImpact, isSelfTarget,
     canCrit: !noImpact && (!attack.natureEffectSecondary || attack.criticalExplosion === true)
       && !effectOnly && (!indirectTarget || Boolean(summonKind) || isResurrection)
       && !(summonKind === 'entity' && nature.isInert)

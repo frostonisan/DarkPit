@@ -330,7 +330,9 @@ export function createAttackElementsForEntity(entites) {
 
         let attackDetailinfos;
 
-        if (attackDetail.attackTarget.includes('ally')) {
+        if (attackDetail.attackTarget.includes('self')) {
+            attackDetailinfos = 'Soi-même';
+        } else if (attackDetail.attackTarget.includes('ally')) {
             attackDetailinfos = 'Allié';
         } else if (attackDetail.attackTarget.includes('enemy')) {
             attackDetailinfos = 'Ennemi';

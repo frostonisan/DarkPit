@@ -6,8 +6,11 @@ import { isHexTarget, getEntityHex } from '../board/targets.js';
 export const isAttackEntityAlive = entity => Boolean(entity && !entity.isDEAD && Number(entity.stats?.HP?.current) > 0);
 
 // Camp determines selection only. An in-flight action retains its original function.
-export function acceptsImpactTarget(attack, target) {
+export function acceptsImpactTarget(attack, target, caster = null) {
   const targets = normArr(attack.attackTarget);
+  if (targets.includes('self')) {
+    return caster === target && isAttackEntityAlive(caster) && !caster.hasFled && Boolean(getEntityHex(caster)?.isConnected);
+  }
   if (isHexTarget(target)) return targets.includes('hexa') && target.isConnected;
   if (!targets.some(type => type === 'ally' || type === 'enemy') || !target || !getEntityHex(target)?.isConnected) return false;
   if (normArr(attack.deadTarget).includes('yes')) {
@@ -17,6 +20,8 @@ export function acceptsImpactTarget(attack, target) {
 }
 
 export function acceptsSelectedTarget(attacker, attack, target) {
+  // Self-targeting is exclusive even during madness or a change of camp.
+  if (attack.attackTarget?.includes('self')) return acceptsImpactTarget(attack, target, attacker);
   if ((attack.folieTargeting || attacker._folieAtLaunch || getControlState(attacker, 'folie')) && !isHexTarget(target))
     return Boolean(target && !target.hasFled && getEntityHex(target)?.isConnected);
   if (!acceptsImpactTarget(attack, target)) return false;

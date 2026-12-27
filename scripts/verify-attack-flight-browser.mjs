@@ -47,7 +47,7 @@ try {
     const { calculateAttackDamagePreview, calculateProfanationSummonLevel, calculateLvlMaxEntiteWithWill } = await import("/js/combat/statistics.js");
     const { createAttackDescriptionContent, createAttackLightDescription } = await import("/js/ui/attacks.js"), { refreshCodexUmbraPanel } = await import("/js/ui/codex/stats.js");
     const { createCorpseLoot } = await import("/js/items/loot.js");
-    const { entiteTurn, runTargetSearchWindow } = await import("/js/combat/loop.js");
+    const { entiteTurn, runTargetSearchWindow, collectAttackTargetCandidates, selectTargetForAttack } = await import("/js/combat/loop.js");
     const { combatNow } = await import("/js/combat/timeline.js");
     const { rebuildBoardOccupancy, refreshHexOccupancy, invalidateFootprintGeometry } = await import("/js/board/controller.js");
     const reports = [];
@@ -83,10 +83,12 @@ try {
       // its manual moves to the same registry used by real projectile impacts.
       rebuildBoardOccupancy(host);
     };
-    const makeEntity = (hex, side = 'B') => {
+    const makeEntity = (hex, side = 'B', templateId) => {
       const entity = { id: ++serial, name: `Flight ${serial}`, type: 'sbire', side, class: 'test-flight', level: 1,
         baseStats: { HP: 200, strength: 1, agility: 1, intelligence: 1, physicalDamage: 30, magicalDamage: 30, will: 0 },
         attacks: ['autoAttack'], sprite: './media/entites/mouche-asticoteuse/sprite.png', position: hex.dataset.position };
+      if (templateId) Object.assign(entity, structuredClone(entitesNest.find(t => t.serial === templateId)),
+        { id: serial, position: hex.dataset.position, side, level: 1 });
       enrichEntityStats(entity); entity.isDEAD = false; entity.statut = ['alive'];
       entity.stats.dodge = 0;
       entity.stats.criticalChance = 0;
@@ -96,6 +98,58 @@ try {
       const ctx = box.querySelector('canvas').getContext('2d'); ctx.fillStyle = '#ddd'; ctx.fillRect(10, 10, 50, 50);
       return entity;
     };
+    {
+      const { isEntityActionPaused, isEntityMovementBlocked } = await import('/js/combat/control.js');
+      const { consumeEntityArmor } = await import('/js/items/armor.js');
+      const goinfre = makeEntity(hexes[0], 'A', 23), victim = makeEntity(hexes[1], 'B', 25);
+      const snail = makeEntity(hexes[2], 'A', 12);
+      const smash = goinfre.attackDetails.find(a => a.functionName === 'frappe-fracassante');
+      const shell = snail.attackDetails.find(a => a.functionName === 'carapace');
+      const savedRandom = Math.random;
+      try {
+        Math.random = () => 0.96;
+        const hpBefore = victim.stats.HP.current;
+        const preview = calculateAttackDamagePreview(goinfre, smash);
+        await resolveAttackImpact(createAttackFlight(goinfre, victim, smash, preview.sources));
+        const now = combatNow();
+        check(hpBefore - victim.stats.HP.current === 13, 'Smash deals its direct damage once');
+        for (const blocked of [isEntityActionPaused, isEntityMovementBlocked]) {
+          check(blocked(victim, now) && blocked(victim, now + 7500) && !blocked(victim, now + 8100),
+            'Smash applies eight seconds of ' + blocked.name);
+        }
+        snail.stats.HP.current -= 50;
+        const hp = snail.stats.HP.current, armor = snail.stats.armor.current;
+        snail.controlEffects = { sample: { kind: 'folie', expiresAt: now + 30000 } };
+        const candidates = collectAttackTargetCandidates(snail, shell);
+        check(candidates.length === 1 && await selectTargetForAttack(snail, shell, candidates, () => true) === snail,
+          'Self targeting stays exclusive under Folie');
+        for (const other of [goinfre, victim]) {
+          const invalid = createAttackFlight(snail, other, { ...shell, folieTargeting: true }, {});
+          check(!acceptsSelectedTarget(snail, shell, other) && await resolveAttackImpact(invalid) === 'miss',
+            'Carapace rejects another unit at selection and impact, side ' + other.side);
+        }
+        const cast = createAttackFlight(snail, snail, shell, {});
+        move(snail, hexes[5]); move(goinfre, hexes[2]);
+        await resolveAttackImpact(cast);
+        check(snail.stats.armor.current === armor + 10, 'Carapace follows its caster after a cell replacement');
+        await executeAttack(snail, snail, { ...shell, preparationTime: 30, executionTime: 210, recoveryTime: 30 });
+        check(snail.armorLayers.spell.current === 20 && snail.stats.armor.current === armor + 20
+          && snail.stats.HP.current === hp, 'A complete Carapace cast stacks armor without healing');
+        consumeEntityArmor(snail, 13);
+        recomputeEntityStats(snail, { equippedItems: [], persistEquipment: false });
+        check(snail.stats.armor.current === armor + 7, 'Spent spell armor stays spent after a stat refresh');
+      } finally {
+        Math.random = savedRandom;
+        for (const unit of [goinfre, victim, snail]) {
+          clearCombatEffects(unit);
+          entites.splice(entites.indexOf(unit), 1);
+          const box = document.getElementById('Box_Entite_' + unit.id);
+          box.closest('.hex').classList.remove('occupied');
+          box.remove();
+        }
+        rebuildBoardOccupancy(host);
+      }
+    }
     const attacker = makeEntity(hexes[0], 'A');
     const target = makeEntity(hexes[3]);
     const replacement = makeEntity(hexes[5], 'A');

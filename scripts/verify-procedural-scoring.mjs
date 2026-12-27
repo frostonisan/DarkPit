@@ -83,7 +83,8 @@ try {
     const prices = {
       sneeze: 235, autoAttack: 530, impulsion: 530, piqure: 530, quickAttack: 400, asticoterie: 455, venin: 595, incineration: 1345,
       soin: 700, resurrection: 1470, lancedejarret: 465, profanation: 2235, deadshot: 605,
-      'morsure-goulue': 705, boulassefeu: 895, 'regard-vide': 0, 'shot-p-r': 950, 'shot-p-c': 575, 'shot-m-c': 575,
+      'morsure-goulue': 745, carapace: 310, 'frappe-fracassante': 960,
+      boulassefeu: 895, 'regard-vide': 0, 'shot-p-r': 950, 'shot-p-c': 575, 'shot-m-c': 575,
       'shot-m-r': 540, 'shot-h-r': 1175, 'shot-h-c': 800, 'shot-b-r': 540,
     };
     const ratioPrice = (baseDamage, ratio, owner) => D.calculateAttackPower({
@@ -127,10 +128,15 @@ try {
     equal(D.calculateEntityPower(spawned, { equipment: [] }).score, 840, 'Spawning preserves the summon price');
     equal(D.calculateArmyPower([grouille, summon]).score, 740 + 840, 'Army counts the potential of each attack once');
     const drain = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'morsure-goulue'));
-    equal(drain.reference.directDps, 9 / 8, 'Neutral bite excludes resonance and uses the native cycle');
-    equal(drain.reference.hps, (1 + 3) / 8, 'Bite heals from 20% of 9 HP lost and 10% of 30 magical power');
+    equal(drain.reference.directDps, 12 / 7.5, 'Neutral bite excludes resonance and uses the native cycle');
+    equal(drain.reference.hps, (2 + 3) / 7.5, 'Bite heals from 20% of 12 HP lost and 10% of 30 magical power');
     equal(drain.reference.multiplier, 1.15, 'Lifesteal counts once as healing');
-    equal(drain.reference.projectedTotal, 1027.8125, 'Bite shares the budget between direct PP and lifesteal PM');
+    equal(drain.reference.projectedTotal, 1178.75, 'Bite shares the budget between direct PP and lifesteal PM');
+    const shell = attackDetails.find(a => a.functionName === 'carapace');
+    const personal = D.calculateAttackPower(shell);
+    const ally = D.calculateAttackPower({ ...shell, attackTarget: ['ally'] });
+    equal(personal.reference.total, ally.reference.total * 0.95, 'Self discount applies to current power and potential before rounding');
+    equal(personal.reference.hps, 0, 'Armor is not healing');
     const fireball = D.calculateAttackPower(attackDetails.find(a => a.functionName === 'boulassefeu'));
     equal(fireball.reference.directDps, 32 / 7, 'Nature-neutral rate excludes broken spells');
     equal(fireball.reference.dps - fireball.reference.directDps, 2 / 7, 'Each hit adds two burn damage total on the reference profile');

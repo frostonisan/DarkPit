@@ -5165,6 +5165,11 @@ content: " New !";
   background-image: url("../media/assets/ui/picto-targeted-entity.svg");
 }
 
+.attack-text-container .attack-target-picto.domain-self {
+  background-image: url("../media/assets/ui/picto-targeted-self.svg");
+  background-size: contain;
+}
+
 .attack-text-container .attack-target-picto.domain-invocateur {
   background-image: url("../media/assets/ui/picto-targeted-hex.svg");
 }
@@ -5173,7 +5178,8 @@ content: " New !";
   background-image: url("../media/assets/ui/picto-targeted-necro.svg");
 }
 
-.attack-text-container .attack-target-value.domain-combattant { color: #e8e3d8; }
+.attack-text-container .attack-target-value.domain-combattant,
+.attack-text-container .attack-target-value.domain-self { color: #e8e3d8; }
 
 .attack-text-container .attack-target-value.domain-invocateur { color: #53de5d; }
 

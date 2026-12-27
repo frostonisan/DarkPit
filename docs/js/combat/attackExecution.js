@@ -450,7 +450,7 @@ function prepareAttackImpact(flight, { secondHit = false, ambidextry = false, br
   const target = flight.resolveTarget(entites);
   if (flight.cancelled()) return 'dispelled';
   flight.recordManualAvoidance();
-  if (!acceptsImpactTarget(flight.attack, target)) return 'miss';
+  if (!acceptsImpactTarget(flight.attack, target, flight.attacker)) return 'miss';
   const attack = {
     ...flight.attack, launchContextId: flight.id,
     isAmbidextry: secondHit,
@@ -494,7 +494,7 @@ function prepareAttackImpact(flight, { secondHit = false, ambidextry = false, br
   if ((offensive || attack.combatFunction === 'Support') && !broken) {
     attack.criticalRoll = damage > 0
       ? rollAttackCritical(flight.source, target, attack, flags) : { isCritical: false, precision: 0 };
-    if (!(flags.hasMagical && !flags.hasPhysicalBehavior)
+    if (!flags.isSelfTarget && !(flags.hasMagical && !flags.hasPhysicalBehavior)
       && shouldApplyForcedInvisibleTargetAccuracy({ flags: { forcedInvisibleTargetAccuracy: flight.invisibleTargetAccuracy } }, target)
       && !attemptInvisibleTargetAccuracy(flight.source, target, attack.criticalRoll.precision)) {
       EffectMessage(target, 'Raté !');
@@ -526,8 +526,9 @@ function prepareAttackImpact(flight, { secondHit = false, ambidextry = false, br
 async function launchAttackTransport(flight, options = {}, restored = null) {
   const { attacker, target, attack } = flight;
   if (isBattleFinished() || attacker.battleStopped) return 'cancelled-before-launch';
-  if (!restored && (!entites.includes(attacker) || !isAttackEntityAlive(attacker) || !acceptsSelectedTarget(flight.source, attack, target))) return 'cancelled-before-launch';
   const flags = getAttackResolutionFlags(attack);
+  const caster = flags.isSelfTarget ? attacker : flight.source;
+  if (!restored && (!entites.includes(attacker) || !isAttackEntityAlive(attacker) || !acceptsSelectedTarget(caster, attack, target))) return 'cancelled-before-launch';
   if (!restored && !options.secondHit && !options.broken) awardAttackMastery(attacker, attack, { launch: true });
   if (!flags.isRange && !flags.isMelee) return 'unsupported-range';
   const duration = flags.isRange ? attack.executionTime : Math.max(options.secondHit ? 120 : 200, attack.executionTime);

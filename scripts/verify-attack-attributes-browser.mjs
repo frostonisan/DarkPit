@@ -54,6 +54,19 @@ try {
         return text;
       });
       const red = 'red', blue = 'blue', yellow = 'yellow';
+      const shell = see(spell('carapace', [red]));
+      const [supportHelp, selfHelp, personalHelp] = describe(shell);
+      expect(supportHelp.includes('Support') && selfHelp.includes('Seul le lanceur') && personalHelp.includes('Personnelle'),
+        supportHelp + selfHelp + personalHelp);
+      const icon = shell.querySelector('.attack-target-picto.domain-self');
+      expect(icon?.offsetWidth && icon.offsetHeight && getComputedStyle(icon).backgroundImage.includes('picto-targeted-self.svg'),
+        'Personal target has its own visible double chevron');
+      const grant = shell.querySelector('[data-effect-name="armorGrant"][data-effect-target="self"]');
+      expect(grant?.textContent.includes('60 points d’armure') && grant.querySelector('.picto-stat.physicalDamage'),
+        'Carapace shows armor scaled from 100 physical power with its stat icon: ' + grant?.textContent);
+      const smash = see(spell('frappe-fracassante', [red]));
+      expect(smash.textContent.includes('Suspend les actions pendant 17 s') && smash.textContent.includes('Bloque les déplacements pendant 17 s'),
+        'Both control descriptions account for 30 strength: ' + smash.textContent);
       for (const support of [false, true]) {
         const make = colors => spell('boulassefeu', colors, { combatFunction: support ? 'Support' : 'Attaquant',
           attackTarget: [support ? 'ally' : 'enemy'], ratio: { physicalDamage: 0.5, magicalDamage: 0.5 } });

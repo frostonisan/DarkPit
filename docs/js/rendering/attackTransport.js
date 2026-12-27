@@ -26,6 +26,7 @@ function showSummonCritical(attacker, attack) {
 // The combat scheduler supplies the impact promise. Rendering only observes it.
 export async function presentAttackTransport(flight, impact, { duration, isRange, options, restored }) {
   const { attacker, target, attack } = flight;
+  if (attack.attackTarget?.includes('self')) return impact;
   if (!restored && attack.summonCritical?.isCritical) showSummonCritical(attacker, attack);
   if (isRange) {
     // The visual follows the scheduled impact, never the other way round.

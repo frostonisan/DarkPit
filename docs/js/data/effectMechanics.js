@@ -1,5 +1,6 @@
 // Shared effect semantics. Scoring reads these descriptors without loading effect execution.
 export const EFFECT_MECHANICS = {
+  armorGrant: { name: 'armorGrant', tacticalConsequence: ['direct', 'renforcement', 'proportionnel'], tacticalScope: 'attack' },
   immobilisation: { name: 'immobilisation', tacticalConsequence: ['temporaire', 'deplacement_entite'], tacticalScope: 'attack' },
   gigantisme: { name: 'gigantisme', tacticalConsequence: ['temporaire', 'deplacement_entite'], tacticalScope: 'attack' },
   statModifier: { name: 'statModifier', tacticalConsequence: ['temporaire'], tacticalScope: 'attack' },

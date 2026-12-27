@@ -211,6 +211,13 @@ try {
     actor.stats.ambidextry = 0; actor.stats.occultism = 0; actor.stats.mysticism = 0;
     enemy.stats.HP = { current: 3000, max: 3000 }; enemy.stats.dodge = 0;
     ally.stats.HP.current = 10;
+    setEntityAttackDefinitions(actor, ['venin', 'carapace'], attackDetails);
+    const kit = readAttackDefinitionsForEntity(actor, attackDetails);
+    selection.setAttackPriority(actor, kit, 'carapace', 1);
+    const selfCast = await selectAttackDecision(actor);
+    check(selfCast.key === 'carapace' && selfCast.target === actor,
+      'Carapace selects the caster even when a wounded ally and an enemy are available');
+    selection.resetAttackSelectionRuntime();
     setEntityAttackDefinitions(actor, definitions(['quickAttack', 'soin'], { attackRange: ['range'] }), attackDetails);
     let attacks = readAttackDefinitionsForEntity(actor, attackDetails);
     selection.setAttackPrioritiesAutomatic(actor, attacks, attack => attack.cooldown);
@@ -223,15 +230,21 @@ try {
     document.addEventListener('entityTurnCompleted', completed);
     enemy.speedTimer = 777;
     const startCount = actor.turnCount || 0;
-    const first = entiteTurn(actor, [enemy]);
-    const duplicate = entiteTurn(actor, [enemy]);
-    check(actor.turnCount === startCount + 1 && enemy.speedTimer === 777, 'Duplicate turns and other entities timers remain isolated');
-    await until(() => actor.currentPhase === 'attack_1');
-    check(selection.getAttackRuntime(actor, attacks[0]).readyAt > Date.now()
-      && selection.getAttackRuntime(actor, attacks[1]).readyAt === 0,
-    'Only chosen attack starts cooldown at preparation entry');
-    await Promise.all([first, duplicate]);
-    await until(() => completions.length === 2);
+    // An overload correctly cancels the healing projectile. Force normal
+    // launches only for this overlap check. The flight suite covers overload.
+    const savedRandom = Math.random;
+    try {
+      Math.random = () => 0.96;
+      const first = entiteTurn(actor, [enemy]);
+      const duplicate = entiteTurn(actor, [enemy]);
+      check(actor.turnCount === startCount + 1 && enemy.speedTimer === 777, 'Duplicate turns and other entities timers remain isolated');
+      await until(() => actor.currentPhase === 'attack_1');
+      check(selection.getAttackRuntime(actor, attacks[0]).readyAt > Date.now()
+        && selection.getAttackRuntime(actor, attacks[1]).readyAt === 0,
+      'Only chosen attack starts cooldown at preparation entry');
+      await Promise.all([first, duplicate]);
+      await until(() => completions.length === 2);
+    } finally { Math.random = savedRandom; }
     check(completions.join(',') === 'quickAttack,soin', 'Actual consecutive turns switch from offense to heal without waiting for first cooldown');
     check(document.querySelectorAll('.projectile-parent').length >= 2, 'Two different ranged attacks coexist in flight');
     await sleep(1400);

@@ -58,12 +58,15 @@ export function assertAttackCombatDefinition(attack) {
         throw new TypeError(`L'attaque ${name} doit déclarer combatFunction (Attaquant ou Support).`);
     }
     for (const [key, allowed] of [
-        ['attackTarget', ['ally', 'enemy', 'hexa']],
+        ['attackTarget', ['ally', 'enemy', 'hexa', 'self']],
         ['attackRange', ['melee', 'range']],
     ]) {
         if (!Array.isArray(attack[key]) || !attack[key].length || attack[key].some(value => !allowed.includes(value))) {
             throw new TypeError(`L'attaque ${name} possède un ${key} invalide.`);
         }
+    }
+    if (attack.attackTarget.includes('self') && (attack.attackTarget.length !== 1 || attack.deadTarget?.includes('yes'))) {
+        throw new TypeError(`L'attaque ${name} ne peut cibler que son lanceur vivant.`);
     }
     return true;
 }
@@ -71,7 +74,7 @@ export function assertAttackCombatDefinition(attack) {
 export function describeAttackCombat(attack) {
     const targets = attack.attackTarget || [];
     const domains = [];
-    if (targets.some(target => target === 'ally' || target === 'enemy')) {
+    if (targets.some(target => target === 'ally' || target === 'enemy' || target === 'self')) {
         domains.push(attack.deadTarget?.includes('yes') ? 'necro' : 'combattant');
     }
     if (targets.includes('hexa')) domains.push('invocateur');

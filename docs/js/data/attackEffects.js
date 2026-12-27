@@ -114,6 +114,12 @@ export const attackEffects = [
 	effectProjectile: 'heal-fx',
 	effectMagicalRatio: 0.5 ,
   },{
+    effectId: 'ae10', effectName: 'armorGrant', effectDisplay: 'Gain d’armure',
+    effectIcon: './media/assets/ui/picto-armor.svg',
+    effectDescription: 'Ajoute {effectAmount} points d’armure.',
+    effectDuration: 0, effectAmount: 0, effectDot: 0, effectProjectile: 'none',
+    tacticalConsequence: ['direct', 'renforcement'],
+  },{
     effectId: 'ae11', effectName: 'grab', effectDisplay: 'Grab',
     effectIcon: './media/assets/ui/picto-grab.svg',
     type: ['entrave'], forcedMovement: true,
@@ -153,6 +159,7 @@ const percent = (label, value) => ({ label, unit: '%', default: value, min: 0, m
 const count = (label, value) => ({ label, unit: '', default: value, min: 0, integer: true });
 const defaultRecoilPercent = 20;
 export const EFFECT_PARAMETER_SCHEMAS = {
+  armorGrant: { effectAmount: count('Points d’armure', 0) },
   lifesteal: { effectMagicalRatio: { label: 'Ratio de puissance magique', unit: '', default: 0.5, min: 0 } },
   gigantisme: { effectDuration: duration(10), effectSize: { label: 'Taille occupée', unit: 'cases', default: 3,
     choices: { 2: '2 cases', 3: '3 cases', 6: '6 cases' } } },

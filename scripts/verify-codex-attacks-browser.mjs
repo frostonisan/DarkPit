@@ -1197,7 +1197,10 @@ try {
       const { attackDetails } = await import('/js/data/attackList.js');
       const owner = structuredClone(entitesNestUp.find(entity => entity.name === 'Mouche asticoteuse'));
       owner.side = 'A';
-      owner.attackDetails = structuredClone(attackDetails.slice(0, 6));
+      // Exercise the ornaments even for a level-one profile without native Umbras.
+      Object.assign(owner.baseStats, { constitution: 10, vitality: 10, brutality: 10, vision: 10, esprit: 10 });
+      (await import('/js/entities/runtime.js')).recomputeEntityStats(owner, { equippedItems: [], persistEquipment: false });
+      owner.attackDetails = structuredClone([...attackDetails.slice(0, 5), attackDetails.find(a => a.functionName === 'carapace')]);
       entites.splice(0, entites.length, owner);
       window.selectedArmyA = [owner];
       localStorage.setItem('selectedArmyA', JSON.stringify([owner]));
@@ -1233,6 +1236,8 @@ try {
     const chosenKey = await lastThumb.getAttribute('data-attack-key');
     await lastThumb.locator('img.attack-image').click();
     assert.equal(await view.locator('.attack-details--codex').getAttribute('data-attack-key'), chosenKey);
+    await picker.locator('.attack-browser-thumb[data-attack-key="carapace"] img.attack-image').click();
+    assert.equal(await view.locator('.attack-details--codex .attack-target-value.domain-self').innerText(), 'Soi-même');
     assert.equal(await picker.locator('.attack-browser-thumb').count(), 6, 'Changing focus retains the picker');
     await view.evaluate(async () => (await import('/js/ui/statistics/helpers.js')).closeOpenHelpers());
     await view.mouse.move(0, 0);

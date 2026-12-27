@@ -125,7 +125,13 @@ export function evaluateAttackComponents(attack, current, projected = null) {
     label: 'Potentiel des ratios', category: 'attack',
     calculation: `(${roundPower(projectedTotal)} − ${roundPower(currentTotal)}) × ${tranche}/${budget} × ${roundPower(taux * 100)} %`,
   }));
-  const total = currentTotal + potentialBonus;
+  const beforeTarget = currentTotal + potentialBonus;
+  const discount = attack.attackTarget?.includes('self') ? beforeTarget * cfg.decote_soi_meme : 0;
+  if (discount) details.push(pricedPowerLine('selfTarget', -discount, { valeur_par_point: 1 }, {
+    label: 'Cible limitée au lanceur', category: 'attack',
+    calculation: `−${roundPower(cfg.decote_soi_meme * 100)} % × ${roundPower(beforeTarget)}`,
+  }));
+  const total = beforeTarget - discount;
   const rounded = Math.max(cfg.deblocage, Math.round(total / cfg.arrondi) * cfg.arrondi);
   if (rounded !== total) details.push(pricedPowerLine('rounding', 1, { deblocage: rounded - total }, { label: 'Arrondi final' }));
   return finishPower(details, { pricing, reference: { ...reference, currentTotal, projectedTotal, normalizedGain, potentialBonus, total } });
