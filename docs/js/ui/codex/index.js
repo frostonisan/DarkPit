@@ -36,7 +36,7 @@ import { closeAttackEssenceSocketPopups } from "../../items/essences.js";
 import { getStageAccess, requireSafeMenuAccess } from '../../app/stageAccess.js';
 import {
   bindCodexNavigationMemory, getCodexMenuIndex, setCodexMenuIndex, getCodexSubstatMode, setCodexSubstatMode,
-  createCodexSubstatTab, activeIndex1Based, toggleWindowInMenuMap, reorderMenuMapChildren,
+  createCodexSubstatTab, activeIndex1Based, toggleWindowInMenuMap, reorderMenuMapChildren, rememberRosterPosition,
   MenuContainerDisplayRules, preparePlayerMenu, closeCodexCards, syncCodexShortcut, clearPendingInventoryCodexAttackTarget,
   findInventoryEntityById, setPendingInventoryCodexAttackTarget,
 } from '../navigation.js';
@@ -1586,19 +1586,11 @@ function EntityCodexDetails(entiteId, shiftKey = false) {
     const allCodex = Array.from(MenuMapContainer.querySelectorAll('.codex-entity-scan'));
     const codexForThisEntity = allCodex.filter(c => c.id === `codex-entity_${entiteId}`);
     const isAlreadyOpen = codexForThisEntity.length > 0;
+    if (shiftKey && (isAlreadyOpen || allCodex.length === 0)) return;
+    rememberRosterPosition(armyCodex, entiteId);
 
     // ⇧ SHIFT + CLIC
     if (shiftKey) {
-        if (isAlreadyOpen) {
-            // Si déjà ouvert → ne rien faire
-            return;
-        }
-
-        if (allCodex.length === 0) {
-            // Aucun codex affiché → ShiftClic ne fait rien
-            return;
-        }
-
         if (allCodex.length === 1) {
             // Un seul codex affiché → passer en double vue
             allCodex[0].classList.remove('right', 'left');

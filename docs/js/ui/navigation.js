@@ -212,15 +212,55 @@ export function syncCodexShortcut(entity = null) {
     button.title = title;
 }
 
+// Une seule position par liste, entre la première mutation et la mise en page.
+// Fermer la liste libère son repère, même si une fiche attend encore sa première image.
+const rosterPositions = new WeakMap();
+
+export function rememberRosterPosition(list, entityId) {
+    if (!list || rosterPositions.has(list)) return;
+    const top = list.scrollTop;
+    if (top <= 0) return;
+    const bottom = top + list.clientHeight;
+    if (list.scrollHeight - bottom <= 1) {
+        rosterPositions.set(list, { atEnd: true });
+        return;
+    }
+
+    // Les lignes changent de hauteur entre la liste, la fiche et la comparaison.
+    // Garder la ligne cliquée sous le pointeur, sinon la première ligne visible.
+    let row = entityId != null ? document.getElementById(`CodexEntityList_${entityId}`) : null;
+    if (row?.parentElement !== list || row.offsetTop >= bottom || row.offsetTop + row.offsetHeight <= top) {
+        const rows = list.children;
+        let lo = 0, hi = rows.length;
+        while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (rows[mid].offsetTop <= top) lo = mid + 1;
+            else hi = mid;
+        }
+        row = rows[Math.max(0, lo - 1)];
+    }
+    if (row) rosterPositions.set(list, { row, offset: row.offsetTop - top });
+}
+
+function restoreRosterPosition(list) {
+    const saved = rosterPositions.get(list);
+    if (!saved) return;
+    rosterPositions.delete(list);
+    if (saved.atEnd) list.scrollTop = list.scrollHeight;
+    else if (saved.row.parentElement === list) list.scrollTop = saved.row.offsetTop - saved.offset;
+}
+
 export function closeCodexCards(container, entityId = null) {
     const cards = container.querySelectorAll('.codex-entity-scan');
     if (!cards.length) return;
+    const roster = container.querySelector('.army-codex-list');
+    rememberRosterPosition(roster, entityId);
     for (const card of cards) {
         if (entityId == null || card.id === `codex-entity_${entityId}`) card.remove();
         else card.classList.remove('left', 'right', 'dual-view');
     }
     purgeStatPreview(entityId);
-    container.querySelector('.army-codex-list')?.classList.remove('dual');
+    roster?.classList.remove('dual');
     for (const row of container.querySelectorAll('.codex-entity-list.active')) {
         if (entityId == null || row.id === `CodexEntityList_${entityId}`) row.classList.remove('active');
     }
@@ -237,6 +277,7 @@ export function preparePlayerMenu(target, ctrlKey = false) {
     closeOpenHelpers();
     const container = document.querySelector('.menu-map-container');
     if (!container) return;
+    if (target === 'codex-entity-scan') rememberRosterPosition(container.querySelector('.army-codex-list'));
     const stackable = stackablePanels.includes(target);
     const panels = [...container.children].filter(node => stackablePanels.some(cls => node.classList.contains(cls)));
     // Au troisième Ctrl+clic, conserver le dernier panneau ouvert, même après
@@ -289,12 +330,17 @@ function reorderMenuMapChildren() {
     const container = document.querySelector('.menu-map-container');
     if (!container) return;
 
-    const order = [...stackablePanels, 'codex-entity-scan', 'army-codex-list'];
-
-    order.forEach(className => {
-        const el = container.querySelector(`.${className}`);
-        if (el) container.appendChild(el); // le déplace en dernier = ordre
-    });
+    // Déplacer les panneaux devant la liste. La réinsérer réinitialiserait son défilement.
+    let next = container.querySelector(':scope > .army-codex-list');
+    const order = [...stackablePanels, 'codex-entity-scan'];
+    for (const name of order.reverse()) {
+        const panels = container.querySelectorAll(`:scope > .${name}`);
+        for (let i = panels.length - 1; i >= 0; i--) {
+            const panel = panels[i];
+            if (panel.nextElementSibling !== next) container.insertBefore(panel, next);
+            next = panel;
+        }
+    }
 }
 
 function MenuContainerDisplayRules() {
@@ -315,6 +361,7 @@ function MenuContainerDisplayRules() {
     if (count >= 1 && count <= 6) {
         menuMap.classList.add(`${labelMap[count]}-menus`);
     }
+    restoreRosterPosition(menuMap.querySelector('.army-codex-list'));
 	 const soulSection = document.querySelector('.soul-section');
     if (soulSection) {
         if (menuMap.classList.contains('three-menus')) {

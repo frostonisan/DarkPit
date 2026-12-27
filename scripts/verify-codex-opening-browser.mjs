@@ -201,6 +201,67 @@ try {
     }
     return checks;
   });
+  // The wide, compact and comparison layouts have different row heights.
+  // Check the position of the clicked row as well as the raw scroll offset.
+  const checkRosterScroll = async () => {
+    const { UI, S, actor } = window.__fixture;
+    const toggle = () => document.querySelector('.army-codex-icon').click();
+    const settle = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const closeCard = () => document.querySelector('.codex-entity-scan .close-button').click();
+    if (document.querySelector('.codex-entity-scan')) closeCard();
+    UI.closePlayerArmyCodex();
+    const army = Array.from({ length: 60 }, (_, i) => ({ ...structuredClone(actor), id: actor.id + i }));
+    S.saveToLocalStorage('selectedArmyA', army);
+    S.saveToLocalStorage('CodexMenuIndex', 1);
+    toggle();
+    await settle();
+    const list = document.querySelector('.army-codex-list');
+    const rows = list.querySelectorAll('.codex-entity-list');
+    const results = [];
+    const check = (ok, label) => { if (!ok) throw Error(label); results.push(label); };
+    const click = async (index, shiftKey = false) => {
+      rows[index].querySelector('img').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey }));
+      await settle();
+      if (!list.isConnected || list.nextElementSibling) throw Error('Roster moved or was replaced');
+    };
+    const y = index => rows[index].offsetTop - list.scrollTop;
+    const atEnd = () => list.scrollHeight - list.clientHeight - list.scrollTop <= 1;
+    check(rows.length === 60 && list.scrollHeight > list.clientHeight, 'Long roster is scrollable');
+    list.scrollTop = rows[38].offsetTop + 12;
+    const initial = y(42);
+    await click(42);
+    check(Math.abs(y(42) - initial) <= 1 && rows[42].classList.contains('active'), 'Opening keeps the clicked row in place');
+    list.scrollTop = rows[28].offsetTop + 24;
+    const manual = list.scrollTop;
+    await click(31);
+    check(manual > 0 && list.scrollTop === manual, 'Switching cards respects the latest manual scroll');
+    const comparison = y(33);
+    await click(33, true);
+    check(list.classList.contains('dual') && Math.abs(y(33) - comparison) <= 1, 'Comparison anchors the second row');
+    const dual = list.scrollTop;
+    await click(34, true);
+    check(list.scrollTop === dual, 'Replacing a comparison keeps the scroll offset');
+    await click(35);
+    list.scrollTop = list.scrollHeight;
+    await click(59);
+    check(atEnd(), 'Last entity stays visible after switching cards');
+    closeCard();
+    await settle();
+    check(atEnd(), 'Closing only the card keeps the end of the list visible');
+    await click(58);
+    check(atEnd(), 'Opening from the end of the full roster stays at the end');
+    toggle();
+    toggle();
+    await settle();
+    const reopened = document.querySelector('.army-codex-list');
+    check(!list.isConnected && reopened.scrollTop === 0, 'Reopening the roster starts at the top even with a card open');
+    return results;
+  };
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    const results = await page.evaluate(checkRosterScroll);
+    checks.push(...results.map(label => viewport.width + 'px ' + label));
+  }
   assert.deepEqual(errors,[]);
   const report={fixture,results,checks,errors};
   await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2));
