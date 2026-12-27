@@ -1067,6 +1067,9 @@ export function createRenderer(images) {
   function draw(c, x, sol, ms, hauteur = 900, details = true, mode = "boucle") {
     const idle = mode === 'veille' ? ms / 40 : 0;
     const pivot = win(idle, 111, 134, 156, 179);
+    // Au passage de face, l'épaule du bras libre recule derrière les côtes.
+    const recul = ease((pivot - .36) / .55);
+    const brasEnRetrait = recul > 0;
     const swing = win(idle, 114, 139, 158, 183);
     const basePose = pose(ms / 40, mode);
     // Garder intactes les 50 poses de respiration communes aux quatre cycles.
@@ -1378,6 +1381,10 @@ export function createRenderer(images) {
       tile('crane');
       yeux();
     }
+    const epaule = recul ? add(sh, 12 * recul, -5 * recul) : sh;
+    function deltoideGauche() {
+      put('deltoide', 248, 241, ...epaule, freeA * .63 + a * .65, 1 - .24 * recul);
+    }
     function gauche() {
       function libre() {
         if (!os) os = phalanges(c);
@@ -1444,10 +1451,10 @@ export function createRenderer(images) {
         doigt(4);
         c.restore();
       }
-      line(black, 28, ...sh, ...elbowL);
+      line(black, 28, ...epaule, ...elbowL);
       line('#1a0408', 21, ...elbowL, ...palm);
-      limb('bras', [248, 241], [170, 320], sh, elbowL);
-      put('deltoide', 248, 241, ...sh, freeA * .63 + a * .65);
+      limb('bras', [248, 241], [170, 320], epaule, elbowL, 1 - .12 * recul);
+      deltoideGauche();
       put('coude', 170, 320, ...elbowL, freeA * .61 + freeB * .39);
       limb('avant', [170, 320], [210, 414], elbowL, palm);
       const suspendu = win(t, 132, 155, 227, 251);
@@ -1500,7 +1507,30 @@ export function createRenderer(images) {
         c.restore();
       } else appendices();
       oval(281, 292, 41, 57, '#170408', .38);
-      tile('torse');
+      if (brasEnRetrait) {
+        // Le torse contient aussi l'épaule de face. Remplacer cette zone
+        // par la partie ombrée de l'autre clavicule, sous les côtes mobiles.
+        const bord = 238 + 11 * recul;
+        c.save();
+        c.beginPath();
+        c.ellipse(bord + 18, 230, 21, 32, 0, 0, T);
+        c.fillStyle = black;
+        c.fill();
+        c.clip();
+        put('torse', 356, 284, bord + 1, 238, 44, -1, 1);
+        c.restore();
+        c.save();
+        c.beginPath();
+        c.moveTo(bord + 14, 172);
+        c.lineTo(380, 172);
+        c.lineTo(380, 389);
+        c.lineTo(219, 389);
+        c.lineTo(219, 265);
+        c.bezierCurveTo(295, 249, 277, 224, bord + 1, 221);
+        c.clip();
+        tile('torse');
+        c.restore();
+      } else tile('torse');
       if (lift) limb('cou', [311, 236], [342, 184], [311, 236], [342 - 25 * lean, 184 - 14 * lift]);
       else tile('cou');
       cageThoracique();
@@ -2141,11 +2171,18 @@ export function createRenderer(images) {
     posterieur();
     baton();
     brasD();
+    if (brasEnRetrait) gauche();
     squelette();
+    if (brasEnRetrait && pivot < .6) {
+      c.save();
+      c.globalAlpha *= ease((.6 - pivot) / .24);
+      deltoideGauche();
+      c.restore();
+    }
     tete();
     offrande();
     greffe();
-    gauche();
+    if (!brasEnRetrait) gauche();
     energie(false);
     expiration();
     cimetiere(1);

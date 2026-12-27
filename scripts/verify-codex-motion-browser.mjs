@@ -783,20 +783,30 @@ async function checkIdleTurns(page) {
       }
       return {
         x: (min + max) / 2, span: max - min, chest: sum / count,
+        shoulder: ctx.getImageData(481, 353, 19, 19).data,
         grip: ctx.getImageData(736, 350, 24, 32).data,
         feet: ctx.getImageData(440, 745, 300, 58).data
       };
     });
     const stable = (a, b) => a.some(value => value > 128) && a.every((value, i) => value === b[i]);
+    // At full turn the shaded clavicle covers the bright shoulder cap.
+    // Removing the arm without closing the joint would expose the background.
+    let highlights = 0;
+    for (let i = 0; i < back.shoulder.length; i += 4) {
+      if (back.shoulder[i] > 180 && back.shoulder[i + 1] > 105) highlights++;
+    }
     return {
       breathes: beak[0] > 245 && beak[1] > beak[0] + 8 && beak[2] > 245,
       glances: beak[3] === 0 && beak[4] > 245,
       looksBack: start.x > 650 && front.span > 28 && back.x < 500 && end.x > 650,
       torsoTurns: start.chest - back.chest > 22 && Math.abs(start.chest - end.chest) < 10,
+      shoulderBehind: highlights < 40 && back.shoulder.every((v, i) => i % 4 !== 3 || v >= 250),
       anchored: stable(start.grip, back.grip) && stable(start.feet, back.feet)
     };
   });
-  assert.deepEqual(turns, { breathes: true, glances: true, looksBack: true, torsoTurns: true, anchored: true });
+  assert.deepEqual(turns, {
+    breathes: true, glances: true, looksBack: true, torsoTurns: true, shoulderBehind: true, anchored: true
+  });
 }
 
 async function checkLizardWatch(canvas) {
