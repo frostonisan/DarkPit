@@ -10,10 +10,11 @@ const { enrichEntityStats, recomputeEntityStats } = await import('../docs/js/ent
 const { resetEntityAttackEssences } = await import('../docs/js/items/essenceInventory.js');
 const { resetDailyMovement, spendMovementCharges } = await import('../docs/js/items/resourceStocks.js');
 const { previewAttackEffects } = await import('../docs/js/combat/effectParameters.js');
+const { calculateImpactDefenseInput } = await import('../docs/js/combat/vitalRules.js');
 const { describeAttackChoices, startAttackCooldown, resetAttackSelectionRuntime } =
   await import('../docs/js/combat/attackResolution.js');
 const { calculateEntityPower, calculateAttackPower, calculateAttackDamagePreview, calculateAttackDps, getAttackUmbraAccess,
-  calculateShiftDailyStartingCharges, getEffectiveAttackTimings } =
+  calculateShiftDailyStartingCharges, getEffectiveAttackTimings, calculateRangeRatio } =
   await import('../docs/js/combat/statistics.js');
 const { evaluateEntityPower, getProfanationTemplate } = await import('../docs/js/procedural/proc-bareme.js');
 const { POWER_BAREME } = await import('../docs/js/data/powerBareme.js');
@@ -148,12 +149,13 @@ function createProfile(template, level) {
 const unavailable = [];
 const births = new Map([[15, 10], [17, 30], [18, 30], [19, 30], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
   [21, 50], [22, 50], [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90],
-  [23, 90], [24, 10], [25, 50], [26, 10], [27, 50]]);
+  [23, 90], [24, 10], [25, 50], [26, 10], [27, 50], [28, 30]]);
 // HP, starting charges, capacity, daily charges, Power and direct impact per attack.
 const startingProfiles = new Map([
   [26, [7, 0, 1, 0, 970, [['soin', 5]]]],
   [27, [25, 1, 2, 1, 1600, [['autoAttack', 10]]]],
   [20, [27, 1, 1, 1, 2257, [['soin', 17]]]],
+  [28, [40, 1, 3, 2, 2682, [['deadshot', 68]]]],
   [24, [16, 1, 3, 2, 2628, [['incineration', 15]]]],
   [25, [45, 1, 2, 1, 2754, [['autoAttack', 12], ['venin', 0]]]],
   [716, [25, 1, 3, 1, 2826, [['lancedejarret', 25]]]],
@@ -306,6 +308,18 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(e.stats.shift, { current: 1, max: 4 }, 'Recalculation preserves spent movement');
         resetDailyMovement(e, calculateShiftDailyStartingCharges(e));
         assert.deepEqual(e.stats.shift, { current: 2, max: 4 }, 'Daily allowance differs from starting stock');
+      }
+      if (template.serial === 28) {
+        assert.equal(e.class, 'foudre-fange');
+        assert.deepEqual([e.stats.agility, e.stats.dodge, e.stats.physicalResistance, e.stats.magicalResistance],
+          [8, 3, 3, 3]);
+        const [shot] = e.attackDetails;
+        assert.deepEqual(shot.attackRange, ['range']);
+        const { sources, flags } = calculateAttackDamagePreview(e, shot);
+        const impact = calculateImpactDefenseInput(sources, flags, 0, 0, calculateRangeRatio(e, shot));
+        assert.equal(impact.sources.piercingDamage, 50, 'Dead-shot after the range penalty, before resistances');
+        const timing = getEffectiveAttackTimings(shot, e);
+        assert.deepEqual([timing.effective.preparationTime, timing.impactExecutionTime], [16000, 500]);
       }
       if (template.serial === 21 || template.serial === 22) {
         const lizard = template.serial === 21;

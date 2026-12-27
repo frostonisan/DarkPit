@@ -65,8 +65,8 @@ async function setup(page, all = false) {
       id: 510, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
     }));
     if (!all) army.push(enrichEntityStats({
-      ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('foudre-fange'),
-      name: 'Foudre-fange', id: 511, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
+      ...structuredClone(entitesNest.find(unit => unit.class === 'foudre-fange')),
+      id: 511, side: 'A', level: 1, statut: ['alive'], stats: {}, stuff: {}, resourceStocks: {},
     }));
     if (!all) army.push(enrichEntityStats({
       ...structuredClone(entitesNest.find(unit => unit.serial === 1)), ...entityVisuals('goinfre-vase'),
