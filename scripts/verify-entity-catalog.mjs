@@ -5,6 +5,7 @@ import { DEFAULT_DEAD_SPRITE } from '../docs/js/data/entityVisuals.js';
 import { installEntityTestEnvironment } from './entity-test-environment.mjs';
 await installEntityTestEnvironment();
 const { entitesNest, isEntityAvailableInMode } = await import('../docs/js/data/entityNest.js');
+const { attackDetails } = await import('../docs/js/data/attackList.js');
 const { enrichEntityStats, recomputeEntityStats } = await import('../docs/js/entities/runtime.js');
 const { resetEntityAttackEssences } = await import('../docs/js/items/essenceInventory.js');
 const { resetDailyMovement, spendMovementCharges } = await import('../docs/js/items/resourceStocks.js');
@@ -146,7 +147,26 @@ function createProfile(template, level) {
 
 const unavailable = [];
 const births = new Map([[15, 10], [17, 30], [18, 30], [19, 30], [20, 10], [11, 30], [1, 30], [9, 30], [22116, 50],
-  [21, 50], [22, 50], [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90]]);
+  [21, 50], [22, 50], [3521, 50], [716, 50], [666, 70], [10, 70], [12, 90],
+  [23, 90], [24, 10], [25, 50], [26, 10], [27, 50]]);
+// HP, starting charges, capacity, daily charges, Power and direct impact per attack.
+const startingProfiles = new Map([
+  [26, [7, 0, 1, 0, 970, [['soin', 5]]]],
+  [27, [25, 1, 2, 1, 1600, [['autoAttack', 10]]]],
+  [20, [27, 1, 1, 1, 2257, [['soin', 17]]]],
+  [24, [16, 1, 3, 2, 2628, [['incineration', 15]]]],
+  [25, [45, 1, 2, 1, 2754, [['autoAttack', 12], ['venin', 0]]]],
+  [716, [25, 1, 3, 1, 2826, [['lancedejarret', 25]]]],
+  [23, [134, 1, 1, 1, 3002, [['autoAttack', 22]]]],
+  [22116, [35, 1, 2, 1, 3635, [['resurrection', 20]]]],
+  [10, [56, 1, 3, 2, 4523, [['incineration', 25], ['boulassefeu', 28]]]],
+  [666, [300, 1, 3, 1, 6245, [['venin', 0], ['quickAttack', 5]]]],
+]);
+for (const serial of startingProfiles.keys()) {
+  const template = entitesNest.find(e => e.serial === serial);
+  assert.ok(template?.level === 1 && isEntityAvailableInMode(template) && portraits.has(template.class),
+    `Playable level-one profile with portrait: ${serial}`);
+}
 const versa = entitesNest.find(e => e.serial === 19);
 assert.ok(isEntityAvailableInMode(versa) && versa.class === 'versa-soufle' && portraits.has(versa.class),
   'Versa-Soufflé is playable with its own portrait');
@@ -159,7 +179,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
   for (const level of [1, 10, 25, 40]) {
     const e = createProfile(template, level);
     const power = checkPower(e, `${template.name} level ${level}`);
-    if ([1, 12, 22, 666].includes(template.serial)) {
+    if ([1, 12, 22, 25, 666].includes(template.serial)) {
       const venom = e.attackDetails.find(a => a.functionName === 'venin');
       assert.equal(venom?.cooldown, template.serial === 1 ? 15000 : 5000, `${template.name}: native Venin cooldown`);
     }
@@ -195,6 +215,24 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
       assert.equal(power, calculateEntityPower(template, { equipment: [] }).score,
         `${template.name}: instantiation preserves native Power`);
       const access = e.attackDetails.flatMap(attack => getAttackUmbraAccess(e, attack));
+      if (startingProfiles.has(template.serial)) {
+        const impacts = e.attackDetails.map(a => [a.functionName, calculateAttackDamagePreview(e, a).totalDamage]);
+        assert.deepEqual([e.stats.HP.max, e.stats.shift.current, e.stats.shift.max,
+          calculateShiftDailyStartingCharges(e), power, impacts], startingProfiles.get(template.serial), template.name);
+      }
+      if (template.serial === 666) {
+        assert.deepEqual([e.stats.robustness, e.stats.armor.current, e.stats.armor.regenMax, e.footprint.length],
+          [5, 14, 14, 3], 'Five armor Umbras on the three-cell Souverain');
+      }
+      if (template.serial === 10 || template.serial === 24) {
+        const expected = template.serial === 10 ? [3000, 6000] : [5000];
+        assert.deepEqual(e.attackDetails.map(a => a.preparationTime), expected);
+        resetEntityAttackEssences(e);
+        recomputeEntityStats(e, { equippedItems: [], persistEquipment: false });
+        assert.deepEqual(e.attackDetails.map(a => a.preparationTime), expected, 'Personal cast times survive a reset');
+        assert.deepEqual(['incineration', 'boulassefeu'].map(key =>
+          attackDetails.find(a => a.functionName === key).preparationTime), [3000, 4000], 'Shared cast times unchanged');
+      }
       if (template.serial === 11) {
         assert.deepEqual([e.stats.HP.max, e.stats.strength, e.stats.agility, e.stats.speed, power], [7, 2, 2, 2800, 740]);
         assert.deepEqual(e.attackDetails.map(a => a.functionName), ['autoAttack']);

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.47.3-dev — 27 décembre 2026
+## Version actuelle : 0.105.48-dev — 27 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Dix profils du bestiaire — 0.105.48-dev — 27 décembre 2026
+
+Le Baliseur de soin, le Porc des Bas-Fonds, le Goinfre-Vase, Fireling et le
+Domingo lacté rejoignent le catalogue au niveau 1. La Pleureuse transcandée
+soigne les vivants et le Mystique éteint ressuscite les alliés tombés.
+Le Lance-Jarret, le Souverain des Blattes et la Torche Noire ont de nouvelles
+statistiques de départ. Fireling prépare Incinération en 5 s. La Torche Noire
+conserve les 3 s habituelles et prépare sa Boulasse de feu en 6 s.
 
 ### Retournement du Profanateur Engoul’Mort — 0.105.47.3-dev — 27 décembre 2026
 

@@ -109,10 +109,15 @@ try {
         window.levelRunning = 'worldmap'; G.setGameOver(false);
         document.querySelectorAll('.codex-entity-scan').forEach(node => node.remove());
         const { isEntityAvailableInMode } = await import('/js/data/entityNest.js');
-        S.setAdminMode(model === 'porc-bas-fond');
+        S.setAdminMode(false);
         const actor = structuredClone(E.entitesNestUp.find(entity =>
-          isEntityAvailableInMode(entity, S.isAdminMode()) && (entity.class === model || entity.sprite?.includes(model))));
+          isEntityAvailableInMode(entity) && entity.class === model));
         actor.id = 999761; actor.side = 'A';
+        // Exercise the equipment columns independently of the King's starting charge.
+        if (model === 'cockroach-king') {
+          actor.baseStats.charge = 2;
+          E.recomputeEntityStats(actor, { equippedItems: [], persistEquipment: false });
+        }
         E.entites.splice(0, E.entites.length, actor);
         S.saveToLocalStorage('selectedArmyA', [actor]); window.selectedArmyA = [actor];
         S.saveToLocalStorage('CodexMenuIndex', 1);

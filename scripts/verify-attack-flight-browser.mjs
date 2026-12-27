@@ -685,16 +685,16 @@ try {
     check(await resolveAttackImpact(f) === 'miss', 'Second resurrection impact cannot resurrect twice');
 
     const previousRandom = Math.random;
-    const martyr = entitesNest.find(e => e.class === 'pleureuse-transcandee');
-    const healSpell = attackDetails.find(a => a.functionName === martyr?.attacks[0]);
-    check(martyr?.level === 1 && martyr.baseStats.HP === 100 && martyr.baseStats.magicalDamage === 18
-      && martyr.baseStats.speed === 1500 && healSpell?.attackTarget.includes('ally')
+    const healer = entitesNest.find(e => e.class === 'pleureuse-transcandee');
+    const healSpell = attackDetails.find(a => a.functionName === healer?.attacks[0]);
+    check(healer?.level === 1 && healer.baseStats.HP === 27 && healer.baseStats.magicalDamage === 16
+      && healer.baseStats.speed === 2000 && healSpell?.attackTarget.includes('ally')
       && healSpell.castingAsset === './media/assets/effects/magic-circle.png',
-      'Martyre Transcandee catalogue stats and healing attack');
+      'Pleureuse transcandée catalogue stats and healing attack');
     const mystic = entitesNest.find(e => e.class === 'precheur-eteint');
     const resurrectionSpell = attackDetails.find(a => a.functionName === mystic?.attacks[0]);
-    check(mystic?.level === 14 && mystic.baseStats.HP === 180 && mystic.baseStats.magicalDamage === 25
-      && mystic.baseStats.speed === 1800 && resurrectionSpell?.attackTarget.includes('ally')
+    check(mystic?.level === 1 && mystic.baseStats.HP === 35 && mystic.baseStats.magicalDamage === 20
+      && mystic.baseStats.speed === 2000 && resurrectionSpell?.attackTarget.includes('ally')
       && resurrectionSpell?.deadTarget.includes('yes'),
       'Mystique eteint catalogue stats and dead ally resurrection');
     const profaner = entitesNest.find(e => e.class === 'profanateur-engoulmort');
@@ -768,7 +768,7 @@ try {
     attacker.stats.intelligence = savedCasterIntelligence;
     const jarretThrower = entitesNest.find(e => e.class === 'lance-jarret');
     const jarretSpell = attackDetails.find(a => a.functionName === jarretThrower?.attacks[0]);
-    check(jarretThrower?.id === 716 && jarretThrower.baseStats.HP === 150
+    check(jarretThrower?.id === 716 && jarretThrower.baseStats.HP === 25
       && jarretThrower.baseStats.speed === 1400 && jarretSpell?.attackTarget.includes('hexa'),
       'Lance-Jarret Gro-Gni catalogue stats and hex-target consumable attack');
     target.side = attacker.side;
