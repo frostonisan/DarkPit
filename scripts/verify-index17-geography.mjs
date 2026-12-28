@@ -12,6 +12,7 @@ const { expedition, landscapes, makeTerrain, pointOnTrail } = runInThisContext(
 let previous, bridges = 0, rivers = 0, stages = 0, trails = 0;
 const seen = new Set(), styles = new Set();
 const formations = { ranges: 0, rifts: 0, craters: 0, islands: 0, whirlpool: 0 };
+let longRanges = 0, tallRanges = 0;
 const variants = new Set();
 const total = Number(process.env.INDEX17_MAPS || 12);
 for (let run = 0; run < total; run++) {
@@ -71,10 +72,26 @@ for (let run = 0; run < total; run++) {
   for (const key of Object.keys(formations)) {
     if (key === 'whirlpool' ? whirlpool : terrain[key].length) formations[key]++;
   }
-  for (const range of ranges) {
-    assert.ok(range.length >= 4 && range.length <= 15, label);
-    for (const p of range) assert.ok(shore(p) > 0 && outside(p, .33), label + ' versant');
+  let longest = 0;
+  for (const [index, range] of ranges.entries()) {
+    // Les crêtes secondaires restent courtes. La chaîne principale peut
+    // parcourir toute la grille, à raison d'un sommet au plus par tranche.
+    const limit = index ? 15 : Math.ceil(Math.max(cols, rows) / (world.scale * .39));
+    assert.ok(range.length >= 4 && range.length <= limit, label);
+    let length = 0;
+    for (const [k, p] of range.entries()) {
+      assert.ok(p.width > 0 && p.width <= 3.26 && p.summitAspect > 0, label + ' dimension du sommet');
+      assert.ok(shore(p) > 0 && outside(p, Math.max(.33, p.width * .52 + .06)), label + ' versant');
+      if (!k) continue;
+      const step = Math.hypot(p.u - range[k - 1].u, p.v - range[k - 1].v);
+      assert.ok(step > 0 && step < 1.82, label + ' rupture de crête');
+      length += step;
+    }
+    longest = Math.max(longest, length);
   }
+  // L'ancien tracé plafonnait à 14 intervalles de 0,63 et 1,79 de largeur.
+  if (longest > 9) longRanges++;
+  if (ranges.some(range => range.some(p => p.width > 2))) tallRanges++;
   for (const { path, arms, fire } of rifts) {
     variants.add(fire ? 'magma' : 'abîme');
     if (arms.length > 1) variants.add('bifurcations');
@@ -104,5 +121,6 @@ assert.equal(seen.size, Object.keys(landscapes).length);
 assert.ok(bridges && rivers && styles.size > 1);
 for (const key of ['ranges', 'rifts', 'craters', 'islands']) assert.ok(formations[key] >= total * .75, key);
 assert.ok(formations.whirlpool > 0 && formations.whirlpool < total);
+assert.ok(longRanges >= total / 2 && tallRanges >= total / 2, 'Les grands massifs sont devenus trop rares');
 assert.equal(variants.size, 5);
-console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations });
+console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations, longRanges, tallRanges });

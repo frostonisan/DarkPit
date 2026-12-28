@@ -1221,7 +1221,7 @@ function makeWhirlpool(grid,trailGap,seed) {
 // gravures. Une réservation retire le terrain aux formations suivantes.
 function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed) {
   const {distance,cols,rows,u0,v0,res}=grid;
-  const random=inkRandom(seed^0x6935),ranges=[],rifts=[],craters=[];
+  const random=inkRandom(seed^0x6935),summitRandom=inkRandom(seed^0xbadc),ranges=[],rifts=[],craters=[];
   const w=cols/4,h=rows/4,s=res/4,free=new Uint8Array(w*h),used=new Uint8Array(w*h);
   const index=(u,v)=>Math.round((u-u0)*s)+Math.round((v-v0)*s)*w;
   const cell=(u,v)=>Math.round((u-u0)*world.scale)+Math.round((v-v0)*world.scale)*world.cols;
@@ -1241,9 +1241,50 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed) {
   for (const p of nodes) reserve(p,.5);
   for (const p of corridor) reserve(p,.21);
   for (const p of marks) reserve(p,.43*p.width);
-  for (const river of rivers) for (const p of river.line) reserve(p,.16);
   let clearance,sites;
   const space=(u,v)=>u>u0 && v>v0 && u<u0+(w-1)/s && v<v0+(h-1)/s ? clearance[index(u,v)]/s:0;
+  // Chercher une grande ligne de partage des eaux à travers le continent.
+  // Deux balayages conservent, à chaque position, la meilleure crête qui
+  // y aboutit. Préférer un haut plateau et éviter les virages en épingle.
+  function continentalRidge() {
+    let best;
+    const step=.39;
+    for (const vertical of [false,true]) {
+      const length=(vertical ? h:w)/s,breadth=(vertical ? w:h)/s;
+      let prev=[];
+      for (let d=step;d<length;d+=step) {
+        const row=[];
+        for (let j=1;j*step<breadth;j++) {
+          const u=u0+(vertical ? j*step:d),v=v0+(vertical ? d:j*step);
+          const gap=space(u,v);
+          if (gap<.28) continue;
+          const i=cell(u,v);
+          if (world.h[i]<20) continue;
+          let parent,score=0,slope=0;
+          for (let k=-2;k<=2;k++) {
+            const p=prev[j-k];
+            if (!p) continue;
+            const value=p.score-.25*Math.abs(k-p.slope)-.12*Math.abs(k);
+            if (value<=score || space((u+p.u)/2,(v+p.v)/2)<.17) continue;
+            parent=p;score=value;slope=k;
+          }
+          score+=.39+Math.min(gap,1.52)*.85+world.h[i]*.008+random()*.23;
+          if (world.flow[i]>=14) score-=.62;
+          row[j]={u,v,gap,slope,parent,score};
+          if (!best || score>best.score) best=row[j];
+        }
+        prev=row;
+      }
+    }
+    // Resserrement aux cols, grands intervalles entre deux hauts sommets.
+    const path=[];
+    for (let p=best;p;p=p.parent) {
+      const q=path.at(-1);
+      if (q && Math.hypot(p.u-q.u,p.v-q.v)<Math.min(.94,.39+q.gap*.4)) continue;
+      path.push({u:p.u,v:p.v,gap:p.gap});
+    }
+    return path.length>=4 ? path:[];
+  }
   // Avancer des deux côtés d'une dorsale, en suivant les cols libres
   // d'altitude élevée pour les montagnes, les vallées pour les fractures.
   function spine(mountain) {
@@ -1278,19 +1319,30 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed) {
     }
     return best;
   }
-  function range() {
-    const path=spine(true);
+  function range(path=spine(true),main=false) {
     if (!path.length) return;
     const peaks=[];
     for (const [j,p] of path.entries()) {
-      const {u,v,gap}=p,mid=Math.sin(Math.PI*j/(path.length-1));
-      const width=Math.min(gap*1.62,.59+mid*(.53+random()*.67));
-      const id=world.biome[cell(u,v)]===9 || random()<.32 ? 9:14;
-      peaks.push({u,v,width,id,alpha:.71+.21*random(),flip:random()<.5});
+      const {u,v,gap}=p,t=j/(path.length-1),mid=Math.sin(Math.PI*t)**.45;
+      const i=cell(u,v),height=main ? 1.38+random()*1.08:.87+random()*.85;
+      const width=Math.min(gap*1.78,.79+mid*height,world.flow[i]>=14 ? .73:3.26);
+      const snow=world.biome[i]===9;
+      let id=(snow ? summitRandom()<.68 : random()<.34) ? 9:14;
+      // Alterner les grandes aiguilles et les arêtes basses, même sur la glace.
+      if (peaks[j-1]?.id===id && peaks[j-2]?.id===id) id=id===9 ? 14:9;
+      const summitAspect=(id===9 ? .75:.82)+summitRandom()*.23;
+      const peak={u,v,width,id,alpha:.85+.14*random(),flip:random()<.5,summitAspect};
+      peaks.push(peak);
       reserve(p,.46*width,true);
-      // Éperons, pierriers et sapins au pied de la chaîne.
+    }
+    ranges.push(peaks.slice());
+    // Éperons, pierriers et sapins au pied de la chaîne.
+    for (const [j,p] of path.entries()) {
+      const {u,v,width}=peaks[j];
+      const prev=path[j-1] || p,next=path[j+1] || p;
+      const angle=Math.atan2(next.v-prev.v,next.u-prev.u);
       for (let k=0;k<4;k++) {
-        const a=p.angle ?? 0,b=a+(k%2?1:-1)*(1+random());
+        const b=angle+(k%2?1:-1)*(1+random());
         const d=width*(.43+random()*.29),x=u+d*Math.cos(b),y=v+d*Math.sin(b);
         const size=Math.min(space(x,y)*1.45,width*(.21+random()*.27));
         if (size<.18 || peaks.some(m=>(m.u-x)**2+(m.v-y)**2<(.34*(m.width+size))**2)) continue;
@@ -1299,7 +1351,6 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed) {
       }
     }
     marks.push(...peaks);
-    ranges.push(path);
   }
   function rift() {
     const path=spine(false);
@@ -1347,7 +1398,12 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed) {
       if (!wet && p.r>.34) marks.push({u:p.u,v:p.v+p.r*.09,id:14,width:p.r*.53,alpha:.88,flip:false});
     }
   }
-  const formations=random()<.5 ? [rift,range,impact]:[range,impact,rift];
+  // Les torrents peuvent prendre leur source dans le massif. Leurs rives
+  // redeviennent indisponibles pour les cratères et les failles.
+  clearance=coastDistances(free,w);
+  range(continentalRidge(),true);
+  for (const river of rivers) for (const p of river.line) reserve(p,.16);
+  const formations=random()<.5 ? [rift,impact]:[impact,rift];
   formations.push(range,random()<.48 ? impact:rift);
   if (random()<.56) formations.push(range);
   for (const build of formations) {
@@ -1456,7 +1512,7 @@ function makeTerrain(nodes,world,seed) {
     }
     if (!center) continue;
     const width=clamp(center.coast*1.93,.62,rank===12?1.52:1.12);
-    marks.push({...center,id:rank,width,flip:random()<.5,alpha:1});
+    marks.push({...center,id:rank,width,flip:random()<.5,alpha:1,layer:1});
   }
   const major=marks.length;
   const grid={distance,cols,rows,res,u0,v0};
@@ -1774,7 +1830,7 @@ function drawGeology(ctx,terrain,project) {
     ctx.restore();
   }
   for (const range of terrain.ranges) {
-    for (const p of range) wash(p.u+.12,p.v+.18,Math.min(p.gap,1.05),'#50423852');
+    for (const p of range) wash(p.u+.08,p.v+.14,p.width*.68,'#45403946');
   }
   // Bord surélevé, paroi intérieure hachurée et roches éjectées à l'impact.
   for (const {u,v,r,seed,wet} of terrain.craters) {
@@ -1928,14 +1984,28 @@ function drawTerrain(terrain,project,width,height) {
     ctx.fillRect(n.x-r,n.y-r,2*r,2*r);
   }
   const substitutes=[28,20,29,26,24,16,20,19,25,24,31,27,27,22,24,17];
-  const marks=terrain.marks.map(m=>({...m,...project(m.u,m.v)}));
-  for (const m of marks.sort((a,b)=>a.y-b.y)) {
+  const marks=terrain.marks.map(m=>({layer:0,...m,...project(m.u,m.v)}));
+  // Les lieux de campagne restent lisibles au pied des grands massifs.
+  for (const m of marks.sort((a,b)=>a.layer-b.layer || a.y-b.y)) {
     const id=m.id<16 && !sheet.naturalWidth ? substitutes[m.id] : m.id;
     const source=id>=16 ? sketches:sheet;
     const sw=(source.naturalWidth || source.width)/4,sh=(source.naturalHeight || source.height)/4;
-    const w=width*m.width,h=w*(id===8 || id===30 ? .54 : id===12 || id>=16 ? 1 : .8);
+    const w=width*m.width,h=w*(m.summitAspect ?? (id===8 || id===30 ? .54 : id===12 || id>=16 ? 1:.8));
     ctx.save();ctx.translate(m.x,m.y);ctx.globalAlpha=m.alpha;
     if (m.flip) ctx.scale(-1,1);
+    if (m.summitAspect) {
+      // Détacher les cimes du premier plan sans noircir les gravures qui
+      // se chevauchent. La neige se fond dans le papier au pied des pics.
+      ctx.globalCompositeOperation='source-over';
+      const snow=ctx.createRadialGradient(0,-h*.1,0,0,-h*.07,w*.46);
+      snow.addColorStop(0,'#fffcf2');
+      snow.addColorStop(.38,'#f3f6f1f9');
+      snow.addColorStop(.74,'#c4d2d154');
+      snow.addColorStop(1,'#c4d2d100');
+      ctx.fillStyle=snow;
+      ctx.fillRect(-w*.52,-h*.62,w*1.04,h*1.2);
+      ctx.globalCompositeOperation='multiply';
+    }
     ctx.drawImage(source,(id%4)*sw,Math.floor(id%16/4)*sh,sw,sh,-w/2,-h/2,w,h);
     ctx.restore();
   }
