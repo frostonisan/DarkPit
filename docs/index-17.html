@@ -1147,6 +1147,218 @@ function coastDistances(land,cols) {
   return d;
 }
 
+// Les chapelets de rochers sont découpés dans le même masque que le
+// continent, avant le calcul des falaises. Épargner les détroits empruntés.
+function makeArchipelagos(world,land,factor,grain,trails,seed) {
+  const {cols,rows,scale,ox,oy,shore}=world;
+  const random=inkRandom(seed^0x7a59),groups=[],passages=[];
+  for (const trail of trails) for (let k=0;k<=24;k++) {
+    const {u,v}=pointOnTrail(trail,k/24);
+    passages.push({x:ox+u*scale,y:oy+v*scale});
+  }
+  const count=3+Math.floor(random()*4);
+  for (let trial=0;trial<250 && groups.length<count;trial++) {
+    const x=6+random()*(cols-12),y=5+random()*(rows-10);
+    const depth=-shore[Math.round(y)*cols+Math.round(x)]/scale;
+    if (depth<.95 || depth>3.4 || groups.some(([p])=>Math.hypot(x-p.x,y-p.y)<scale*4)) continue;
+    const group=[],angle=random()*Math.PI,reach=Math.min(depth-.34,.58+random()*.55)*scale;
+    const length=6+Math.floor(random()*9);
+    for (let j=0;j<55 && group.length<length;j++) {
+      const t=j ? (random()-.5)*6:0;
+      const r=j ? Math.max(.31,reach*(.14+random()**1.5*.65)/(1+Math.abs(t)*.21)):reach;
+      const side=j ? .17*t*t+random()*1.7-.85:0;
+      const a=x+reach*(t*Math.cos(angle)-side*Math.sin(angle));
+      const b=y+reach*(t*Math.sin(angle)+side*Math.cos(angle));
+      if (Math.min(a,b,cols-a,rows-b)<r*1.35+2 ||
+          -shore[Math.round(a)+Math.round(b)*cols]<r*1.24+1.6 ||
+          passages.some(p=>(a-p.x)**2+(b-p.y)**2<(r*1.3+scale*.48)**2) ||
+          groups.some(g=>g.some(p=>Math.hypot(p.x-a,p.y-b)<(r+p.r)*1.34+.49)) ||
+          group.some(p=>Math.hypot(p.x-a,p.y-b)<(r+p.r)*1.22+.43)) {
+        if (!j) break;
+        continue;
+      }
+      group.push({x:a,y:b,r,u:(a-ox)/scale,v:(b-oy)/scale});
+    }
+    if (group.length<4) continue;
+    groups.push(group);
+    for (const p of group) {
+      const a=angle+random()-.5,c=Math.cos(a),s=Math.sin(a),squash=.45+random()*.41;
+      const r=p.r*factor,cx=p.x*factor,cy=p.y*factor;
+      for (let j=Math.ceil(cy-r*1.35);j<=cy+r*1.35;j++) {
+        for (let i=Math.ceil(cx-r*1.35);i<=cx+r*1.35;i++) {
+          const dx=(i-cx)/r,dy=(j-cy)/r;
+          const along=dx*c+dy*s,across=dy*c-dx*s;
+          const bend=Math.sin(along*4+a)*.22*along;
+          const coast=clamp(1+grain(i/r*3,j/r*3)*1.38+grain(i/4,j/4)*.55+grain(i,j)*.24,.19,1.56);
+          if (dx*dx+dy*dy<.044 || along**2+((across+bend)/squash)**2<coast) land[i+j*cols*factor]=1;
+        }
+      }
+    }
+  }
+  return groups;
+}
+
+// Un tourbillon au large, seulement s'il reste de l'eau libre après
+// l'émergence des îlots. Éviter les coins couverts par le cadre gravé.
+function makeWhirlpool(grid,trailGap,seed) {
+  const {distance,cols,rows,u0,v0,res}=grid;
+  const random=inkRandom(seed^0xca1d);
+  if (random()>.61) return;
+  let best=0,center;
+  for (let k=0;k<320;k++) {
+    const x=Math.floor(cols*(.085+random()*.83)),y=Math.floor(rows*(.11+random()*.78));
+    const r=Math.min(1.48,-distance[y*cols+x]/res*.79,x/res,y/res,(cols-x)/res,(rows-y)/res);
+    if (r<.79) continue;
+    const u=u0+x/res,v=v0+y/res;
+    const score=r*(1+random()*.39);
+    if (score>best && trailGap(u,v)>(r+.35)**2) { best=score;center={u,v,r,seed}; }
+  }
+  return center;
+}
+
+// Chercher les grands accidents géologiques dans les espaces sans case.
+// Cette grille de travail à 1/4 de résolution disparaît après la pose des
+// gravures. Une réservation retire le terrain aux formations suivantes.
+function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed) {
+  const {distance,cols,rows,u0,v0,res}=grid;
+  const random=inkRandom(seed^0x6935),ranges=[],rifts=[],craters=[];
+  const w=cols/4,h=rows/4,s=res/4,free=new Uint8Array(w*h),used=new Uint8Array(w*h);
+  const index=(u,v)=>Math.round((u-u0)*s)+Math.round((v-v0)*s)*w;
+  const cell=(u,v)=>Math.round((u-u0)*world.scale)+Math.round((v-v0)*world.scale)*world.cols;
+  for (let y=2;y<h-2;y++) for (let x=2;x<w-2;x++) {
+    if (distance[4*(x+y*cols)]>2) free[x+y*w]=1;
+  }
+  function reserve({u,v},radius,feature=false) {
+    const x=(u-u0)*s,y=(v-v0)*s,r=radius*s+.7;
+    for (let j=Math.max(0,Math.ceil(y-r));j<=Math.min(h-1,y+r);j++) {
+      for (let i=Math.max(0,Math.ceil(x-r));i<=Math.min(w-1,x+r);i++) {
+        if ((i-x)**2+(j-y)**2>r*r) continue;
+        free[i+j*w]=0;
+        if (feature) used[i+j*w]=1;
+      }
+    }
+  }
+  for (const p of nodes) reserve(p,.5);
+  for (const p of corridor) reserve(p,.21);
+  for (const p of marks) reserve(p,.43*p.width);
+  for (const river of rivers) for (const p of river.line) reserve(p,.16);
+  let clearance,sites;
+  const space=(u,v)=>u>u0 && v>v0 && u<u0+(w-1)/s && v<v0+(h-1)/s ? clearance[index(u,v)]/s:0;
+  // Avancer des deux côtés d'une dorsale, en suivant les cols libres
+  // d'altitude élevée pour les montagnes, les vallées pour les fractures.
+  function spine(mountain) {
+    const step=mountain ? .63:.38,limit=mountain ? 7:10;
+    let best=[],score=0;
+    for (let trial=0;trial<128 && sites.length;trial++) {
+      const i=sites[Math.floor(random()*sites.length)];
+      if (clearance[i]/s<(mountain ? .45:.32)) continue;
+      const u=u0+i%w/s,v=v0+Math.floor(i/w)/s,angle=random()*Math.PI;
+      const path=[{u,v,gap:space(u,v)}];
+      let value=0;
+      for (const sign of [-1,1]) {
+        let p={u,v},a=angle;
+        for (let j=0;j<limit;j++) {
+          let next,weight=0;
+          for (let k=-2;k<=2;k++) {
+            const b=clamp(a+k*.32+(random()-.5)*.24,angle-1.05,angle+1.05);
+            const u=p.u+sign*step*Math.cos(b),v=p.v+sign*step*Math.sin(b);
+            const gap=space(u,v);
+            if (!(gap>(mountain ? .33:.26))) continue;
+            const z=world.h[cell(u,v)];
+            const q=Math.min(mountain ? 1.07:.72,gap)+(mountain ? z*.011:-z*.003)
+              +random()*.23-Math.abs(k)*.07;
+            if (q>weight) { weight=q;next={u,v,gap,angle:b}; }
+          }
+          if (!next) break;
+          p=next;a=p.angle;value+=weight+.33;
+          if (sign<0) path.unshift(p);else path.push(p);
+        }
+      }
+      if (path.length>=(mountain ? 4:6) && value>score) { best=path;score=value; }
+    }
+    return best;
+  }
+  function range() {
+    const path=spine(true);
+    if (!path.length) return;
+    const peaks=[];
+    for (const [j,p] of path.entries()) {
+      const {u,v,gap}=p,mid=Math.sin(Math.PI*j/(path.length-1));
+      const width=Math.min(gap*1.62,.59+mid*(.53+random()*.67));
+      const id=world.biome[cell(u,v)]===9 || random()<.32 ? 9:14;
+      peaks.push({u,v,width,id,alpha:.71+.21*random(),flip:random()<.5});
+      reserve(p,.46*width,true);
+      // Éperons, pierriers et sapins au pied de la chaîne.
+      for (let k=0;k<4;k++) {
+        const a=p.angle ?? 0,b=a+(k%2?1:-1)*(1+random());
+        const d=width*(.43+random()*.29),x=u+d*Math.cos(b),y=v+d*Math.sin(b);
+        const size=Math.min(space(x,y)*1.45,width*(.21+random()*.27));
+        if (size<.18 || peaks.some(m=>(m.u-x)**2+(m.v-y)**2<(.34*(m.width+size))**2)) continue;
+        peaks.push({u:x,v:y,width:size,id:[14,13,15,22][k],alpha:.77,flip:random()<.5});
+        reserve({u:x,v:y},size*.38,true);
+      }
+    }
+    marks.push(...peaks);
+    ranges.push(path);
+  }
+  function rift() {
+    const path=spine(false);
+    if (!path.length) return;
+    const arms=[];
+    let sign=random()<.5 ? 1:-1;
+    for (let j=2;j<path.length-2;j+=2+Math.floor(random()*3)) {
+      const p=path[j],q=path[j+1],arm=[p];
+      let a=Math.atan2(q.v-p.v,q.u-p.u)+sign*(.7+random()*.77);
+      const length=3+Math.floor(random()*6);
+      for (let k=0;k<length;k++) {
+        const u=arm.at(-1).u+.23*Math.cos(a),v=arm.at(-1).v+.23*Math.sin(a);
+        if (space(u,v)<.2) break;
+        arm.push({u,v});a+=random()-.5;
+      }
+      if (arm.length>2) arms.push(arm);
+      sign=-sign;
+    }
+    for (const p of path) reserve(p,Math.min(p.gap,.49),true);
+    for (const arm of arms) for (const p of arm) reserve(p,.16,true);
+    rifts.push({path,arms,seed:random()*2**32,fire:world.template==='volcano' || random()<.53});
+  }
+  function impact() {
+    let best=0,center;
+    const limit=craters.length ? .49+random()*.39:1.04+random()*.48;
+    for (let k=0;k<360 && sites.length;k++) {
+      const i=sites[Math.floor(random()*sites.length)],r=Math.min(limit,clearance[i]/s*.77);
+      if (r<.37) continue;
+      const score=r*(.76+random()*.24);
+      if (score>best) { best=score;center={u:u0+i%w/s,v:v0+Math.floor(i/w)/s,r}; }
+    }
+    if (!center) return;
+    const {u,v,r}=center,wet=world.biome[cell(u,v)]===9 || random()<.25;
+    const group=[center];
+    for (let j=0;j<18 && group.length<4;j++) {
+      const angle=random()*Math.PI*2,d=r*(1.38+random()*.67);
+      const x=u+Math.cos(angle)*d,y=v+Math.sin(angle)*d,size=r*(.12+random()*.21);
+      if (size<.1 || space(x,y)<size*1.34 ||
+          group.some(p=>Math.hypot(p.u-x,p.v-y)<(p.r+size)*1.18)) continue;
+      group.push({u:x,v:y,r:size});
+    }
+    for (const p of group) {
+      reserve(p,p.r*1.18,true);
+      craters.push({...p,wet,seed:random()*2**32});
+      if (!wet && p.r>.34) marks.push({u:p.u,v:p.v+p.r*.09,id:14,width:p.r*.53,alpha:.88,flip:false});
+    }
+  }
+  const formations=random()<.5 ? [rift,range,impact]:[range,impact,rift];
+  formations.push(range,random()<.48 ? impact:rift);
+  if (random()<.56) formations.push(range);
+  for (const build of formations) {
+    clearance=coastDistances(free,w);
+    sites=[];
+    for (let i=0;i<free.length;i++) if (clearance[i]>.31*s) sites.push(i);
+    build();
+  }
+  return {ranges,rifts,craters,occupied:(u,v)=>used[index(u,v)]};
+}
+
 // Grille physique commune au relief, aux rivières, aux ponts et aux décors.
 // La côte est affinée à dix échantillons par cellule, indépendamment des cases.
 function makeTerrain(nodes,world,seed) {
@@ -1173,6 +1385,7 @@ function makeTerrain(nodes,world,seed) {
       if (depth>rough) land[col+cols*row]=1;
     }
   }
+  const islands=makeArchipelagos(world,land,factor,grain,trails,seed);
   const distance=coastDistances(land,cols);
   const at=(u,v)=>Math.round((u-u0)*res)+cols*Math.round((v-v0)*res);
   const riverPoint=i=>({u:(x[i]-ox)/scale,v:(y[i]-oy)/scale});
@@ -1201,7 +1414,7 @@ function makeTerrain(nodes,world,seed) {
       }
     }
   }
-  const trailGap=(u,v)=>corridor.reduce((gap,p)=>Math.min(gap,(p.u-u)**2+(p.v-v)**2),1.5);
+  const trailGap=(u,v)=>corridor.reduce((gap,p)=>Math.min(gap,(p.u-u)**2+(p.v-v)**2),Infinity);
   // Les lieux du jeu imposent une végétation locale. En dehors de leur
   // voisinage, le climat reste seul maître du paysage. Un bras de mer
   // interrompt la propagation et les crêtes freinent la forêt et les marais.
@@ -1246,6 +1459,24 @@ function makeTerrain(nodes,world,seed) {
     marks.push({...center,id:rank,width,flip:random()<.5,alpha:1});
   }
   const major=marks.length;
+  const grid={distance,cols,rows,res,u0,v0};
+  const whirlpool=makeWhirlpool(grid,trailGap,seed);
+  const {ranges,craters,rifts,occupied}=makeWilderness(world,grid,nodes,corridor,rivers,marks,seed);
+  for (const group of islands) {
+    const motif=[15,14,13,9,7,10][Math.floor(random()*6)];
+    for (const {u,v,r} of group) {
+      const width=r/scale*(.81+random()*.45);
+      if (width<.14) continue;
+      const id=width>.47 ? motif:random()<.6 ? 22:16;
+      marks.push({u,v,id,width,alpha:.9,flip:random()<.5});
+      for (let k=0;k<8 && width>.52;k++) {
+        const a=random()*Math.PI*2,d=width*(.32+random()*.41);
+        const x=u+Math.cos(a)*d,y=v+Math.sin(a)*d,size=.14+random()*width*.24;
+        if (distance[at(x,y)]<.49*size*res) continue;
+        marks.push({u:x,v:y,id:motif===15 ? 16:22,width:size,alpha:.77,flip:k%2});
+      }
+    }
+  }
   // Les crêtes forment des massifs. Les forêts suivent l'humidité du sol,
   // les marais s'installent sur les berges et les dunes à l'abri du vent.
   const decor={1:[13,18,20,23],4:[14,14,24],5:[5,15,16,17],6:[6,21,21],
@@ -1259,8 +1490,10 @@ function makeTerrain(nodes,world,seed) {
     const list=decor[rank];
     const id=world.h[i]>56 && (rank===4 || rank===10) ? 14:list[Math.floor(random()*list.length)];
     const peak=id===14 || id===9;
+    if (peak && random()<.47) continue;
     const width=peak ? .46+world.h[i]*.0065+random()*.29 : id<16 ? .34+random()*.45:.13+random()*.18;
-    if (distance[at(u,v)]<width*res*.4) continue;
+    if (distance[at(u,v)]<width*res*.4 || occupied(u,v) ||
+        craters.some(p=>(p.u-u)**2+(p.v-v)**2<(p.r*1.05+width*.39)**2)) continue;
     sites.push({u,v,id,width,priority:world.h[i]+random()*15});
   }
   for (const p of sites.sort((a,b)=>b.priority-a.priority)) {
@@ -1270,7 +1503,7 @@ function makeTerrain(nodes,world,seed) {
     const count=id>=16 && id<=19 ? 2+Math.floor(random()*3):1;
     for (let j=0;j<count;j++) {
       const du=j ? (random()-.5)*.43:0,dv=j ? (random()-.5)*.3:0;
-      if (distance[at(u+du,v+dv)]<width*res*.4) continue;
+      if (distance[at(u+du,v+dv)]<width*res*.4 || occupied(u+du,v+dv)) continue;
       marks.push({u:u+du,v:v+dv,id,width,alpha:.57+random()*.35,flip:random()<.5});
     }
   }
@@ -1293,7 +1526,7 @@ function makeTerrain(nodes,world,seed) {
       tint[i*3+k]=total/count+shadow;
     }
   }
-  return {distance,cols,rows,res,u0,v0,marks,trails,bridges,rivers,tint,factor};
+  return {...grid,marks,trails,bridges,rivers,tint,factor,islands,ranges,rifts,craters,whirlpool};
 }
 
 function drawWaters(ctx,terrain,project) {
@@ -1481,6 +1714,179 @@ function makeSketches() {
   return tile;
 }
 
+// Dessin à la plume dans les coordonnées de la carte. Les mêmes cassures,
+// éboulis et couches de roche réapparaissent lors d'une rotation de l'écran.
+function drawGeology(ctx,terrain,project) {
+  const x=project(1,0),y=project(0,1);
+  ctx.save();
+  ctx.transform(x.x,x.y,y.x,y.y,0,0);
+  ctx.lineJoin='round';ctx.lineCap='round';
+  function ink(points,color,width) {
+    ctx.beginPath();
+    for (const [u,v] of points) ctx.lineTo(u,v);
+    if (width) {
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+    } else {
+      ctx.fillStyle=color;ctx.fill();
+    }
+  }
+  function wash(u,v,r,color) {
+    const fill=ctx.createRadialGradient(u,v,0,u,v,r);
+    fill.addColorStop(0,color);fill.addColorStop(1,color.slice(0,7)+'00');
+    ctx.fillStyle=fill;ctx.fillRect(u-r,v-r,r*2,r*2);
+  }
+  // Les grands décrochements se prolongent sur plusieurs traits. Ajouter
+  // de petites cassures à chaque subdivision sans répéter la silhouette.
+  function fracture(random,n) {
+    const values=new Float32Array(n+1);
+    function divide(i,j,amount) {
+      if (j-i<2) return;
+      const m=(i+j)>>1;
+      values[m]=(values[i]+values[j])*.5+(random()-.5)*amount;
+      divide(i,m,amount*.69);divide(m,j,amount*.69);
+    }
+    divide(0,n,1);
+    return values;
+  }
+  function scree(x,y,size) {
+    ink([[x-size,y],[x-size*.36,y-size],[x+size*.7,y-size*.67],[x+size,y],[x,y+size*.26]],'#30231bc9');
+    ink([[x-size,y],[x-size*.36,y-size],[x+size*.45,y-size*.65],[x-size*.21,y-size*.45]],'#f7e6bdce');
+  }
+  if (terrain.whirlpool) {
+    const {u,v,r,seed}=terrain.whirlpool,random=inkRandom(seed);
+    ctx.save();ctx.translate(u,v);ctx.scale(r,r);
+    wash(0,0,1.14,'#163d47ed');
+    wash(0,0,.49,'#142933ed');
+    // Lignes de courant, écume et contre-courants en arcs interrompus.
+    for (let i=0;i<196;i++) {
+      const start=random()*Math.PI*2,d=.08+random()**1.47*.94;
+      const length=(1.34-d)*(.43+random()*2);
+      const curve=[];
+      for (let j=0;j<=32;j++) {
+        const t=length*j/32,a=start+t,rad=d*(1-.23*t)+.012*Math.sin(7*a+d*12)+random()*.011;
+        const x=rad*Math.cos(a),y=rad*Math.sin(a);
+        curve.push([x,y]);
+        if (d>.34 && random()<.075) ink([[x,y],[x+random()*.043,y]],'#fff9e0aa',.013);
+      }
+      ink(curve,i%3 ? '#132d3499':'#f4fffaae',.004+random()*.014);
+    }
+    wash(0,0,.28,'#0c1820ee');
+    ctx.restore();
+  }
+  for (const range of terrain.ranges) {
+    for (const p of range) wash(p.u+.12,p.v+.18,Math.min(p.gap,1.05),'#50423852');
+  }
+  // Bord surélevé, paroi intérieure hachurée et roches éjectées à l'impact.
+  for (const {u,v,r,seed,wet} of terrain.craters) {
+    const random=inkRandom(seed),count=r>.42 ? 232:78;
+    ctx.save();ctx.translate(u,v);ctx.scale(r,r);
+    const phase=random()*Math.PI*2,edge=fracture(random,count);
+    const rim=Array.from({length:count},(_,i)=>{
+      const a=i*Math.PI*2/count;
+      const length=1+Math.sin(4*a+phase)*.035+edge[i]*.19+Math.cos(23*a+phase)*.013+random()*.027;
+      return {x:Math.cos(a)*length,y:Math.sin(a)*length,z:random()};
+    });
+    const ring=(radius,offset=0,jitter=0)=>rim.map(({x,y,z})=>
+      [x*(radius+jitter*z),y*(radius+jitter*z)+offset]);
+    wash(.07,.1,1.53,'#43281cce');
+    const outer=ring(.82),lip=ring(.83,0,.056),base=ring(.59,.105,.025);
+    ink(ring(.93,0,.06),'#71462e68');
+    ink(lip,'#fff0c3');
+    ink(outer,'#44332c');
+    ink(ring(.76,.025,.02),'#967860');
+    ink(ring(.67,.07,.06),'#c4ab86');
+    for (let i=0;i<count;i++) {
+      const {x,y,z}=rim[i],j=(i+1)%count;
+      const dx=x*(.94+random()**2*.27),dy=y*(.94+random()**2*.26);
+      ink([lip[i],lip[j],[dx,dy]],x+y>.4?'#36231cb5':'#6848327d');
+      ink([outer[i],outer[j],base[i]],x+y>.3?'#ffe9b58f':'#150f0ec9');
+      if (z<.4) {
+        ink([[dx,dy],[dx+x*.09,dy+y*.09]],'#423024aa',.009);
+        ink([base[i],[x*.65,y*.65+.09],outer[j]],'#281811a3',.012);
+      }
+      if (z<.09) ink([lip[i],[dx*.98,dy*.97],[dx*1.04+.04,dy*1.04],[dx*1.12,dy*1.12]],'#39281ea8',.009);
+      for (let k=0;k<4;k++) {
+        const d=.83+random()**2*.39;
+        scree(x*d+random()*.04,y*d,.006+random()**3*.032);
+      }
+    }
+    const pit=ctx.createLinearGradient(0,-.55,0,.67);
+    pit.addColorStop(0,wet?'#324d53':'#553828');
+    pit.addColorStop(.42,wet?'#72a2a3':'#bd9069');
+    pit.addColorStop(1,wet?'#d2e6d3':'#ffe3ad');
+    ink(base,pit);
+    for (const curve of [outer,base,ring(.71,.055,.025),ring(.93,0,.04)]) {
+      ink([...curve,curve[0]],'#2a1c1799',.009);
+    }
+    for (let i=0;i<count;i++) {
+      const a=random()*Math.PI*2,d=Math.sqrt(random())*.52;
+      const x=Math.cos(a)*d,y=.1+Math.sin(a)*d;
+      if (wet) ink([[x,y],[x+random()*.107,y]],i%3?'#2a181544':'#fff4bfa3',.005+random()*.009);
+      else scree(x,y,.005+random()**4*.027);
+    }
+    if (!wet) wash(.04,.17,.4,'#573822a8');
+    ctx.restore();
+  }
+  for (const {path,arms,seed,fire} of terrain.rifts) {
+    const random=inkRandom(seed);
+    for (const p of path) wash(p.u,p.v,Math.min(p.gap,.78),fire?'#9b462651':'#41373446');
+    // Deux lèvres irrégulières de part et d'autre d'une cassure effilée.
+    // Les ramifications entrent sous la fracture principale.
+    function crack(line,main) {
+      const left=[],right=[],floor=[],vein=[],ledge=[],strata=[];
+      const steps=main ? 24:10,n=steps*(line.length-1);
+      const shift=fracture(random,n),depth=fracture(random,n),broken=fracture(random,n);
+      for (let i=0;i<=n;i++) {
+        const k=Math.min(line.length-2,Math.floor(i/steps)),a=line[k],b=line[k+1],t=i/steps-k;
+        const prev=line[k-1] || a,next=line[k+2] || b;
+        const angle=Math.atan2((b.v-prev.v)*(1-t)+(next.v-a.v)*t,(b.u-prev.u)*(1-t)+(next.u-a.u)*t);
+        const x=-Math.sin(angle),y=Math.cos(angle);
+        const taper=Math.sin(Math.PI*i/n)**.72;
+        const width=main ? Math.min(.206,.4*(a.gap*(1-t)+b.gap*t))*taper:.078*(1-i/n);
+        const anchor=main && arms.some(arm=>arm[0]===a) ? 1-t:main && arms.some(arm=>arm[0]===b) ? t:0;
+        const offset=width*clamp(shift[i]*(2.05-1.74*anchor)+(random()-.5)*.084,-.85,.85);
+        const u=a.u+(b.u-a.u)*t+x*offset,v=a.v+(b.v-a.v)*t+y*offset;
+        const point=d=>[u+x*width*d,v+y*width*d];
+        const l=-clamp(.65+depth[i]+random()*.18,.24,1.12);
+        const r=clamp(.64+broken[i]+random()*.17,.25,1.12);
+        left.push(point(l));right.push(point(r));
+        floor.push(point(l*.51+r*.49+random()*.15));vein.push(point(l*.35+r*.65+random()*.07));
+        ledge.push(point(l-.08-random()*.29));strata.push(point(r+.07+random()*.26));
+        for (const d of [l,r]) {
+          const end=point(d*(1.24+random()*.66));
+          ink([point(d),end,[u+y*.023,v-x*.023]],'#40291e59');
+          if (main && random()<.07) {
+            const tip=point(d*2.07);
+            ink([point(d),end,[end[0]+x*.02,end[1]+y*.04],tip],'#3b281dbd',.008);
+          }
+          if (main) {
+            const [a,b]=point(d*(1.2+random()*.81));
+            scree(a,b,width*random()*.15);
+          }
+        }
+      }
+      ink(ledge,'#36291f83',.007);
+      ink(strata,'#261e1757',.009);
+      ink([...left,...right.slice().reverse()],'#191513');
+      ink([...left,...floor.slice().reverse()],fire?'#864b34':'#77644d');
+      for (let i=1;i<=n;i++) {
+        ink([left[i-1],left[i],floor[i]],random()<.8 ? '#190f0dd1':'#d1975699');
+        if (fire && random()<.81) ink([vein[i-1],floor[i],vein[i]],'#b73611');
+        if (random()<.55) ink([left[i],ledge[i],left[i-1]],'#fff0cccc');
+      }
+      ink(left,'#261b16',.009);
+      ink(right,'#271a14',.012);
+      if (fire) {
+        ink(vein,'#bb3513',main ? .023:.009);
+        for (let i=1;i<=n;i++) if (random()<.61) ink([vein[i-1],vein[i]],'#ffad42',random()*.016+.003);
+      }
+    }
+    for (const arm of arms) crack(arm,false);
+    crack(path,true);
+  }
+  ctx.restore();
+}
+
 function drawTerrain(terrain,project,width,height) {
   const canvas=$('terrain'), sheet=$('engravings');
   const {u0,v0,res,rows,cols}=terrain;
@@ -1502,6 +1908,7 @@ function drawTerrain(terrain,project,width,height) {
   const ctx=canvas.getContext('2d');
   ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x0,-y0);
   drawCoasts(ctx,terrain,project,height);
+  drawGeology(ctx,terrain,project);
   ctx.globalCompositeOperation='multiply';
   ctx.fillStyle=ctx.createPattern(paper,'repeat');
   ctx.fillRect(x0,y0,w,h);

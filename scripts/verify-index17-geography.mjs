@@ -11,6 +11,8 @@ const { expedition, landscapes, makeTerrain, pointOnTrail } = runInThisContext(
 );
 let previous, bridges = 0, rivers = 0, stages = 0, trails = 0;
 const seen = new Set(), styles = new Set();
+const formations = { ranges: 0, rifts: 0, craters: 0, islands: 0, whirlpool: 0 };
+const variants = new Set();
 const total = Number(process.env.INDEX17_MAPS || 12);
 for (let run = 0; run < total; run++) {
   const seed = (1207 + Math.imul(run, 1244778)) >>> 0;
@@ -32,6 +34,12 @@ for (let run = 0; run < total; run++) {
   }
   const heights = h.slice(), climates = biome.slice();
   const terrain = makeTerrain(nodes, world, seed);
+  if (!run) {
+    const copy = makeTerrain(nodes, world, seed);
+    for (const key of [...Object.keys(formations), 'marks', 'distance']) {
+      assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
+    }
+  }
   assert.deepEqual(h, heights, 'La gravure ne doit pas créer de terre sous les chemins');
   assert.deepEqual(biome, climates, 'Le décor local ne doit pas altérer le climat');
   const shore = ({ u, v }) => terrain.distance[Math.round((u - terrain.u0) * terrain.res)
@@ -44,14 +52,49 @@ for (let run = 0; run < total; run++) {
   assert.ok(reached.has(nodes.at(-1).id), label + ' progression sans balise impossible');
   styles.add(nodes.at(-1).links.size);
   assert.equal(terrain.trails.length * 2, nodes.reduce((sum, n) => sum + n.links.size, 0));
+  const corridor = [];
   for (const trail of terrain.trails) {
+    corridor.push(trail.a, trail.b);
     for (let k = 1; k < 40; k++) {
       const t = k / 40;
-      if (shore(pointOnTrail(trail, t)) > 0) continue;
+      const p = pointOnTrail(trail, t);
+      corridor.push(p);
+      if (shore(p) > 0) continue;
       assert.ok(terrain.bridges.some(b => b.trail === trail && b.from <= t && t <= b.to),
         label + ' traversée sans pont');
     }
   }
+  // Contrôler le masque dessiné et la distance au tracé courbe, y compris
+  // sur les ponts. Le relief décoratif n'ajoute aucune étape de campagne.
+  const outside = (p, radius) => !corridor.some(q => (q.u - p.u) ** 2 + (q.v - p.v) ** 2 < radius ** 2);
+  const { ranges, rifts, craters, islands, whirlpool } = terrain;
+  for (const key of Object.keys(formations)) {
+    if (key === 'whirlpool' ? whirlpool : terrain[key].length) formations[key]++;
+  }
+  for (const range of ranges) {
+    assert.ok(range.length >= 4 && range.length <= 15, label);
+    for (const p of range) assert.ok(shore(p) > 0 && outside(p, .33), label + ' versant');
+  }
+  for (const { path, arms, fire } of rifts) {
+    variants.add(fire ? 'magma' : 'abîme');
+    if (arms.length > 1) variants.add('bifurcations');
+    for (const arm of arms) assert.ok(path.includes(arm[0]), label + ' faille détachée');
+    for (const p of [...path, ...arms.flat()]) {
+      assert.ok(shore(p) > 0 && outside(p, .27), label + ' faille');
+    }
+  }
+  for (const p of craters) {
+    variants.add(p.wet ? 'lac' : 'impact');
+    assert.ok(shore(p) > 0 && outside(p, p.r), label + ' cratère');
+  }
+  for (const group of islands) {
+    assert.ok(group.length >= 4 && group.length <= 14, label);
+    for (const p of group) {
+      assert.ok(shore(p) > 0 && outside(p, p.r / world.scale + .31), label + ' îlot');
+      assert.ok(h[Math.round(p.x) + cols * Math.round(p.y)] < 20, label + ' îlot sur la terre ferme');
+    }
+  }
+  if (whirlpool) assert.ok(shore(whirlpool) < 0 && outside(whirlpool, whirlpool.r), label + ' tourbillon');
   stages += nodes.length;
   bridges += terrain.bridges.length;
   rivers += terrain.rivers.length;
@@ -59,4 +102,7 @@ for (let run = 0; run < total; run++) {
 }
 assert.equal(seen.size, Object.keys(landscapes).length);
 assert.ok(bridges && rivers && styles.size > 1);
-console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers });
+for (const key of ['ranges', 'rifts', 'craters', 'islands']) assert.ok(formations[key] >= total * .75, key);
+assert.ok(formations.whirlpool > 0 && formations.whirlpool < total);
+assert.equal(variants.size, 5);
+console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations });
