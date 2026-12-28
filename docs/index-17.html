@@ -56,12 +56,38 @@ nav { gap:8px }
 #terrain,#mist,#world,#roads,#sites { position:absolute; inset:0; pointer-events:none }
 #terrain { background-image:radial-gradient(#9fbfb329 1px, transparent 1px);
   background-size:24px 24px }
+@property --reach { syntax:"<number>"; initial-value:2.9; inherits:false }
+@property --clear { syntax:"<number>"; initial-value:1; inherits:false }
 #mist {
-  background-color:#28373f;
-  mask-image:radial-gradient(ellipse var(--rx) var(--ry) at var(--x) var(--y),
-    transparent 0%, #0001 51%, #0009 76%, black 97%);
+  overflow:hidden; background:#35434d; opacity:.91; --clear:1;
+  --horizon:radial-gradient(ellipse calc(var(--unit-x) * var(--z) * var(--reach))
+    calc(var(--unit-y) * var(--z) * var(--reach)) at var(--x) var(--y),
+    rgb(0 0 0 / calc(1 - var(--clear))) 23%,
+    rgb(0 0 0 / calc(1 - .94 * var(--clear))) 43%,
+    rgb(0 0 0 / calc(1 - .60 * var(--clear))) 67%,
+    rgb(0 0 0 / calc(1 - .18 * var(--clear))) 88%, black 100%);
+  mask-image:var(--peek,linear-gradient(black,black)),var(--horizon);
+  mask-composite:intersect;
+  transition:--reach .85s ease-in-out, --clear .85s ease-in-out, opacity .85s;
 }
-#map.lost #mist { mask-image:none; opacity:.95 }
+#mist::before,#mist::after {
+  content:""; position:absolute; inset:0 -512px -512px 0;
+  background-image:var(--clouds); background-position:var(--drift);
+  animation:wind 46s linear infinite;
+}
+#mist::after { opacity:.46; background-size:384px; animation:crosswind 32s linear infinite }
+@keyframes wind { to { transform:translateX(-512px) } }
+@keyframes crosswind { from { transform:translateX(-384px) } to { transform:translateY(-384px) } }
+#map.lost #mist { --clear:0; opacity:.72 }
+#mist.inspect {
+  --peek:radial-gradient(ellipse calc(185px * var(--z)) calc(107px * var(--z))
+    at calc(var(--x) + var(--dx) * var(--z)) calc(var(--y) + var(--dy) * var(--z)),
+    #0003 22%, #0006 62%, black 100%);
+}
+@media(prefers-reduced-motion:reduce) {
+  #mist { transition:none }
+  #mist::before,#mist::after { animation:none }
+}
 #world { transform-origin:0 0; width:0; height:0 }
 #roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
 #roads path { stroke:#7a898d; stroke-width:2; stroke-dasharray:5 9 }
@@ -75,6 +101,9 @@ nav { gap:8px }
   box-shadow:0 4px 16px #0004; padding:12px; cursor:default;
 }
 .site .name { font-size:16px; font-weight:680; letter-spacing:-.02em; line-height:1.3 }
+.site.fringe:not(:hover,:focus-within) {
+  mask-image:linear-gradient(var(--toward),black 0%,var(--fade) 97%);
+}
 .site .title { gap:8px; margin-bottom:5px }
 .rank { margin-left:auto; font-size:12px; white-space:nowrap; color:#bccbce }
 .site.beacon { border-color:#998259 }
@@ -179,6 +208,17 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   .readout { padding-inline:5px }
   .readout .icon { display:none }
 }
+#map.portrait .site { width:192px; padding:10px }
+#map.portrait .site.current { width:156px }
+#map.portrait .site.visited { width:max-content; max-width:192px }
+#map.portrait .site .title { gap:4px }
+#map.portrait .site .title .name { font-size:14px }
+#map.portrait .site .desc { font-size:11px }
+#map.portrait .outcomes { grid-template-columns:1fr }
+#map.portrait .outcomes button {
+  flex-direction:row; justify-content:space-between; padding:8px 10px; font-size:15px;
+}
+#map.portrait .outcomes button small { font-size:13px }
 @media(max-height:520px) {
   header { padding-block:5px }
   .brand,.readout small,.hint,#progress { display:none }
@@ -231,8 +271,9 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   </nav>
 </header>
 <main id="map" aria-label="Carte de campagne" tabindex="0">
-  <div id="terrain"></div><div id="mist"></div>
+  <div id="terrain"></div>
   <div id="world"><svg id="roads" aria-hidden="true"></svg><div id="sites"></div></div>
+  <div id="mist" aria-hidden="true"></div>
   <div class="overlay">
     <div class="readout"><div class="row"><svg class="icon"><use href="#mistIcon"/></svg>
       <strong id="weather"></strong><span id="forecast" aria-hidden="true"></span>
@@ -267,17 +308,16 @@ const ranks = ['Homecamp','Lande','Village','Prison','Grotte','Forêt sombre','M
 const outcomes = {win:'Victoire', lose:'Défaite', flee:'Fuite'};
 const settings = {regen:6, nightRegen:30, enemyRegen:10, dailyXP:25, maxLight:6};
 const random = (min,max) => min + Math.floor(Math.random()*(max-min+1));
-const pick = arr => arr[random(0,arr.length-1)];
 let game, visible, reachable;
 
 // Un chemin court et une variante par biome. Les connexions entre biomes
 // voisins permettent de changer de route sans sauter une étape obligatoire.
 function makeRoute() {
   const nodes = [];
-  function node(rank,number,column,y,kind,threat) {
+  function node(rank,number,step,offset,kind,threat) {
     const n = {id:nodes.length, rank, kind, threat, cleared:rank===0, enemyHP:100,
       name:ranks[rank]+(number ? ' '+['','I','II','III','IV'][number] : ''),
-      x:column*320+(column ? random(-16,16):0), y, links:new Set()};
+      step,offset,links:new Set()};
     nodes.push(n);
     return n;
   }
@@ -287,15 +327,15 @@ function makeRoute() {
   const groups = [[1],[2,3],[4,5],[6,7],[8,9],[10,11]];
   groups.forEach((group,i)=>{
     const lanes = group.map((rank,lane)=>{
-      const y = group.length===1 ? 0 : (lane ? 1 : -1)*205;
-      const col = i*2+1;
+      const side = group.length===1 ? 0 : (lane ? 1 : -1)*1.24;
+      const step = i*2+1;
       const beacon = rank===1 ? 1 : random(0,1);
-      const start = [0,1].map(j=>node(rank,j+1,col,y+(j ? 101:-101)+random(-16,16),
+      const start = [0,1].map(j=>node(rank,j+1,step,side+(j ? 1:-1)*(rank===1?1.12:.64),
         beacon===j ? 'beacon':'fight', beacon===j ? random(1,2):0));
       const split = random(0,1);
-      const ends = split ? [node(rank,3,col+1,y-98+random(-13,13),'exit',random(0,1)),
-        node(rank,4,col+1,y+98+random(-13,13),'exit',2)]
-        : [node(rank,3,col+1,y+random(-22,22),'exit',random(1,2))];
+      const ends = split ? [node(rank,3,step+1,side-.64,'exit',random(0,1)),
+        node(rank,4,step+1,side+.64,'exit',2)]
+        : [node(rank,3,step+1,side,'exit',random(1,2))];
       start.forEach((n,j)=>link(n,ends[j%ends.length]));
       if (split) {
         const k = random(0,1);
@@ -321,7 +361,76 @@ function makeRoute() {
   });
   const throne = node(12,0,13,0,'boss',3);
   frontier.flat().forEach(n=>link(n,throne));
+  placeSites(nodes,throne.step);
   return nodes;
+}
+
+// Une direction de départ et des virages propres à chaque carte. La progression
+// reste définie par les chemins, indépendamment de la position à l'écran.
+function placeSites(nodes,lastStep) {
+  const degree=Math.PI/180, turn=random(0,1)?1:-1;
+  let heading=(random(0,3)*90+random(29,59))*degree, x=0, y=0;
+  const points=[];
+  for (let step=0;step<=lastStep;step++) {
+    if (step>1) heading+=turn*random(11,24)*degree;
+    const dx=Math.cos(heading), dy=Math.sin(heading);
+    const length=step===0 ? 0 : step===1 ? .18 : random(130,155)/100;
+    x+=dx*length;
+    y+=dy*length;
+    for (const n of nodes) {
+      if (n.step!==step) continue;
+      const u=x-dy*n.offset+(step>1?random(-17,17)/100:0);
+      const v=y+dx*n.offset+(step>1?random(-17,17)/100:0);
+      points[n.id]={u,v,homeU:u,homeV:v};
+    }
+  }
+  // Une passe de placement à la création uniquement. Raccourcir les longues
+  // liaisons et séparer les cartes en tenant compte de leur format horizontal.
+  const edges=nodes.flatMap(n=>[...n.links].filter(id=>id>n.id).map(id=>[points[n.id],points[id]]));
+  function adjust(a,b,target,strength) {
+    const dx=b.u-a.u, dy=b.v-a.v, distance=Math.hypot(dx,dy);
+    const delta=(distance-target)*strength/(distance||1);
+    a.u+=dx*delta; a.v+=dy*delta;
+    b.u-=dx*delta; b.v-=dy*delta;
+  }
+  for (let pass=0;pass<48;pass++) {
+    if (pass<36) {
+      for (const p of points) {
+        p.u+=(p.homeU-p.u)*.06;
+        p.v+=(p.homeV-p.v)*.06;
+      }
+      for (const [a,b] of edges) adjust(a,b,1.35,.105);
+    }
+    for (let i=0;i<points.length;i++) {
+      const a=points[i];
+      for (let j=i+1;j<points.length;j++) {
+        const b=points[j];
+        if ((a.u-b.u)**2+(a.v-b.v)**2<1.12**2) adjust(a,b,1.12,.5);
+      }
+    }
+  }
+  for (const n of nodes) {
+    n.u=points[n.id].u-points[0].u;
+    n.v=points[n.id].v-points[0].v;
+  }
+}
+
+// Conserver la carte lors d'une rotation de l'écran. Sur téléphone, orienter
+// la première bifurcation dans la hauteur et empiler les trois boutons.
+const portrait=matchMedia('(max-width: 600px) and (orientation: portrait)');
+function projectSites() {
+  const narrow=portrait.matches;
+  const [,a,b]=game.nodes;
+  const angle=narrow ? Math.PI/2-Math.atan2(b.v-a.v,b.u-a.u):0;
+  const c=Math.cos(angle), s=Math.sin(angle);
+  const width=narrow ? 266:330, height=narrow ? 280:208;
+  map.classList.toggle('portrait',narrow);
+  map.style.setProperty('--unit-x',width+'px');
+  map.style.setProperty('--unit-y',height+'px');
+  for (const n of game.nodes) {
+    n.x=Math.round((n.u*c-n.v*s)*width);
+    n.y=Math.round((n.u*s+n.v*c)*height);
+  }
 }
 
 function location() { return game.nodes[game.here]; }
@@ -354,6 +463,7 @@ function record(title,text) {
 function start() {
   game={nodes:makeRoute(), here:0, day:1, hp:100, anima:1, light:4, xp:0,
     restore:null, ended:false, events:[]};
+  projectSites();
   record('Départ du Homecamp','Choisissez une issue dans la Lande. Les pertes indiquées précèdent la régénération.');
   render(true);
 }
@@ -414,7 +524,7 @@ function battle(n,act) {
   const heal=endDay(act==='win' ? 2 : act==='lose' ? -2:-1);
   record(outcomes[act]+' · '+n.name,'−'+loss+' PV. '+detail+heal);
   if (!game.hp && !game.anima) game.ended='defeat';
-  render(act==='win');
+  render(act==='win'||(!wasFog && inFog()));
   if (game.ended) showEnd();
   else if (act==='lose' && game.anima) showAnima(true);
 }
@@ -481,7 +591,9 @@ function showHelp() {
     Seule une défaite peut tuer votre entité.</p>
     <h3>Visibilité et repos</h3>
     <p>Deux crans de lumière valent une connexion de visibilité, arrondie au
-    supérieur. À zéro, seuls les voisins sont visibles. Hors refuge, toute
+    supérieur. En lisière, les stages encore visibles restent cliquables si le
+    chemin est libre. Survolez-les pour mieux les lire. Même englouti, vous
+    pouvez toujours agir sur les voisins directs. À zéro, hors refuge, toute
     régénération s’arrête. Gagner vous en sort avant le soin de fin de journée.</p>
     <p>Chaque bataille prend un jour et rend jusqu’à 6 PV. Une nuit au repos
     coûte 1 cran avant de rendre jusqu’à 30 PV. Les ennemis récupèrent 10 PV
@@ -520,6 +632,12 @@ function drawSite(n) {
   el.setAttribute('aria-label',n.name);
   el.style.left=n.x+'px';
   el.style.top=n.y+'px';
+  if (!active && !inFog() && !sheltered(n) && visible.get(n.id)===vision()) {
+    el.classList.add('fringe');
+    const p=location();
+    el.style.setProperty('--toward',(Math.atan2(n.y-p.y,n.x-p.x)+Math.PI/2)+'rad');
+    el.style.setProperty('--fade',game.light%2?'#0002':'#0008');
+  }
   const name='<span class="name">'+n.name+'</span>';
   const emblem=n.kind==='beacon'?'flame':n.kind==='boss'?'crown':'cross';
   if (active) {
@@ -565,6 +683,7 @@ function drawSite(n) {
 }
 
 function drawRoutes() {
+  $('mist').classList.remove('inspect');
   const lights=[],paths=[],cards=document.createDocumentFragment();
   for (const id of visible.keys()) {
     const n=game.nodes[id];
@@ -617,8 +736,8 @@ function render(focus=false) {
   else paintView();
 }
 
-// Une texture de brume fixe. Le masque suit la position logique, même si
-// l'on éloigne la caméra. Aucune animation permanente ni boucle de rendu.
+// Une tuile sans couture pour les deux nappes. Le vent déplace les textures
+// en CSS, indépendamment du masque qui reste centré sur l'armée.
 function makeMist() {
   const size=512, canvas=document.createElement('canvas');
   canvas.width=canvas.height=size;
@@ -628,7 +747,7 @@ function makeMist() {
   const smooth=x=>x*x*(3-2*x);
   for (let cells=4; cells<=128; cells*=2) {
     const noise=Float32Array.from({length:cells*cells},()=>Math.random()-.5);
-    const weight=56/Math.sqrt(cells);
+    const weight=78/Math.sqrt(cells);
     for (let y=0;y<size;y++) {
       const v=y*cells/size, row=Math.floor(v), b=smooth(v-row);
       const r1=row*cells, r2=((row+1)%cells)*cells;
@@ -641,13 +760,27 @@ function makeMist() {
     }
   }
   for (let i=0;i<luma.length;i++) {
-    const grey=luma[i]+46;
+    const grey=luma[i]+56;
     pixels.data[i*4]=grey*.85; pixels.data[i*4+1]=grey+8;
     pixels.data[i*4+2]=grey+16; pixels.data[i*4+3]=255;
   }
   ctx.putImageData(pixels,0,0);
-  $('mist').style.backgroundImage='url('+canvas.toDataURL()+')';
+  $('mist').style.setProperty('--clouds','url('+canvas.toDataURL()+')');
 }
+// L'éclaircie au survol ou au clavier ne modifie ni la portée ni le ciblage.
+function inspectSite(target) {
+  const site=target?.closest?.('.site:not(.blocked,.current)');
+  const mist=$('mist');
+  mist.classList.toggle('inspect',!!site);
+  if (!site) return;
+  const n=game.nodes[site.dataset.id], p=location();
+  mist.style.setProperty('--dx',(n.x-p.x)+'px');
+  mist.style.setProperty('--dy',(n.y-p.y)+'px');
+}
+map.addEventListener('pointerover',e=>{ if (e.pointerType!=='touch') inspectSite(e.target); });
+map.addEventListener('pointerleave',()=>inspectSite(null));
+map.addEventListener('focusin',e=>inspectSite(e.target));
+map.addEventListener('focusout',e=>inspectSite(e.relatedTarget));
 const view={x:0,y:0,z:1};
 function paintView() {
   const {x,y,z}=view;
@@ -655,34 +788,29 @@ function paintView() {
   $('terrain').style.backgroundPosition=x+'px '+y+'px';
   const p=location();
   const mist=$('mist').style;
-  const reach=game.light/2;
-  const rx=190+reach*330;
-  const ry=187+reach*124;
+  mist.setProperty('--reach',1+Math.max(game.light,sheltered(p)?3:0)*.48);
+  mist.setProperty('--z',z);
   mist.setProperty('--x',x+p.x*z+'px');
   mist.setProperty('--y',y+p.y*z+'px');
-  mist.setProperty('--rx',rx*z+'px');
-  mist.setProperty('--ry',ry*z+'px');
-  mist.backgroundPosition=x*.32+'px '+y*.32+'px';
+  mist.setProperty('--drift',x*.32+'px '+y*.32+'px');
   $('scale').textContent=Math.round(z*100)+' %';
 }
 function center() {
   const {clientWidth:w,clientHeight:h}=map;
-  const p=location(), narrow=w<720;
-  // Cadrer en priorité les choix proches. Sur téléphone, l'armée
-  // occupe la colonne de gauche pour laisser la suite du chemin lisible.
-  const nearby=Array.from(reachable.keys(),id=>game.nodes[id]).filter(n=>
-    Math.abs(n.x-p.x)<400 && (!narrow || p.kind==='boss' || n.x>=p.x-40));
-  const xs=nearby.map(n=>n.x), ys=nearby.map(n=>n.y);
-  const left=Math.min(...xs)-128, right=Math.max(...xs)+128;
-  const top=Math.min(...ys)-70, bottom=Math.max(...ys)+70;
-  const margin=w<900 ? (h<420 ? 40:75):18;
-  const maxZoom=narrow ? .94:clamp(Math.min(w/1040,h/640),.73,1.12);
-  view.z=clamp(Math.min((w-16)/(right-left),(h-2*margin)/(bottom-top)),.54,maxZoom);
-  const aim=p.x+(p.kind==='camp'?310:p.kind==='boss'?-190:118);
-  const half=(w-16)/(2*view.z);
-  const midX=narrow ? (left+right)/2 : clamp(aim,right-half,left+half);
-  view.x=w/2-midX*view.z;
-  view.y=h/2-(top+bottom)/2*view.z;
+  const p=location();
+  // Les voisins peuvent se trouver dans n'importe quelle direction.
+  const nearby=[p,...Array.from(p.links,id=>game.nodes[id])];
+  const margin=h<370 ? 32:h<540 ? 54:74;
+  const halfW=portrait.matches ? 98:128, halfH=portrait.matches ? 105:70;
+  function frame(sites) {
+    const xs=sites.map(n=>n.x), ys=sites.map(n=>n.y);
+    const x1=Math.min(...xs), x2=Math.max(...xs), y1=Math.min(...ys), y2=Math.max(...ys);
+    const z=clamp(Math.min((w-20)/(x2-x1+2*halfW),(h-2*margin)/(y2-y1+2*halfH)),.28,1.04);
+    return {x:w/2-(x1+x2)/2*z,y:h/2-(y1+y2)/2*z,z};
+  }
+  const close=frame(nearby);
+  const wide=frame(Array.from(visible.keys(),id=>game.nodes[id]));
+  Object.assign(view,wide.z>=close.z*.82 || (p.kind==='camp' && wide.z>=.72) ? wide:close);
   paintView();
 }
 function zoom(factor,x=map.clientWidth/2,y=map.clientHeight/2) {
@@ -754,7 +882,13 @@ map.addEventListener('click',e=>{
 });
 makeMist();
 start();
-window.addEventListener('resize',center);
+window.addEventListener('resize',()=>{
+  if (portrait.matches!==map.classList.contains('portrait')) {
+    projectSites();
+    drawRoutes();
+  }
+  center();
+});
 </script>
 </body>
 </html>

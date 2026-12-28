@@ -17,6 +17,12 @@ try {
   const hp = async () => parseInt(await read('#hp'), 10);
   const light = () => page.locator('#forecast .on').count();
   const current = () => read('.site.current .name');
+  const checkButtons = () => page.locator('.outcomes button').evaluateAll(buttons =>
+    buttons.length > 0 && buttons.every(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      return x >= 0 && x + width <= innerWidth && button.contains(hit);
+    }));
   const play = (act, id = 1) => page.locator(`[data-id="${id}"] [data-act="${act}"]`).click();
   const choose = name => page.locator(`#modal [data-choice="${name}"]`).click();
   const restart = async () => {
@@ -31,6 +37,15 @@ try {
   assert.equal(await page.locator('.outcomes button').count(), 6);
   assert.ok(await page.locator('.blocked').count());
   assert.equal(await page.locator('.blocked button').count(), 0);
+  const wind = () => page.locator('#mist').evaluate(mist =>
+    mist.getAnimations({ subtree: true }).filter(a => a.animationName).map(a => a.currentTime));
+  const initial = await wind();
+  assert.equal(initial.length, 2);
+  await page.waitForFunction(t => document.getElementById('mist').getAnimations({ subtree: true })
+    .filter(a => a.animationName).every((a, i) => a.currentTime > t[i]), initial);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.deepEqual(await wind(), []);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
 
   // Le déplacement de la caméra ne révèle aucun stage et ne lance pas de combat.
   const startView = await page.locator('#world').getAttribute('style');
@@ -59,6 +74,45 @@ try {
   await page.click('#night');
   assert.equal(await hp(), 100);
   assert.equal(await light(), 2);
+
+  // Le voile passe devant les cartes, sans capter les clics, même à zéro.
+  await restart();
+  for (let i = 0; i < 3; i++) await page.click('#night');
+  assert.equal(await light(), 1);
+  assert.equal(await page.locator('.fringe .outcomes').count(), 2);
+  assert.ok(await page.locator('.fringe').first().evaluate(site =>
+    getComputedStyle(site).maskImage.includes('linear-gradient')));
+  assert.ok(await page.locator('#mist').evaluate(mist =>
+    mist.previousElementSibling.id === 'world' && getComputedStyle(mist).pointerEvents === 'none'
+      && getComputedStyle(mist).maskImage.includes('radial-gradient')));
+  assert.ok(await checkButtons());
+  await page.hover('[data-id="1"] [data-act="flee"]');
+  assert.equal(await page.locator('#mist.inspect').count(), 1);
+  await play('flee');
+  assert.equal(await light(), 0);
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('mist'))
+    .getPropertyValue('--clear').trim() === '0');
+  assert.equal(await page.locator('#map.lost .outcomes button').count(), 6);
+  assert.equal(await page.locator('.site').count(), 3);
+  assert.ok(await checkButtons());
+  await play('win');
+  assert.equal(await light(), 2);
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('mist'))
+    .getPropertyValue('--clear').trim() === '1');
+  assert.equal(await current(), 'Lande I');
+  await page.click('.visited.camp');
+  await play('win', 2);
+  assert.equal(await current(), 'Lande II');
+  await restart();
+  await play('win');
+  for (let i = 0; i < 6; i++) await page.click('#night');
+  assert.equal(await read('#weather'), 'Dans le brouillard');
+  assert.equal(await page.locator('[data-id="2"]').count(), 0);
+  await page.click('.visited.camp');
+  assert.equal(await current(), 'Homecamp');
+  assert.equal(await light(), 0);
+  await play('win', 2);
+  assert.equal(await read('#weather'), 'Refuge de balise');
 
   // La seconde défaite plonge dans la brume avant la régénération du jour.
   await restart();
@@ -145,17 +199,30 @@ try {
 
   // Avancer à chaque intersection sans libérer de balise, sur plusieurs cartes.
   const layouts = new Set();
+  const directions = new Set();
   for (let run = 0; run < 4; run++) {
     await restart();
     layouts.add(await read('#progress'));
     for (let step = 0; step < 13; step++) {
       const next = await page.locator('.site:not(.beacon) [data-act="win"]').evaluateAll(buttons => {
         const sites = buttons.map(button => button.closest('.site'));
-        sites.sort((a, b) => parseFloat(b.style.left) - parseFloat(a.style.left));
-        return sites[0]?.dataset.id;
+        const rank = s => Number(s.querySelector('.rank').textContent.match(/\d+/)[0]);
+        sites.sort((a, b) => rank(b) - rank(a) || Number(b.matches('.exit')) - Number(a.matches('.exit')));
+        if (!sites.length) return null;
+        const from = document.querySelector('.current').style, to = sites[0].style;
+        const dx = parseFloat(to.left) - parseFloat(from.left);
+        const dy = parseFloat(to.top) - parseFloat(from.top);
+        return { id: sites[0].dataset.id, dx, dy };
       });
       assert.ok(next, 'Aucune étape accessible vers le Trône');
-      await play('win', next);
+      if (Math.abs(next.dx) > 80) directions.add(next.dx > 0 ? 'est' : 'ouest');
+      if (Math.abs(next.dy) > 80) directions.add(next.dy > 0 ? 'sud' : 'nord');
+      assert.ok(await page.locator('.site').evaluateAll(sites => {
+        const boxes = sites.map(s => s.getBoundingClientRect());
+        return boxes.every((a, i) => boxes.slice(i + 1).every(b =>
+          a.right <= b.left || a.left >= b.right || a.top >= b.bottom || a.bottom <= b.top));
+      }), 'Deux stages se recouvrent');
+      await play('win', next.id);
     }
     assert.equal(await current(), 'Trône');
     assert.equal(await read('#modalHeading'), 'Le Trône est à vous');
@@ -165,17 +232,18 @@ try {
     assert.equal(await page.locator('.outcomes').count(), 0);
   }
   assert.ok(layouts.size > 1, 'Les expéditions doivent varier');
+  assert.equal(directions.size, 4, 'Les chemins doivent progresser dans toutes les directions');
   for (const [width, height] of [[390, 844], [844, 390], [360, 740]]) {
     await page.setViewportSize({ width, height });
     await restart();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    assert.ok(await page.locator('.outcomes button').evaluateAll(buttons => buttons.every(button => {
-      const { x, y, width, height } = button.getBoundingClientRect();
-      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
-      return x >= 0 && x + width <= innerWidth && button.contains(hit);
-    })));
+    assert.ok(await checkButtons());
+    for (let i = 0; i < 4; i++) await page.tap('#night');
+    assert.equal(await light(), 0);
+    assert.ok(await checkButtons());
     await page.tap('[data-id="1"] [data-act="win"]');
-    assert.equal(await hp(), 96);
+    assert.equal(await hp(), 95);
+    assert.equal(await light(), 2);
     assert.equal(await current(), 'Lande I');
   }
   assert.deepEqual(errors, []);
