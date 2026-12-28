@@ -7,6 +7,7 @@ import {
   weaponMasteryDetail,
 } from '../entities/derivedStats.js';
 import { number, getStatContributions } from '../entities/statProvenance.js';
+import { evaluateOpposition } from '../procedural/powerOpponents.js';
 import { evaluateAttackComponents } from '../procedural/powerAttack.js';
 import { assignAutomaticWeights, evaluatePowerRotation, priceableLifesteal, rotationAction } from '../procedural/powerRotation.js';
 import { evaluateAttackEffect } from './effectParameters.js';
@@ -1032,13 +1033,14 @@ export function calculateEntityPower(entity, { equipment = null } = {}) {
   const ownedIds = new Set(Object.values(entity?.stuff || {}).flat().filter(id => typeof id === 'string'));
   const equipped = (equipment || loadEquippedItems()).filter(item => ownedIds.has(item?.equippedId));
   const owned = readOwnedPowerAttacks(entity, powerAttackCatalog);
-  if (!owned.length) return evaluateEntityPower(entity, { equipment: equipped });
   return withStatReadSnapshot(() => {
-    const profile = attackPowerProfile(entity);
+    const profile = owned.length ? attackPowerProfile(entity) : null;
     const actions = POWER_BAREME.rotation.taux ? [] : null;
     const attacks = owned.map(attack => ({ attack, power: priceAttack(attack, profile, 'porteur', actions) }));
     const rotation = actions && evaluatePowerRotation(actions);
-    return evaluateEntityPower(entity, { equipment: equipped, attacks, rotation });
+    const opposition = POWER_BAREME.adversaires.taux
+      ? survival => evaluateOpposition(actions, rotation, survival, referenceBurnRuns()) : null;
+    return evaluateEntityPower(entity, { equipment: equipped, attacks, rotation, opposition });
   });
 }
 
@@ -1087,10 +1089,22 @@ function priceAttack(attack, profile, pricing = 'porteur', actions = null) {
     const direct = calculateDirectAttackRate(copy, view);
     if (direct) {
       const periodic = current.effects.filter(effect => ['poison', 'brulure'].includes(effect.effectName));
+      const dots = [];
       const periodicRate = periodic.length ? interval =>
-        periodic.reduce((total, effect) => total + periodicEffectRate(effect, view, direct, interval, true), 0) : null;
-      actions.push(rotationAction(copy, current, direct,
-        direct.brokenChance ? calculateBrokenSpellDamage(view) : 0, periodicRate));
+        periodic.reduce((total, effect) => total + periodicEffectRate(effect, view, direct, interval, true, dots), 0) : null;
+      const action = rotationAction(copy, current, direct,
+        direct.brokenChance ? calculateBrokenSpellDamage(view) : 0, periodicRate);
+      if (POWER_BAREME.adversaires.taux && (action.damage || periodic.length)) {
+        const drain = current.selfEffects.find(effect => effect.effectName === 'lifesteal');
+        action.opponent = {
+          view, direct, dots, nature: current.nature, flags: current.flags,
+          sources: calculateAttackDamagePreview(view, copy).sources, range: calculateRangeRatio(view, copy),
+          precision: getSafe(view, 'precision', 0), bonus: direct.critChance ? calculateCritDamageBonus(view) : 0,
+          execution: current.flags.canBloodFuryExec && getSafe(view, 'bloodFury', 0) ? bloodFuryExecutionResult(view) : null,
+          drain: drain ? hp => priceableLifesteal(hp, current.magicalDamage, drain) : null,
+        };
+      }
+      actions.push(action);
     }
   }
   const projected = projectAttackPotential(copy, view, current);
@@ -1182,12 +1196,26 @@ export function calculateDirectAttackDps(attack, entity) {
     expectedDamage: rate.expectedAmount, directDamage: rate.directAmount, procDamage: rate.procAmount };
 }
 
-function projectPeriodicAttackRate(effect, view, interval, cycles, breakChance = 0) {
+// The only overlapping fire in the reference panel. Its normalized distribution
+// is a fixed calibration input, computed once with the same decay simulation.
+let referenceRuns;
+function referenceBurnRuns() {
+  if (!referenceRuns) {
+    const runs = [];
+    const effect = { effectName: 'brulure', effectDuration: 5, effectTickInterval: 1, effectDot: 5, effectStack: 5 };
+    const rules = { tickSeconds: 1, maintenanceSeconds: 5, lossPercent: 60, extinctionPercent: 30 };
+    const rate = projectPeriodicAttackRate(effect, null, 8800, 100, .271, runs, rules);
+    referenceRuns = runs.map(([damage, frequency]) => [damage, frequency / rate]);
+  }
+  return referenceRuns;
+}
+
+function projectPeriodicAttackRate(effect, view, interval, cycles, breakChance = 0, groups = null, fixedRules = null) {
   if (!(interval > 0) || !Number.isFinite(interval)) return 0;
   const duration = effect.effectDuration * 1000, tick = effect.effectTickInterval * 1000;
   if (!(duration > 0 && tick > 0) || ![duration, tick, effect.effectDot].every(Number.isFinite)) return 0;
   const burning = effect.effectName === 'brulure';
-  const rules = burning ? { ...burnRules() } : null;
+  const rules = burning ? fixedRules || { ...burnRules() } : null;
   const poisonPower = burning ? 0 : effect.effectDot
     + Math.ceil(getSafe(view, 'physicalDamage', 0) * effect.effectPhysicalRatio)
     + Math.ceil(getSafe(view, 'magicalDamage', 0) * effect.effectMagicalRatio);
@@ -1239,6 +1267,7 @@ function projectPeriodicAttackRate(effect, view, interval, cycles, breakChance =
         const active = state, accrued = damage;
         state = { ...active, sources: { preview: { ...active.sources.preview } } };
         advance(Infinity);
+        groups?.push([damage, probability * 1000 / interval]);
         weightedDamage += probability * damage;
         state = active;
         damage = accrued;
@@ -1252,14 +1281,22 @@ function projectPeriodicAttackRate(effect, view, interval, cycles, breakChance =
   }
   if (breakChance) return weightedDamage * 1000 / interval;
   advance(cycles * interval);
+  if (groups && damage > 0) {
+    const amount = burning ? Math.round(damage / cycles) || damage : poisonPower;
+    if (amount > 0) groups.push([amount, damage * 1000 / (cycles * interval * amount)]);
+  }
   return damage * 1000 / (cycles * interval);
 }
 
-function periodicEffectRate(effect, view, direct, interval, rotation = false) {
+function periodicEffectRate(effect, view, direct, interval, rotation = false, groups = null) {
   // Independent burns use the hit before the critical supplement and before defenses.
   const second = direct.expectedProcs / direct.projectedCycles;
-  if (effect.effectImpactPercent > 0) return ((1 - direct.brokenChance) * impactBurnDamage(effect, direct.rawImpact)
-    + second * impactBurnDamage(effect, direct.secondImpact)) * 1000 / interval;
+  if (effect.effectImpactPercent > 0) {
+    const first = impactBurnDamage(effect, direct.rawImpact), extra = impactBurnDamage(effect, direct.secondImpact);
+    groups?.push([first, (1 - direct.brokenChance) * 1000 / interval]);
+    if (second) groups?.push([extra, second * 1000 / interval]);
+    return ((1 - direct.brokenChance) * first + second * extra) * 1000 / interval;
+  }
   const miss = direct.range === 'melee' ? 0 : direct.brokenChance;
   const cycles = direct.projectedCycles;
   if (rotation && effect.effectName === 'brulure' && miss && !second && (1 - miss) ** cycles < 1e-6) {
@@ -1267,9 +1304,9 @@ function periodicEffectRate(effect, view, direct, interval, rotation = false) {
     const lifetime = burnExpiresAt({ rules, expiresAt: rules.maintenanceSeconds * 1000,
       sources: { preview: { values: [effect.effectDot] } } });
     if (interval < lifetime && 2 * interval >= lifetime)
-      return projectPeriodicAttackRate(effect, view, interval, cycles, miss);
+      return projectPeriodicAttackRate(effect, view, interval, cycles, miss, groups);
   }
-  return projectPeriodicAttackRate(effect, view, interval / (1 - miss + second), cycles);
+  return projectPeriodicAttackRate(effect, view, interval / (1 - miss + second), cycles, 0, groups);
 }
 
 export function calculateAttackDps(attack, entity, effects) {

@@ -597,8 +597,9 @@ function logFinalDamageResolution(ctx) {
 export function calculateDefensiveHpOutcome(attacker, target, input, modifiers = {}) {
   let sources = Object.fromEntries(['physical', 'magical', 'piercingDamage', 'hybridalDamage']
     .map(key => [key, Math.max(0, Number(input?.[key]) || 0)]));
-  if (modifiers.resilience > 0) sources = calculateResilienceSources(sources, modifiers.resilience, modifiers.resilienceCarry).sources;
-  const reduced = calculateResistances(target, sources, attacker, { inert: modifiers.inert });
+  const precise = modifiers.periodicCarry != null;
+  if (modifiers.resilience > 0) sources = calculateResilienceSources(sources, modifiers.resilience, modifiers.resilienceCarry, { precise }).sources;
+  const reduced = calculateResistances(target, sources, attacker, { inert: modifiers.inert, precise });
   return calculateDefensiveHpTotal({
     physical: reduced.reducedPhysicalDamage, magical: reduced.reducedMagicalDamage,
     piercingDamage: reduced.reducedpiercingDamage, hybridalDamage: reduced.reducedHybridalDamage,
@@ -1169,9 +1170,10 @@ if (totalExecutionDamage > 0) {
   }
 
   const defenseInput = { ...sources };
-  // Finite burns carry fractions through defenses. A one-point tick would
-  // otherwise disappear against even a single point of magical resistance.
-  const preciseBurn = attackDetail.criticalBurn === true || Boolean(attackDetail.impactBurnRounding);
+  // Each DoT owns its rounding state, including each contributor to a shared
+  // fire. Keep fractions through all defenses until the integer HP change.
+  const periodic = attackDetail.criticalRounding || attackDetail.impactBurnRounding || attackDetail.alterationRounding;
+  const precise = Boolean(periodic);
   if (attackTypes.includes("alteration")) {
     const resAttempt = attemptResilience(attacker, target, attackDetail) || {};
     const { enabled, percent } = resAttempt;
@@ -1184,7 +1186,7 @@ if (totalExecutionDamage > 0) {
       const carry = attackDetail.alterationRounding;
       finalLog.resilience.carryBefore = carry ? { ...carry } : undefined;
       const beforeResilience = { ...sources };
-      const resilience = calculateResilienceSources(beforeResilience, percent, carry, { precise: preciseBurn });
+      const resilience = calculateResilienceSources(beforeResilience, percent, carry, { precise });
       const factor = resilience.factor;
       sources = resilience.sources;
       if (carry) Object.assign(carry, resilience.carry);
@@ -1215,7 +1217,7 @@ if (totalExecutionDamage > 0) {
     reducedMagicalDamage,
     reducedHybridalDamage,
     details: resistanceDetails,
-  } = calculateResistances(target, sources, attacker, { inert: getAttackNatureRules(attackDetail).isInert, precise: preciseBurn });
+  } = calculateResistances(target, sources, attacker, { inert: getAttackNatureRules(attackDetail).isInert, precise });
   if (String(attacker.id) !== String(target.id)) recordInertResistance(attacker, resistanceDetails.inert);
 
   let hybridPhysicalShare = Math.max(0, Math.min(1,
@@ -1329,10 +1331,10 @@ if (totalExecutionDamage > 0) {
       : 0;
 
   const retained = Math.max(0, 1 - indReduc / 100);
-  const burnCarry = attackDetail.criticalRounding || attackDetail.impactBurnRounding;
-  const exactHpDamage = totalReducedDamage * retained + (burnCarry?.hp || 0);
-  const hpChange = calculateHpDamage(hpBefore, burnCarry ? exactHpDamage : totalReducedDamage, burnCarry ? 0 : indReduc);
-  if (burnCarry) burnCarry.hp = exactHpDamage - hpChange.finalDamage;
+  const periodicCarry = periodic ? periodic.hp || 0 : undefined;
+  const exactHpDamage = totalReducedDamage * retained + (periodicCarry || 0);
+  const hpChange = calculateHpDamage(hpBefore, periodic ? exactHpDamage : totalReducedDamage, periodic ? 0 : indReduc);
+  if (periodic) periodic.hp = exactHpDamage - hpChange.finalDamage;
   const { pipelineOut, afterInd, finalDamage: finalDamagePreAstrality } = hpChange;
   applyHpChange(target, hpChange);
 
@@ -1357,6 +1359,7 @@ if (totalExecutionDamage > 0) {
     inert: getAttackNatureRules(attackDetail).isInert,
     resilience: finalLog.resilience.applied ? finalLog.resilience.percent : 0,
     resilienceCarry: finalLog.resilience.carryBefore,
+    periodicCarry,
     esoterism: finalLog.esoterism.applied ? finalLog.esoterism.reductionPercent : 0,
     esoterismPiercing: finalLog.esoterism.applied ? finalLog.esoterism.piercingReductionPercent : 0,
     occultismFragility: finalLog.occultismFragility.applied ? finalLog.occultismFragility.percent : 0,

@@ -73,6 +73,7 @@ try{
         eq(target.stats.shift.current,10-result.cost,'Movement charges reflect actual cost');
       }
       const Drag = await import("/js/board/interaction.js");
+      window.levelRunning='randomized';
       State.restoreRunningBattle();
       try{
         for(const [resilienceTotal,hindranceResistance,expected] of [[99,99,'resilienceCancel'],[0,99,'hindranceResistance'],[0,0,null]]){
@@ -90,7 +91,7 @@ try{
           eq(mover.stats.shift.current,10-1-E.getMovementWeightMalus(mover).shiftCostModifier,'Friendly swap consumes normal movement');
           eq(displaced.stats.shift.current,10,'Forced entity does not pay for the other entity movement');
         }
-      }finally{State.StopGame({preserveScene:true});}
+      }finally{State.StopGame({preserveScene:true});window.levelRunning='worldmap';}
       Math.random=()=>.999999;
       // Drive real DoT handlers with local deterministic timers. No waiting or game saves.
       const si=window.setInterval,ci=window.clearInterval,st=window.setTimeout,ct=window.clearTimeout,date=Date.now;

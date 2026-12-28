@@ -129,7 +129,8 @@ export function calculateDefensiveHpTotal(reducedSources, modifiers = {}) {
   let total = normalDamage;
   if (modifiers.critical) total = Math.round(total * (1 + (modifiers.criticalBonus || 0) / 100));
   if (modifiers.critical && modifiers.resilienceCrit > 0) total = reduceCriticalSupplement(total, normalDamage, modifiers.resilienceCrit);
-  return Math.max(0, Math.round(total * Math.max(0, 1 - (modifiers.indestructibility || 0) / 100)));
+  return Math.max(0, Math.round(total * Math.max(0, 1 - (modifiers.indestructibility || 0) / 100)
+    + (modifiers.periodicCarry || 0)));
 }
 
 export function finalizeHpDamage(outcome, hpAfter) {

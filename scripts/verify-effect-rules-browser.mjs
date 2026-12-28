@@ -109,6 +109,48 @@ try{
       eq(states(target,'poison')[0].perSecond,5,'Weaker shorter replacement wins');
       eq(states(target,'poison')[0].nextTickAt,earliest,'Replacement preserves next cadence');clear(target);
 
+      const smallPoison={...zeroPoison,effectDot:7,effectDuration:7};
+      for (const [rm,loss] of [[0,7],[1,7],[25,5]]) {
+        setStat(target,'magicalResistance',rm);
+        const before=target.stats.HP.current;
+        applyFx(target,'poison',source,'small',smallPoison);
+        await advance(1000);
+        eq(before-target.stats.HP.current,1,'One point survives resistance on the first tick');
+        if (rm===25) {
+          const saved=C.captureCombatState();
+          C.freezeCombatClock();C.restoreCombatClock(C.clockNow());
+          await C.restoreCombatState({alterations:saved.alterations},{entities:E.entites});C.resumeCombatClock();
+          await advance(1000);
+          eq(before-target.stats.HP.current,1,'Reload retains the fractional remainder and never repeats a tick');
+          await advance(5000);
+        } else await advance(6000);
+        eq(before-target.stats.HP.current,loss,'Poison rounds cumulative damage at RM '+rm);
+        eq(states(target,'poison').length,0,'Expired poison discards its carry');
+      }
+      const beforeFire=target.stats.HP.current;
+      applyFx(target,'brulure',source,'small1',{effectDot:1,effectStack:1});
+      applyFx(target,'brulure',other,'small2',{effectDot:1,effectStack:1});
+      await advance(1000);eq(beforeFire-target.stats.HP.current,2,'Each fire source has its own rounding');
+      await advance(1000);eq(beforeFire-target.stats.HP.current,2,'Fire retains the remainder of each source');
+      clear(target);setStat(target,'magicalResistance',0);
+
+      const { entitesNest }=await import('/js/data/entityNest.js');
+      const { previewAttackEffects }=await import('/js/combat/effectParameters.js');
+      const { createAttackStatView }=await import('/js/combat/statCalculations.js');
+      for (const [serial,raw,reduced] of [[1,7,5],[22,17,13],[25,14,10],[12,16,12],[666,18,13]]) {
+        const owner=E.enrichEntityStats({...structuredClone(entitesNest.find(t=>t.serial===serial)),id:++id,side:'A',level:1});
+        const venom=owner.attackDetails.find(a=>a.functionName==='venin');
+        const effect=previewAttackEffects(venom,createAttackStatView(owner,venom)).find(e=>e.effectName==='poison');
+        for (const rm of [0,1,25]) {
+          setStat(target,'magicalResistance',rm);
+          const before=target.stats.HP.current;
+          Fx.poison(target,effect,owner);
+          await advance(Math.ceil(effect.effectDuration*1000)+1);
+          eq(before-target.stats.HP.current,rm===25?reduced:raw,owner.name+' complete Venin at RM '+rm);
+        }
+      }
+      setStat(target,'magicalResistance',0);
+
       applyFx(target,'brulure',source,'fire1',{effectDot:10,effectStack:2});
       const fire=states(target,'brulure')[0],fireTick=fire.nextTickAt;
       await advance(400);

@@ -471,12 +471,14 @@ try {
         && loadFromLocalStorage('selectedArmyA')[0].combatDetails.battleHpRegenerated === 4,
         'Combat regeneration counts only missing HP, persists it and does not count overhealing'));
       const { bumpDayHpRegenInStorage } = await import("/js/app/stages.js");
-      regenTarget.stats.dayHpRegen = 5;
+      regenTarget.baseStats.dayHpRegen = 5;
+      recomputeEntityStats(regenTarget);
       regenTarget.stats.HP.current = 90;
       const storedRegen = structuredClone(regenTarget);
       storedRegen.stats.HP.current = 93;
       const deadRegen = fixture(998823, 'A');
-      deadRegen.stats.dayHpRegen = 10;
+      deadRegen.baseStats.dayHpRegen = 10;
+      recomputeEntityStats(deadRegen);
       deadRegen.stats.HP.current = 0;
       deadRegen.isDEAD = true;
       entites.push(deadRegen);

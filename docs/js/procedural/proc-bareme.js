@@ -415,7 +415,7 @@ export function evaluateItemPower(item = {}) {
   return finishPower(details);
 }
 
-export function evaluateEntityPower(entity, { equipment = [], attacks = [], rotation = null } = {}) {
+export function evaluateEntityPower(entity, { equipment = [], attacks = [], rotation = null, opposition = null } = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   const base = entity?.baseStats || entity?.stats || {};
   const effects = Object.entries(base).filter(([key]) => key !== 'speed' && key !== 'weight' && !isUmbraRestricted(entity, key))
@@ -456,6 +456,14 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [], rota
       unit: 'interaction', kind: 'interaction', label: 'Rotation (dégâts et soins par seconde)',
       rotation, coefficient: weight, quantity: target - tariff,
       calculation: `${roundPower(weight * 100)} % × ((${roundPower(damage)} + ${roundPower(healing)} − ${roundPower(losses)}) × ${Number(rate.toFixed(5))} − ${roundPower(tariff)})` });
+  }
+  const matchup = opposition?.(survival);
+  if (matchup) {
+    const { adjustment, offense, protection, weight } = matchup;
+    details.push({ ...premiumDetail('opponentInteraction', integerPower(adjustment)), category: 'interaction',
+      unit: 'interaction', kind: 'interaction', label: 'Adversaires de référence (attaque et défense)',
+      matchup, coefficient: weight, quantity: adjustment / weight,
+      calculation: `À ${roundPower(weight * 100)} % · attaque ${roundPower(offense)} + défense ${roundPower(protection)}` });
   }
   const seen = new Set();
   for (const item of equipment) {
@@ -687,7 +695,12 @@ export function evaluateEncounterPower(entries) {
 export function groupPowerByCategory(details = []) {
   const totals = { attack: 0, defense: 0, utility: 0 };
   for (const detail of details) {
-    if (detail.breakdown?.details) {
+    if (detail.stat === 'opponentInteraction') {
+      // Split the single rounded adjustment without pricing it as utility.
+      const attack = integerPower(detail.matchup.offense);
+      totals.attack += attack;
+      totals.defense += detail.score - attack;
+    } else if (detail.breakdown?.details) {
       const nested = groupPowerByCategory(detail.breakdown.details);
       for (const key of Object.keys(totals)) totals[key] += nested[key];
     } else {

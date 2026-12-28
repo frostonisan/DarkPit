@@ -44,7 +44,10 @@ export function evaluateDefenseInteraction(details, seuilUmbra) {
     // Keep synergies, but do not pay twice for capacities granted by Umbras or + stats.
     const alreadyPriced = hp.enhanced + armor.enhanced;
     const target = rate * (effectiveHp - alreadyPriced);
-    return { tariff, rate, weight: taux, restored, physicalHp, magicalHp, piercingHp,
+    const targetProfile = { hp: health, armor: armor.value, dodge,
+      stats: { physicalResistance: physical.value, magicalResistance: magical.value },
+      alteration: read('alterationResistance').value / 100, cancel: read('resilienceTotal').value / 100 };
+    return { tariff, rate, weight: taux, restored, physicalHp, magicalHp, piercingHp, targetProfile,
       effectiveHp, alreadyPriced, target, adjustment: taux * (target - tariff) };
   });
 }
