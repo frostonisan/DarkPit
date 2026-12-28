@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101619">
+<title>DarkPit — Carte de campagne</title>
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark; --paper:#edf0e9; --dim:#acb9bc; --line:#364248;
+  --gold:#f3cf92; --green:#92e0bb; --red:#ffaaa1; --violet:#d9bdff;
+  font:14px/1.4 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+}
+body { margin:0; color:var(--paper); background:#0d1417; height:100vh; height:100dvh;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden }
+h1,h2,h3,p { margin:0 }
+button { font:inherit; color:inherit; cursor:pointer; background:#1b2529; border:1px solid var(--line);
+  border-radius:7px; padding:9px 13px; display:inline-flex; align-items:center;
+  justify-content:center; gap:8px; white-space:nowrap; touch-action:manipulation }
+button:not(:disabled):hover { filter:brightness(1.24); border-color:currentColor }
+button:active:not(:disabled):not(.site) { transform:translateY(1px) }
+button:disabled { cursor:default; opacity:.5 }
+button:focus-visible, summary:focus-visible { outline:2px solid white; outline-offset:3px }
+svg.icon { width:19px; height:19px; stroke:currentColor; stroke-width:1.75; stroke-linecap:round;
+  stroke-linejoin:round; fill:none; flex:none; vertical-align:middle }
+.row, header, footer, nav { display:flex; align-items:center; gap:10px }
+.label { font-size:11px; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:var(--dim) }
+small { color:var(--dim) }
+.purple { color:var(--violet) }
+header,footer { position:relative; background:#11191d; padding:15px clamp(14px,2.2vw,40px); z-index:1 }
+header { border-bottom:1px solid var(--line); gap:clamp(12px,2.4vw,48px) }
+.brand { margin-right:auto }
+.brand .icon { width:35px; height:35px; color:var(--gold) }
+h1 { font: bold 24px/1.08 Georgia,serif; letter-spacing:.02em }
+.brand .label { font-size:10px; margin-top:3px; display:block }
+.day { font-size:17px; white-space:nowrap; font-weight:650 }
+.day .icon { color:var(--gold) }
+.health { width:clamp(140px,16vw,240px) }
+.health .row { justify-content:space-between; margin-bottom:6px; gap:7px }
+.health .icon { color:#f99793 }
+#hp { margin-right:auto; font-size:15px }
+#regen { color:var(--green); font-size:12px }
+.track { height:6px; background:#344044; border-radius:6px; overflow:hidden }
+#life { width:100%; height:100%; background:#db7870; transition:width .25s }
+#anima { background:#272138; color:var(--violet); border-color:#56486b }
+#count { font-size:16px }
+#night,.primary { background:var(--gold); color:#251f15; border-color:var(--gold); font-weight:650 }
+#night { min-height:42px; line-height:1.2 }
+#night small { display:block; font-size:11px; font-weight:550; color:#5f4627 }
+nav { gap:8px }
+.square { width:40px; height:40px; padding:0 }
+#map { position:relative; isolation:isolate; overflow:hidden; background:#111c20;
+  touch-action:none; user-select:none; cursor:grab; outline-offset:-3px }
+#map.dragging { cursor:grabbing }
+#terrain,#mist,#world,#roads,#sites { position:absolute; inset:0; pointer-events:none }
+#terrain { background-image:radial-gradient(#9fbfb329 1px, transparent 1px);
+  background-size:24px 24px }
+#mist {
+  background-color:#28373f;
+  mask-image:radial-gradient(ellipse var(--rx) var(--ry) at var(--x) var(--y),
+    transparent 0%, #0001 51%, #0009 76%, black 97%);
+}
+#map.lost #mist { mask-image:none; opacity:.95 }
+#world { transform-origin:0 0; width:0; height:0 }
+#roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
+#roads path { stroke:#7a898d; stroke-width:2; stroke-dasharray:5 9 }
+#roads .open { stroke:#c8b487; stroke-dasharray:8 7; stroke-width:2.5 }
+#roads .taken { stroke:#85bba5; stroke-dasharray:none; stroke-width:3 }
+#roads .refuge { stroke:#ffd390; stroke-dasharray:none; stroke-width:28; opacity:.1 }
+#roads .halo { fill:#e7ad5512; stroke:#e7b77360; stroke-width:1.5; stroke-dasharray:3 7 }
+.site {
+  position:absolute; transform:translate(-50%,-50%); pointer-events:auto;
+  background:#152025; border:1px solid #57676b; border-radius:10px; width:252px;
+  box-shadow:0 4px 16px #0004; padding:12px; cursor:default;
+}
+.site .name { font-size:16px; font-weight:680; letter-spacing:-.02em; line-height:1.3 }
+.site .title { gap:8px; margin-bottom:5px }
+.rank { margin-left:auto; font-size:12px; white-space:nowrap; color:#bccbce }
+.site.beacon { border-color:#998259 }
+.site.beacon .icon,.site.beacon .kind { color:var(--gold) }
+.site.boss { border-color:#cb8979 }
+.site .desc { display:flex; justify-content:space-between; font-size:12px; color:#c1cdcf; margin:4px 0 11px }
+.kind { font-weight:600 }
+.outcomes { display:grid; gap:5px; grid-template-columns:1.12fr 1fr .8fr }
+.outcomes button { padding:6px 1px; flex-direction:column; gap:1px; font-size:13px;
+  line-height:1.3; font-weight:650; border-radius:5px }
+.outcomes button small { font-size:11px; font-weight:500; color:inherit }
+[data-act=win] { background:#173930; color:var(--green); border-color:#315f51 }
+[data-act=lose] { background:#40272b; color:var(--red); border-color:#714448 }
+[data-act=flee] { background:#263443; color:#c6d9f5; border-color:#485970 }
+.site.blocked { background:#152025de; color:#bac6c8; border-color:#516368; border-style:dashed;
+  box-shadow:none; width:216px; padding:11px 12px }
+.blocked .desc { margin-bottom:0 }
+.site.visited { width:max-content; max-width:252px; text-align:center; padding:10px 18px;
+  border-color:#568773; color:#b6e3cb; cursor:pointer }
+.site.visited .title { margin:0 }
+.site.visited .desc { margin:3px 0 0; display:block }
+.site.current { text-align:center; width:186px; background:#201f1b; border:1.5px solid #e6bd77;
+  padding:15px 10px 13px; color:var(--gold); box-shadow:0 0 0 6px #f6cc8020,0 0 38px #f7bc4927 }
+.current .icon { height:29px; width:29px; margin-bottom:5px }
+.current .name { font: bold 20px/1.25 Georgia,serif; color:#ffedc8 }
+.current .label { color:var(--gold); display:block; font-size:10px; margin-top:5px }
+.overlay { position:absolute; left:18px; right:18px; top:16px; pointer-events:none;
+  display:flex; justify-content:space-between; align-items:flex-start }
+.readout, .tools { background:#10191ef2; border:1px solid #36434a; border-radius:8px }
+.readout { padding:10px 13px; font-size:13px }
+.readout .row { gap:8px; margin-bottom:5px }
+.readout .icon { color:var(--dim); width:17px; height:17px }
+.readout small { font-size:12px }
+#forecast { display:flex; gap:3px; margin-left:6px }
+#forecast i { width:11px; height:6px; border-radius:1px; background:#3a474b }
+#forecast i.on { background:#99d2bb }
+#map.lost #weather,#map.lost #sight { color:var(--red) }
+#controls { position:absolute; bottom:16px; right:18px; left:18px; display:flex;
+  align-items:center; justify-content:space-between; pointer-events:none }
+.tools { pointer-events:auto; display:flex; align-items:center; padding:2px; gap:1px }
+.tools button { padding:0; width:36px; height:34px; background:transparent; border-color:transparent }
+.tools button:hover { color:var(--gold) }
+#scale { min-width:52px; text-align:center; font-size:12px }
+.hint { color:#c7d2d3; font-size:12px; text-shadow:0 1px 3px #000; background:#0d151ac9; padding:7px 10px; border-radius:5px }
+footer { border-top:1px solid var(--line); gap:16px; padding-block:12px; min-height:73px }
+footer .label { color:var(--gold) }
+#summary { flex:1; min-width:0 }
+#message { font-size:14px; margin-top:2px }
+#progress { color:var(--dim); font-size:13px; white-space:nowrap }
+dialog { color:inherit; padding:22px; background:#141f24; border:1px solid #506066; border-radius:12px;
+  width:min(490px,94vw); max-height:90dvh; overflow:auto }
+dialog::backdrop { background:#03080bc4 }
+dialog h2 { font: bold 24px/1.2 Georgia,serif; color:var(--gold); margin:0 0 14px }
+dialog p { color:#cfdbdc; margin:10px 0; font-size:14px; line-height:1.5 }
+dialog h3 { font-size:14px; margin:17px 0 4px }
+.actions { margin-top:18px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap }
+.choice { display:block; text-align:left; width:100%; white-space:normal; margin:10px 0 }
+.choice small { display:block; margin-top:4px; font-size:13px }
+.records { list-style:none; padding:0; margin:0; max-height:58dvh; overflow:auto }
+.records li { padding:10px 0; border-top:1px solid var(--line) }
+.records strong { display:block; margin-bottom:4px }
+@media(max-width:900px) {
+  header { gap:12px; padding:10px 12px }
+  .brand .label,.brand .icon,#progress,.hint { display:none }
+  .brand h1 { font-size:21px }
+  .health { flex:1; max-width:220px }
+  #controls { justify-content:flex-end }
+  .overlay { top:9px; left:10px; right:10px }
+  #controls { bottom:9px; right:10px }
+  footer { padding:8px 12px; min-height:60px }
+}
+@media(max-width:720px) {
+  header { gap:8px; flex-wrap:wrap }
+  .brand { display:none }
+  .day { font-size:15px; gap:5px }
+  .health { max-width:none; min-width:102px }
+  #anima,#night { padding:7px 9px; min-height:36px }
+  #anima .word { display:none }
+  nav { gap:5px }
+  .square { width:34px; height:36px }
+  .readout { padding:7px 9px; font-size:12px }
+  .readout .row { margin-bottom:2px; gap:5px }
+  .readout small { font-size:11px }
+  #forecast i { width:6px }
+  #forecast { margin-left:0 }
+  #message { font-size:12px }
+  #history { padding:9px }
+  #history span { display:none }
+}
+@media(max-width:540px) {
+  nav { width:100% }
+  #anima .word { display:inline }
+  #night { flex:1 }
+  header { padding:8px 12px }
+  .health .row { margin-bottom:3px }
+  .readout { max-width:55% }
+  .readout .row { flex-wrap:wrap }
+}
+@media(max-width:370px) {
+  #anima .word { display:none }
+  #night { padding-inline:5px; gap:4px; font-size:13px }
+  .readout { padding-inline:5px }
+  .readout .icon { display:none }
+}
+@media(max-height:520px) {
+  header { padding-block:5px }
+  .brand,.readout small,.hint,#progress { display:none }
+  .readout { padding:4px 8px; font-size:11px }
+  .readout .row { margin:0 }
+  footer { min-height:42px; padding:5px 12px; gap:8px }
+  #message { font-size:11px }
+  #history { padding:5px 9px }
+  #history span { display:none }
+  #controls { bottom:5px; right:8px }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 0v3m0 18v3M0 12h3m18 0h3M16 7l-2.5 6.5L7 17l3-7Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3a9 9 0 1 0 10.5 11Z"/><path d="M17 3v6m-3-3h6"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21 3 12C-3 5 7 0 12 7c5-7 15-2 9 5Z"/></symbol>
+    <symbol id="crystal" viewBox="0 0 24 24"><path d="m12 1 8 10-8 12-8-12Z"/><path d="m12 1 3 10-3 12-3-12ZM4 11h16"/></symbol>
+    <symbol id="mistIcon" viewBox="0 0 24 24"><path d="M3 5h14m-9 5h14M1 15h15m-9 5h13"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="M3 3l4 1 13 16m-6-2 4-4M3 3l1 4 6 6M21 3l-4 1-3 4m7-5-1 4L4 20m2-6 4 4"/></symbol>
+    <symbol id="crown" viewBox="0 0 24 24"><path d="m2 6 5 4 5-7 5 7 5-4-3 11H5ZM6 21h12"/></symbol>
+    <symbol id="flame" viewBox="0 0 24 24"><path d="M12 22c-6 0-10-6-6-12l2 3c3-3 4-6 3-11 13 10 9 20 1 20Z"/><path d="M12 22c-3-2-2-5 1-8 2 4 3 6-1 8Z"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></symbol>
+    <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2c-1.6 1-2 1.6-2 3m0 3h.01"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M5 19c0-1.5 1-2 3-2h12V3H8C6 3 5 4 5 6v13c0 1 1 2 3 2h12v-4M10 8h6m-6 4h4"/></symbol>
+    <symbol id="focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+  </defs>
+</svg>
+<header>
+  <div class="brand row"><svg class="icon"><use href="#compass"/></svg>
+    <div><h1>DarkPit</h1><span class="label">Carte de campagne</span></div>
+  </div>
+  <div class="day row"><svg class="icon"><use href="#sun"/></svg><span id="day"></span></div>
+  <div class="health">
+    <div class="row"><svg class="icon"><use href="#heart"/></svg><strong id="hp"></strong><span id="regen"></span></div>
+    <div class="track"><div id="life"></div></div>
+  </div>
+  <nav aria-label="Actions de campagne">
+    <button id="anima" title="Utiliser un Anima"><svg class="icon"><use href="#crystal"/></svg><span class="word">Anima</span><strong id="count"></strong></button>
+    <button id="night"><svg class="icon"><use href="#moon"/></svg><span>Passer la nuit<small id="rest"></small></span></button>
+    <button id="help" class="square" title="Règles de la simulation" aria-label="Règles de la simulation"><svg class="icon"><use href="#question"/></svg></button>
+    <button id="restart" class="square" title="Nouvelle expédition" aria-label="Nouvelle expédition"><svg class="icon"><use href="#reset"/></svg></button>
+  </nav>
+</header>
+<main id="map" aria-label="Carte de campagne" tabindex="0">
+  <div id="terrain"></div><div id="mist"></div>
+  <div id="world"><svg id="roads" aria-hidden="true"></svg><div id="sites"></div></div>
+  <div class="overlay">
+    <div class="readout"><div class="row"><svg class="icon"><use href="#mistIcon"/></svg>
+      <strong id="weather"></strong><span id="forecast" aria-hidden="true"></span>
+    </div><small id="sight"></small></div>
+    <div class="readout"><div class="row"><svg class="icon"><use href="#cross"/></svg>
+      <strong id="enemy"></strong></div><small id="enemyXP"></small></div>
+  </div>
+  <div id="controls">
+    <div class="hint">Glisser pour déplacer · Molette ou pincement pour zoomer</div>
+    <div class="tools">
+      <button id="out" aria-label="Dézoomer"><svg class="icon"><use href="#minus"/></svg></button>
+      <span id="scale"></span>
+      <button id="in" aria-label="Zoomer"><svg class="icon"><use href="#plus"/></svg></button>
+      <button id="center" title="Recentrer la carte" aria-label="Recentrer la carte"><svg class="icon"><use href="#focus"/></svg></button>
+    </div>
+  </div>
+</main>
+<footer>
+  <div id="summary" aria-live="polite"><div id="event" class="label"></div><p id="message"></p></div>
+  <span id="progress"></span>
+  <button id="history" aria-label="Journal de campagne"><svg class="icon"><use href="#book"/></svg><span>Journal</span></button>
+</footer>
+<dialog id="modal" aria-labelledby="modalHeading"></dialog>
+<script type="module">
+// Laboratoire autonome. Aucune lecture ou écriture dans la partie DarkPit.
+const $ = id => document.getElementById(id);
+const map = $('map'), modal = $('modal');
+const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
+const ranks = ['Homecamp','Lande','Village','Prison','Grotte','Forêt sombre','Marécage',
+  'Zelen','Désert','Glacier','Magma','Citadelle','Trône'];
+const outcomes = {win:'Victoire', lose:'Défaite', flee:'Fuite'};
+const settings = {regen:6, nightRegen:30, enemyRegen:10, dailyXP:25, maxLight:6};
+const random = (min,max) => min + Math.floor(Math.random()*(max-min+1));
+const pick = arr => arr[random(0,arr.length-1)];
+let game, visible, reachable;
+
+// Un chemin court et une variante par biome. Les connexions entre biomes
+// voisins permettent de changer de route sans sauter une étape obligatoire.
+function makeRoute() {
+  const nodes = [];
+  function node(rank,number,column,y,kind,threat) {
+    const n = {id:nodes.length, rank, kind, threat, cleared:rank===0, enemyHP:100,
+      name:ranks[rank]+(number ? ' '+['','I','II','III','IV'][number] : ''),
+      x:column*320+(column ? random(-16,16):0), y, links:new Set()};
+    nodes.push(n);
+    return n;
+  }
+  function link(a,b) { a.links.add(b.id); b.links.add(a.id); }
+  const home = node(0,0,0,0,'camp',0);
+  let frontier = [[home]];
+  const groups = [[1],[2,3],[4,5],[6,7],[8,9],[10,11]];
+  groups.forEach((group,i)=>{
+    const lanes = group.map((rank,lane)=>{
+      const y = group.length===1 ? 0 : (lane ? 1 : -1)*205;
+      const col = i*2+1;
+      const beacon = rank===1 ? 1 : random(0,1);
+      const start = [0,1].map(j=>node(rank,j+1,col,y+(j ? 101:-101)+random(-16,16),
+        beacon===j ? 'beacon':'fight', beacon===j ? random(1,2):0));
+      const split = random(0,1);
+      const ends = split ? [node(rank,3,col+1,y-98+random(-13,13),'exit',random(0,1)),
+        node(rank,4,col+1,y+98+random(-13,13),'exit',2)]
+        : [node(rank,3,col+1,y+random(-22,22),'exit',random(1,2))];
+      start.forEach((n,j)=>link(n,ends[j%ends.length]));
+      if (split) {
+        const k = random(0,1);
+        link(start[k],ends[1-k]);
+      }
+      if (rank>1 && random(0,1)) link(start[0],start[1]);
+      return {start,ends};
+    });
+    lanes.forEach(({start},j)=>{
+      // Si la Lande a deux sorties, chacune débouche sur sa propre branche.
+      const incoming = frontier.length===1 && frontier[0].length===2
+        ? [frontier[0][j]] : frontier[j] || frontier[0];
+      start.forEach((n,k)=>link(incoming[k%incoming.length],n));
+      // Aucun itinéraire vers le Trône ne doit imposer une balise.
+      const fight = start.find(n=>n.kind==='fight');
+      incoming.forEach(n=>link(n,fight));
+      if (frontier.length===2) {
+        const other = frontier[1-j];
+        link(j ? other.at(-1):other[0],start[j ? 0:1]);
+      }
+    });
+    frontier = lanes.map(row=>row.ends);
+  });
+  const throne = node(12,0,13,0,'boss',3);
+  frontier.flat().forEach(n=>link(n,throne));
+  return nodes;
+}
+
+function location() { return game.nodes[game.here]; }
+function sheltered(n) {
+  return game.nodes.some(b=>b.kind==='beacon' && b.cleared && (n===b || b.links.has(n.id)));
+}
+function inFog() { return game.light===0 && !sheltered(location()); }
+function vision() { return Math.max(1,Math.ceil(game.light/2)); }
+function enemyLevel() { return 1+Math.floor(game.xp/100); }
+
+// Distance de visibilité par chemin. Seules les cases déjà conquises
+// peuvent servir d'intermédiaires pour un déplacement ou une attaque.
+function explore(allowed) {
+  const queue = [game.here], distance = new Map([[game.here,0]]);
+  for (const id of queue) {
+    const n = game.nodes[id], d = distance.get(id);
+    if (d>=vision() || (allowed && !n.cleared)) continue;
+    for (const next of n.links) {
+      if (distance.has(next) || (allowed && !allowed.has(next))) continue;
+      queue.push(next);
+      distance.set(next,d+1);
+    }
+  }
+  return distance;
+}
+function record(title,text) {
+  game.events.unshift({title,text,day:game.day});
+  if (game.events.length>100) game.events.length=100;
+}
+function start() {
+  game={nodes:makeRoute(), here:0, day:1, hp:100, anima:1, light:4, xp:0,
+    restore:null, ended:false, events:[]};
+  record('Départ du Homecamp','Choisissez une issue dans la Lande. Les pertes indiquées précèdent la régénération.');
+  render(true);
+}
+function damage(n,act) {
+  // Le résultat est choisi par le joueur. Victoire et fuite laissent un survivant.
+  const pressure = n.rank + 3*n.threat + enemyLevel()-1;
+  const base = act==='win' ? 9+pressure : act==='lose' ? 34+pressure : 8+Math.ceil(pressure/2);
+  return Math.min(game.hp-(act==='lose' ? 0:1),Math.round(base*(.5+n.enemyHP/200)));
+}
+function endDay(lightChange,rest=false) {
+  game.day++;
+  game.xp+=settings.dailyXP;
+  for (const n of game.nodes) {
+    if (!n.cleared) n.enemyHP=Math.min(100,n.enemyHP+settings.enemyRegen);
+  }
+  // Résoudre d'abord le brouillard, puis les soins de cette même journée.
+  game.light=clamp(game.light+lightChange,0,settings.maxLight);
+  if (!game.hp) return 'Entité tombée.';
+  if (inFog()) return 'Aucun soin dans le brouillard.';
+  const gain=Math.min(100-game.hp,rest ? settings.nightRegen:settings.regen);
+  game.hp+=gain;
+  return gain ? '+'+gain+' PV de régénération.' : 'PV au maximum.';
+}
+function passNight() {
+  if (game.ended) return;
+  const approach=game.light>0;
+  const heal=endDay(-1,true);
+  record('Nuit à '+location().name,heal+(approach?' Le brouillard se rapproche.':'')+' Ennemis +'+settings.dailyXP+' XP.');
+  render();
+}
+function travel(n) {
+  if (game.ended || !n.cleared || n===location() || !reachable.has(n.id)) return;
+  game.here=n.id;
+  record('Retour à '+n.name,'Déplacement sur un chemin conquis. Aucun jour écoulé.'+
+    (sheltered(n) ? ' Sous la protection d’une balise.':''));
+  render(true);
+}
+function battle(n,act) {
+  if (game.ended || n.cleared || !reachable.has(n.id) || !Object.hasOwn(outcomes,act)) return;
+  const before=game.hp, loss=damage(n,act), wasFog=inFog();
+  game.restore=act==='lose' ? {hp:before, stage:n.name} : null;
+  game.hp-=loss;
+  let detail='';
+  if (act==='win') {
+    n.cleared=true;
+    n.enemyHP=0;
+    game.here=n.id;
+    if (n.kind==='beacon') {
+      game.anima++;
+      detail='Balise libérée, +1 Anima. ';
+    }
+    if (wasFog) detail+='Sortie du brouillard. ';
+    if (n.kind==='boss') game.ended='victory';
+  } else {
+    n.enemyHP=Math.max(1,n.enemyHP-(act==='lose'?35:18));
+    detail='Retour à '+location().name+'. ';
+  }
+  const heal=endDay(act==='win' ? 2 : act==='lose' ? -2:-1);
+  record(outcomes[act]+' · '+n.name,'−'+loss+' PV. '+detail+heal);
+  if (!game.hp && !game.anima) game.ended='defeat';
+  render(act==='win');
+  if (game.ended) showEnd();
+  else if (act==='lose' && game.anima) showAnima(true);
+}
+function spend(action) {
+  if (game.ended || !game.anima) return;
+  if (action==='restore' && game.restore) {
+    game.hp=game.restore.hp;
+    game.restore=null;
+    record('Réminiscence · −1 Anima','Retour à '+game.hp+' PV. Le jour, le brouillard et les ennemis restent inchangés.');
+  } else if (action==='heal' && game.hp && game.hp<100) {
+    const gain=Math.min(100-game.hp,50);
+    game.hp+=gain;
+    record('Vitalisation · −1 Anima','+'+gain+' PV pour votre entité. Aucun jour écoulé.');
+  } else return;
+  game.anima--;
+  render();
+}
+
+function dialog(title,content,actions,forced=false) {
+  modal.innerHTML='<h2 id="modalHeading">'+title+'</h2>'+content+
+    '<div class="actions">'+actions+'</div>';
+  modal.oncancel=forced ? e=>e.preventDefault():null;
+  if (!modal.open) modal.showModal();
+  modal.scrollTop=0;
+}
+const closeButton='<button data-choice="close">Fermer</button>';
+const startButton='<button class="primary" data-choice="start">Nouvelle expédition</button>';
+function showAnima(afterLoss=false) {
+  const snapshot=game.restore;
+  const restore=snapshot ? '<button class="choice purple" data-choice="restore" '+(!game.anima?'disabled':'')+
+    '><b>Réminiscence · 1 Anima</b><small>Revenir à '+snapshot.hp+' PV, l’état avant '+snapshot.stage+
+    '. Le temps et le brouillard ne reculent pas.</small></button>':'';
+  const heal='<button class="choice purple" data-choice="heal" '+(!game.anima||!game.hp||game.hp===100?'disabled':'')+
+    '><b>Vitalisation · 1 Anima</b><small>+50 PV sans dépasser 100. Utilisable dans le brouillard.</small></button>';
+  const note=afterLoss ? (game.hp ? 'Votre détachement a été repoussé. Il vous reste '+game.hp+' PV.'
+    :'Votre dernière entité est tombée. Sans Réminiscence, l’expédition prend fin.') :
+    'Une balise libérée donne 1 Anima. Les Anima se cumulent.';
+  dialog(afterLoss ? 'Défaite à '+snapshot.stage:'Anima · '+game.anima,
+    '<p>'+note+'</p>'+(afterLoss ? '<p>Restaurer votre armée pour 1 Anima ? Vous en avez '+game.anima+'.</p>':'')+
+    restore+(afterLoss?'':heal)+(snapshot && game.hp?'<p>La Réminiscence reste disponible jusqu’au prochain combat.</p>':''),
+    !game.hp ? '<button data-choice="giveUp">Accepter la fin</button>' :
+      afterLoss ? '<button data-choice="close">Continuer sans restaurer</button>':closeButton, !game.hp);
+}
+function showEnd() {
+  const won=game.ended==='victory';
+  dialog(won?'Le Trône est à vous':'Fin de l’expédition',
+    '<p>'+(won?'Le boss du Trône est vaincu.':'Votre entité est tombée. L’armée est perdue.')+'</p>'+
+    '<p>Jour '+game.day+' · '+conquests()+' stages conquis · '+game.anima+' Anima restants.</p>',
+    '<button data-choice="close">Voir la carte</button>'+startButton);
+}
+function showHelp() {
+  dialog('Carte de campagne',`
+    <p>Rejoignez le Trône et battez le boss. La carte change à chaque expédition.
+    Ce prototype utilise une entité de 100 PV et commence avec 1 Anima.</p>
+    <h3>Parcourir la carte</h3>
+    <p>Glissez la carte. Zoomez à la molette, avec deux doigts ou avec + et −.
+    Le viseur recentre la vue. Cliquez sur un stage conquis pour y retourner
+    sans passer de jour. Un cadenas indique qu’un combat bloque la route.</p>
+    <h3>Simuler un combat</h3>
+    <p>Choisissez l’issue. Les boutons affichent les pertes avant récupération.
+    La victoire prend le stage et repousse le brouillard de 2 crans.
+    Une défaite fait perdre 2 crans, une fuite 1 cran. Dans les deux cas,
+    vous restez sur le stage de départ.
+    Seule une défaite peut tuer votre entité.</p>
+    <h3>Visibilité et repos</h3>
+    <p>Deux crans de lumière valent une connexion de visibilité, arrondie au
+    supérieur. À zéro, seuls les voisins sont visibles. Hors refuge, toute
+    régénération s’arrête. Gagner vous en sort avant le soin de fin de journée.</p>
+    <p>Chaque bataille prend un jour et rend jusqu’à 6 PV. Une nuit au repos
+    coûte 1 cran avant de rendre jusqu’à 30 PV. Les ennemis récupèrent 10 PV
+    et gagnent 25 XP par jour, soit 1 niveau tous les 4 jours. Leurs blessures
+    réduisent les pertes prévues, leur niveau les augmente.</p>
+    <h3>Balises et Anima</h3>
+    <p>Une balise conquise protège son stage et ses voisins. Elle donne 1 Anima
+    une seule fois. Cliquez sur le compteur pour soigner 50 PV ou restaurer
+    votre état avant la dernière défaite. Les deux fonctionnent dans le brouillard.</p>
+    <p>Cette simulation est indépendante de la sauvegarde du jeu. Recharger
+    la page crée une nouvelle expédition.</p>`,closeButton);
+}
+modal.addEventListener('click',e=>{
+  const choice=e.target.closest('button')?.dataset.choice;
+  if (!choice) return;
+  modal.close();
+  if (choice==='start') start();
+  if (choice==='heal'||choice==='restore') spend(choice);
+  if (choice==='giveUp') { game.ended='defeat'; render(); showEnd(); }
+});
+$('anima').onclick=()=>showAnima();
+$('night').onclick=passNight;
+$('help').onclick=showHelp;
+$('restart').onclick=()=>game.ended ? start() : dialog('Nouvelle expédition',
+  '<p>Remplacer cette partie par une nouvelle carte et repartir avec 100 PV ?</p>',
+  '<button data-choice="close">Annuler</button>'+startButton);
+$('history').onclick=()=>dialog('Journal de campagne','<ol class="records">'+game.events.map(e=>
+  '<li><strong>Jour '+e.day+' · '+e.title+'</strong>'+e.text+'</li>').join('')+'</ol>',closeButton);
+
+function conquests() { return game.nodes.filter(n=>n.cleared && n.rank).length; }
+function drawSite(n) {
+  const active=n===location(), locked=!reachable.has(n.id);
+  const el=document.createElement(n.cleared && !active ? 'button':'article');
+  el.className='site '+n.kind+(active?' current':n.cleared?' visited':locked?' blocked':'');
+  el.dataset.id=n.id;
+  el.setAttribute('aria-label',n.name);
+  el.style.left=n.x+'px';
+  el.style.top=n.y+'px';
+  const name='<span class="name">'+n.name+'</span>';
+  const emblem=n.kind==='beacon'?'flame':n.kind==='boss'?'crown':'cross';
+  if (active) {
+    el.innerHTML=icon('crown')+'<div class="name">'+n.name+'</div><span class="label">'+
+      (sheltered(n)?'Ici · Refuge':'Vous êtes ici')+'</span>';
+    el.setAttribute('aria-current','location');
+  } else if (n.cleared) {
+    el.style.flexDirection='column';
+    el.style.gap='0';
+    el.innerHTML='<span class="title row">'+icon(n.kind==='beacon'?'flame':'check')+name+
+      '</span><span class="desc">'+(locked?'Chemin bloqué':'Rejoindre')+'</span>';
+    el.dataset.act='travel';
+    el.disabled=locked||!!game.ended;
+    el.setAttribute('aria-label','Rejoindre '+n.name);
+  } else {
+    const kind={fight:'Combat',beacon:'Balise · +1 Anima',exit:'Sortie',boss:'Boss final'}[n.kind];
+    const detail=n.enemyHP<100 ? 'Ennemi '+n.enemyHP+' PV' : ['Facile','Normal','Difficile','Décisif'][n.threat];
+    el.innerHTML='<div class="title row">'+icon(locked?'lock':emblem)+name+
+      '<span class="rank">Niv. '+n.rank+'</span></div><div class="desc"><span class="kind">'+kind+
+      '</span><span>'+(locked?'Bloqué':detail)+'</span></div>';
+    if (!locked && !game.ended) {
+      const actions=document.createElement('div');
+      actions.className='outcomes';
+      for (const [act,label] of Object.entries(outcomes)) {
+        const loss=damage(n,act);
+        const b=document.createElement('button');
+        b.dataset.act=act;
+        b.innerHTML=label+'<small>−'+loss+' PV</small>';
+        b.setAttribute('aria-label',label+' · '+n.name+' · perte de '+loss+' PV');
+        const nextHere=act==='win'?n:location();
+        const lit=act==='win'||sheltered(nextHere)||game.light>(act==='lose'?2:1);
+        const left=game.hp-loss;
+        const end=left&&lit ? Math.min(100,left+settings.regen):left;
+        b.title=label+' · '+(end ? end+' PV après récupération' :
+          game.anima?'Entité perdue, Réminiscence possible':'Fin de la partie')+
+          (game.restore?' · Remplace la Réminiscence précédente':'');
+        actions.append(b);
+      }
+      el.append(actions);
+    }
+  }
+  return el;
+}
+
+function drawRoutes() {
+  const lights=[],paths=[],cards=document.createDocumentFragment();
+  for (const id of visible.keys()) {
+    const n=game.nodes[id];
+    if (n.cleared && n.kind==='beacon') {
+      lights.push(`<circle class="halo" cx="${n.x}" cy="${n.y}" r="134"/>`);
+    }
+    for (const j of n.links) {
+      if (j<id || !visible.has(j)) continue;
+      const other=game.nodes[j];
+      const path='M'+n.x+' '+n.y+' L'+other.x+' '+other.y;
+      const through = n.cleared && other.cleared;
+      const open = n.cleared && reachable.has(j) || other.cleared && reachable.has(id);
+      const beacon = (n.cleared&&n.kind==='beacon') || (other.cleared&&other.kind==='beacon');
+      if (beacon) lights.push('<path class="refuge" d="'+path+'"/>');
+      paths.push('<path class="'+(through?'taken':open?'open':'')+'" d="'+path+'"/>');
+    }
+    cards.append(drawSite(n));
+  }
+  $('roads').innerHTML=lights.join('')+paths.join('');
+  $('sites').replaceChildren(cards);
+}
+function render(focus=false) {
+  visible=explore();
+  reachable=explore(visible);
+  $('day').textContent='Jour '+game.day;
+  $('hp').textContent=game.hp+' / 100 PV';
+  $('life').style.width=game.hp+'%';
+  $('regen').textContent=inFog()||game.ended?'0 PV/j':'+'+settings.regen+' PV/j';
+  $('count').textContent=game.anima;
+  $('anima').setAttribute('aria-label','Anima disponibles : '+game.anima);
+  $('anima').disabled=$('night').disabled=!!game.ended;
+  const safeNight=game.light>1 || sheltered(location());
+  const nightGain=safeNight ? Math.min(100-game.hp,settings.nightRegen):0;
+  $('rest').textContent=game.ended?'':(!safeNight?'Aucun soin':nightGain?'+'+nightGain+' PV':'');
+  $('night').title=(game.light?'−1 cran de lumière · ':'')+'+'+nightGain+' PV · +25 XP ennemie';
+  $('weather').textContent=sheltered(location())?'Refuge de balise':
+    inFog()?'Dans le brouillard':['','Brouillard proche','Ciel clair','Horizon dégagé'][vision()];
+  $('forecast').innerHTML=Array.from({length:settings.maxLight},(_,i)=>'<i class="'+(i<game.light?'on':'')+'"></i>').join('');
+  $('sight').textContent=(vision()===1?'Stages adjacents':'Vision à '+vision()+' connexions')+
+    (inFog()?' · Aucun soin passif':sheltered(location())?' · À l’abri':'');
+  $('enemy').textContent='Ennemis niv. '+enemyLevel();
+  $('enemyXP').textContent=(game.xp%100)+' / 100 XP · +25 par jour';
+  $('progress').textContent=conquests()+' / '+(game.nodes.length-1)+' conquis';
+  const event=game.events[0];
+  $('event').textContent=game.ended ? game.ended==='victory'?'Trône conquis':'Expédition terminée' : event.title;
+  $('message').textContent=event.text;
+  map.classList.toggle('lost',inFog());
+  drawRoutes();
+  if (focus) center();
+  else paintView();
+}
+
+// Une texture de brume fixe. Le masque suit la position logique, même si
+// l'on éloigne la caméra. Aucune animation permanente ni boucle de rendu.
+function makeMist() {
+  const size=512, canvas=document.createElement('canvas');
+  canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d');
+  const pixels=ctx.createImageData(size,size);
+  const luma=new Float32Array(size*size);
+  const smooth=x=>x*x*(3-2*x);
+  for (let cells=4; cells<=128; cells*=2) {
+    const noise=Float32Array.from({length:cells*cells},()=>Math.random()-.5);
+    const weight=56/Math.sqrt(cells);
+    for (let y=0;y<size;y++) {
+      const v=y*cells/size, row=Math.floor(v), b=smooth(v-row);
+      const r1=row*cells, r2=((row+1)%cells)*cells;
+      for (let x=0;x<size;x++) {
+        const u=x*cells/size, col=Math.floor(u), next=(col+1)%cells, a=smooth(u-col);
+        const top=noise[r1+col]*(1-a)+noise[r1+next]*a;
+        const bottom=noise[r2+col]*(1-a)+noise[r2+next]*a;
+        luma[y*size+x]+=(top*(1-b)+bottom*b)*weight;
+      }
+    }
+  }
+  for (let i=0;i<luma.length;i++) {
+    const grey=luma[i]+46;
+    pixels.data[i*4]=grey*.85; pixels.data[i*4+1]=grey+8;
+    pixels.data[i*4+2]=grey+16; pixels.data[i*4+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  $('mist').style.backgroundImage='url('+canvas.toDataURL()+')';
+}
+const view={x:0,y:0,z:1};
+function paintView() {
+  const {x,y,z}=view;
+  $('world').style.transform='translate('+x+'px,'+y+'px) scale('+z+')';
+  $('terrain').style.backgroundPosition=x+'px '+y+'px';
+  const p=location();
+  const mist=$('mist').style;
+  const reach=game.light/2;
+  const rx=190+reach*330;
+  const ry=187+reach*124;
+  mist.setProperty('--x',x+p.x*z+'px');
+  mist.setProperty('--y',y+p.y*z+'px');
+  mist.setProperty('--rx',rx*z+'px');
+  mist.setProperty('--ry',ry*z+'px');
+  mist.backgroundPosition=x*.32+'px '+y*.32+'px';
+  $('scale').textContent=Math.round(z*100)+' %';
+}
+function center() {
+  const {clientWidth:w,clientHeight:h}=map;
+  const p=location(), narrow=w<720;
+  // Cadrer en priorité les choix proches. Sur téléphone, l'armée
+  // occupe la colonne de gauche pour laisser la suite du chemin lisible.
+  const nearby=Array.from(reachable.keys(),id=>game.nodes[id]).filter(n=>
+    Math.abs(n.x-p.x)<400 && (!narrow || p.kind==='boss' || n.x>=p.x-40));
+  const xs=nearby.map(n=>n.x), ys=nearby.map(n=>n.y);
+  const left=Math.min(...xs)-128, right=Math.max(...xs)+128;
+  const top=Math.min(...ys)-70, bottom=Math.max(...ys)+70;
+  const margin=w<900 ? (h<420 ? 40:75):18;
+  const maxZoom=narrow ? .94:clamp(Math.min(w/1040,h/640),.73,1.12);
+  view.z=clamp(Math.min((w-16)/(right-left),(h-2*margin)/(bottom-top)),.54,maxZoom);
+  const aim=p.x+(p.kind==='camp'?310:p.kind==='boss'?-190:118);
+  const half=(w-16)/(2*view.z);
+  const midX=narrow ? (left+right)/2 : clamp(aim,right-half,left+half);
+  view.x=w/2-midX*view.z;
+  view.y=h/2-(top+bottom)/2*view.z;
+  paintView();
+}
+function zoom(factor,x=map.clientWidth/2,y=map.clientHeight/2) {
+  const next=clamp(view.z*factor,.28,2);
+  view.x=x+(view.x-x)*next/view.z;
+  view.y=y+(view.y-y)*next/view.z;
+  view.z=next;
+  paintView();
+}
+$('in').onclick=()=>zoom(1.2);
+$('out').onclick=()=>zoom(1/1.2);
+$('center').onclick=center;
+map.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const rect=map.getBoundingClientRect();
+  zoom(Math.exp(-clamp(e.deltaY,-150,150)*.0016),e.clientX-rect.left,e.clientY-rect.top);
+},{passive:false});
+map.addEventListener('keydown',e=>{
+  if (e.target!==map) return;
+  const moves={ArrowLeft:[65,0],ArrowRight:[-65,0],ArrowUp:[0,65],ArrowDown:[0,-65]};
+  if (e.key==='+' || e.key==='=') zoom(1.2);
+  else if (e.key==='-') zoom(1/1.2);
+  else if (e.key==='Home') center();
+  else if (Object.hasOwn(moves,e.key)) {
+    const [dx,dy]=moves[e.key];view.x+=dx;view.y+=dy;paintView();
+  } else return;
+  e.preventDefault();
+});
+const pointers=new Map();
+let dragged=false;
+map.addEventListener('pointerdown',e=>{
+  if (e.button!==0 || e.target.closest('.tools')) return;
+  if (!pointers.size) dragged=false;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if (pointers.size>1) dragged=true;
+});
+map.addEventListener('pointermove',e=>{
+  const last=pointers.get(e.pointerId);
+  if (!last) return;
+  const dx=e.clientX-last.x,dy=e.clientY-last.y;
+  if (!dragged && Math.hypot(dx,dy)<6) return;
+  dragged=true;
+  map.setPointerCapture(e.pointerId);
+  map.classList.add('dragging');
+  if (pointers.size===2) {
+    const other=Array.from(pointers.values()).find(p=>p!==last);
+    const old=Math.hypot(last.x-other.x,last.y-other.y);
+    const now=Math.hypot(e.clientX-other.x,e.clientY-other.y);
+    const rect=map.getBoundingClientRect();
+    if (old>1) zoom(now/old,other.x-rect.left,other.y-rect.top);
+  } else {
+    view.x+=dx;view.y+=dy;paintView();
+  }
+  last.x=e.clientX;last.y=e.clientY;
+});
+function release(e) {
+  pointers.delete(e.pointerId);
+  if (!pointers.size) map.classList.remove('dragging');
+}
+window.addEventListener('pointerup',release);
+window.addEventListener('pointercancel',release);
+map.addEventListener('click',e=>{
+  if (dragged && e.detail) return;
+  const button=e.target.closest('button[data-act]');
+  if (!button) return;
+  const n=game.nodes[Number(button.closest('.site').dataset.id)];
+  if (button.dataset.act==='travel') travel(n);
+  else battle(n,button.dataset.act);
+});
+makeMist();
+start();
+window.addEventListener('resize',center);
+</script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const errors = [];
+try {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, hasTouch: true });
+  page.setDefaultTimeout(4000);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    let seed = 1207;
+    Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  });
+  await page.goto(new URL('../docs/index-17.html', import.meta.url).href);
+  const read = selector => page.locator(selector).innerText();
+  const hp = async () => parseInt(await read('#hp'), 10);
+  const light = () => page.locator('#forecast .on').count();
+  const current = () => read('.site.current .name');
+  const play = (act, id = 1) => page.locator(`[data-id="${id}"] [data-act="${act}"]`).click();
+  const choose = name => page.locator(`#modal [data-choice="${name}"]`).click();
+  const restart = async () => {
+    await page.click('#restart');
+    if (await page.locator('#modal').isVisible()) await choose('start');
+    assert.equal(await hp(), 100);
+    assert.equal(await read('#day'), 'Jour 1');
+  };
+  assert.equal(await current(), 'Homecamp');
+  assert.equal(await hp(), 100);
+  assert.equal(await light(), 4);
+  assert.equal(await page.locator('.outcomes button').count(), 6);
+  assert.ok(await page.locator('.blocked').count());
+  assert.equal(await page.locator('.blocked button').count(), 0);
+
+  // Le déplacement de la caméra ne révèle aucun stage et ne lance pas de combat.
+  const startView = await page.locator('#world').getAttribute('style');
+  const known = await page.locator('.site').count();
+  await page.click('#out');
+  const zoomed = await page.locator('#world').getAttribute('style');
+  assert.notEqual(zoomed, startView);
+  await page.mouse.move(75, 235);
+  await page.mouse.down();
+  await page.mouse.move(260, 350, { steps: 5 });
+  await page.mouse.up();
+  assert.notEqual(await page.locator('#world').getAttribute('style'), zoomed);
+  await page.click('#center');
+  assert.equal(await page.locator('#world').getAttribute('style'), startView);
+  assert.equal(await page.locator('.site').count(), known);
+
+  await play('flee');
+  assert.equal(await hp(), 97);
+  assert.equal(await current(), 'Homecamp');
+  assert.equal(await light(), 3);
+  assert.match(await read('#progress'), /^0 /);
+  assert.match(await read('[data-id="1"]'), /Ennemi 92 PV/);
+  await page.click('#anima');
+  assert.equal(await page.locator('[data-choice="restore"]').count(), 0);
+  await choose('close');
+  await page.click('#night');
+  assert.equal(await hp(), 100);
+  assert.equal(await light(), 2);
+
+  // La seconde défaite plonge dans la brume avant la régénération du jour.
+  await restart();
+  await play('lose');
+  assert.equal(await hp(), 71);
+  assert.equal(await light(), 2);
+  await choose('close');
+  await play('lose');
+  await choose('close');
+  assert.equal(await light(), 0);
+  assert.equal(await hp(), 40);
+  assert.equal(await read('#weather'), 'Dans le brouillard');
+  assert.equal(await page.locator('.site').count(), 3);
+  assert.equal(await read('#regen'), '0 PV/j');
+  await page.click('#night');
+  assert.equal(await hp(), 40);
+  assert.match(await read('[data-id="1"]'), /Ennemi 60 PV/);
+  await page.click('#anima');
+  await choose('restore');
+  assert.equal(await hp(), 71);
+  assert.equal(await read('#count'), '0');
+  assert.equal(await light(), 0);
+  assert.equal(await read('#day'), 'Jour 4');
+  assert.match(await read('[data-id="1"]'), /Ennemi 60 PV/);
+  await play('win');
+  assert.equal(await current(), 'Lande I');
+  assert.equal(await light(), 2);
+  assert.equal(await hp(), 69);
+  assert.match(await read('#message'), /Sortie du brouillard.*\+6 PV/);
+  assert.equal(await read('#enemy'), 'Ennemis niv. 2');
+  assert.equal(await read('#day'), 'Jour 5');
+
+  // Vitalisation est utilisable sous le brouillard, sans avancer le temps.
+  await restart();
+  for (let i = 0; i < 2; i++) { await play('lose'); await choose('close'); }
+  await page.click('#anima');
+  await choose('heal');
+  assert.equal(await hp(), 90);
+  assert.equal(await read('#day'), 'Jour 3');
+  assert.equal(await light(), 0);
+  for (let i = 0; i < 8 && await hp(); i++) await play('lose');
+  assert.equal(await read('#modalHeading'), 'Fin de l’expédition');
+  assert.equal(await hp(), 0);
+  assert.equal(await page.isDisabled('#night'), true);
+  await choose('close');
+
+  // La chute de la dernière entité impose un choix explicite.
+  await restart();
+  for (let i = 0; i < 8; i++) {
+    const before = await hp();
+    await play('lose');
+    if (await hp() === 0) {
+      await page.keyboard.press('Escape');
+      assert.ok(await page.locator('#modal').isVisible());
+      await choose('restore');
+      assert.equal(await hp(), before);
+      break;
+    }
+    await choose('close');
+  }
+  assert.equal(await read('#count'), '0');
+
+  // Une balise donne une seule charge et protège aussi les voisins.
+  await restart();
+  await play('win', 2);
+  assert.equal(await read('#count'), '2');
+  await page.click('.visited.camp');
+  await page.click('.visited.beacon');
+  assert.equal(await read('#day'), 'Jour 2');
+  assert.equal(await read('#count'), '2');
+  await page.click('.visited.camp');
+  for (let i = 0; i < 6; i++) await page.click('#night');
+  assert.equal(await light(), 0);
+  assert.equal(await read('#weather'), 'Refuge de balise');
+  await play('lose');
+  await choose('close');
+  assert.match(await read('#message'), /\+6 PV/);
+  await page.click('#night');
+  assert.equal(await hp(), 100);
+  await play('win');
+  await page.click('#anima');
+  assert.equal(await page.locator('[data-choice="restore"]').count(), 0);
+  await choose('close');
+
+  // Avancer à chaque intersection sans libérer de balise, sur plusieurs cartes.
+  const layouts = new Set();
+  for (let run = 0; run < 4; run++) {
+    await restart();
+    layouts.add(await read('#progress'));
+    for (let step = 0; step < 13; step++) {
+      const next = await page.locator('.site:not(.beacon) [data-act="win"]').evaluateAll(buttons => {
+        const sites = buttons.map(button => button.closest('.site'));
+        sites.sort((a, b) => parseFloat(b.style.left) - parseFloat(a.style.left));
+        return sites[0]?.dataset.id;
+      });
+      assert.ok(next, 'Aucune étape accessible vers le Trône');
+      await play('win', next);
+    }
+    assert.equal(await current(), 'Trône');
+    assert.equal(await read('#modalHeading'), 'Le Trône est à vous');
+    assert.equal(await read('#count'), '1');
+    assert.equal(await read('#day'), 'Jour 14');
+    await choose('close');
+    assert.equal(await page.locator('.outcomes').count(), 0);
+  }
+  assert.ok(layouts.size > 1, 'Les expéditions doivent varier');
+  for (const [width, height] of [[390, 844], [844, 390], [360, 740]]) {
+    await page.setViewportSize({ width, height });
+    await restart();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await page.locator('.outcomes button').evaluateAll(buttons => buttons.every(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      return x >= 0 && x + width <= innerWidth && button.contains(hit);
+    })));
+    await page.tap('[data-id="1"] [data-act="win"]');
+    assert.equal(await hp(), 96);
+    assert.equal(await current(), 'Lande I');
+  }
+  assert.deepEqual(errors, []);
+  console.log('index-17 OK – carte, caméra, brouillard, PV, balises, Anima, fin de partie et mobile');
+} finally {
+  await browser.close();
+}
