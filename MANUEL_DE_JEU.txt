@@ -1,0 +1,873 @@
+DARKPIT
+MANUEL DE JEU
+========================================================================
+
+Votre objectif est d’atteindre le Trône et d’y vaincre le boss final.
+Vous pouvez laisser derrière vous des ennemis, des coffres et des biomes
+entiers. La victoire se joue au Trône, quel que soit l’itinéraire suivi.
+
+Ce manuel décrit les règles retenues pour la campagne. Certaines fonctions
+de la carte, de la réserve et de l’Anima restent à intégrer au jeu.
+Les valeurs données en exemple servent à expliquer une décision. Les
+réglages encore ouverts sont regroupés à la fin du manuel.
+
+REPÈRES
+
+  1. Votre première expédition          8. Livrer bataille
+  2. La carte et les chemins            9. Attaques, essences et critiques
+  3. Les treize rangs du monde         10. Invocations et résurrection
+  4. Le brouillard et les balises      11. Victoire, fuite et défaite
+  5. Les jours et les nuits            12. Dépenser un Anima
+  6. L’armée, la réserve et le repos   13. Reconnaître les 24 entités
+  7. Faire progresser ses troupes      14. Situations de jeu
+
+À RETENIR AVANT DE PARTIR
+
+  • Une victoire dans le brouillard vous en fait sortir immédiatement.
+    Votre armée récupère dès la fin de cette même journée.
+  • Passer la nuit laisse aussi les ennemis récupérer et gagner de l’XP.
+    Le brouillard se rapproche légèrement.
+  • Un réserviste peut entrer en combat. Une entité au repos ne le peut
+    pas, mais elle récupère cinq fois sa régénération journalière de PV.
+  • Dans le brouillard, toute régénération quotidienne s’arrête pour
+    votre armée. Vous pouvez toujours dépenser un Anima.
+  • La Réminiscence restaure vos entités après une défaite. Elle ne
+    restitue aucun objet et ne remonte pas le temps.
+
+
+1. VOTRE PREMIÈRE EXPÉDITION
+========================================================================
+
+Vous commencez au Homecamp. Le tutoriel vous apprend à choisir votre
+première entité, à la placer et à engager une bataille. La Lande est le
+premier biome à traverser. Les premiers recrutements vous permettent de
+laisser une créature blessée au repos pendant que les autres combattent.
+
+Où trouver les informations utiles
+
+  Vos Entités    Consultez votre effectif et l’état de chaque créature.
+  Formation      Choisissez le commandant, le placement et les remplaçants.
+  Codex          Examinez les statistiques, les attaques et leurs effets.
+  Essences       Changez la nature des attaques.
+  Boutique       Dépensez votre XP pour acquérir du matériel ou des recrues.
+  Inventaire     Équipez vos unités et préparez la sacoche de combat.
+  Journal        Retrouvez les actions et les résultats des batailles.
+
+Avant chaque départ
+
+  1. Sur la carte, repérez les chemins accessibles, la position du
+     brouillard et les balises que vous pourriez atteindre.
+  2. Consultez les renseignements sur le prochain stage. Repérez les
+     menaces, les récompenses connues et les chemins de sortie.
+  3. Dans Formation, choisissez qui part, qui peut servir de renfort et
+     qui reste au repos. Vérifiez les PV, les vies et l’armure de chacun.
+  4. Préparez les équipements, les essences et la sacoche de combat.
+     Vérifiez votre compteur d’Anima avant d’engager vos meilleures unités.
+  5. Après la rencontre, examinez les pertes et les nouvelles voies.
+     Avancez, faites un détour ou choisissez de passer la nuit.
+
+Un stage est un lieu sur la carte. Un biome est un territoire qui réunit
+plusieurs stages. Une connexion est un chemin direct entre deux stages.
+Deux stages proches à l’écran peuvent être séparés par un long détour.
+
+
+2. LA CARTE ET LES CHEMINS
+========================================================================
+
+Une seule grande carte est générée pour chaque partie. Elle contient le
+Homecamp, les biomes intermédiaires et le Trône. Les chemins se divisent
+et se rejoignent. Le trajet d’une partie peut différer de celui de la
+précédente.
+
+Zoomez pour examiner un stage, dézoomez pour comparer les itinéraires et
+faites glisser la carte pour l’explorer. Déplacer la vue ne déplace jamais
+votre armée. Le zoom ne révèle rien au-delà du brouillard.
+
+Votre position
+
+  • Votre armée occupe le dernier stage remporté ou le dernier lieu
+    effectivement rejoint sans combat.
+  • Vous pouvez examiner un lieu et renoncer à l’attaquer. La simple
+    consultation de sa fiche ne vous y transporte pas.
+  • Une victoire vous installe sur le stage conquis. Une défaite vous
+    laisse au point d’où vous aviez lancé la bataille.
+
+Vos déplacements
+
+  • En terrain dégagé, vous pouvez rejoindre les stages visibles reliés
+    à votre position par un itinéraire praticable.
+  • Vous pouvez traverser des étapes déjà sécurisées. Un ennemi qui
+    barre le seul chemin doit être vaincu pour atteindre ce qui le suit.
+  • Dans le brouillard, seuls les stages directement reliés à votre
+    position restent visibles et accessibles. Vous avancez étape par étape.
+  • Un lieu aperçu plus tôt ne reste pas accessible si le brouillard
+    l’a recouvert et qu’il se trouve hors de votre portée.
+
+Exemple
+
+  Votre armée —— stage conquis —— combat —— balise
+
+Vous pouvez traverser le stage conquis pour engager le combat. Même si
+vous distinguez la balise, vous devez gagner le combat ou trouver un autre
+chemin pour la rejoindre.
+
+Traverser un biome demande d’en atteindre une sortie. Il peut contenir
+trois ou quatre stages d’intensités différentes. Une route courte vous
+fait gagner du temps. Un détour peut vous procurer un Anima, une relique,
+une recrue ou du matériel.
+
+
+3. LES TREIZE RANGS DU MONDE
+========================================================================
+
+Chaque stage possède un niveau indicatif. Ce rang sert à situer le lieu
+dans la progression de la campagne. Une créature du Marécage n’est pas
+nécessairement de niveau 6. Deux combats de même rang peuvent opposer des
+armées de puissances différentes.
+
+      Rang       Biome
+        0        Homecamp — tutoriel
+        1        Lande
+        2        Village
+        3        Prison
+        4        Grotte
+        5        Forêt sombre
+        6        Marécage
+        7        Zelen
+        8        Désert
+        9        Glacier
+       10        Magma
+       11        Citadelle
+       12        Trône — boss final
+
+Trois indicateurs à distinguer
+
+  Rang du stage       Place du lieu dans la hiérarchie du monde.
+  Niveau de l’entité  Progression individuelle acquise grâce à l’XP.
+  Hidden Power        Estimation de la puissance d’une entité ou d’une armée.
+
+Pour composer une rencontre, le jeu choisit des ennemis compatibles avec
+le biome et recherche une armée dans la fourchette de puissance du combat.
+À titre d’exemple, un stage de la Lande pourrait viser 500 de Hidden Power
+pour un combat facile et 750 pour un combat difficile. La fourchette
+concerne l’armée ennemie entière.
+
+Le Hidden Power tient compte des attaques, de leur cadence, des soins,
+des défenses, des Umbras et des interactions avec différents adversaires.
+Il valorise également le potentiel des ratios d’attaque. Une invocation
+déjà comptée dans le pouvoir de son maître ne compte pas une seconde fois
+dans son armée.
+
+Le score ne prédit pas le vainqueur. Une troupe de soigneurs sans
+attaquant, un tireur interrompu avant son premier tir ou une mauvaise
+répartition des résistances peuvent changer l’issue du combat.
+
+
+4. LE BROUILLARD ET LES BALISES
+========================================================================
+
+Le brouillard entoure le stage que vous occupez. La partie visible du
+monde se déplace avec vous. Son étendue évolue au fil de vos décisions.
+
+  Conquérir un nouveau stage    Le brouillard recule et révèle les chemins.
+  Perdre une bataille           Le brouillard gagne du terrain.
+  Passer la nuit                Le brouillard se rapproche légèrement.
+  Revenir sur un lieu conquis   Le trajet seul ne libère aucun nouveau lieu.
+
+Lorsque le brouillard atteint votre position, vous êtes englouti. Vous
+pouvez encore combattre, vous déplacer vers un voisin ou utiliser un
+Anima. Votre armée ne bénéficie plus de la récupération quotidienne.
+
+Sortir du brouillard
+
+Une victoire obtenue en étant englouti vous en fait toujours sortir.
+L’ordre est important. Vous prenez le stage, le brouillard recule, puis
+la récupération de fin de journée s’applique. Vous récupérez donc dès
+cette victoire, même si vous avez commencé le combat dans le brouillard.
+
+Les balises
+
+Libérer une balise accorde 1 Anima. Les Anima se cumulent. Une balise
+déjà libérée ne fournit pas de nouvel Anima lors d’une seconde visite.
+
+Chaque balise libérée maintient une petite zone dégagée autour d’elle.
+Rejoignez ce refuge pour retrouver les conditions normales de repos.
+La balise ne soigne pas directement et ne distribue rien chaque matin.
+L’Anima obtenu reste à vous lorsque vous quittez le refuge.
+
+Les balises sont facultatives. Vous pouvez rejoindre le Trône sans en
+libérer une seule.
+
+
+5. LES JOURS ET LES NUITS
+========================================================================
+
+Une bataille engagée fait passer une journée. Le temps écoulé reste acquis
+même si vous perdez et restaurez votre armée. Le jour de campagne est
+distinct du tour d’une entité pendant un combat.
+
+À chaque changement de jour
+
+  • Toutes les entités ennemies du monde gagnent de l’XP, y compris dans
+    les lieux encore inconnus. Elles montent de niveau quand elles
+    atteignent leurs seuils respectifs.
+  • Les ennemis bénéficient aussi de leur récupération journalière.
+    Un adversaire blessé peut être mieux préparé au prochain affrontement.
+  • Vos entités ne gagnent pas d’XP du seul fait du temps écoulé.
+  • Si votre position est dégagée au moment de la récupération, vos
+    entités vivantes récupèrent selon leur affectation et leurs capacités.
+
+Passer la nuit
+
+Sur la carte, choisissez « Passer la nuit » pour attendre sur place.
+Une journée s’écoule sans combat. Le brouillard se rapproche légèrement,
+les ennemis récupèrent et gagnent leur XP. Votre armée peut récupérer si
+elle est à l’abri du brouillard. Vous ne conquérez aucun stage.
+
+Dans le brouillard, attendre ne permet pas de se soigner. Cherchez une
+victoire à portée, rejoignez un refuge accessible ou utilisez un Anima.
+
+Ce que le brouillard suspend
+
+  • La régénération journalière des PV, y compris les bonus de repos.
+  • La restauration quotidienne de l’armure solaire.
+  • La recharge des vies supplémentaires et des vies éternelles.
+  • Toute autre régénération liée au changement de jour.
+
+Le brouillard ne retire pas les ressources que vous possédez déjà.
+Une vie disponible peut encore empêcher une mort. Un soin lancé en combat
+et une Vitalisation restent utilisables.
+
+
+6. L’ARMÉE, LA RÉSERVE ET LE REPOS
+========================================================================
+
+L’armée regroupe toutes vos entités. Le détachement réunit les entités
+déployées et le réserviste désigné pour la bataille. Les autres restent au
+repos. Cette distinction détermine qui peut intervenir si le front cède.
+
+Il n’y a pas de plafond numérique d’effectif ou de déploiement à ce stade.
+Chaque entité déployée doit toutefois tenir sur le terrain. Les créatures
+de grande taille occupent plusieurs cases. Les recrues sont rares et
+coûteuses. Perdre une unité réduit aussi vos possibilités de rotation.
+
+Affectation                    Au départ    Peut entrer    PV par jour
+-----------------------------------------------------------------------
+Déployée                       Présente     Déjà en jeu       × 1
+Réserviste non appelé          Absent       Oui               × 1,2
+Réserviste entré en combat     Absent       Déjà entré        × 1
+Entité au repos                Absente      Non               × 5
+
+Les coefficients multiplient la régénération journalière de PV de
+l’entité. Ils ne multiplient ni ses PV maximum, ni sa recharge d’armure
+ou de vies. Les PV récupérés s’arrêtent au maximum de l’entité.
+
+Exemple avec une régénération de 5 PV par jour
+
+  Déployée ou appelée en renfort       5 PV
+  Réserviste resté hors du combat      6 PV
+  Au repos toute la journée           25 PV
+  Dans le brouillard                   0 PV pour les trois situations
+
+Le renfort
+
+Vous commencez sans emplacement de réserviste. Une relique en débloque
+un, sur le même principe que les emplacements de la sacoche de combat.
+Vous pouvez alors désigner un remplaçant avant la bataille.
+
+Vous choisissez quand l’appeler. Dès qu’il intervient, même à la dernière
+seconde, il compte comme déployé pour la journée. Si votre dernière unité
+tombe, les effets de survie immédiats sont d’abord résolus. Si plus aucun
+combattant ne tient debout, le réserviste disponible intervient de lui-même
+avant que la défaite soit prononcée.
+
+Une entité laissée au repos ne peut jamais être appelée au cours de cette
+bataille. Elle peut reprendre du service lors d’un prochain engagement.
+
+La mort
+
+Seules les entités vivantes récupèrent au repos. Attendre cinq jours, ou
+davantage, ne ressuscite aucune créature. Une vie disponible, une capacité
+de résurrection ou une Réminiscence peut sauver une entité dans les
+conditions propres à chaque mécanisme.
+
+
+7. FAIRE PROGRESSER SES TROUPES
+========================================================================
+
+Expérience et recrutement
+
+L’XP du joueur sert à acheter en boutique et à faire progresser ses
+entités. Consultez le coût du prochain niveau et les gains proposés avant
+de confirmer une dépense. Une recrue de faible puissance peut tenir une
+position pendant qu’un vétéran récupère.
+
+Les apparitions ordinaires en combat et les offres de la boutique sont
+réglées séparément. Le biome influence les rencontres aléatoires. Les
+quêtes, les événements, les invocations et les rencontres imposées suivent
+leurs propres règles. Un Lord peut être rencontré au combat sans être
+proposé dans la boutique normale.
+
+Attributs et statistiques
+
+La Force, l’Intelligence et l’Agilité orientent les capacités d’une entité.
+La Volonté intervient notamment dans sa limite de niveau. Une attaque
+peut utiliser un attribut, une puissance ou une autre statistique. Lisez
+son ratio avant d’investir. Force et puissance physique sont deux valeurs
+distinctes.
+
+Les Umbras
+
+Les Umbras donnent accès à des statistiques et à des capacités passives.
+Dans le Codex, consultez leurs seuils, leurs effets et les conditions
+d’activation. Certains avantages dépendent des essences de l’attaque.
+
+  Force
+    Attaque     Vigueur, Brutalité, Fureur sanguinaire
+    Défense     Constitution, Robustesse, Indestructibilité
+    Utilité     Vitalité, Résilience, Maîtrise d’arme
+
+  Intelligence
+    Attaque     Esprit, Inflexion, Hypercognition
+    Défense     Intégrité, Astralité, Transcendance
+    Utilité     Hâte, Équilibre, Mysticisme
+
+  Agilité
+    Attaque     Finesse, Puissance critique, Ambidextrie
+    Défense     Adresse, Ésotérisme, Occultisme
+    Utilité     Vision, Vivacité, Mouvement
+
+Équipement, inventaire et sacoche
+
+  • Équipez vos entités dans la limite de leurs emplacements. Vérifiez
+    leurs statistiques après chaque changement de matériel.
+  • Préparez les objets à utiliser en bataille dans la sacoche de combat.
+    Des reliques permettent d’en augmenter la capacité.
+  • Un cristal permanent modifie durablement la caractéristique indiquée.
+    Par exemple, un cristal de poids allège son bénéficiaire.
+  • Vérifiez la cible et la durée d’un consommable avant de le dépenser.
+    Un objet utilisé reste consommé après une Réminiscence.
+  • Les coffres dépendent des récompenses du stage. Une première victoire
+    peut en créer un. Revenir sur le lieu ne renouvelle pas ce gain.
+
+Poids et déplacement
+
+Le poids de naissance est propre à l’entité. À défaut de valeur définie,
+il dépend de ses PV maximum et de son portage initial. Le portage de base
+vaut 2, auxquels s’ajoutent l’Agilité, la moitié de la Force et le tiers
+de l’Intelligence.
+
+Après la naissance, les variations de PV maximum et de portage modifient
+le poids de départ de 20 points au plus dans chaque sens. Les modificateurs
+directs s’appliquent ensuite. Le poids final reste compris entre 0 et 100.
+Une blessure qui réduit les PV actuels n’allège pas l’entité.
+
+      Poids                  Catégorie        Charges par déplacement
+      0 à moins de 20        Plume                        1
+     20 à moins de 40        Léger                        1
+     40 à moins de 60        Moyen                        2
+     60 à moins de 80        Lourd                        3
+     80 à 100                Grotesque                    4
+
+Ces charges servent aux mouvements sur le plateau de combat. Sur la
+carte du monde, ce sont les chemins et le brouillard qui limitent le trajet.
+
+
+8. LIVRER BATAILLE
+========================================================================
+
+Préparer la formation
+
+Placez vos unités sur les cases autorisées. Gardez une ligne de tir pour
+vos attaquants à distance et protégez les entités dont la préparation est
+longue. La couronne désigne le commandant de la formation. Il doit rester
+déployé. Un Lord est un type d’entité. Le commandement est une fonction
+dans la formation.
+
+Vous pouvez enregistrer plusieurs formations. Lorsque le terrain change,
+vérifiez les positions, en particulier celles des grandes créatures.
+Faites glisser une entité vers une position autorisée pour la déplacer.
+Sur écran tactile, maintenez le doigt sur elle avant de la faire glisser.
+Une attaque surprise peut vous priver de la préparation habituelle et
+retarder votre possibilité de fuir.
+
+Donner des ordres
+
+Le combat se déroule en temps réel. Chaque entité possède sa propre jauge
+de tour. Sélectionnez une alliée pour consulter ses attaques, désactiver
+une action ou modifier l’ordre des priorités. Le mode automatique reprend
+la sélection des attaques disponibles. Une attaque prioritaire doit
+toujours être prête et disposer d’une cible valable.
+
+La pause tactique fige le déroulement du combat. Profitez-en pour lire les
+effets, examiner les jauges et préparer vos ordres. À la reprise, les
+actions déjà engagées continuent là où elles se sont arrêtées.
+
+Le déroulement d’une attaque
+
+  1. Le tour se charge. La vitesse détermine quand l’entité peut agir.
+  2. La préparation commence. Une interruption peut la faire échouer.
+  3. L’exécution produit le coup, le sort ou le départ du projectile.
+  4. La récupération détermine quand le lanceur peut enchaîner.
+
+Au contact, la récupération commence après le coup. À distance, elle
+commence dès le tir. Le projectile peut donc être encore en vol.
+Le délai de recharge est propre à chaque attaque. Une autre attaque peut
+être disponible pendant ce délai.
+
+Lire une fiche d’attaque
+
+  Rôle     Un attaquant nuit à l’adversaire. Un support aide son camp.
+           Un Arbitre dispose d’actions des deux rôles.
+  Cible    Entité vivante, cadavre, case ou lanceur lui-même. Une attaque
+           personnelle comme Carapace ne peut viser un autre allié.
+  Portée   Contact, distance ou portée personnelle. La portée détermine
+           comment le coup atteint sa cible.
+  Nature   Les essences orientent les dégâts, les soins, les trajectoires
+           et les propriétés du critique.
+
+Les aides de ces quatre rubriques présentent les avantages en vert et
+les limites en rouge. Consultez-les après avoir changé une essence.
+
+Dégâts, armure et PV
+
+Une attaque peut cumuler une valeur fixe et des fractions de plusieurs
+statistiques du lanceur. Les valeurs sont prises au lancement, en tenant
+compte de son équipement et de ses effets actifs.
+
+Exemple. Une auto-attaque inflige 5 + 0,5 × puissance physique. Avec
+20 de puissance physique, elle produit 15 dégâts bruts. Le résultat final
+dépend notamment de la nature, de l’esquive, des résistances et de l’armure.
+
+La pénétration réduit la résistance prise en compte. L’armure absorbe les
+dégâts qui lui sont soumis avant les PV. Une part perforante peut la
+contourner. Les soins directs ignorent l’armure et l’esquive. Les PV
+restent entiers et un soin ordinaire ne dépasse pas les PV maximum.
+
+Vies et survie
+
+À zéro PV, les effets de survie se résolvent avant la mort définitive.
+Parmi les réserves de vies disponibles, la priorité est la suivante.
+
+  1. Vie fanée. À usage unique, elle rend 50 % des PV maximum.
+  2. Vie supplémentaire. Elle rend les PV indiqués dans la fiche et peut
+     se recharger au fil des jours.
+  3. Vie éternelle. Elle rend 100 % des PV maximum et peut se recharger.
+
+Une vie rechargeable accordée par un consommable devient une vie fanée.
+L’armure solaire restaure la part d’armure issue de Robustesse pour une
+entité vivante. Elle ne remplit pas les réserves apportées par les objets
+ou les sorts. Ces recharges quotidiennes exigent une position dégagée.
+
+Altérations et entraves
+
+  Poison, brûlure       Retirent des PV au fil du temps.
+  Immobilisation        Empêche le déplacement.
+  Étourdissement        Empêche l’entité d’agir pendant sa durée.
+  Silence               Coupe la préparation et relance la recharge du
+                        sort interrompu. Les tirs partis poursuivent leur vol.
+  Exaust                Retire un mouvement disponible, au minimum zéro.
+  Déphasage             Retarde les jauges actives, sans ralentir les
+                        déplacements, les recharges ni les projectiles en vol.
+
+Les résistances aux altérations et aux entraves peuvent limiter ces effets.
+Le Journal permet de retrouver les événements du combat et leurs sources.
+
+
+9. ATTAQUES, ESSENCES ET CRITIQUES
+========================================================================
+
+Une essence rouge correspond à la Force, une bleue à l’Intelligence et
+une jaune à l’Agilité. Une essence universelle se lie à la première entité
+qui l’enchâsse. Une essence liée reste réservée à son propriétaire.
+Certains paliers d’investissement dans un attribut accordent une essence
+liée de sa couleur.
+
+La combinaison des couleurs actives détermine la nature. Leur répartition
+détermine l’intensité de certaines propriétés. Une attaque accueille
+jusqu’à dix essences. Sa maîtrise progresse avec ses lancements, ses
+impacts et ses critiques.
+
+Les huit natures
+
+  PHYSIQUE — rouge
+  La résistance physique réduit les dégâts. Le projectile vise une case
+  fixe, continue si le lanceur meurt et ne subit aucun malus de distance.
+  Si la cible bouge, une autre créature peut être touchée à sa place.
+  Critique offensif  Impact renforcé, précision et vol de vie.
+  Critique de soin   Soin immédiat renforcé et soin du lanceur.
+
+  MAGIQUE — bleu
+  La résistance magique réduit les dégâts. La magie pure ne s’esquive
+  pas. Le tir guidé suit sa cible et se dissipe si le lanceur meurt.
+  La magie pure expose à la surcharge, décrite à la section 10.
+  Critique offensif  Brûlure et explosion autour de la cible.
+  Critique de soin   Régénération et soin des alliés proches de la cible.
+
+  TRANSPERÇANTE — jaune, dégâts perçants
+  Une part des dégâts traverse l’armure. Le tir vise une case fixe et
+  poursuit sa course après la mort du lanceur. La distance peut l’affaiblir.
+  Le perçant gagne en efficacité si la résistance physique dépasse la
+  résistance magique. Il en perd dans le cas inverse. Après pénétration,
+  la plus faible résistance applique aussi la moitié de sa réduction aux
+  dégâts, même à égalité. Les soins gardent l’effet de l’écart entre les
+  résistances sans subir cette réduction commune.
+  Critique offensif  Dégâts perçants immédiats renforcés.
+  Critique de soin   Soin perçant immédiat renforcé.
+
+  HYBRIDE — rouge et bleu
+  Chaque moitié rencontre sa résistance respective. La Résonance
+  récompense deux puissances proches. Elle s’active si la plus faible
+  atteint au moins 30 % de la plus élevée.
+  Critique offensif  Moitié du supplément à l’impact, moitié en brûlure,
+                     avec vol de vie sur la part physique.
+  Critique de soin   Soin immédiat, régénération et soin du lanceur.
+
+  CINÉTIQUE — rouge et jaune
+  Combine physique et perçant. Le tir vise une case et persiste après
+  la mort du lanceur. Rupture réduit la résistance physique de la cible.
+  En soutien, Anti-rupture la renforce.
+  Critique offensif  Rupture, vol de vie et perte d’un mouvement par Exaust.
+  Critique de soin   Résistance physique accrue et mouvement rendu.
+
+  SPECTRALE — bleu et jaune
+  Combine magie et perçant. Dissolution réduit la résistance magique de
+  la cible. En soutien, Anti-dissolution la renforce.
+  Critique offensif  Brûlure, Dissolution et Déphasage.
+  Critique de soin   Résistance magique accrue et jauges actives accélérées.
+
+  PRISMATIQUE — rouge, bleu et jaune
+  La convergence inflige des dégâts ou rend des PV selon les PV maximum
+  de la cible. Le tir guidé persiste après la mort du lanceur. Chaque
+  trio complet réduit le malus de distance. Sur dix emplacements, les
+  répartitions 1/1/8, 2/2/6 et 3/3/4 le réduisent d’environ 33 %, 67 %
+  et 100 % respectivement.
+  Critique offensif  La Corruption réduit temporairement les PV maximum
+                     sans tuer. Son expiration rend la capacité, sans soin.
+  Critique de soin   Augmente temporairement les PV actuels et maximum.
+
+  INERTE — aucune essence active
+  Les ratios diminuent de 30 %. La valeur fixe est conservée. Les dégâts
+  subissent les résistances physique puis magique. Aucune surcharge.
+  Critique direct    Renforce le montant de l’impact ou du soin.
+  Entité invoquée    Aucun bonus critique de nature.
+
+Si le lanceur meurt pendant un tir hybride ou spectral, la magie disparaît.
+La partie physique ou perçante poursuit son trajet vers la dernière case
+visée. Si elle ne transporte plus aucun effet valide, le tir échoue.
+Un sort conçu pour appliquer un effet sans dégâts directs, comme Venin,
+peut tout de même toucher sa cible.
+
+Le critique
+
+La chance de critique détermine sa fréquence. Le supplément critique de
+base est de 50 %, auquel s’ajoutent les bonus du lanceur. La résistance
+critique adverse atténue le supplément offensif. La nature détermine
+ensuite comment ce supplément est appliqué.
+
+Une altération ou une entrave seule ne fait aucun jet critique. Un coup
+critique ne multiplie ni la durée ni la puissance d’une altération déjà
+attachée au coup. Les propriétés propres au critique de nature peuvent
+toutefois ajouter un effet. Les dégâts périodiques ne font pas de nouveau
+jet à chaque application.
+
+
+10. INVOCATIONS ET RÉSURRECTION
+========================================================================
+
+La surcharge magique
+
+Une action de magie pure peut échouer au lancement. Le rôle du sort
+détermine le retour. Une action offensive blesse le lanceur. Une action
+de soutien le soigne. À distance, le projectile est annulé. Au contact,
+le lanceur et la cible reçoivent le montant réduit indiqué sur la fiche.
+
+  Profanation     Le lanceur subit les dégâts de retour. Le cadavre reste
+                  disponible et aucune Aberration ne naît.
+  Résurrection    Seul le lanceur est soigné. L’allié reste mort.
+  Lancé de jarret  Seul le lanceur est soigné. Aucun Jarret n’est lancé.
+
+Une surcharge ne produit pas de critique.
+
+Invoquer une entité
+
+L’entité rejoint le camp du lanceur avec ses propres statistiques. Elle
+n’hérite de son maître que ce que le sort indique explicitement.
+Profanation consomme un cadavre ennemi et fait apparaître une Aberration
+profanée au niveau prévu par le sort.
+
+Le critique se décide au lancement. Le pictogramme de la nature apparaît
+du côté des bonus. Une invocation critique reçoit sur trois statistiques
+propres un tiers du supplément critique par statistique. Un supplément
+de 60 % donne donc +20 % sur chacune. Une valeur nulle reste nulle.
+Les PV sont arrondis à l’entier le plus proche.
+
+  Rouge    Puissance physique, PV, résistance physique.
+  Bleu     Puissance magique, vitesse de préparation, résistance magique.
+  Jaune    Puissance physique, esquive, vitesse de tour.
+
+Écart avec la version 0.105.62-dev. Pour le jaune, le jeu accorde encore
+de la puissance perçante à la place de la puissance physique prévue ici.
+
+Avec deux couleurs, une statistique est tirée dans chaque groupe puis
+une troisième parmi les restantes. Avec trois couleurs, le tirage retient
+une statistique par groupe. Le choix est fait une seule fois à la naissance,
+sans doublon. Le niveau et les attributs de la créature ne changent pas.
+
+Une durée de vie limitée reçoit le supplément entier. Avec +60 %, une
+invocation de 10 secondes dure 16 secondes. Une durée infinie le reste.
+
+Invoquer un consommable
+
+Le critique est déterminé au lancement, mais ses effets s’appliquent au
+ramassage. Un consommable critique reçoit le supplément entier sur son
+soin ou ses dégâts. Il applique une seule fois le bonus ou le malus de
+nature correspondant au rôle du sort. Un consommable ordinaire ne donne
+aucun de ces effets de nature.
+
+Le Jarret reste au sol pendant 15 secondes. La première entité qui le
+ramasse en subit l’effet. Dans 15 % des cas, il est avarié et inflige
+son montant en poison sur 10 secondes. Le halo orange signale un Jarret
+critique. Le sort reste un soutien, même si la viande est avariée. Ainsi,
+un Jarret spectral critique accorde une charge de résistance magique à la
+consommation, même lorsqu’il empoisonne son bénéficiaire.
+
+Ressusciter un allié
+
+Résurrection cible un cadavre allié. Le critique augmente uniquement les
+PV rendus au retour à la vie, arrondis au plus proche et plafonnés aux
+PV maximum. Le sort agit pendant la bataille. La Réminiscence, décrite
+à la section 12, concerne l’armée après une défaite.
+
+
+11. VICTOIRE, FUITE ET DÉFAITE
+========================================================================
+
+Victoire
+
+Vous remportez la bataille si votre camp tient le terrain après la mort
+ou la fuite des derniers adversaires. Les impacts simultanés et les effets
+de survie sont résolus avant le verdict. Une élimination simultanée des
+deux camps sans survivant ni renfort produit un match nul.
+
+Vous prenez le stage, recevez les récompenses prévues et repoussez le
+brouillard. Les blessures et les pertes comptent pour la suite. La
+récupération quotidienne s’applique après la sortie du brouillard.
+La victoire contre le boss du Trône termine l’expédition avec succès,
+même si des stages restent inconnus.
+
+Fuite
+
+Ordonner une retraite ne garantit pas la fuite de chaque unité. La
+Vélocité intervient dans ses chances de réussite. Une créature immobilisée
+ne peut pas s’échapper tant que l’entrave l’en empêche. Les fuyards
+conservent leurs blessures. Une retraite ne conquiert pas le stage.
+
+Défaite du détachement
+
+Si vos unités engagées tombent, le réserviste disponible entre en combat.
+Si les derniers combattants tombent à leur tour, la bataille est perdue.
+Les entités restées au repos ne sont pas envoyées au combat.
+
+Vous retrouvez votre point de départ sur la carte. Le brouillard avance
+et la journée s’écoule. Si vous avez encore des troupes, vous pouvez
+continuer sans dépenser d’Anima.
+
+  « Votre détachement est tombé. Des troupes vous attendent encore
+    au camp. Voulez-vous dépenser 1 Anima pour restaurer votre armée
+    telle qu’elle était avant cette bataille ? »
+
+  Restaurer l’armée       Dépense 1 Anima et déclenche Réminiscence.
+  Garder les survivants   Préserve vos Anima. Réorganisez vos troupes.
+
+Si aucune entité vivante ne reste dans toute l’armée, un Anima disponible
+offre une dernière occasion de reprendre la partie. Sans Anima utilisable,
+ou si vous choisissez d’accepter la fin, l’expédition s’achève.
+
+
+12. DÉPENSER UN ANIMA
+========================================================================
+
+À tout moment, sélectionnez le compteur d’Anima pour consulter vos
+possibilités. Chaque utilisation coûte 1 Anima. Les deux usages fonctionnent
+dans le brouillard. Un Anima ne se dépense pas sans votre accord.
+
+RÉMINISCENCE — après une défaite
+
+Restaure vos entités dans leur dernier état connu avant la bataille
+perdue. Vous pouvez accepter dès le retour sur la carte ou rouvrir le
+compteur tant que l’état de cette défaite est disponible.
+
+  Vous retrouvez
+    • Les entités de l’armée, y compris le réserviste et les unités tombées
+      pendant cette bataille.
+    • Leurs PV, leur armure et leurs vies tels qu’ils étaient à l’entrée
+      du combat, dans les limites du matériel encore possédé.
+    • La composition et les affectations d’avant la défaite.
+
+  Vous ne récupérez pas
+    • Les objets perdus, détruits ou consommés, y compris dans la sacoche.
+    • Les ressources déjà dépensées et les Anima utilisés.
+    • Le temps écoulé, le terrain gagné par le brouillard ou l’ancienne
+      puissance des ennemis.
+
+Une créature entrée au combat avec 12 PV sur 40 revient avec 12 PV si sa
+capacité le permet. La restauration ne lui accorde pas une pleine santé.
+Vous ne gagnez ni le stage ni sa récompense en restaurant votre armée.
+
+VITALISATION — soin collectif
+
+Rend à chaque entité vivante de l’armée 50 % de ses PV maximum, sans
+dépasser son maximum. Le soin inclut les réservistes et les unités au
+repos. Il ne rend ni armure ni vie supplémentaire et ne ressuscite aucun
+mort. Vous pouvez l’utiliser sans avoir subi de défaite.
+
+  Avant le soin       PV maximum      PV rendus       Après le soin
+       8                  40              20                28
+      20                  40              20                40
+      34                  40               6                40
+    Morte                 40               0              Morte
+
+Avec deux Anima, vous pouvez préparer une tentative à pleine puissance
+puis conserver de quoi restaurer cette armée en cas d’échec. La
+Vitalisation doit avoir lieu avant l’engagement pour que les PV rendus
+fassent partie de l’état retrouvé par Réminiscence.
+
+
+13. RECONNAÎTRE LES 24 ENTITÉS
+========================================================================
+
+Repères du catalogue de niveau 1, sans équipement ajouté, par Hidden Power
+croissant. Une rencontre peut comporter des versions plus expérimentées de
+ces créatures. Le rang de Lord figure entre parenthèses. Le nom d’un
+ennemi ne suffit pas pour déterminer son rang.
+
+  Power   Entité                       Actions caractéristiques
+-----------------------------------------------------------------------
+    291   Poisson macabe               Regard vide, sans effet
+    612   Ver basique                  Éternuement
+    736   Grouille-Doigt               Auto-attaque
+    791   Cloporte commun              Auto-attaque, protection initiale
+    956   Baliseur de soin             Soin
+  1 485   Mouche asticoteuse           Piqûre et Venin
+  1 593   Porc des Bas-Fonds           Auto-attaque
+  1 737   Alpha Poulet                 Frappe vive
+  1 740   Diarrheux immortel           Auto-attaque et une Vie fanée
+  1 909   Versa-Soufflé                Frappe vive
+  2 103   Jeune Salamandron            Morsure goulue
+  2 261   Pleureuse transcandée        Soin
+  2 314   Lézard louzeux               Auto-attaque, deux résistances
+  2 606   Fireling                     Incinération
+  2 783   Domingo lacté (Lord)         Auto-attaque et Venin
+  2 831   Lance-Jarret Grô-Gnî         Lancé de jarret
+  2 948   Sangogne vipérine            Venin et auto-attaque
+  2 966   Foudre-fange                 Dead-shot
+  3 077   Escargot coulissant          Venin et Carapace
+  3 639   Mystique éteint              Résurrection
+  3 720   Goinfre-Vase                 Auto-attaque et Frappe fracassante
+  4 243   Torche Noire (Lord)          Incinération et Boulasse de feu
+  4 466   Profanateur Engoul’Mort      Profanation
+  6 503   Souverain des Blattes        Venin et Frappe vive
+
+Le Baliseur de soin est une créature. Les balises de la carte sont des
+lieux. Recruter un Baliseur ne donne pas d’Anima.
+
+Comprendre les attaques du catalogue
+
+Les formules suivantes indiquent les montants de base avant les effets
+de nature, la maîtrise, les critiques et les défenses. La fiche de chaque
+entité précise les valeurs et les délais de sa propre version de l’attaque.
+
+  Éternuement         5 + la Charge du lanceur.
+  Auto-attaque        5 + 0,5 × puissance physique.
+  Impulsion           5 + 0,5 × puissance magique, au contact.
+  Piqûre              5 + 0,5 × puissance perçante.
+  Frappe vive         3 + 0,3 × Force. Son cycle est court.
+  Asticoterie         1 dégât de base et une immobilisation de
+                      3 + 0,05 × Force secondes.
+  Morsure goulue      0,4 × puissance physique. Le lanceur récupère 20 %
+                      des PV retirés et 10 % de sa puissance magique.
+  Dead-shot           20 + 1,5 × puissance perçante. La longue préparation
+                      laisse le temps de déplacer la cible ou d’interrompre
+                      le tireur.
+  Frappe fracassante  5 + 0,7 × Force. L’étourdissement et l’immobilisation
+                      durent chacun 2 + 0,05 × Force secondes. Les deux
+                      effets se déroulent en même temps.
+  Venin               Empoisonne sans dégâts directs. La puissance magique
+                      renforce le poison et l’Intelligence l’accélère.
+  Incinération        Inflige la puissance magique à l’impact et embrase
+                      la cible. La brûlure peut se cumuler.
+  Boulasse de feu     10 + 0,75 × puissance magique, puis brûlure.
+  Soin                Rend à la cible un montant égal à la puissance magique.
+  Carapace            Ajoute au lanceur 10 + 0,5 × puissance physique en
+                      armure. Les points se cumulent jusqu’à absorption.
+  Résurrection        Rend 10 + 0,5 × puissance magique en PV à un allié
+                      tombé, dans la limite de sa capacité.
+  Lancé de jarret     10 + 0,75 × puissance physique en soin ou en poison.
+  Profanation         Transforme un cadavre ennemi en allié temporaire.
+                      L’Intelligence intervient dans le niveau de la créature.
+  Regard vide         Suit le cycle d’une attaque et ne produit aucun effet.
+
+
+14. SITUATIONS DE JEU
+========================================================================
+
+UNE VICTOIRE DANS LE BROUILLARD
+
+Votre armée est engloutie. Un combat voisin vous paraît gagnable. Vous
+laissez au repos une créature qui possède 9 PV sur 40 et régénère 3 PV
+par jour. Votre détachement remporte la bataille.
+
+Vous gagnez le stage et sortez du brouillard. Le repos de la créature
+rapporte 3 × 5 = 15 PV dès la fin de cette journée. Elle en possède
+maintenant 24. Si vous étiez resté englouti, elle serait restée à 9 PV.
+
+LE DERNIER RENFORT
+
+Vous déployez trois entités et gardez un remplaçant grâce à une relique.
+Deux autres créatures restent au repos. Vos trois combattants meurent.
+Le remplaçant intervient automatiquement. S’il gagne, il récupère au
+taux normal. S’il tombe, le détachement est perdu. Les deux créatures
+au repos permettent de continuer sans dépenser d’Anima.
+
+DEUX ANIMA DEVANT UN LORD
+
+Vous disposez de 2 Anima. Toutes vos créatures vivantes ont au moins la
+moitié de leurs PV. Vous voulez tenter le combat à pleine puissance.
+
+  1. Dépensez 1 Anima en Vitalisation. Chacune atteint son maximum.
+  2. Lancez le combat. L’armée de référence est à pleine santé.
+  3. Vous utilisez une potion, puis perdez le combat. Le brouillard
+     avance et les ennemis gagnent leur XP quotidienne.
+  4. Dépensez le dernier Anima en Réminiscence. Vous retrouvez vos
+     entités à pleine santé, réserviste compris. La potion reste perdue.
+  5. Vous pouvez réessayer ou choisir un autre chemin. Il ne vous reste
+     plus d’Anima. L’ennemi a pu monter de niveau entre les tentatives.
+
+UNE NUIT AVANT LE TRÔNE
+
+Votre armée est blessée et vous occupez le refuge d’une balise libérée.
+Passer la nuit permet de récupérer sans engager de bataille. Le brouillard
+se rapproche alentour et les ennemis, y compris ceux du Trône, gagnent
+de l’XP. Si vous possédez un Anima, une Vitalisation permet de soigner
+immédiatement vos troupes, au prix d’une éventuelle seconde tentative.
+
+
+RÉGLAGES DE CAMPAGNE ENCORE OUVERTS
+========================================================================
+
+Les règles ci-dessus donnent le sens des effets. Les paramètres suivants
+restent à fixer avant de pouvoir prédire chaque situation au chiffre près.
+
+  • Nombre exact de stages, de sorties et de balises par biome, budgets
+    de rencontre et fréquences d’apparition des différentes créatures.
+  • Étendue de la visibilité, rayon du refuge et distance parcourue par
+    le brouillard après une victoire, une défaite ou une nuit.
+  • Quantité d’XP quotidienne des ennemis et rythme de montée en niveau.
+  • Traitement des fractions de PV au repos et affectation retenue pour
+    une journée entière passée sans combat.
+  • Ordre exact entre rapprochement du brouillard et soin si une nuit
+    fait basculer le stage occupé dans le brouillard.
+  • Effet précis d’une fuite ou d’un match nul sur le brouillard.
+  • Nombre d’Anima au départ et durée de conservation de l’état d’armée
+    proposé après le refus immédiat d’une Réminiscence.
