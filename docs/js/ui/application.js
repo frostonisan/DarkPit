@@ -8,7 +8,7 @@ import { preparePlayerMenu, syncCodexShortcut } from './navigation.js';
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
 import { cachedResourceUrl } from '../data/loaderList.js';
 
-import { resetFullGame } from '../app/state.js';
+import { canRecoverWorldMap, recoverWorldMap, resetFullGame } from '../app/state.js';
 import { loadPlayerInfo, savePlayerInfo } from '../storage/playerState.js';
 
 import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
@@ -19,7 +19,7 @@ import { createSoundControls } from "../rendering/sound.js";
 
 import { clearItemDescriptions, setLastDraggedItemId } from '../items/itemManager.js';
 import { resetParallaxView, createBattleLogUi } from './display.js';
-import { dismissGamePopups } from './popups.js';
+import { dismissGamePopups, showGamePopupMessage } from './popups.js';
 import {
   getBattleLogsIndex,
   renderBattleBookList,
@@ -196,13 +196,7 @@ function GameUi() {
         viewControls.appendChild(resetViewControl);
     }
 
-    // Settings share the responsive shell and survive combat UI reconstruction.
-if (
-    !document.querySelector('#game-shell > .master-menu > .settings-icon') ||
-    !document.querySelector('#game-shell > .master-menu > .settings-menu')
-) {
     createSettingsMenu();
-}
     syncStagePlayerInterface();
 }
 
@@ -233,6 +227,7 @@ function playerBar(host) {
 
 function syncStagePlayerInterface() {
     const access = getStageAccess();
+    syncMapRecovery(access);
     const host = document.querySelector('.Game-UI');
     const existingBag = document.querySelector('.battle-satchel--combat');
     const bagWasRevealedInStage = Boolean(existingBag && access.inStage);
@@ -514,13 +509,50 @@ function createAbandonMessage(text = 'Partie abandonnée', delay = 1500) {
     setTimeout(() => abandonMsg.remove(), delay + 4500);
 }
 
-function createSettingsMenu() {
-    const gameUI = document.querySelector('.Game-UI');
-    if (!gameUI) {
-        console.error("⚠️ Erreur : '.Game-UI' n'existe pas encore dans le DOM !");
+async function requestMapRecovery(event) {
+    const button = event.currentTarget;
+    const menu = button.closest('.settings-menu');
+    if (menu) {
+        const confirmed = await showGamePopupMessage({
+            mode: 'manual', key: 'stage-recovery', tone: 'warning',
+            title: 'Niveau bloqué ?',
+            message: 'Revenir à la carte interrompra le niveau. Les actions non sauvegardées seront perdues.',
+            actions: [{ label: 'Annuler', value: false }, { label: 'Retour à la carte', value: true, primary: true }],
+            focusSelector: 'button',
+        });
+        if (!confirmed || !button.isConnected) return;
+    }
+    try {
+        recoverWorldMap();
+    } catch (error) {
+        console.error('Retour à la carte impossible', error);
+        showGamePopupMessage({ tone: 'warning', title: 'Retour à la carte impossible', message: error.message });
+    }
+}
+
+// Un échec explicite expose directement le bouton, même sans écran de
+// chargement. Un blocage silencieux reste récupérable dans les réglages.
+function syncMapRecovery(access) {
+    const master = document.querySelector('#game-shell > .master-menu');
+    if (!master) return;
+    let button = master.querySelector('.stage-return-map');
+    if (!canRecoverWorldMap()) {
+        button?.remove();
         return;
     }
+    const parent = access.unavailable && !access.loading ? master : master.querySelector('.settings-menu');
+    if (!parent) return;
+    if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'stage-return-map';
+        button.textContent = 'Retour à la carte';
+        button.addEventListener('click', requestMapRecovery);
+    }
+    if (button.parentElement !== parent) parent.append(button);
+}
 
+function createSettingsMenu() {
     let masterMenu = document.querySelector('#game-shell > .master-menu');
     if (!masterMenu) {
         masterMenu = document.createElement('div');
@@ -540,13 +572,6 @@ function createSettingsMenu() {
     let settingsMenu = masterMenu.querySelector(':scope > .settings-menu');
 
     if (!settingsMenu) {
-        // Nettoyage défensif d'un éventuel ancien menu encore rattaché ailleurs.
-        document.querySelectorAll('.settings-menu').forEach(menu => {
-            if (menu !== settingsMenu && menu.parentElement !== gameUI) {
-                menu.remove();
-            }
-        });
-
         settingsMenu = document.createElement('div');
         settingsMenu.className = 'settings-menu';
         settingsMenu.style.display = 'none';
@@ -579,29 +604,14 @@ function createSettingsMenu() {
         masterMenu.appendChild(settingsMenu);
     }
 
-    // Toujours rebrancher le clic sur le menu ACTUEL. Ainsi, si .Game-UI a été
-    // détruite/recréée pendant le combat, l'icône ne conserve jamais une
-    // référence vers un ancien settingsMenu détaché du DOM.
+    // Le plateau et .Game-UI peuvent être absents pendant la transition.
     settingsIcon.onclick = () => {
-    closeAttackEssenceSocketPopups();
-    let currentMenu = document.querySelector('#game-shell > .master-menu > .settings-menu');
-
-if (!currentMenu) {
-    createSettingsMenu();
-    currentMenu = document.querySelector('#game-shell > .master-menu > .settings-menu');
-}
-
-        if (!currentMenu) {
-            console.warn("⚠️ settings-menu introuvable au clic sur settings-icon.");
-            return;
-        }
-
-        const isHidden =
-            currentMenu.style.display === 'none' ||
-            getComputedStyle(currentMenu).display === 'none';
-
-        currentMenu.style.display = isHidden ? 'flex' : 'none';
+        closeAttackEssenceSocketPopups();
+        const currentMenu = masterMenu.querySelector(':scope > .settings-menu') || createSettingsMenu();
+        syncMapRecovery(getStageAccess());
+        currentMenu.style.display = currentMenu.style.display === 'none' ? 'flex' : 'none';
     };
+    return settingsMenu;
 }
 
 export {

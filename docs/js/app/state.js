@@ -1,5 +1,5 @@
 import { clearAllGameData } from '../storage/gameSession.js';
-import { getOrCreateGameID, resetCurrentLevel } from '../storage/gameSession.js';
+import { getOrCreateGameID, getOrCreateWorldMapID, resetCurrentLevel, setCurrentLevel } from '../storage/gameSession.js';
 import { initializeArmyConfig, ResetGameStages, ResetEntitesB, ResetXp, ResetGameDay } from '../ui/armySetup.js';
 import { configureBattleResolution } from "../combat/battleState.js";
 import { refreshStageAccess, hasSideBThreat } from './stageAccess.js';
@@ -10,7 +10,7 @@ import { ensureGameShell } from '../ui/viewport.js';
 import { updateExperienceDisplay } from '../rendering/playerCounters.js';
 import { clearCombatClock, setTimeout } from '../combat/clock.js';
 import { isResolvingCombatImpacts } from "../combat/timeline.js";
-import { gameStorage as localStorage } from "../storage/sessionStorage.js";
+import { gameStorage as localStorage, hasBlockedWrites, isAdminSessionActive } from "../storage/sessionStorage.js";
 import { RemoveEntite } from '../entities/lifecycle.js';
 
 import { entites, removedEntities } from '../entities/battleRoster.js';
@@ -964,6 +964,28 @@ export { getStageAccess, refreshStageAccess, setStageInterfaceLoading, requireSa
 export { OrderEntity } from '../combat/orderState.js';
 
 configureBattleResolution(checkGameOver);
+
+export function canRecoverWorldMap() {
+    return ['scripted', 'randomized', 'admin'].includes(window.levelRunning)
+        && !(battleOutcome === 'defeat' && sessionStorage.getItem('globalGameOverScreen') === 'true');
+}
+
+// Sortie de secours : un plateau incomplet peut encore avoir des ressources
+// en vol. Repartir du démarrage normal écarte aussi leurs rappels tardifs.
+// Ne pas valider le niveau, avancer le jour ou sauvegarder une armée partielle.
+export function recoverWorldMap() {
+    if (!canRecoverWorldMap()) return;
+    if (hasBlockedWrites()) throw new Error('Une sauvegarde est encore en attente.');
+    if (gameStarted) StopGame();
+    window.dispatchEvent(new Event('stageInterfaceClosing'));
+    // Un niveau admin est temporaire. Le rechargement retrouve la carte
+    // persistante sans y copier les données de la session de test.
+    if (!isAdminSessionActive()) {
+        setCurrentLevel(localStorage.getItem('worldmap_id') || getOrCreateWorldMapID());
+        localStorage.removeItem('currentStageId');
+    }
+    window.location.reload();
+}
 
 export function resetFullGame() {
     // End the old fight before clearing its world. This also invalidates the

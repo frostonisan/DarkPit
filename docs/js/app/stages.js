@@ -1237,7 +1237,13 @@ export function QuitCurrentLevel() {
 
     const shell = gameWindows.closest('#game-shell');
     if (shell) [...shell.children].forEach(node => {
-      if (node !== gameWindows && node.id !== 'game-version') node.remove();
+      if (node === gameWindows || node.id === 'game-version') return;
+      if (node.classList.contains('master-menu')) {
+        // Garder la roue pendant la reconstruction. Le menu sonore, lui,
+        // doit repartir avec les réglages de la carte après un niveau admin.
+        node.querySelector('.biome-sound')?.pause();
+        node.querySelectorAll(':scope > :not(.settings-icon)').forEach(child => child.remove());
+      } else node.remove();
     });
     // Reset complet.
     // Ne jamais conserver #game-id-display séparément :

@@ -2502,6 +2502,10 @@ background: #000000a6;
     height: 100px;
 }
 
+/* Le chargement couvre le plateau, sans passer devant les réglages du shell
+   quand le fondu de #game-windows atteint une opacité de 1. */
+#game-windows:has(> #loadingScreen) { isolation: isolate; }
+
 .loading-screen{position: absolute;
   top: 0px;
   left: 0px;
@@ -2792,8 +2796,7 @@ width: 100%;
   text-align: center;
 }
 
-#game-container:has(> .entitylootContainer) > .Game-UI,
-#game-shell:has(> :where(#game-windows) > :where(#game-container) > .entitylootContainer) > .master-menu > .settings-icon { display: none; }
+#game-container:has(> .entitylootContainer) > .Game-UI { display: none; }
 
 #game-windows:has(> :where(#game-container) > .entitylootContainer) { --map-height: 100%; }
 #game-windows:has(> :where(#game-container) > .entitylootContainer) > .LevelButton { visibility: hidden; }
@@ -2963,26 +2966,37 @@ width: 100%;
   top: 30px;
 }
 
-.settings-icon{  
- background-image: url("../media/assets/ui/picto-setting.svg");
-  background-size: 20px;
+.settings-icon{
+  background-image: url("../media/assets/ui/picto-setting.svg");
+  background-size: 23px;
   background-repeat: no-repeat;
   top: 9px;
   position: absolute;
-  bottom: 12px;
   left: 11px;
-  border: 1px solid #f9f9f9;
+  border: 1px solid var(--codex-gold, #c9ab7a);
   font-size: 25px;
   background-color: #090909e0;
   border-radius: 100%;
-  width: 25px;
-  height: 25px;
+  width: 42px;
+  height: 42px;
   cursor: pointer;
   text-align: center;
   z-index: 99999;
   background-position: center;
-  transition: transform 0.3s ease-in-out, filter 0.3s ease-in-out;opacity: 0.5;
+  transition: transform 0.3s ease-in-out, filter 0.3s ease-in-out;
 }
+
+.stage-return-map {
+  border: 1px solid var(--codex-gold, #c9ab7a);
+  background: #17130ff5;
+  color: #ffe4ab;
+  font: 20px 'EB Garamond', serif;
+  padding: 9px 22px;
+  min-height: 46px;
+  cursor: pointer;
+}
+.stage-return-map:is(:hover, :focus-visible) { background: #413824; color: white; }
+.master-menu > .stage-return-map { position: absolute; right: 16px; top: 12px; }
 
 .settings-menu{
 position: fixed;
@@ -3177,7 +3191,7 @@ position: fixed;
 }
 .player-bar:has(> .menu-player-icons) .scoring-ui button { pointer-events: auto; }
 
-#game-shell:has(
+#game-shell:where(:not(:has(> #game-windows > #game-container > .entitylootContainer))):has(
   > :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons,
   > :where(#composition-menu) > :where(.player-bar) > .menu-player-icons
 ) .settings-icon {
@@ -3224,8 +3238,6 @@ position: fixed;
   background-repeat: no-repeat;
   background-size: contain;
 }
-
-.settings-icon:hover{opacity: 1;}
 
 .settings-icon:hover, .codex-inner-menu:hover {
     transform: scale(1.1);

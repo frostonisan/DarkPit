@@ -24,6 +24,33 @@ const browser = await chromium.launch({ headless: true, channel: 'msedge' });
 const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
+
+async function checkSettings(view) {
+  const wheel = view.locator('#game-shell > .master-menu > .settings-icon');
+  assert.equal(await wheel.count(), 1);
+  assert.ok(await wheel.evaluate(node => {
+    const r = node.getBoundingClientRect();
+    return getComputedStyle(node).opacity === '1' &&
+      document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === node;
+  }), 'The settings wheel stays above the loading artwork even after the initial fade');
+  await wheel.click();
+  await view.locator('.settings-menu-close').click();
+}
+
+async function checkMapRecovery(view, button) {
+  const saved = () => view.evaluate(() => ({
+    game: localStorage.getItem('currentGameID'), map: localStorage.getItem('worldmap_id'),
+    day: localStorage.getItem('gameDay'), army: JSON.parse(localStorage.getItem('selectedArmyA')).map(e => e.id),
+  }));
+  const before = await saved();
+  await Promise.all([view.waitForEvent('domcontentloaded'), button.click()]);
+  await view.locator('.level-button.scripted').first().waitFor();
+  assert.deepEqual(await saved(), before);
+  assert.equal(await view.evaluate(() => localStorage.getItem('currentLevel')), before.map);
+  assert.equal(await view.locator('#loadingScreen, .stage-return-map, #hexGrid').count(), 0);
+  await checkSettings(view);
+}
+
 try {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const result = await page.evaluate(async () => {
@@ -195,6 +222,8 @@ try {
   const visitErrors = [];
   firstVisit.on('pageerror', error => visitErrors.push(error.message));
   await firstVisit.goto(`http://127.0.0.1:${server.address().port}/`);
+  await firstVisit.waitForFunction(() => getComputedStyle(document.getElementById('game-windows')).opacity === '1');
+  await checkSettings(firstVisit);
   const fixture = await firstVisit.evaluate(async () => {
     (await import("/js/storage/gameStorage.js")).setAdminMode(true);
     const { entitesNest } = await import("/js/data/entityNest.js");
@@ -216,7 +245,10 @@ try {
     document.querySelector('.level-button.admin').click();
     return { stageId, otherId: other.id, otherDifficulty };
   });
+  await checkSettings(firstVisit);
   await firstVisit.locator('.loading-h2.loaded').waitFor();
+  await checkSettings(firstVisit);
+  assert.equal(await firstVisit.locator('.loading-h2.loaded').count(), 1, 'Opening settings never dismisses the loader');
   const readFirstVisit = () => firstVisit.evaluate(async ({ stageId, otherId }) => {
     const { entites } = await import("/js/entities/runtime.js");
     const army = JSON.parse(localStorage.getItem('ArmyB')).armies[`ArmyB_${stageId}`];
@@ -248,6 +280,12 @@ try {
   const restored = await readFirstVisit();
   assert.deepEqual(restored.army, generated.army);
   assert.deepEqual(restored.runtimeB, generated.runtimeB);
+  await firstVisit.waitForFunction(() => getComputedStyle(document.getElementById('game-windows')).opacity === '1');
+  await checkSettings(firstVisit);
+  await firstVisit.locator('.loading-h2.loaded').click();
+  await firstVisit.locator('#loadingScreen').waitFor({ state: 'detached' });
+  await firstVisit.locator('#startButton').waitFor();
+  await checkSettings(firstVisit);
   const missingArmy = await firstVisit.evaluate(async () => {
     const data = JSON.parse(localStorage.getItem('GameStages'));
     data.stages.push({ id: 'missing-army-test', biome_serial: 'prison', level_type: 'scripted', difficulty: {}, scripted_entites: { sbires: [{ serial: 1, level: 5 }], lords: [] } });
@@ -259,6 +297,23 @@ try {
   });
   assert.equal(missingArmy.loaded, false);
   assert.match(missingArmy.message, /Armée B.*absente ou incomplète/);
+  await checkSettings(firstVisit);
+  await checkMapRecovery(firstVisit, firstVisit.locator('.master-menu > .stage-return-map'));
+  await firstVisit.locator('.level-button.scripted').first().click();
+  await firstVisit.locator('.loading-h2.loaded').click();
+  await firstVisit.locator('#loadingScreen').waitFor({ state: 'detached' });
+  await firstVisit.locator('#startButton').waitFor();
+  // Simulate an unresponsive level whose regular controls are no longer available.
+  await firstVisit.evaluate(() => document.querySelector('.Game-UI').remove());
+  await firstVisit.locator('.settings-icon').click();
+  const recovery = firstVisit.locator('.settings-menu > .stage-return-map');
+  const dialog = firstVisit.locator('[data-popup-key="stage-recovery"]');
+  await recovery.click();
+  await dialog.getByText('Annuler').click();
+  assert.equal(await firstVisit.locator('#hexGrid').count(), 1);
+  await recovery.click();
+  await checkMapRecovery(firstVisit, dialog.locator('button.primary'));
+  console.log('PASS: settings during loading, at 100%, on reload and in the level, recovery from errors and missing controls');
   assert.deepEqual(visitErrors, []);
   await firstVisit.close();
   console.log('PASS: cold scripted click, level-5 side B, shared-biome isolation, duplicate clicks, reload identity, missing-army guard and no world-map preload');
