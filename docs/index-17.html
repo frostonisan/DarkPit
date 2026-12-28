@@ -50,6 +50,8 @@ h1 { font: bold 24px/1.08 Georgia,serif; letter-spacing:.02em }
 #night small { display:block; font-size:11px; font-weight:550; color:#5f4627 }
 nav { gap:8px }
 .square { width:40px; height:40px; padding:0 }
+#overview,#restart { height:40px; padding:0 10px; font-size:13px }
+#overview[aria-pressed=true] { color:#251f15; background:var(--gold); border-color:var(--gold) }
 #map { position:relative; isolation:isolate; overflow:hidden; background:#c5baa7;
   touch-action:none; user-select:none; cursor:grab; outline-offset:-3px }
 #map.dragging { cursor:grabbing }
@@ -111,6 +113,10 @@ nav { gap:8px }
 #roads .taken { stroke:#91dbbe; stroke-dasharray:none; stroke-width:3 }
 #roads .refuge { stroke:#ffd390; stroke-dasharray:none; stroke-width:28; opacity:.1 }
 #roads .halo { fill:url(#beaconGlow) }
+#map.overview #mist,#map.overview .overlay,#map.overview #landmarks { display:none }
+#map.overview #roads line { stroke-width:var(--road-width); opacity:.96 }
+#map.overview #roads path { stroke-width:calc(var(--road-width) * .41); stroke-dasharray:none }
+#map.overview #roads path:not(.taken) { stroke:#ffe2a6 }
 .site {
   position:absolute; transform:translate(-50%,-50%); pointer-events:auto;
   background:#152025; border:1px solid #57676b; border-radius:10px; width:252px;
@@ -175,6 +181,16 @@ nav { gap:8px }
 .tools button:hover { color:var(--gold) }
 #scale { min-width:52px; text-align:center; font-size:12px }
 .hint { color:#c7d2d3; font-size:12px; text-shadow:0 1px 3px #000; background:#0d151ac9; padding:7px 10px; border-radius:5px }
+.legend { display:none }
+@media(min-width:800px) {
+  #map.compact .hint { display:none }
+  #map.compact .legend { display:flex; align-items:center; gap:7px; color:var(--paper);
+    background:#10191ef2; padding:10px 14px; border-radius:8px; margin-right:auto; font-size:12px }
+  .legend .icon { width:16px; height:16px }
+  .legend .icon:not(:first-child) { margin-left:9px }
+  .legend .icon:first-child,.legend .flame { color:var(--gold) }
+  .legend .icon:last-of-type { color:var(--red) }
+}
 footer { border-top:1px solid var(--line); gap:16px; padding-block:12px; min-height:73px }
 footer .label { color:var(--gold) }
 #summary { flex:1; min-width:0 }
@@ -246,6 +262,40 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   flex-direction:row; justify-content:space-between; padding:8px 10px; font-size:15px;
 }
 #map.portrait .outcomes button small { font-size:13px }
+.pin { display:none }
+/* À l'échelle du continent, un symbole par case. Au zoom, les fiches
+   détaillées reprennent leur place sans changer la portée de l'armée. */
+#map.compact .site {
+  display:grid; place-items:center; box-sizing:border-box; width:32px; height:32px;
+  padding:0; border:2px solid #fff4d8; background:#1b292e; border-radius:50%;
+  color:#fff5da; box-shadow:0 1px 5px #221604aa; opacity:1; cursor:grab;
+  transform:translate(-50%,-50%) scale(var(--pin-scale))
+}
+#map.compact .site > :not(.pin) { display:none }
+#map.compact .site .pin { display:block; width:20px; height:20px; margin:0 }
+#map.compact .site.beacon { background:#795122; color:#ffe495 }
+#map.compact .site.visited { background:#1a5442 }
+#map.compact .site.current,#map.compact .site.boss { width:42px; height:42px; border-width:3px }
+#map.compact .site.boss { background:#762e25 }
+#map.compact .site.current { background:#f3cf92; color:#261a0b; border-color:#362618 }
+#map.compact .site:hover { z-index:1 }
+#map.compact .site:hover::after {
+  content:attr(data-name); position:absolute; bottom:110%; white-space:nowrap;
+  font:600 17px system-ui; padding:5px 10px; color:var(--paper);
+  background:#10191e; border-radius:6px; pointer-events:none
+}
+@media(max-width:1090px) {
+  #overview span,#restart span { display:none }
+  #overview,#restart { padding:0; width:38px; height:36px }
+}
+@media(max-width:780px) {
+  .brand { display:none }
+  #overview,#restart { width:34px }
+  #anima .word { display:none }
+}
+@media(max-width:370px) {
+  #night .icon { display:none }
+}
 @media(max-height:520px) {
   header { padding-block:5px }
   .brand,.readout small,.hint,#progress { display:none }
@@ -291,6 +341,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
     <symbol id="focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
     <symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="junction" viewBox="0 0 24 24"><path d="M12 21v-9l7-7m-7 7L5 5m0 6V5h6m2 0h6v6"/></symbol>
   </defs>
 </svg>
 <header>
@@ -306,7 +358,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
     <button id="anima" title="Utiliser un Anima"><svg class="icon"><use href="#crystal"/></svg><span class="word">Anima</span><strong id="count"></strong></button>
     <button id="night"><svg class="icon"><use href="#moon"/></svg><span>Passer la nuit<small id="rest"></small></span></button>
     <button id="help" class="square" title="Règles de la simulation" aria-label="Règles de la simulation"><svg class="icon"><use href="#question"/></svg></button>
-    <button id="restart" class="square" title="Nouvelle expédition" aria-label="Nouvelle expédition"><svg class="icon"><use href="#reset"/></svg></button>
+    <button id="overview" aria-pressed="false" aria-controls="map" title="Voir toute la carte sans brouillard" aria-label="Vue complète"><svg class="icon"><use href="#eye"/></svg><span>Vue complète</span></button>
+    <button id="restart" title="Nouvelle expédition" aria-label="Générer une nouvelle expédition"><svg class="icon"><use href="#reset"/></svg><span>Générer</span></button>
   </nav>
 </header>
 <img hidden id="engravings" alt="">
@@ -327,6 +380,13 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   <div id="controls">
     <button id="neighbors" aria-controls="landmarks" aria-pressed="false" hidden>Repérer les voisins</button>
     <div class="hint">Glisser pour déplacer · Molette ou pincement pour zoomer</div>
+    <div class="legend">
+      <svg class="icon"><use href="#compass"/></svg>Armée
+      <svg class="icon"><use href="#cross"/></svg>Combat
+      <svg class="icon flame"><use href="#flame"/></svg>Balise
+      <svg class="icon"><use href="#junction"/></svg>Sortie
+      <svg class="icon"><use href="#crown"/></svg>Trône
+    </div>
     <div class="tools">
       <button id="out" aria-label="Dézoomer"><svg class="icon"><use href="#minus"/></svg></button>
       <span id="scale"></span>
@@ -801,14 +861,15 @@ function makeSketches() {
 
 function drawTerrain(terrain,project,width,height) {
   const canvas=$('terrain'), sheet=$('engravings');
+  const xs=game.nodes.map(n=>n.x),ys=game.nodes.map(n=>n.y);
+  const x0=Math.min(...xs)-width*2,y0=Math.min(...ys)-height*2;
+  const w=Math.ceil(Math.max(...xs)+width*2-x0),h=Math.ceil(Math.max(...ys)+height*2-y0);
+  terrain.bounds={x0,y0,w,h};
   if (!sheet.complete) {
     sheet.addEventListener('load',projectSites,{once:true});
     sheet.addEventListener('error',projectSites,{once:true});
     return;
   }
-  const xs=game.nodes.map(n=>n.x),ys=game.nodes.map(n=>n.y);
-  const x0=Math.min(...xs)-width*2,y0=Math.min(...ys)-height*2;
-  const w=Math.ceil(Math.max(...xs)+width*2-x0),h=Math.ceil(Math.max(...ys)+height*2-y0);
   // Une seule surface bornée, remplacée à la création ou au changement
   // d'orientation. Panoramique, zoom, lumière et combats ne la redessinent pas.
   const scale=Math.min(1,4000/w,4000/h,Math.sqrt(9e6/(w*h)));
@@ -889,6 +950,7 @@ function start() {
   game={nodes:makeRoute(), here:0, day:1, hp:100, anima:1, light:4, xp:0,
     restore:null, ended:false, events:[]};
   game.terrain=makeTerrain(game.nodes);
+  if (overview) overview.fit=0;
   projectSites();
   record('Départ du Homecamp','Choisissez une issue dans la Lande. Les pertes indiquées précèdent la régénération.');
   render(true);
@@ -1010,6 +1072,9 @@ function showHelp() {
     Les déplacements conservent le zoom. Le viseur recentre la vue à cette échelle.
     Cliquez sur un stage conquis pour y retourner
     sans passer de jour. Un cadenas indique qu’un combat bloque la route.</p>
+    <p><b>Vue complète</b> affiche tous les chemins et toutes les cases sans brouillard.
+    Zoomez pour lire les fiches. La portée de l’armée reste inchangée.
+    Avant la première action, « Générer » permet d’enchaîner les cartes en un clic.</p>
     <h3>Simuler un combat</h3>
     <p>Choisissez l’issue. Les boutons affichent les pertes avant récupération.
     La victoire prend le stage et repousse le brouillard de 2 crans.
@@ -1054,7 +1119,7 @@ modal.addEventListener('click',e=>{
 $('anima').onclick=()=>showAnima();
 $('night').onclick=passNight;
 $('help').onclick=showHelp;
-$('restart').onclick=()=>game.ended ? start() : dialog('Nouvelle expédition',
+$('restart').onclick=()=>game.ended || (overview && game.day===1) ? start() : dialog('Nouvelle expédition',
   '<p>Remplacer cette partie par une nouvelle carte et repartir avec 100 PV ?</p>',
   '<button data-choice="close">Annuler</button>'+startButton);
 $('history').onclick=()=>dialog('Journal de campagne','<ol class="records">'+game.events.map(e=>
@@ -1071,7 +1136,7 @@ function drawSite(n) {
   el.setAttribute('aria-label',n.name);
   el.style.left=n.x+'px';
   el.style.top=n.y+'px';
-  if (!active && !inFog() && !sheltered(n) && visible.get(n.id)===vision()) {
+  if (!overview && !active && !inFog() && !sheltered(n) && visible.get(n.id)===vision()) {
     el.classList.add('fringe');
     const p=location();
     el.style.setProperty('--toward',(Math.atan2(n.y-p.y,n.x-p.x)+Math.PI/2)+'rad');
@@ -1162,14 +1227,15 @@ function drawRoutes() {
   $('mist').classList.remove('inspect');
   const lights=[],paths=[],clearings=[],cards=document.createDocumentFragment();
   const nearby=document.createDocumentFragment();
-  // Les refuges agrandissent uniquement la carte dessinée. La portée de l'armée
-  // continue de déterminer les actions possibles et le cadrage de la caméra.
+  // La vue complète étend uniquement le dessin. Les déplacements et attaques
+  // continuent de dépendre de visible et reachable.
   const shown=new Set(visible.keys());
-  for (const n of game.nodes) if (sheltered(n)) shown.add(n.id);
-  drawFog(shown);
+  for (const n of game.nodes) if (overview || sheltered(n)) shown.add(n.id);
+  if (!overview) drawFog(shown);
+  else $('memory').replaceChildren();
   for (const id of shown) {
     const n=game.nodes[id];
-    if (sheltered(n)) {
+    if (!overview && sheltered(n)) {
       const radius=litBeacon(n) ? 320:255;
       clearings.push(`<circle cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
       if (litBeacon(n)) lights.push(`<circle class="halo" cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
@@ -1178,11 +1244,11 @@ function drawRoutes() {
       if (j<id || !shown.has(j)) continue;
       const other=game.nodes[j];
       const beacon=litBeacon(n)||litBeacon(other);
-      if (!beacon && (!visible.has(id)||!visible.has(j))) continue;
+      if (!overview && !beacon && (!visible.has(id)||!visible.has(j))) continue;
       const path='M'+n.x+' '+n.y+' L'+other.x+' '+other.y;
       const through = n.cleared && other.cleared;
       const open = n.cleared && reachable.has(j) || other.cleared && reachable.has(id);
-      if (beacon) {
+      if (!overview && beacon) {
         lights.push('<path class="refuge" d="'+path+'"/>');
         const dx=other.x-n.x, dy=other.y-n.y;
         const angle=Math.atan2(dy,dx)*180/Math.PI;
@@ -1193,7 +1259,13 @@ function drawRoutes() {
         '<path class="'+(through?'taken':open?'open':'')+'" d="'+path+'"/>');
     }
     const card=drawSite(n);
-    if (!game.light && !sheltered(n) && location().links.has(id) && !game.ended) {
+    if (overview) {
+      const mark=n===location() ? 'compass' : n.cleared ? 'check' :
+        ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross'})[n.kind];
+      card.dataset.name=n.name;
+      card.insertAdjacentHTML('beforeend','<span class="pin" aria-hidden="true">'+icon(mark)+'</span>');
+      cards.append(card);
+    } else if (!game.light && !sheltered(n) && location().links.has(id) && !game.ended) {
       nearby.append(card);
     } else cards.append(card);
   }
@@ -1232,7 +1304,8 @@ function render(focus=false) {
   map.classList.toggle('lost',inFog());
   locateNeighbors(false);
   drawRoutes();
-  if (focus) center();
+  if (overview && focus) overview.recenter=true;
+  if (focus && !overview?.fit) center();
   else paintView();
 }
 
@@ -1276,6 +1349,7 @@ function makeMist() {
 }
 // L'éclaircie au survol ou au clavier ne modifie ni la portée ni le ciblage.
 function inspectSite(target) {
+  if (overview) return;
   const site=target?.closest?.('#sites .site:not(.blocked,.current,.remote,.sheltered)');
   const mist=$('mist');
   mist.classList.toggle('inspect',!!site);
@@ -1289,8 +1363,25 @@ map.addEventListener('pointerleave',()=>inspectSite(null));
 map.addEventListener('focusin',e=>inspectSite(e.target));
 map.addEventListener('focusout',e=>inspectSite(e.relatedTarget));
 const view={x:0,y:0,z:0};
+let overview=null;
+$('overview').onclick=()=>{
+  const previous=overview;
+  overview=previous ? null : {saved:{...view},fit:0,recenter:false};
+  map.classList.toggle('overview',!!overview);
+  $('overview').setAttribute('aria-pressed',String(!!overview));
+  $('overview').title=overview ? 'Revenir à la vue de l’armée' : 'Voir toute la carte sans brouillard';
+  locateNeighbors(false);
+  drawRoutes();
+  if (previous) Object.assign(view,previous.saved);
+  if (!previous || previous.recenter) center();
+  else paintView();
+};
 function paintView() {
   const {x,y,z}=view;
+  const compact=!!overview && z<.48;
+  map.classList.toggle('compact',compact);
+  if (overview) map.style.setProperty('--road-width',Math.min(32,4/z));
+  if (compact) map.style.setProperty('--pin-scale',Math.min(4.5,.72/z));
   const transform='translate('+x+'px,'+y+'px) scale('+z+')';
   $('world').style.transform=transform;
   $('landmarks').style.transform=transform;
@@ -1307,6 +1398,16 @@ function paintView() {
 }
 function center() {
   const {clientWidth:w,clientHeight:h}=map;
+  if (overview) {
+    const bounds=game.terrain.bounds;
+    const space=Math.max(1,h-64);
+    overview.fit=Math.min((w-16)/bounds.w,space/bounds.h);
+    view.z=overview.fit;
+    view.x=w/2-(bounds.x0+bounds.w/2)*view.z;
+    view.y=space/2+8-(bounds.y0+bounds.h/2)*view.z;
+    paintView();
+    return;
+  }
   const p=location();
   const margin=h<370 ? 32:h<540 ? 54:74;
   const halfW=portrait.matches ? 98:128, halfH=portrait.matches ? 105:70;
@@ -1327,7 +1428,7 @@ function center() {
   paintView();
 }
 function zoom(factor,x=map.clientWidth/2,y=map.clientHeight/2) {
-  const next=clamp(view.z*factor,.28,2);
+  const next=clamp(view.z*factor,overview?.fit ?? .28,2);
   view.x=x+(view.x-x)*next/view.z;
   view.y=y+(view.y-y)*next/view.z;
   view.z=next;
@@ -1402,6 +1503,7 @@ const paper=makePaper(),sketches=makeSketches();
 makeMist();
 start();
 window.addEventListener('resize',()=>{
+  if (overview) overview.recenter=true;
   if (portrait.matches!==map.classList.contains('portrait')) {
     projectSites();
     drawRoutes();

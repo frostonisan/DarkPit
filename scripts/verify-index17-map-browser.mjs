@@ -449,6 +449,70 @@ try {
   assert.equal(await light(), 0);
   await restart();
   assert.equal(await page.locator('[data-memory]').count(), 0);
+
+  // La vue complète est réservée à l'affichage. Elle doit cadrer toutes les
+  // étapes, même en portrait et avec une portée de jeu réduite à un voisin.
+  const checkOverview = async () => {
+    assert.equal(await page.getAttribute('#overview', 'aria-pressed'), 'true');
+    assert.ok(await page.isHidden('#mist'));
+    assert.equal(await page.locator('.fringe, [data-memory], .remote .outcomes').count(), 0);
+    const total = Number((await page.textContent('#progress')).match(/\/ (\d+)/)[1]) + 1;
+    assert.equal(await page.locator('#sites .pin:visible').count(), total);
+    assert.ok(await page.locator('#map').evaluate(map => {
+      const bounds = map.getBoundingClientRect();
+      const ends = new Set();
+      for (const line of map.querySelectorAll('#roads line')) {
+        ends.add(line.getAttribute('x1') + ',' + line.getAttribute('y1'));
+        ends.add(line.getAttribute('x2') + ',' + line.getAttribute('y2'));
+      }
+      return [...map.querySelectorAll('.site')].every(site => {
+        const box = site.getBoundingClientRect();
+        return box.left >= bounds.left && box.top >= bounds.top &&
+          box.right <= bounds.right && box.bottom <= bounds.bottom &&
+          ends.has(parseFloat(site.style.left) + ',' + parseFloat(site.style.top));
+      });
+    }), 'Une case est hors cadre ou sans chemin');
+  };
+  await page.reload();
+  await page.click('#out');
+  await page.focus('#map');
+  await page.keyboard.press('ArrowLeft');
+  const saved = await page.getAttribute('#world', 'style');
+  const savedScale = await scale();
+  await page.click('#overview');
+  await checkOverview();
+  assert.equal(await page.locator('#roads line').count(), 55);
+  for (let i = 0; i < 7; i++) await page.click('#in');
+  assert.ok(await page.isVisible('.boss .name'));
+  assert.equal(await page.locator('.outcomes button').count(), 6);
+  await page.click('#overview');
+  assert.equal(await page.getAttribute('#world', 'style'), saved);
+  assert.deepEqual(await terrain(), initialTerrain);
+  assert.ok(await page.isVisible('#mist'));
+  assert.equal(await page.locator('.site').count(), known);
+  await page.click('#overview');
+  for (let i = 0; i < 2; i++) {
+    await page.click('#restart');
+    assert.ok(await page.isHidden('#modal'));
+    assert.equal((await terrain()).renders, 2 + i);
+    await checkOverview();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForSelector('#map.portrait');
+  await checkOverview();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.waitForSelector('#map:not(.portrait)');
+  for (let i = 0; i < 4; i++) await page.click('#night');
+  assert.equal(await light(), 0);
+  await checkOverview();
+  await page.click('#restart');
+  await choose('close');
+  await page.click('#overview');
+  assert.equal(await scale(), savedScale);
+  assert.equal(await read('#day'), 'Jour 5');
+  assert.equal(await page.locator('.site').count(), 3);
+  assert.equal(await page.locator('#landmarks .outcomes').count(), 2);
+
   // Une copie isolée du HTML doit garder ses paysages si le PNG est inaccessible.
   await page.route('**/gravures-campagne.png', route => route.abort());
   await page.reload();
