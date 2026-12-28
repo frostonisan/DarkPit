@@ -239,13 +239,64 @@ try {
   assert.equal(await page.locator('[data-choice="restore"]').count(), 0);
   await choose('close');
 
+  // Reconstituer le graphe depuis les chemins effectivement affichés. Chaque
+  // case doit se trouver sur un parcours complet de treize étapes, y compris
+  // si une vallée se resserre ou si plusieurs branches se rejoignent.
+  async function inspectRoutes() {
+    const graph = await page.locator('#map').evaluate(map => {
+      const positions = new Map([...map.querySelectorAll('#sites .site')].map(el => [
+        parseFloat(el.style.left) + ',' + parseFloat(el.style.top), Number(el.dataset.id)
+      ]));
+      const edges = [...map.querySelectorAll('#roads .trail')].map(path =>
+        [0, path.getTotalLength()].map(distance => {
+          const { x, y } = path.getPointAtLength(distance);
+          return positions.get(Math.round(x) + ',' + Math.round(y));
+        }));
+      const points = [...positions.keys()].map(key => key.split(',').map(Number));
+      const unit = axis => parseFloat(map.style.getPropertyValue('--unit-' + axis));
+      const middle = values => (Math.max(...values) + Math.min(...values)) / 2;
+      const cx = middle(points.map(p => p[0])), cy = middle(points.map(p => p[1]));
+      const center = Math.min(...points.map(([x, y]) => Math.hypot((x-cx)/unit('x'), (y-cy)/unit('y'))));
+      return { size: positions.size, edges, center, boss: Number(map.querySelector('.boss').dataset.id) };
+    });
+    const links = Array.from({ length: graph.size }, () => new Set());
+    for (const [a, b] of graph.edges) {
+      assert.ok(links[a] && links[b] && a !== b && !links[a].has(b));
+      links[a].add(b);
+      links[b].add(a);
+    }
+    function distances(from) {
+      const result = Array(graph.size).fill(Infinity), queue = [from];
+      result[from] = 0;
+      for (const id of queue) {
+        for (const next of links[id]) if (result[next] === Infinity) {
+          result[next] = result[id] + 1;
+          queue.push(next);
+        }
+      }
+      return result;
+    }
+    const depth = distances(0), left = distances(graph.boss);
+    assert.ok(depth.every((d, id) => d + left[id] === 13), 'Étape isolée, cul-de-sac ou raccourci');
+    const widths = Array.from({ length: 14 }, (_, s) => depth.filter(d => d === s).length);
+    return { widths, arrivals: links[graph.boss].size, edges: graph.edges.length, center: graph.center };
+  }
+
   // Avancer à chaque intersection sans libérer de balise, sur plusieurs cartes.
   const layouts = new Set();
+  const branches = new Set(), approaches = new Set();
+  let central = 0, narrow = false;
   const directions = new Set();
   for (let run = 0; run < 4; run++) {
     await restart();
     layouts.add(await read('#progress'));
-    let arm;
+    await page.click('#overview');
+    const graph = await inspectRoutes();
+    branches.add(graph.widths.join(','));
+    approaches.add(graph.arrivals);
+    if (graph.center < 1.5) central++;
+    if (graph.widths.slice(3, 12).includes(1)) narrow = true;
+    await page.click('#overview');
     for (let step = 0; step < 13; step++) {
       const next = await page.locator('.site:not(.beacon) [data-act="win"]').evaluateAll(buttons => {
         const sites = buttons.map(button => button.closest('.site'));
@@ -255,16 +306,9 @@ try {
         const from = document.querySelector('.current').style, to = sites[0].style;
         const dx = parseFloat(to.left) - parseFloat(from.left);
         const dy = parseFloat(to.top) - parseFloat(from.top);
-        return { id: sites[0].dataset.id, dx, dy, rank: rank(sites[0]) };
+        return { id: sites[0].dataset.id, dx, dy };
       });
       assert.ok(next, 'Aucune étape accessible vers le Trône');
-      if (step === 2) arm = next.rank % 2;
-      if (step >= 2 && step < 12) assert.equal(next.rank % 2, arm, 'Raccourci entre les grandes routes');
-      if (step >= 6 && step <= 9) {
-        const ranks = await page.locator('#sites .rank').allTextContents();
-        assert.ok(ranks.every(text => parseInt(text.match(/\d+/)[0], 10) % 2 === arm),
-          'Une autre route est à moins de trois connexions en milieu de parcours');
-      }
       if (Math.abs(next.dx) > 80) directions.add(next.dx > 0 ? 'est' : 'ouest');
       if (Math.abs(next.dy) > 80) directions.add(next.dy > 0 ? 'sud' : 'nord');
       assert.ok(await page.locator('.site').evaluateAll(sites => {
@@ -277,10 +321,11 @@ try {
     }
     assert.equal(await current(), 'Trône');
     const arrivals = await page.locator('.site.current').evaluate(boss =>
-      [...document.querySelectorAll('#roads line')].filter(line =>
-        line.x2.baseVal.value === parseFloat(boss.style.left)
-        && line.y2.baseVal.value === parseFloat(boss.style.top)).length);
-    assert.equal(arrivals, 4, 'Les quatre chemins doivent aboutir au Trône');
+      [...document.querySelectorAll('#roads .trail')].filter(path => {
+        const end = path.getPointAtLength(path.getTotalLength());
+        return Math.round(end.x) === parseFloat(boss.style.left) && Math.round(end.y) === parseFloat(boss.style.top);
+      }).length);
+    assert.equal(arrivals, graph.arrivals, 'Une arrivée au Trône a disparu');
     assert.equal(await read('#modalHeading'), 'Le Trône est à vous');
     assert.equal(await read('#count'), '1');
     assert.equal(await read('#day'), 'Jour 14');
@@ -288,6 +333,8 @@ try {
     assert.equal(await page.locator('.outcomes').count(), 0);
   }
   assert.ok(layouts.size > 1, 'Les expéditions doivent varier');
+  assert.ok(branches.size > 1 && approaches.size > 1, 'Les embranchements et les arrivées doivent varier');
+  assert.ok(narrow && central >= 3, 'Les routes doivent aussi converger et occuper le centre de la carte');
   assert.equal(directions.size, 4, 'Les chemins doivent progresser dans toutes les directions');
   for (const [width, height] of [[390, 844], [844, 390], [360, 740]]) {
     await page.setViewportSize({ width, height });
@@ -416,13 +463,13 @@ try {
     getComputedStyle(el).backgroundImage.startsWith('radial-gradient')));
   for (let i = 0; i < 3; i++) await page.click('#night');
   assert.equal(await light(), 3);
-  // Sur cette branche le camp est à 4,58 unités, entre les deux horizons
-  // successifs de 4,69 puis 4,21. La quatrième nuit le masque.
-  assert.deepEqual(await memories(), ['Homecamp', 'Lande I', 'Lande III']);
-  assert.equal(await page.locator('#memory path').count(), 3);
+  // Le nouveau tracé place le camp et la première Lande dans la brume
+  // lointaine. La sortie reste visible jusqu'à la quatrième nuit.
+  assert.deepEqual(await memories(), ['Lande III']);
+  assert.equal(await page.locator('#memory path').count(), 1);
   await page.click('#night');
-  assert.deepEqual(await memories(), ['Lande I', 'Lande III', 'Village I']);
-  assert.equal(await page.locator('#memory path').count(), 3);
+  assert.deepEqual(await memories(), ['Village I']);
+  assert.equal(await page.locator('#memory path').count(), 1);
   for (let i = 0; i < 2; i++) await page.click('#night');
   assert.equal(await light(), 0);
   assert.deepEqual(await memories(), ['Village I']);
@@ -460,18 +507,13 @@ try {
     assert.equal(await page.locator('#sites .pin:visible').count(), total);
     assert.ok(await page.locator('#map').evaluate(map => {
       const bounds = map.getBoundingClientRect();
-      const ends = new Set();
-      for (const line of map.querySelectorAll('#roads line')) {
-        ends.add(line.getAttribute('x1') + ',' + line.getAttribute('y1'));
-        ends.add(line.getAttribute('x2') + ',' + line.getAttribute('y2'));
-      }
       return [...map.querySelectorAll('.site')].every(site => {
         const box = site.getBoundingClientRect();
         return box.left >= bounds.left && box.top >= bounds.top &&
-          box.right <= bounds.right && box.bottom <= bounds.bottom &&
-          ends.has(parseFloat(site.style.left) + ',' + parseFloat(site.style.top));
+          box.right <= bounds.right && box.bottom <= bounds.bottom;
       });
-    }), 'Une case est hors cadre ou sans chemin');
+    }), 'Une case est hors cadre');
+    return inspectRoutes();
   };
   await page.reload();
   await page.click('#out');
@@ -480,8 +522,7 @@ try {
   const saved = await page.getAttribute('#world', 'style');
   const savedScale = await scale();
   await page.click('#overview');
-  await checkOverview();
-  assert.equal(await page.locator('#roads line').count(), 55);
+  assert.equal((await checkOverview()).edges, 51);
   for (let i = 0; i < 7; i++) await page.click('#in');
   assert.ok(await page.isVisible('.boss .name'));
   assert.equal(await page.locator('.outcomes button').count(), 6);
