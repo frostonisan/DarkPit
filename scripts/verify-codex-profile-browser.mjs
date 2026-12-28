@@ -16,6 +16,47 @@ const server = createServer(async (req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const reports = [], errors = [];
+
+async function verifyLoreImages(page) {
+  const attempts = await page.evaluate(async () => {
+    const { createEntityLore } = await import('/js/ui/codex/profile.js');
+    const { entitesLore } = await import('/js/data/entityLore.js');
+    const directory = './media/lore/entites/';
+    function load(className, ambiance) {
+      entitesLore.unshift({ class: className, ambiance });
+      try {
+        const { ambianceDiv } = createEntityLore({ class: className });
+        const image = ambianceDiv.querySelector('img');
+        const filename = () => image.src.split('/').pop();
+        const files = [filename()];
+        return new Promise((resolve, reject) => {
+          image.addEventListener('load', () => resolve(files));
+          image.addEventListener('error', () => {
+            if (files.length >= 3 || image.complete) reject(new Error(`Lore image failed: ${files.join(', ')}`));
+            else files.push(filename());
+          });
+        });
+      } finally {
+        entitesLore.shift();
+      }
+    }
+    return Promise.all([
+      load('pleureuse-transcandee', directory + 'lore-alpha-poulet.jpg'),
+      load('test-missing', directory + 'lore-alpha-poulet.jpg'),
+      load('test-missing', directory + 'test-missing-custom.jpg'),
+      load('test-missing', 'media/lore/entites/lore-test-missing.jpg'),
+      load('test-missing', null),
+    ]);
+  });
+  assert.deepEqual(attempts, [
+    ['lore-pleureuse-transcandee.jpg'],
+    ['lore-test-missing.jpg', 'lore-alpha-poulet.jpg'],
+    ['lore-test-missing.jpg', 'test-missing-custom.jpg', 'lore-unknown.jpg'],
+    ['lore-test-missing.jpg', 'lore-unknown.jpg'],
+    ['lore-test-missing.jpg', 'lore-unknown.jpg'],
+  ], 'Lore uses the class image, then the configured image, then the placeholder, without retries');
+}
+
 try {
   for (const [label, viewport, touch, side] of [
     ['desktop', { width: 1920, height: 900 }, false, 'A'],
@@ -27,6 +68,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('#game-version')?.textContent.includes('-dev'));
+    if (label === 'desktop') await verifyLoreImages(page);
     await page.evaluate(async side => {
       const { entites, enrichEntityStats } = await import('/js/entities/runtime.js');
       const { createCodexEntityScan } = await import('/js/ui/codex/index.js');

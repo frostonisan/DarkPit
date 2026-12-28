@@ -3,7 +3,7 @@ import { animateCodexPortrait } from '../../rendering/codexPortrait.js';
 import { getOpenViewRoots } from '../viewRoots.js';
 import { createCodexSubstatTab } from '../navigation.js';
 import { ensureMovementState } from '../../combat/movementCharges.js';
-import { cachedResourceUrl } from "../../data/loaderList.js";
+import { cachedResourceUrl, resourceKey } from "../../data/loaderList.js";
 import { getScoredItemQuality } from "../../procedural/proc-bareme.js";
 import { loadFromLocalStorage, getEquippedItemById } from '../../storage/valueStorage.js';
 import { getSafe } from '../../entities/statAccess.js';
@@ -2138,14 +2138,13 @@ function createEntityLore(entite) {
   const DEFAULT_LORE = "Données manquantes sur l'entité...";
   const DEFAULT_IMAGE = "./media/lore/entites/lore-unknown.jpg";
 
-  const entityClass = entite?.class;
+  const entityClass = entite?.class?.trim();
 
   const loreData = entityClass
     ? entitesLore.find(loreItem => loreItem.class === entityClass)
     : null;
 
   const loreText = loreData?.lore || DEFAULT_LORE;
-  const loreImage = loreData?.ambiance || DEFAULT_IMAGE;
 
   const textDiv = document.createElement("div");
   textDiv.className = "entity-lore-text codex";
@@ -2163,12 +2162,19 @@ function createEntityLore(entite) {
 
   const img = document.createElement("img");
   img.className = "entity-lore-image";
-  img.src = cachedResourceUrl(loreImage);
   img.alt = `Ambiance lore - ${entityClass || "entité inconnue"}`;
 
-  img.onerror = () => {
-    img.src = cachedResourceUrl(DEFAULT_IMAGE);
-  };
+  const sources = [...new Set([
+    entityClass && `./media/lore/entites/lore-${entityClass}.jpg`,
+    loreData?.ambiance?.trim(),
+    DEFAULT_IMAGE
+  ].filter(Boolean).map(source => resourceKey(source)))];
+  function loadNextImage() {
+    const source = sources.shift();
+    img.onerror = sources.length ? loadNextImage : null;
+    img.src = cachedResourceUrl(source);
+  }
+  loadNextImage();
 
   ambianceDiv.appendChild(img);
 
