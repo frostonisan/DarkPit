@@ -136,8 +136,10 @@ export const portraits = new Map([
     left: 116, right: 116, above: 152, below: 16, center: -4,
   }],
   ['versa-soufle', {
-    renderer: () => import('./versaSoufflet.js'), idle: 240, special: 198, fps: 30,
-    left: 184, right: 132, above: 128, below: 12, center: 12, bodyWidth: 226,
+    // Respiration articulée à 60 i/s. Les poses dessinées restent à 30 i/s.
+    renderer: () => import('./versaSoufflet.js'), idle: 480, fps: 60, special: 198, specialFps: [30],
+    pages: 3, variantPages: [3], viewBitmap: true,
+    left: 736, right: 528, above: 512, below: 48, center: 48, bodyWidth: 904,
   }],
 ]);
 

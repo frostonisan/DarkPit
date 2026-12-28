@@ -383,29 +383,38 @@ async function check(mobile) {
 
   await open(page, 526);
   const runner = await verifyCard(page, 526);
-  assert.deepEqual(await runner.evaluate(node => [node.width, node.height]), [316, 140]);
-  // Au-dessus de la queue, les deux premiers faisceaux se relaient.
-  // Cette zone reste vide sur les 108 poses du geste hors sprint.
+  assert.deepEqual(await runner.evaluate(node => [node.width, node.height]), [1264, 560]);
+  const sheets = await page.evaluateHandle(async () => {
+    const { cachedResourceImage } = await import('/js/data/loaderList.js');
+    return () => ['', '-2', '-3'].map(suffix =>
+      cachedResourceImage('./media/entites/versa-soufle/animation' + suffix + '.webp'));
+  });
+  assert.deepEqual(await sheets.evaluate(get => get().map(Boolean)), [true, false, false]);
   const hasStreaks = () => runner.evaluate(node => {
-    const pixels = node.getContext('2d').getImageData(0, 0, 150, 40).data;
+    const pixels = node.getContext('2d').getImageData(0, 0, 600, 160).data;
     return pixels.some((value, i) => i % 4 === 3 && value > 8);
   });
-  for (let step = 0; step < 18 && await runner.getAttribute('data-motion') === 'idle'; step++) {
+  for (let step = 0; step < 34 && await runner.getAttribute('data-motion') === 'idle'; step++) {
     await page.clock.fastForward(500);
+    if (step === 10) await page.waitForFunction(get => get().every(Boolean), sheets);
   }
   assert.equal(await runner.getAttribute('data-motion'), 'special');
   assert.equal(await hasStreaks(), false);
-  await page.clock.fastForward(2500);
+  await page.clock.fastForward(3200);
   assert.equal(await hasStreaks(), true, 'Speed lines appear during the sprint');
   await page.locator(card).screenshot({ path: resolve(output, 'versa-soufle-sprint-' + (mobile ? 'mobile' : 'desktop') + '.png') });
-  await page.clock.fastForward(2800);
+  if (!mobile) await checkVersaGaits(sheets);
+  await page.clock.fastForward(1900);
   assert.equal(await hasStreaks(), false, 'Skipping to braking clears the previous streaks');
   await page.clock.fastForward(1800);
   assert.equal(await runner.getAttribute('data-motion'), 'idle');
-  assert.deepEqual(requests.filter(path => path.includes('/versa-soufle/')),
-    ['/media/entites/versa-soufle/animation.webp']);
+  assert.deepEqual(await sheets.evaluate(get => get().map(Boolean)), [true, false, false]);
+  assert.deepEqual(requests.filter(path => path.includes('/versa-soufle/')).sort(),
+    ['', '-2', '-3'].map(suffix => '/media/entites/versa-soufle/animation' + suffix + '.webp').sort());
   await page.locator(camera).click();
   await runner.waitFor({ state: 'detached' });
+  assert.deepEqual(await sheets.evaluate(get => get().map(Boolean)), [false, false, false]);
+  await sheets.dispose();
   assert.equal(await page.locator('img.codex-scan-image.versa-soufle').evaluate(node =>
     getComputedStyle(node).opacity === '1' && getComputedStyle(node).animationName !== 'none'), true);
 
@@ -729,6 +738,32 @@ async function checkPortraitSeams(page) {
   assert.deepEqual(failures, [], 'Portrait joints stay covered without filling adjacent gaps');
 }
 
+async function checkVersaGaits(sheets) {
+  const visible = await sheets.evaluate(async get => {
+    const { createRenderer } = await import('/js/rendering/portraits/versaSoufflet.js');
+    const draw = createRenderer(get());
+    const surface = document.createElement('canvas');
+    surface.width = 1264;
+    surface.height = 560;
+    const ctx = surface.getContext('2d', { willReadFrequently: true });
+    ctx.translate(736, 512);
+    const streaks = [];
+    for (let frame = 0; frame < 198; frame++) {
+      draw(ctx, frame, true);
+      // Above the tail the first two streaks alternate, clear of the body.
+      const pixels = ctx.getImageData(0, 0, 600, 160).data;
+      for (let i = 3; i < pixels.length; i += 4) {
+        if (pixels[i] <= 8) continue;
+        streaks.push(frame + 72);
+        break;
+      }
+    }
+    return streaks;
+  });
+  assert.deepEqual(visible, Array.from({ length: 43 }, (_, i) => i + 161),
+    'No lines during either gallop, the pickup, the push-off or braking');
+}
+
 async function checkIdleTurns(page) {
   const turns = await page.evaluate(async () => {
     const { portraits } = await import('/js/rendering/portraits/catalog.js');
@@ -737,27 +772,35 @@ async function checkIdleTurns(page) {
       const image = new Image();
       image.src = './media/entites/' + key + '/animation.webp';
       await image.decode();
-      const draw = (await spec.renderer()).createRenderer([image]);
+      const request = new AbortController();
+      const { createRenderer, frameAt } = await spec.renderer();
+      const draw = createRenderer([image], request.signal);
       const canvas = document.createElement('canvas');
       canvas.width = spec.left + spec.right;
       canvas.height = spec.above + spec.below;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.translate(spec.left, spec.above);
-      return frames.map(frame => {
-        if (frame >= spec.idle) throw Error(key + ' idle ends before frame ' + frame);
-        if (!draw.nativeAtlas) ctx.clearRect(-spec.left, -spec.above, canvas.width, canvas.height);
-        draw(ctx, frame, false);
-        return sample(ctx);
-      });
+      try {
+        return frames.map(frame => {
+          if (frame >= spec.idle) throw Error(key + ' idle ends before frame ' + frame);
+          if (!draw.nativeAtlas) ctx.clearRect(-spec.left, -spec.above, canvas.width, canvas.height);
+          draw(ctx, frameAt ? frameAt(frame, false) : frame, false);
+          return sample(ctx);
+        });
+      } finally { request.abort(); }
     }
     // The beak moves as the creature breathes, then disappears behind the shoulders.
-    const beak = await idle('versa-soufle', [14, 42, 110, 208, 239], ctx => {
-      const data = ctx.getImageData(240, 24, 48, 48).data;
+    const steps = Array.from({ length: 336 }, (_, i) => i);
+    const beak = await idle('versa-soufle', [...steps, 416, 478], ctx => {
+      const data = ctx.getImageData(960, 96, 192, 192).data;
       let right = 0;
       for (let i = 3; i < data.length; i += 4) {
-        if (data[i] > 190) right = Math.max(right, 240 + (i >> 2) % 48);
+        if (data[i] > 190) right = Math.max(right, 960 + (i >> 2) % 192);
       }
-      return right;
+      const chin = ctx.getImageData(990, 260, 100, 110).data;
+      const feet = ctx.getImageData(620, 492, 550, 48).data;
+      const signature = pixels => new Uint32Array(pixels.buffer).reduce((a, b) => Math.imul(a, 31) + b | 0, 0);
+      return { right, head: signature(chin), feet: signature(feet) };
     });
     // Track the violet eye above the shoulder, away from the staff and the hand.
     // Prime the canvas on the previous frame. The first draw of the translucent
@@ -796,8 +839,10 @@ async function checkIdleTurns(page) {
       if (back.shoulder[i] > 180 && back.shoulder[i + 1] > 105) highlights++;
     }
     return {
-      breathes: beak[0] > 245 && beak[1] > beak[0] + 8 && beak[2] > 245,
-      glances: beak[3] === 0 && beak[4] > 245,
+      breathes: beak[28].right > 980 && beak[84].right > beak[28].right + 32 && beak[220].right > 980,
+      smooth: steps.every(i => !i || beak[i].head !== beak[i - 1].head),
+      planted: steps.every(i => beak[i].feet === beak[0].feet) && beak[0].feet !== 0,
+      glances: beak[336].right === 0 && beak[337].right > 980,
       looksBack: start.x > 650 && front.span > 28 && back.x < 500 && end.x > 650,
       torsoTurns: start.chest - back.chest > 22 && Math.abs(start.chest - end.chest) < 10,
       shoulderBehind: highlights < 40 && back.shoulder.every((v, i) => i % 4 !== 3 || v >= 250),
@@ -805,7 +850,7 @@ async function checkIdleTurns(page) {
     };
   });
   assert.deepEqual(turns, {
-    breathes: true, glances: true, looksBack: true, torsoTurns: true, shoulderBehind: true, anchored: true
+    breathes: true, smooth: true, planted: true, glances: true, looksBack: true, torsoTurns: true, shoulderBehind: true, anchored: true
   });
 }
 

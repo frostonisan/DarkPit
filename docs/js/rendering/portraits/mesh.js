@@ -1,5 +1,5 @@
 // Les portraits articulés partagent le rendu des triangles texturés.
-// Chaque vue garde un seul tampon, redimensionné avec sa surface carrée.
+// Chaque vue garde un seul tampon, redimensionné avec sa surface.
 const { abs, ceil, floor, max, min } = Math;
 export const make = (w, h) => {
   let c = document.createElement('canvas');
@@ -9,14 +9,16 @@ export const make = (w, h) => {
 };
 
 // Échantillonnage bilinéaire prémultiplié. Le même maillage sert au rendu hors ligne et au tampon 2D.
-function moteur(ctx, parts, { size, offsetX, offsetY }) {
-  let w, img, buf, sz;
+function moteur(ctx, parts, { size, height = size, offsetX, offsetY }) {
+  let w, h, img, buf, sz, sy;
   function start() {
-    if (w !== ctx.canvas.width) {
+    if (w !== ctx.canvas.width || h !== ctx.canvas.height) {
       w = ctx.canvas.width;
-      img = ctx.createImageData(w, w);
+      h = ctx.canvas.height;
+      img = ctx.createImageData(w, h);
       buf = img.data;
       sz = w / size;
+      sy = h / height;
     } else buf.fill(0);
   }
   function dessine(id, fn) {
@@ -32,7 +34,7 @@ function moteur(ctx, parts, { size, offsetX, offsetY }) {
       const n = vs[k],
         pt = fn(n.x, n.y, n);
       xy[i] = (pt[0] + offsetX) * sz - .5;
-      xy[i + 1] = (pt[1] + offsetY) * sz - .5;
+      xy[i + 1] = (pt[1] + offsetY) * sy - .5;
       xy[i + 2] = n.u - .5;
       xy[i + 3] = n.v - .5;
       xy[i + 4] = pt[2] ?? 1;
@@ -52,7 +54,7 @@ function moteur(ctx, parts, { size, offsetX, offsetY }) {
       let x0 = max(0, ceil(min(ax, bx, cx))),
         x1 = min(w - 1, floor(max(ax, bx, cx))),
         y0 = max(0, ceil(min(ay, by, cy))),
-        y1 = min(w - 1, floor(max(ay, by, cy)));
+        y1 = min(h - 1, floor(max(ay, by, cy)));
       let dbx = (cy - ay) / det,
         dby = (ax - cx) / det,
         dcx = (ay - by) / det,
@@ -103,7 +105,7 @@ function moteur(ctx, parts, { size, offsetX, offsetY }) {
   dessine.end = () => ctx.putImageData(img, 0, 0);
   return dessine;
 }
-function acceleration(ctx, parts, signal, { size, offsetX, offsetY }) {
+function acceleration(ctx, parts, signal, { size, height = size, offsetX, offsetY }) {
   const target = make(ctx.canvas.width, ctx.canvas.height);
   const gl = target.getContext('webgl', {
     alpha: true,
@@ -124,13 +126,13 @@ function acceleration(ctx, parts, signal, { size, offsetX, offsetY }) {
       return sh;
     }
     const program = gl.createProgram();
-    gl.attachShader(program, shader(gl.VERTEX_SHADER, 'uniform vec2 offset; uniform float halfSize; attribute vec2 pos; attribute vec3 uv; varying highp vec3 tex; void main(){gl_Position=vec4((pos.x+offset.x)/halfSize-1.,1.-(pos.y+offset.y)/halfSize,0.,1.);tex=uv;}'));
+    gl.attachShader(program, shader(gl.VERTEX_SHADER, 'uniform vec2 offset; uniform vec2 halfSize; attribute vec2 pos; attribute vec3 uv; varying highp vec3 tex; void main(){gl_Position=vec4((pos.x+offset.x)/halfSize.x-1.,1.-(pos.y+offset.y)/halfSize.y,0.,1.);tex=uv;}'));
     gl.attachShader(program, shader(gl.FRAGMENT_SHADER, 'precision highp float;uniform sampler2D skin; varying highp vec3 tex;void main(){ vec4 a=texture2D(skin,tex.xy);gl_FragColor=vec4(min(a.rgb*tex.z,vec3(a.a)),a.a);}'));
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     gl.uniform2f(gl.getUniformLocation(program, 'offset'), offsetX, offsetY);
-    gl.uniform1f(gl.getUniformLocation(program, 'halfSize'), size / 2);
+    gl.uniform2f(gl.getUniformLocation(program, 'halfSize'), size / 2, height / 2);
     const pos = gl.getAttribLocation(program, 'pos'),
       uv = gl.getAttribLocation(program, 'uv');
     gl.enableVertexAttribArray(pos);
@@ -189,8 +191,9 @@ function acceleration(ctx, parts, signal, { size, offsetX, offsetY }) {
       gl.drawElements(gl.TRIANGLES, ind.length, gl.UNSIGNED_SHORT, 0);
     }
     draw.start = () => {
-      if (target.width !== ctx.canvas.width) {
-        target.width = target.height = ctx.canvas.width;
+      if (target.width !== ctx.canvas.width || target.height !== ctx.canvas.height) {
+        target.width = ctx.canvas.width;
+        target.height = ctx.canvas.height;
         gl.viewport(0, 0, target.width, target.height);
       }
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -217,10 +220,10 @@ export function createMeshRenderer(parts, signal, layout, animate, effects) {
     ctx.resetTransform();
     const rig = animate(draw, pose);
     const scale = ctx.canvas.width / layout.size;
-    ctx.scale(scale, scale);
+    ctx.scale(scale, ctx.canvas.height / (layout.height ?? layout.size));
     ctx.translate(layout.offsetX, layout.offsetY);
     ctx.lineCap = 'round';
-    effects(ctx, rig, pose);
+    effects?.(ctx, rig, pose);
     ctx.restore();
   };
 }
