@@ -246,6 +246,58 @@ try {
     assert.equal(await light(), 2);
     assert.equal(await current(), 'Lande I');
   }
+
+  // Une balise reste visible hors de portée, sans permettre de franchir la brume.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await play('win', 2);
+  const protectedIds = () => page.locator('.site.sheltered').evaluateAll(sites =>
+    sites.map(site => site.dataset.id).sort());
+  const refuge = await protectedIds();
+  assert.ok(refuge.includes('0') && refuge.includes('2') && refuge.length >= 3);
+  await page.click('.visited.camp');
+  await play('win');
+  for (let i = 0; i < 6; i++) await page.click('#night');
+  assert.equal(await read('#weather'), 'Dans le brouillard');
+  assert.equal(await read('#regen'), '0 PV/j');
+  assert.deepEqual(await protectedIds(), refuge);
+  assert.ok(await page.isDisabled('.remote.beacon'));
+  assert.match(await read('.remote.beacon'), /Hors de portée/);
+  assert.equal(await page.locator('.remote .outcomes').count(), 0);
+  assert.ok(await page.isEnabled('.visited.camp'));
+  for (let i = 0; i < 3; i++) await page.click('#out');
+  await page.mouse.move(160, 310);
+  await page.mouse.down();
+  await page.mouse.move(80, 260, { steps: 4 });
+  await page.mouse.up();
+  await page.mouse.move(5, 5);
+
+  // Isoler la brume sur un fond uni. La retirer change les pixels sur l'armée
+  // engloutie, mais ni dans la clairière, ni sur le voisin direct de la balise.
+  async function hasFog(selector, offset = 0) {
+    const box = await page.locator(selector).boundingBox();
+    const clip = { x: Math.round(box.x + box.width / 2 + offset) - 5,
+      y: Math.round(box.y + box.height / 2) - 5, width: 10, height: 10 };
+    const style = '#world, #terrain { visibility:hidden }';
+    const withFog = await page.screenshot({ clip, style });
+    const withoutFog = await page.screenshot({ clip, style: style + '#mist { visibility:hidden }' });
+    return !withFog.equals(withoutFog);
+  }
+  assert.equal(await hasFog('.current'), true);
+  assert.equal(await hasFog('.remote.beacon', 47), false);
+  assert.equal(await hasFog('.visited.camp'), false);
+  assert.equal(await current(), 'Lande I');
+  assert.equal(await read('#count'), '2');
+  await page.locator('.exit [data-act="win"]').first().click();
+  await page.locator('.beacon [data-act="win"]').first().click();
+  assert.equal(await read('#count'), '3');
+  assert.equal(await page.locator('#roads .halo').count(), 2);
+  const both = await protectedIds();
+  assert.ok(both.length > refuge.length && refuge.every(id => both.includes(id)));
+  await restart();
+  assert.equal(await page.locator('#clearings circle').count(), 0);
+  assert.equal(await page.locator('.site.sheltered').count(), 0);
   assert.deepEqual(errors, []);
   console.log('index-17 OK – carte, caméra, brouillard, PV, balises, Anima, fin de partie et mobile');
 } finally {

@@ -59,7 +59,7 @@ nav { gap:8px }
 @property --reach { syntax:"<number>"; initial-value:2.9; inherits:false }
 @property --clear { syntax:"<number>"; initial-value:1; inherits:false }
 #mist {
-  overflow:hidden; background:#35434d; opacity:.91; --clear:1;
+  overflow:hidden; opacity:.91; --clear:1;
   --horizon:radial-gradient(ellipse calc(var(--unit-x) * var(--z) * var(--reach))
     calc(var(--unit-y) * var(--z) * var(--reach)) at var(--x) var(--y),
     rgb(0 0 0 / calc(1 - var(--clear))) 23%,
@@ -70,12 +70,14 @@ nav { gap:8px }
   mask-composite:intersect;
   transition:--reach .85s ease-in-out, --clear .85s ease-in-out, opacity .85s;
 }
-#mist::before,#mist::after {
+#clouds { position:absolute; inset:0; overflow:hidden; background:#35434d }
+#mist.refuges #clouds { mask:url(#refugeMask) }
+#clouds::before,#clouds::after {
   content:""; position:absolute; inset:0 -512px -512px 0;
   background-image:var(--clouds); background-position:var(--drift);
   animation:wind 46s linear infinite;
 }
-#mist::after { opacity:.46; background-size:384px; animation:crosswind 32s linear infinite }
+#clouds::after { opacity:.46; background-size:384px; animation:crosswind 32s linear infinite }
 @keyframes wind { to { transform:translateX(-512px) } }
 @keyframes crosswind { from { transform:translateX(-384px) } to { transform:translateY(-384px) } }
 #map.lost #mist { --clear:0; opacity:.72 }
@@ -86,7 +88,7 @@ nav { gap:8px }
 }
 @media(prefers-reduced-motion:reduce) {
   #mist { transition:none }
-  #mist::before,#mist::after { animation:none }
+  #clouds::before,#clouds::after { animation:none }
 }
 #world { transform-origin:0 0; width:0; height:0 }
 #roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
@@ -94,7 +96,7 @@ nav { gap:8px }
 #roads .open { stroke:#c8b487; stroke-dasharray:8 7; stroke-width:2.5 }
 #roads .taken { stroke:#85bba5; stroke-dasharray:none; stroke-width:3 }
 #roads .refuge { stroke:#ffd390; stroke-dasharray:none; stroke-width:28; opacity:.1 }
-#roads .halo { fill:#e7ad5512; stroke:#e7b77360; stroke-width:1.5; stroke-dasharray:3 7 }
+#roads .halo { fill:url(#beaconGlow) }
 .site {
   position:absolute; transform:translate(-50%,-50%); pointer-events:auto;
   background:#152025; border:1px solid #57676b; border-radius:10px; width:252px;
@@ -125,6 +127,10 @@ nav { gap:8px }
   border-color:#568773; color:#b6e3cb; cursor:pointer }
 .site.visited .title { margin:0 }
 .site.visited .desc { margin:3px 0 0; display:block }
+.site.sheltered { border-color:#c49c59; box-shadow:0 0 22px #efb75526 }
+.site.sheltered.beacon { background:#272219; color:var(--gold) }
+.site.remote { opacity:1; cursor:grab }
+.site.remote .desc { color:#d5c8ae }
 .site.current { text-align:center; width:186px; background:#201f1b; border:1.5px solid #e6bd77;
   padding:15px 10px 13px; color:var(--gold); box-shadow:0 0 0 6px #f6cc8020,0 0 38px #f7bc4927 }
 .current .icon { height:29px; width:29px; margin-bottom:5px }
@@ -235,6 +241,18 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <radialGradient id="beaconGlow">
+      <stop stop-color="#ffc368" stop-opacity=".36"/>
+      <stop offset="1" stop-color="#fab74d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="clearing">
+      <stop offset=".54" stop-color="black"/>
+      <stop offset="1" stop-color="black" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="refugeMask" x="0" y="0" width="1" height="1" mask-type="luminance">
+      <rect width="100vw" height="100vh" fill="white"/>
+      <g id="clearings" fill="url(#clearing)"></g>
+    </mask>
     <symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 0v3m0 18v3M0 12h3m18 0h3M16 7l-2.5 6.5L7 17l3-7Z"/></symbol>
     <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
     <symbol id="moon" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3a9 9 0 1 0 10.5 11Z"/><path d="M17 3v6m-3-3h6"/></symbol>
@@ -273,7 +291,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <main id="map" aria-label="Carte de campagne" tabindex="0">
   <div id="terrain"></div>
   <div id="world"><svg id="roads" aria-hidden="true"></svg><div id="sites"></div></div>
-  <div id="mist" aria-hidden="true"></div>
+  <div id="mist" aria-hidden="true"><div id="clouds"></div></div>
   <div class="overlay">
     <div class="readout"><div class="row"><svg class="icon"><use href="#mistIcon"/></svg>
       <strong id="weather"></strong><span id="forecast" aria-hidden="true"></span>
@@ -434,8 +452,11 @@ function projectSites() {
 }
 
 function location() { return game.nodes[game.here]; }
+function litBeacon(n) { return n.kind==='beacon' && n.cleared; }
 function sheltered(n) {
-  return game.nodes.some(b=>b.kind==='beacon' && b.cleared && (n===b || b.links.has(n.id)));
+  if (litBeacon(n)) return true;
+  for (const id of n.links) if (litBeacon(game.nodes[id])) return true;
+  return false;
 }
 function inFog() { return game.light===0 && !sheltered(location()); }
 function vision() { return Math.max(1,Math.ceil(game.light/2)); }
@@ -600,8 +621,10 @@ function showHelp() {
     et gagnent 25 XP par jour, soit 1 niveau tous les 4 jours. Leurs blessures
     réduisent les pertes prévues, leur niveau les augmente.</p>
     <h3>Balises et Anima</h3>
-    <p>Une balise conquise protège son stage et ses voisins. Elle donne 1 Anima
-    une seule fois. Cliquez sur le compteur pour soigner 50 PV ou restaurer
+    <p>Une balise libérée garde son stage et ses voisins directs dégagés,
+    même loin de votre armée. Vous pouvez repérer ces refuges dans la brume.
+    S’ils sont hors de portée, rapprochez-vous pour les rejoindre.</p>
+    <p>Chaque balise donne 1 Anima une seule fois. Cliquez sur le compteur pour soigner 50 PV ou restaurer
     votre état avant la dernière défaite. Les deux fonctionnent dans le brouillard.</p>
     <p>Cette simulation est indépendante de la sauvegarde du jeu. Recharger
     la page crée une nouvelle expédition.</p>`,closeButton);
@@ -625,9 +648,11 @@ $('history').onclick=()=>dialog('Journal de campagne','<ol class="records">'+gam
 
 function conquests() { return game.nodes.filter(n=>n.cleared && n.rank).length; }
 function drawSite(n) {
-  const active=n===location(), locked=!reachable.has(n.id);
+  const active=n===location(), locked=!reachable.has(n.id), remote=!visible.has(n.id);
   const el=document.createElement(n.cleared && !active ? 'button':'article');
   el.className='site '+n.kind+(active?' current':n.cleared?' visited':locked?' blocked':'');
+  if (sheltered(n)) el.classList.add('sheltered');
+  if (remote) el.classList.add('remote');
   el.dataset.id=n.id;
   el.setAttribute('aria-label',n.name);
   el.style.left=n.x+'px';
@@ -648,16 +673,16 @@ function drawSite(n) {
     el.style.flexDirection='column';
     el.style.gap='0';
     el.innerHTML='<span class="title row">'+icon(n.kind==='beacon'?'flame':'check')+name+
-      '</span><span class="desc">'+(locked?'Chemin bloqué':'Rejoindre')+'</span>';
+      '</span><span class="desc">'+(remote?'Hors de portée':locked?'Chemin bloqué':'Rejoindre')+'</span>';
     el.dataset.act='travel';
     el.disabled=locked||!!game.ended;
-    el.setAttribute('aria-label','Rejoindre '+n.name);
+    el.setAttribute('aria-label',remote ? n.name+' · Refuge hors de portée':'Rejoindre '+n.name);
   } else {
     const kind={fight:'Combat',beacon:'Balise · +1 Anima',exit:'Sortie',boss:'Boss final'}[n.kind];
     const detail=n.enemyHP<100 ? 'Ennemi '+n.enemyHP+' PV' : ['Facile','Normal','Difficile','Décisif'][n.threat];
     el.innerHTML='<div class="title row">'+icon(locked?'lock':emblem)+name+
       '<span class="rank">Niv. '+n.rank+'</span></div><div class="desc"><span class="kind">'+kind+
-      '</span><span>'+(locked?'Bloqué':detail)+'</span></div>';
+      '</span><span>'+(remote?'Hors de portée':locked?'Bloqué':detail)+'</span></div>';
     if (!locked && !game.ended) {
       const actions=document.createElement('div');
       actions.className='outcomes';
@@ -684,24 +709,39 @@ function drawSite(n) {
 
 function drawRoutes() {
   $('mist').classList.remove('inspect');
-  const lights=[],paths=[],cards=document.createDocumentFragment();
-  for (const id of visible.keys()) {
+  const lights=[],paths=[],clearings=[],cards=document.createDocumentFragment();
+  // Les refuges agrandissent uniquement la carte dessinée. La portée de l'armée
+  // continue de déterminer les actions possibles et le cadrage de la caméra.
+  const shown=new Set(visible.keys());
+  for (const n of game.nodes) if (sheltered(n)) shown.add(n.id);
+  for (const id of shown) {
     const n=game.nodes[id];
-    if (n.cleared && n.kind==='beacon') {
-      lights.push(`<circle class="halo" cx="${n.x}" cy="${n.y}" r="134"/>`);
+    if (sheltered(n)) {
+      const radius=litBeacon(n) ? 320:255;
+      clearings.push(`<circle cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
+      if (litBeacon(n)) lights.push(`<circle class="halo" cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
     }
     for (const j of n.links) {
-      if (j<id || !visible.has(j)) continue;
+      if (j<id || !shown.has(j)) continue;
       const other=game.nodes[j];
+      const beacon=litBeacon(n)||litBeacon(other);
+      if (!beacon && (!visible.has(id)||!visible.has(j))) continue;
       const path='M'+n.x+' '+n.y+' L'+other.x+' '+other.y;
       const through = n.cleared && other.cleared;
       const open = n.cleared && reachable.has(j) || other.cleared && reachable.has(id);
-      const beacon = (n.cleared&&n.kind==='beacon') || (other.cleared&&other.kind==='beacon');
-      if (beacon) lights.push('<path class="refuge" d="'+path+'"/>');
+      if (beacon) {
+        lights.push('<path class="refuge" d="'+path+'"/>');
+        const dx=other.x-n.x, dy=other.y-n.y;
+        const angle=Math.atan2(dy,dx)*180/Math.PI;
+        const middle=`translate(${n.x+dx/2} ${n.y+dy/2}) rotate(${angle})`;
+        clearings.push(`<ellipse transform="${middle}" rx="${Math.hypot(dx,dy)/2+100}" ry="175"/>`);
+      }
       paths.push('<path class="'+(through?'taken':open?'open':'')+'" d="'+path+'"/>');
     }
     cards.append(drawSite(n));
   }
+  $('clearings').innerHTML=clearings.join('');
+  $('mist').classList.toggle('refuges',clearings.length>0);
   $('roads').innerHTML=lights.join('')+paths.join('');
   $('sites').replaceChildren(cards);
 }
@@ -769,7 +809,7 @@ function makeMist() {
 }
 // L'éclaircie au survol ou au clavier ne modifie ni la portée ni le ciblage.
 function inspectSite(target) {
-  const site=target?.closest?.('.site:not(.blocked,.current)');
+  const site=target?.closest?.('.site:not(.blocked,.current,.remote)');
   const mist=$('mist');
   mist.classList.toggle('inspect',!!site);
   if (!site) return;
@@ -785,6 +825,7 @@ const view={x:0,y:0,z:1};
 function paintView() {
   const {x,y,z}=view;
   $('world').style.transform='translate('+x+'px,'+y+'px) scale('+z+')';
+  $('clearings').setAttribute('transform',`translate(${x} ${y}) scale(${z})`);
   $('terrain').style.backgroundPosition=x+'px '+y+'px';
   const p=location();
   const mist=$('mist').style;
