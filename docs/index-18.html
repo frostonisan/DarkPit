@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier de hitbox · DarkPit</title>
+<link rel="icon" href="media/assets/ui/favicon.png">
+<link rel="stylesheet" href="css/monstre-hitbox.css">
+<style>
+@font-face { font-family: EB; src: url(media/typo/EBGaramond-Regular.ttf) }
+* { box-sizing: border-box }
+:root {
+  color-scheme: dark; font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+  --bg: #0e1014; --panel: #181b20; --line: #32363d; --soft: #262a31;
+  --gold: #eaca94; --text: #f3efe8; --dim: #acb1bc; --red: #ff7469;
+  --blue: #77d8ea; --color: var(--red); font-variant-numeric: tabular-nums;
+}
+body { margin: 0; background: radial-gradient(ellipse at 42% 0, #1d2027, transparent 70%), var(--bg);
+  min-height: 100dvh; color: var(--text) }
+body.manual { --color: var(--blue) }
+h1,h2,p { margin: 0 }
+button,select,input,textarea { font: inherit; color: inherit }
+button,select,label:has(input[type=checkbox]),input[type=range] { cursor: pointer; touch-action: manipulation }
+button { display: inline-flex; gap: 8px; align-items: center; justify-content: center;
+  font-weight: 550; background: transparent; padding: 9px 14px; border: 1px solid var(--line); border-radius: 6px }
+button:hover:not(:disabled), .select:hover { border-color: #787570; background-color: #ffffff08 }
+button:disabled { opacity: .4; cursor: default }
+:focus-visible, .select:focus-within { outline: 2px solid var(--gold); outline-offset: 3px }
+.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+.shell { width: min(1470px, 94%); margin: auto; padding: clamp(18px, 3.6vh, 46px) 0 }
+header, .row, .tools, .actions, .status, .mode, .zoom, .label, .switch, .select { display: flex; align-items: center; gap: 10px }
+header { margin-bottom: clamp(16px, 3vh, 30px); gap: 16px }
+.mark { color: var(--gold); width: 54px; height: 60px }
+.kicker, h2, .label { font-size: 11px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase }
+.kicker { color: var(--gold); display: flex; align-items: center; gap: 11px; margin-bottom: 4px }
+.kicker i { background: currentColor; width: 4px; height: 4px; transform: rotate(45deg) }
+h1 { font: 400 clamp(34px,3vw,46px)/1 EB, Georgia, serif; letter-spacing: -.025em }
+.actions { margin-left: auto }
+.primary { background: var(--gold); color: #281e13; border-color: var(--gold); font-weight: 650 }
+button.primary:hover:not(:disabled) { background: #ffe2af; border-color: #ffe2af }
+main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(304px, 25vw, 364px); gap: 18px }
+.work { display: grid; grid-template-rows: 1fr auto; gap: 16px; min-width: 0 }
+.box, dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.preview { display: grid; grid-template-rows: auto 1fr auto; min-height: clamp(430px, 59vh, 770px) }
+.tools, .status { padding: 12px 17px; justify-content: space-between }
+.mode, .zoom { gap: 0; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: #101216 }
+.mode button, .square, .zoom button { padding: 7px 12px; font-size: 13px; border: 1px solid transparent; color: var(--dim) }
+.mode button[aria-pressed=true] { border-color: #494a4e; color: var(--text); background: #2c3037; box-shadow: 0 2px 6px #0005 }
+.mode button::before, tbody th::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red) }
+#manual::before, #current th::before { background: var(--blue) }
+.square, .zoom button { padding: 6px; min-width: 32px; height: 32px }
+.square[aria-pressed=true] { background: #eaca9415; color: var(--gold); border-color: #eaca9450 }
+#zone { font-size: 13px; padding: 7px 10px; color: var(--dim); border-color: transparent }
+#zone[aria-pressed=true] { color: var(--text) }
+#zone[aria-pressed=true] .icon { color: var(--color) }
+#zone[aria-pressed=false] svg { opacity: .5 }
+#stage {
+  position: relative; overflow: hidden; isolation: isolate; min-height: 310px;
+  background-color: #161a21;
+  background-image: linear-gradient(90deg, #93b4dd10 1px, transparent 1px),
+    linear-gradient(#93b4dd10 1px, transparent 1px),
+    radial-gradient(ellipse, #424a57 0%, #272e38 52%, #161a21 96%);
+  background-size: 28px 28px, 28px 28px, 100% 100%; background-position: center;
+  border-block: 1px solid #373c45; user-select: none; -webkit-user-select: none; cursor: crosshair;
+}
+#stage::before, #stage::after { content: ''; position: absolute; inset: 0; pointer-events: none }
+#stage::before {
+  background: linear-gradient(#9fb9dc21,#9fb9dc21) center/100% 1px no-repeat,
+    linear-gradient(#9fb9dc21,#9fb9dc21) center/1px 100% no-repeat;
+}
+#stage::after { inset: 15px; --tick: linear-gradient(#8793a5aa, #8793a5aa);
+  background: var(--tick) top left, var(--tick) top right, var(--tick) bottom left, var(--tick) bottom right,
+    var(--tick) top left, var(--tick) top right, var(--tick) bottom left, var(--tick) bottom right;
+  background-repeat: no-repeat; background-size: 13px 1px,13px 1px,13px 1px,13px 1px,1px 13px,1px 13px,1px 13px,1px 13px }
+.actor { position: absolute; left: 50%; top: 50%; pointer-events: none; color: var(--color);
+  transform: translate(-50%,-50%); touch-action: none }
+.actor img, .actor svg, .hit { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+.actor svg { overflow: visible }
+.actor path { fill: currentColor; fill-opacity: .18; stroke: currentColor; stroke-width: 1.45;
+  vector-effect: non-scaling-stroke; stroke-linejoin: round }
+.actor.grabbed path, .actor:has(.hit:hover) path { fill-opacity: .31; stroke-width: 2 }
+.actor.grabbed { filter: drop-shadow(0 10px 12px #0009) }
+.hit { pointer-events: auto; touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent }
+#stage.busy, #stage.busy .hit { cursor: grabbing }
+#front.mirror { transform: translate(-50%,-50%) scaleX(-1) }
+#back { color: #88edbc }
+.hide-zone svg { visibility: hidden }
+#note { position: absolute; top: 50%; left: 50%; width: max-content; max-width: 90%; transform: translate(-50%,-50%);
+  padding: 9px 14px; background: #101216ec; border-radius: 6px; text-align: center; pointer-events: none }
+#note:empty { display: none }
+.status { padding-block: 10px; font-size: 13px; color: var(--dim) }
+.status .icon { color: var(--gold) }
+.zoom { padding: 0 }
+.zoom button { border: none; height: 30px; color: var(--text) }
+.zoom .icon { width: 15px; color: inherit }
+#scale { width: 58px; font-weight: 500; font-size: 12px; padding: 0 }
+.metrics { padding: 14px 20px 12px }
+.metrics h2 { display: flex; align-items: center; gap: 9px; color: var(--gold); margin-bottom: 7px }
+.metrics h2::after { content: ''; flex: 1; background: var(--line); height: 1px }
+table { width: 100%; border-collapse: collapse; text-align: right }
+th,td { padding: 5px 8px; font-weight: 500 }
+th:first-child { text-align: left; padding-left: 0 }
+th:last-child, td:last-child { padding-right: 0 }
+thead { color: var(--dim); font-size: 12px }
+tbody th::before { margin-right: 9px }
+tbody tr + tr { border-top: 1px solid #ffffff0f }
+td:last-child { color: var(--blue); font-weight: 650 }
+#generated td:last-child { color: var(--red) }
+aside { padding-inline: 21px; display: flex; flex-direction: column }
+aside section { padding-block: 19px }
+aside section + section { border-top: 1px solid var(--line) }
+aside h2 { color: var(--gold); display: flex; align-items: center; gap: 8px }
+.between, .switch { justify-content: space-between }
+.between .row { gap: 2px }
+.select { margin-top: 12px; position: relative; border: 1px solid #3b3e45; background: #101217;
+  padding: 8px 11px 8px 8px; border-radius: 7px; gap: 12px }
+.select img { flex: none; width: 50px; height: 50px; border-radius: 4px; object-fit: cover; background: #30343a }
+#name { display: block; font-size: 16px; line-height: 1.2; margin-bottom: 3px; font-weight: 600 }
+small, .muted, .hint { color: var(--dim); font-size: 12px }
+.select .icon { margin-left: auto; color: var(--dim) }
+.select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0 }
+select { background: #191c21; max-width: 100%; border: 1px solid #434850; padding: 8px; border-radius: 6px }
+.settings { flex: 1; display: grid; align-content: space-between; gap: 16px }
+.setting { display: block; font-weight: 500 }
+.setting output { margin-left: auto; padding: 2px 8px; font-size: 12px; background: #eaca9410; color: var(--gold);
+  border: 1px solid #eaca9430; border-radius: 4px; white-space: nowrap }
+input[type=range] { appearance: none; width: 100%; margin: 4px 0 0; height: 23px; display: block;
+  background: linear-gradient(to right, var(--gold) var(--value), #3d424a var(--value)) center/100% 4px no-repeat }
+input[type=range]::-webkit-slider-thumb { appearance: none; border-radius: 50%; width: 14px; height: 14px;
+  border: 2px solid #fbe0b3; background: #d3ac74; box-shadow: 0 0 0 3px #201e1b99 }
+input[type=range]::-moz-range-thumb { border-radius: 50%; width: 12px; height: 12px; background: var(--gold) }
+.setting small { display: block; font-weight: 400 }
+.switch { margin: 14px 0 7px; font-weight: 500 }
+.switch input { appearance: none; margin: 0; width: 36px; border-radius: 14px; background: #40444c; padding: 3px;
+  cursor: pointer; flex: none }
+.switch input::after { content:''; display: block; width: 14px; height: 14px; border-radius: 50%; background: white }
+.switch input:checked { background: var(--gold) }
+.switch input:checked::after { background: #292016; transform: translateX(16px) }
+#behind { width: 100%; margin-top: 10px }
+dialog { width: min(540px,94%); color: var(--text); padding: 22px }
+dialog::backdrop { background: #08090bd9 }
+dialog h2 { color: var(--gold) }
+dialog p { margin: 10px 0 }
+textarea { resize: vertical; width: 100%; height: 170px; padding: 12px; font: 12px/1.5 Consolas, monospace;
+  border: 1px solid var(--line); background: #101217; color: #e0e5f0; border-radius: 6px }
+dialog .actions { justify-content: flex-end; margin-top: 16px }
+[hidden] { display: none !important }
+@media (max-width: 1020px) {
+  .shell { width: 96% }
+  main { gap: 12px; grid-template-columns: minmax(0, 1fr) 286px }
+  aside { padding-inline: 15px }
+  .tools, .status { padding-inline: 10px }
+  .mode button, #zone { padding: 7px }
+  .metrics { padding-inline: 13px }
+  th, td { padding-inline: 4px }
+  .tools .row { gap: 2px }
+  #zone span { display: none }
+}
+@media (max-width: 800px) {
+  .shell { width: 94% }
+  main { display: flex; flex-direction: column; gap: 14px }
+  .preview { min-height: 0 }
+  #stage { height: min(53vh, 62vw); min-height: 230px }
+  aside.box { display: contents }
+  aside section { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 14px }
+  .pick { order: -1; display: flex; gap: 10px; align-items: center; padding: 9px }
+  .pick .between { order: 2 }
+  .pick h2 { display: none }
+  .select { margin: 0; flex: 1; border: 0; padding: 0; background: transparent }
+  .select img { width: 42px; height: 42px }
+  #name { font-size: 14px; margin-bottom: 0 }
+  .work { gap: 14px }
+  .settings { gap: 12px }
+}
+@media (max-width: 600px) {
+  header { gap: 8px }
+  .mark { width: 34px; height: 44px }
+  .kicker { font-size: 9px; gap: 6px }
+  h1 { font-size: 27px }
+  .actions { gap: 6px }
+  header button { padding: 9px }
+  header button span { display: none }
+  .tools, .status { gap: 4px; padding: 7px }
+  .mode { padding: 2px }
+  .mode button { font-size: 12px; gap: 5px; padding: 7px 6px }
+  .square, #zone { min-width: 29px; padding: 4px }
+  .status { font-size: 12px }
+  .status .row { gap: 5px }
+  .metrics { padding: 12px 9px }
+  th,td { font-size: 12px; padding: 4px 2px }
+  thead th { font-size: 11px; line-height: 1.2 }
+  tbody th::before { width: 6px; height: 6px; margin-right: 4px }
+  .wide { display: none }
+  .metrics h2 { font-size: 10px }
+}
+@media (max-width: 375px) {
+  .mark, .mode button::before, .status .row .icon { display: none }
+  th,td { font-size: 11px }
+  .pick { gap: 2px }
+  .select { gap: 6px }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="resetIcon" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/></symbol>
+  <symbol id="mirrorIcon" viewBox="0 0 24 24"><path d="M12 2v3m0 4v6m0 4v3M8 5 2 18h6ZM16 5l6 13h-6Z"/></symbol>
+  <symbol id="locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
+  <symbol id="move" viewBox="0 0 24 24"><path d="M2 12h20m-10-10v20M5 9l-3 3 3 3m14-6 3 3-3 3M9 5l3-3 3 3M9 19l3 3 3-3"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 5h4m4 0h10M3 12h11m4 0h3M3 19h6m4 0h8"/><circle cx="9" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="11" cy="19" r="2"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 21h18M6 17v-6m6 6V3m6 14V8"/></symbol>
+  <symbol id="copyIcon" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v12h1"/></symbol>
+</svg>
+<div class="shell">
+  <header>
+    <svg class="mark" viewBox="0 0 60 66" fill="none" stroke="currentColor" aria-hidden="true">
+      <path d="M30 2 56 33 30 64 4 33Z" opacity=".65"/><circle cx="30" cy="33" r="22"/>
+      <path d="M8 16 30 6l22 10v34L30 60 8 50Z" opacity=".35"/>
+      <path d="m30 7 4 21 21 5-21 5-4 21-4-21-21-5 21-5Z" fill="currentColor"/>
+      <path d="M2 33h56M30 1v64M16 19l28 28m0-28L16 47"/>
+      <path d="M30 23 40 33 30 43 20 33Z" fill="#171a1f" stroke-width="2"/>
+      <circle cx="30" cy="33" r="3" fill="currentColor"/>
+    </svg>
+    <div><div class="kicker">DarkPit <i></i> Laboratoire 18</div><h1>Atelier de hitbox</h1></div>
+    <div class="actions">
+      <button id="reset" title="Réinitialiser les réglages et la scène" aria-label="Réinitialiser"><svg class="icon"><use href="#resetIcon"/></svg><span>Réinitialiser</span></button>
+      <button id="export" class="primary" aria-label="Exporter le CSS" title="Exporter le CSS" disabled><svg class="icon"><use href="#download"/></svg><span>Exporter le CSS</span></button>
+    </div>
+  </header>
+  <main>
+    <div class="work">
+      <div class="box preview">
+        <div class="tools">
+          <div class="mode" role="group" aria-label="Zone de saisie">
+            <button id="manual" aria-pressed="false">Manuelle</button>
+            <button id="auto" aria-pressed="true">Automatique</button>
+          </div>
+          <div class="row">
+            <button id="zone" aria-pressed="true" aria-label="Zone sensible" title="Afficher ou masquer la zone sensible"><svg class="icon"><use href="#eye"/></svg><span>Zone sensible</span></button>
+            <button class="square" id="flip" aria-label="Miroir horizontal" title="Miroir horizontal" aria-pressed="false"><svg class="icon"><use href="#mirrorIcon"/></svg></button>
+            <button class="square" id="center" title="Recentrer les créatures" aria-label="Recentrer les créatures"><svg class="icon"><use href="#locate"/></svg></button>
+          </div>
+        </div>
+        <div id="stage" aria-label="Essai de glisser-déposer">
+          <div class="actor" id="back" hidden>
+            <img alt="" draggable="false"><svg aria-hidden="true"><path/></svg><div class="hit"></div>
+          </div>
+          <div class="actor" id="front" hidden>
+            <img alt="" draggable="false"><svg aria-hidden="true"><path/></svg><div class="hit"></div>
+          </div>
+          <div id="note" role="status">Chargement…</div>
+        </div>
+        <div class="status">
+          <div class="row"><svg class="icon"><use href="#move"/></svg><span id="feedback" aria-live="polite">Saisis la créature pour la déplacer.</span></div>
+          <div class="zoom">
+            <button id="less" aria-label="Réduire"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button>
+            <button id="scale" title="Rétablir le zoom">100 %</button>
+            <button id="more" aria-label="Agrandir"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <section class="box metrics">
+        <h2><svg class="icon"><use href="#chart"/></svg>Comparaison sur le PNG</h2>
+        <table aria-label="Mesures par rapport aux pixels d’opacité supérieure à zéro">
+          <thead><tr>
+            <th>Zone</th><th title="Sommets des contours, hors liaisons CSS">Points</th>
+            <th title="Pixels totalement transparents inclus dans la zone"><span class="wide">Pixels </span>en trop</th>
+            <th title="Pixels visibles exclus de la zone"><span class="wide">Pixels </span>perdus</th>
+            <th title="Intersection divisée par l’union des surfaces. Référence alpha supérieur à zéro.">Accord<span class="wide"> (IoU)</span></th>
+          </tr></thead>
+          <tbody>
+            <tr id="current"><th scope="row">Manuelle</th><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+            <tr id="generated"><th scope="row">Automatique</th><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+    <aside class="box">
+      <section class="pick">
+        <div class="row between">
+          <h2>Créature</h2>
+          <div class="row">
+            <button class="square" id="prev" aria-label="Créature précédente"><svg class="icon" style="transform:rotate(180deg)"><use href="#chevron"/></svg></button>
+            <button class="square" id="next" aria-label="Créature suivante"><svg class="icon"><use href="#chevron"/></svg></button>
+          </div>
+        </div>
+        <label class="select">
+          <img id="portrait" alt="">
+          <span><strong id="name"></strong><small id="size"></small></span>
+          <svg class="icon" style="transform:rotate(90deg)"><use href="#chevron"/></svg>
+          <select id="creature" aria-label="Créature à détourer"></select>
+        </label>
+      </section>
+      <section class="settings">
+        <h2><svg class="icon"><use href="#sliders"/></svg>Génération automatique</h2>
+        <label class="setting">
+          <span class="row">Seuil d’opacité <output for="alpha"></output></span>
+          <input type="range" id="alpha" min="1" max="255" value="1">
+          <small>Ignore les pixels sous ce seuil.</small>
+        </label>
+        <label class="setting">
+          <span class="row">Simplification <output for="tolerance"></output></span>
+          <input type="range" id="tolerance" min="0" max="6" step=".25" value="2.75">
+          <small>Augmente pour réduire le nombre de points.</small>
+        </label>
+        <label class="setting">
+          <span class="row">Surface minimale <output for="area"></output></span>
+          <input type="range" id="area" min="0" max="250" value="10">
+          <small>Écarte les îlots et les trous plus petits.</small>
+        </label>
+      </section>
+      <section>
+        <h2><svg class="icon"><use href="#layers"/></svg>Test de superposition</h2>
+        <label class="switch">Créature en arrière-plan<input type="checkbox" id="overlap" role="switch"></label>
+        <p class="hint">Essaie de saisir la créature verte à travers un espace vide du premier plan.</p>
+        <select id="behind" aria-label="Créature en arrière-plan" hidden></select>
+      </section>
+    </aside>
+  </main>
+</div>
+<dialog id="dialog" aria-labelledby="dialogTitle">
+  <div class="row between"><h2 id="dialogTitle">Exporter le CSS</h2>
+    <button class="square" aria-label="Fermer" id="close"><svg class="icon" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
+  </div>
+  <p id="fileLabel"></p>
+  <textarea readonly spellcheck="false" id="css" aria-label="Règle CSS"></textarea>
+  <p class="hint">Ici, seule la couche de saisie est découpée. Sur le sprite lui-même, le clip-path masque aussi les pixels hors de la zone.</p>
+  <div class="actions">
+    <button id="copy"><svg class="icon"><use href="#copyIcon"/></svg><span>Copier</span></button>
+    <button id="save" class="primary"><svg class="icon"><use href="#download"/></svg>Télécharger</button>
+  </div>
+</dialog>
+<script type="module">
+import { entitesNest } from './js/data/entityNest.js';
+import { aberrationSprite, entityVisuals } from './js/data/entityVisuals.js';
+import { traceAlpha, simplifyContours, toClipPath, comparePixels } from './js/debug/hitboxContours.js';
+
+const byId = id => document.getElementById(id);
+const stage = byId('stage'), creature = byId('creature'), behind = byId('behind');
+const overlap = byId('overlap'), feedback = byId('feedback');
+const sliders = [...document.querySelectorAll('.setting input')];
+const format = new Intl.NumberFormat('fr-FR');
+const catalog = new Map();
+// Préférer le nom jouable à celui d'une variante admin du même sprite.
+for (const entry of [...entitesNest].sort((a,b) => Number(!!a.adminOnly) - Number(!!b.adminOnly))) {
+  if (entry.sprite && !catalog.has(entry.class)) catalog.set(entry.class, entry);
+}
+catalog.set('aberration-profanee', { ...entityVisuals('aberration-profanee'), sprite: aberrationSprite, name: 'Aberration profanée' });
+catalog.set('seller-coquin', { ...entityVisuals('seller-coquin'), name: 'Marchand', portrait: null });
+for (const { name, class: key } of [...catalog.values()].sort((a,b) => a.name.localeCompare(b.name, 'fr'))) {
+  for (const select of [creature, behind]) select.add(new Option(name, key));
+}
+creature.value = 'domingo-lacte';
+behind.value = 'alpha-poulet';
+
+function actor(id, select) {
+  const node = byId(id);
+  return { node, select, hit: node.querySelector('.hit'), svg: node.querySelector('svg'),
+    image: node.querySelector('img'), x: 0.5, y: 0.5, source: null, request: 0 };
+}
+const front = actor('front', creature), back = actor('back', behind);
+let manual = false, zoom = 1, drag = null, frame = 0;
+const pressed = (id, on) => byId(id).setAttribute('aria-pressed', String(on));
+const instruction = feedback.textContent;
+
+// La feuille du jeu fait autorité. Une classe sans règle a la surface
+// rectangulaire normale du sprite et reste identifiable comme telle.
+function readManual(key, width, height) {
+  const probe = document.createElement('div');
+  probe.className = key + ' hb';
+  probe.hidden = true;
+  document.body.append(probe);
+  const css = getComputedStyle(probe).clipPath;
+  probe.remove();
+  if (css === 'none') return {
+    css, paths: [[[0,0],[width,0],[width,height],[0,height]]], evenodd: false,
+  };
+  if (!css.startsWith('polygon(')) throw new Error('Forme manuelle non prise en charge');
+  const points = [...css.matchAll(/([-\d.]+)%\s+([-\d.]+)%/g)]
+    .map(([,x,y]) => [Number(x) * width / 100, Number(y) * height / 100]);
+  if (points.length < 3) throw new Error('Contour manuel illisible');
+  return { css, paths: [points], evenodd: css.startsWith('polygon(evenodd') };
+}
+
+function readSprite(image, key) {
+  const width = image.naturalWidth, height = image.naturalHeight;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  const { data } = ctx.getImageData(0, 0, width, height);
+  const alpha = new Uint8Array(width * height);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
+  const current = readManual(key, width, height);
+  return { width, height, alpha, current };
+}
+
+function measurements(id, shape, source) {
+  const stats = comparePixels(shape.paths, shape.evenodd, source.alpha, source.width, source.height);
+  const cells = byId(id).cells;
+  cells[1].textContent = format.format(stats.points);
+  cells[2].textContent = format.format(stats.extra);
+  cells[3].textContent = format.format(stats.missed);
+  cells[4].textContent = (stats.overlap * 100).toFixed(1).replace('.', ',') + ' %';
+}
+
+function generate(item) {
+  const source = item.source;
+  if (!source) return;
+  const [threshold, tolerance, area] = sliders.map(input => input.valueAsNumber);
+  // Deux PNG au plus. Seul un changement de seuil impose de retracer
+  // les bords. Le remplacement de la source libère son alpha et ses boucles.
+  if (source.threshold !== threshold) {
+    source.loops = traceAlpha(source.alpha, source.width, source.height, threshold);
+    source.threshold = threshold;
+  }
+  const paths = simplifyContours(source.loops, tolerance, area);
+  source.auto = { paths, css: toClipPath(paths, source.width, source.height), evenodd: true };
+  if (item === front) measurements('generated', source.auto, source);
+}
+function selected(item) {
+  return manual ? item.source.current : item.source.auto;
+}
+function display(item) {
+  if (!item.source) return;
+  const shape = selected(item);
+  item.hit.style.clipPath = shape.css;
+  const outline = item.svg.firstElementChild;
+  outline.setAttribute('fill-rule', shape.evenodd ? 'evenodd' : 'nonzero');
+  outline.setAttribute('d', shape.paths.map(points => 'M' + points.join('L') + 'Z').join(''));
+}
+function updateScene() {
+  display(front);
+  display(back);
+  const empty = front.source && !selected(front).paths.length;
+  byId('export').disabled = !front.source || empty || !!frame;
+  byId('note').textContent = front.error || back.error || (!front.source ? 'Chargement…' :
+    empty ? 'Zone vide. Réduis le seuil ou la simplification.' : '');
+  feedback.textContent = manual && front.source?.current.css === 'none'
+    ? 'Aucune règle manuelle pour ce sprite. Zone rectangulaire.' : instruction;
+}
+function move(item) {
+  item.node.style.left = item.x * 100 + '%';
+  item.node.style.top = item.y * 100 + '%';
+}
+function fit() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  for (const item of [front, back]) {
+    if (!item.source) continue;
+    const { width, height } = item.source;
+    const factor = Math.min(w * .86 / width, h * .84 / height) * zoom * (item === front ? 1 : .68);
+    item.node.style.width = width * factor + 'px';
+    item.node.style.height = height * factor + 'px';
+    move(item);
+  }
+}
+function center() {
+  endDrag();
+  front.x = .5;
+  front.y = .5;
+  back.x = .43;
+  back.y = .55;
+  fit();
+  feedback.textContent = instruction;
+}
+new ResizeObserver(fit).observe(stage);
+
+async function load(item) {
+  endDrag();
+  const id = ++item.request;
+  item.node.hidden = true;
+  item.source = null;
+  item.error = '';
+  const key = item.select.value, entry = catalog.get(key);
+  if (item === front) {
+    byId('name').textContent = entry.name;
+    byId('portrait').src = entry.portrait || entry.sprite;
+    byId('size').textContent = 'Chargement…';
+    for (const cell of document.querySelectorAll('td')) cell.textContent = '—';
+    byId('current').cells[0].textContent = 'Manuelle';
+  }
+  center();
+  updateScene();
+  if (item === back && !overlap.checked) return;
+  try {
+    item.image.src = entry.sprite;
+    await item.image.decode();
+    if (item.request !== id) return;
+    item.source = readSprite(item.image, key);
+    const { width, height, current } = item.source;
+    if (item === front) {
+      byId('size').textContent = width + ' × ' + height + ' px';
+      if (current.css === 'none') byId('current').cells[0].textContent = 'Rectangle';
+      measurements('current', current, item.source);
+    }
+    generate(item);
+    item.svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    item.image.alt = entry.name;
+    item.node.hidden = false;
+    fit();
+  } catch (error) {
+    if (item.request !== id) return;
+    item.source = null;
+    item.error = 'Impossible d’analyser ' + entry.name + '.';
+    if (item === front) byId('size').textContent = 'Indisponible';
+    console.error(item.error, error);
+  }
+  updateScene();
+}
+
+function setMode(value) {
+  manual = value;
+  document.body.classList.toggle('manual', manual);
+  pressed('manual', manual);
+  pressed('auto', !manual);
+  updateScene();
+}
+function updateControls() {
+  sliders.forEach((input, i) => {
+    input.style.setProperty('--value', (input.value - input.min) / (input.max - input.min) * 100 + '%');
+    const label = format.format(input.valueAsNumber) + [' / 255', ' px', ' px²'][i];
+    input.previousElementSibling.querySelector('output').value = label;
+    input.setAttribute('aria-valuetext', label);
+  });
+}
+function refresh() {
+  frame = 0;
+  generate(front);
+  generate(back);
+  setMode(false);
+}
+for (const input of sliders) input.oninput = () => {
+  updateControls();
+  byId('export').disabled = true;
+  if (!frame) frame = requestAnimationFrame(refresh);
+};
+byId('manual').onclick = () => setMode(true);
+byId('auto').onclick = () => setMode(false);
+creature.onchange = () => load(front);
+behind.onchange = () => load(back);
+overlap.onchange = () => {
+  behind.hidden = !overlap.checked;
+  load(back);
+};
+for (const [id, delta] of [['prev',-1], ['next',1]]) {
+  byId(id).onclick = () => {
+    creature.selectedIndex = (creature.selectedIndex + delta + creature.length) % creature.length;
+    load(front);
+  };
+}
+function setZoom(value) {
+  zoom = Math.min(3, Math.max(.5, value));
+  byId('scale').textContent = Math.round(zoom * 100) + ' %';
+  byId('less').disabled = zoom === .5;
+  byId('more').disabled = zoom === 3;
+  fit();
+}
+byId('more').onclick = () => setZoom(zoom + .25);
+byId('less').onclick = () => setZoom(zoom - .25);
+byId('scale').onclick = () => setZoom(1);
+byId('center').onclick = center;
+byId('zone').onclick = () => pressed('zone', !stage.classList.toggle('hide-zone'));
+byId('flip').onclick = () => pressed('flip', front.node.classList.toggle('mirror'));
+byId('reset').onclick = () => {
+  cancelAnimationFrame(frame);
+  sliders.forEach(input => { input.value = input.defaultValue; });
+  updateControls();
+  stage.classList.remove('hide-zone');
+  pressed('zone', true);
+  front.node.classList.remove('mirror');
+  pressed('flip', false);
+  overlap.checked = false;
+  behind.value = 'alpha-poulet';
+  overlap.onchange();
+  setZoom(1);
+  refresh();
+};
+
+// Le navigateur choisit la première couche découpée qui contient le point.
+// Une fois saisie, elle reste capturée même si le doigt traverse un trou.
+function endDrag(event) {
+  if (!drag || (event && event.pointerId !== drag.id)) return;
+  const { item, id } = drag;
+  drag = null;
+  stage.classList.remove('busy');
+  item.node.classList.remove('grabbed');
+  if (stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
+  feedback.textContent = instruction;
+}
+stage.onpointerdown = event => {
+  if (drag || !event.isPrimary || event.button !== 0) return;
+  const item = [front, back].find(actor => actor.hit === event.target);
+  if (!item) {
+    feedback.textContent = 'Hors zone de saisie.';
+    return;
+  }
+  const width = stage.clientWidth, height = stage.clientHeight;
+  drag = { item, id: event.pointerId, x: event.clientX, y: event.clientY,
+    startX: item.x, startY: item.y, width, height };
+  stage.setPointerCapture(event.pointerId);
+  item.node.classList.add('grabbed');
+  stage.classList.add('busy');
+  feedback.textContent = item.image.alt + (item === back ? ' · Arrière-plan' : ' · Premier plan');
+};
+stage.onpointermove = event => {
+  if (event.pointerId !== drag?.id) return;
+  const { item, x, y, startX, startY, width, height } = drag;
+  item.x = Math.min(1, Math.max(0, startX + (event.clientX - x) / width));
+  item.y = Math.min(1, Math.max(0, startY + (event.clientY - y) / height));
+  move(item);
+};
+stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = endDrag;
+window.addEventListener('blur', () => endDrag());
+
+const dialog = byId('dialog'), code = byId('css');
+byId('export').onclick = () => {
+  code.value = '.' + creature.value + '.hb {\n  clip-path: ' + selected(front).css + ';\n}\n';
+  byId('fileLabel').textContent = front.image.alt + (manual ? ' · Zone manuelle' : ' · Zone automatique');
+  byId('copy').lastElementChild.textContent = 'Copier';
+  dialog.showModal();
+};
+byId('close').onclick = () => dialog.close();
+byId('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(code.value);
+    byId('copy').lastElementChild.textContent = 'Copié';
+  } catch {
+    code.select();
+    byId('copy').lastElementChild.textContent = 'Copier la sélection';
+  }
+};
+byId('save').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([code.value], { type: 'text/css;charset=utf-8' }));
+  link.download = creature.value + (manual ? '-manuel' : '-auto') + '.css';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
+updateControls();
+load(front);
+</script>
+</body>
+</html>
