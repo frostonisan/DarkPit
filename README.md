@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.63-dev — 28 décembre 2026
+## Version actuelle : 0.105.64-dev — 28 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Chargement des créatures à 85 % — 0.105.64-dev — 28 décembre 2026
+
+Quand le sprite d’une créature manque à 85 %, le jeu retente son chargement
+avant de placer les armées. Si l’image reste indisponible, le portrait de
+la créature peut la remplacer pour ce niveau sans modifier sa sauvegarde.
+Si le dessin reste impossible, le jeu indique le nom de la créature et
+laisse « Retour à la carte » et les paramètres accessibles.
 
 ### Paramètres et retour à la carte — 0.105.63-dev — 28 décembre 2026
 

@@ -1,4 +1,5 @@
 import { DEFAULT_DEAD_SPRITE } from '../data/entityVisuals.js';
+import { entitesNest } from '../data/entityNest.js';
 import { CreateATBEntity } from './timers.js';
 import { createLifeBars } from './lifeBars.js';
 import { createMovementCounter } from './resourceCounters.js';
@@ -12,7 +13,7 @@ import { calibrateEntityVisuals } from "./popups.js";
 import { getOriginalCombatSide } from '../combat/control.js';
 import { setEntityFacing } from './entityFacing.js';
 import { setTimeout } from '../combat/clock.js';
-import { cachedResourceImage, cachedResourceUrl, playCachedGif } from "../data/loaderList.js";
+import { cachedResourceImage, cachedResourceUrl, loadResource, playCachedGif, resourceKey } from "../data/loaderList.js";
 import { determineClasse } from '../combat/attackResolution.js';
 
 import { attackDetails } from "../data/attackList.js";
@@ -155,7 +156,24 @@ export function getEntitySpriteSource(entite) {
     return dead ? entite.deadsprite || entite.DeadSprite || DEFAULT_DEAD_SPRITE : entite.sprite;
 }
 
-export function createEntiteInDOM(entite, { spriteImage = null } = {}) {
+// Une image de secours appartient à cette vue seulement. Le sprite de la
+// sauvegarde et celui de la prochaine entrée dans le niveau restent intacts.
+function drawPortraitBadge(ctx, image) {
+    const size = Math.min(image.naturalWidth, image.naturalHeight);
+    ctx.save();
+    try {
+        ctx.beginPath();
+        ctx.arc(250, 250, 238, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(image, (image.naturalWidth - size) / 2, (image.naturalHeight - size) / 2,
+            size, size, 0, 0, 500, 500);
+        ctx.strokeStyle = '#d7b77d';
+        ctx.lineWidth = 22;
+        ctx.stroke();
+    } finally { ctx.restore(); }
+}
+
+export function createEntiteInDOM(entite, { spriteImage = null, loadingLevel = false } = {}) {
     entite.sizeInCells = entitySizeInCells(entite);
     // console.log('// EXEC createEntiteInDOM');
 
@@ -278,119 +296,88 @@ spriteDiv.appendChild(canvas);
 // nécessaire : l'arbre complet sera connecté lorsque entiteBox rejoindra body.
 spriteAnimation.appendChild(spriteDiv);
 
-// Récupération du contexte du canvas
-let ctx = canvas.getContext('2d');
-
-if (!ctx) {
-    console.error("❌ Impossible d'obtenir le contexte 2D !");
-}
-
-// Chargement du sprite et dessin
+// Réutiliser immédiatement une image décodée, sans modifier les gestionnaires
+// de l'image du cache partagée par plusieurs créatures de la même classe.
+const ctx = canvas.getContext('2d');
 const spriteSource = getEntitySpriteSource(entite);
 spriteImage ||= cachedResourceImage(spriteSource);
-const spriteEntite = spriteImage?.complete && spriteImage.naturalWidth > 0
-  && spriteImage.src === new URL(cachedResourceUrl(spriteSource), document.baseURI).href ? spriteImage : new Image();
-spriteEntite.fetchPriority = 'high';
-let resolveSpriteReady;
-const spriteReady = new Promise((resolve) => {
-  resolveSpriteReady = resolve;
-});
 
-/*
- * IMPORTANT :
- * on installe les événements AVANT d'affecter src.
- * Sinon une image déjà en cache peut charger
- * avant l'enregistrement du onload.
- */
-spriteEntite.onload = function () {
-  if (!ctx) {
-    resolveSpriteReady({ loaded: false, canvas, error: 'Contexte 2D indisponible' });
-    return;
-  }
-
-  try {
-    // Le tampon reste carré pour les effets. La largeur CSS automatique suit le PNG.
-    if (!entityStartsDead) {
-      canvas.style.aspectRatio = `${spriteEntite.naturalWidth} / ${spriteEntite.naturalHeight}`;
+function drawSprite(image, portrait = false) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (portrait) {
+        drawPortraitBadge(ctx, image);
+        canvas.dataset.spriteFallback = 'portrait';
+        canvas.setAttribute('aria-label', entite.name);
+        canvas.style.aspectRatio = '1';
+    } else {
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        // Le tampon reste carré pour les effets. La largeur CSS automatique suit le PNG.
+        if (!entityStartsDead) canvas.style.aspectRatio = `${image.naturalWidth} / ${image.naturalHeight}`;
     }
-    ctx.clearRect(
-        0,
-        0,
-        canvas.width,
-        canvas.height
-    );
-
-    ctx.drawImage(
-        spriteEntite,
-        0,
-        0,
-        canvas.width,
-        canvas.height
-    );
-  } catch (error) {
-    console.error(`❌ Dessin du sprite impossible pour ${entite.id}`, error);
-    resolveSpriteReady({ loaded: false, canvas, error: error.message });
-    return;
-  }
-
-    /*
-     * La synchronisation des effets arrive uniquement
-     * après que le sprite réel a été dessiné.
-     */
     if (!entityStartsDead) {
-      const syncAuras = () => {
-        if (!AuraContainer.isConnected) return;
-        try {
-          syncEntityAuras(entite, AuraContainer);
-        } catch (error) {
-          // Une aura défaillante ne doit jamais annuler le dessin du sprite.
-          console.error(`❌ Synchronisation des auras impossible pour ${entite.id}`, error);
+        const syncAuras = () => {
+            if (!AuraContainer.isConnected) return;
+            try {
+                syncEntityAuras(entite, AuraContainer);
+            } catch (error) {
+                console.error(`Synchronisation des auras impossible pour ${entite.id}`, error);
+            }
+        };
+        if (AuraContainer.isConnected) syncAuras();
+        else queueMicrotask(syncAuras);
+    }
+    return { loaded: true, canvas, image, portrait };
+}
+
+async function paintSprite() {
+    if (!ctx) return { loaded: false, canvas, error: 'Contexte 2D indisponible' };
+    try {
+        if (!spriteSource) throw new Error('Sprite non défini');
+        if (spriteImage?.complete && spriteImage.naturalWidth > 0
+            && spriteImage.src === resourceKey(cachedResourceUrl(spriteSource))) {
+            return drawSprite(spriteImage);
         }
-      };
-      if (AuraContainer.isConnected) syncAuras();
-      else queueMicrotask(syncAuras);
+        // Au chargement, la tentative après un échec du préchargement est
+        // mutualisée par URL et bornée par le délai du chargeur de ressources.
+        if (loadingLevel) return drawSprite((await loadResource(spriteSource)).image);
+        const image = new Image();
+        image.fetchPriority = 'high';
+        await new Promise((resolve, reject) => {
+            image.onload = resolve;
+            image.onerror = () => reject(new Error(`Image inaccessible : ${spriteSource}`));
+            image.src = cachedResourceUrl(spriteSource);
+        });
+        return drawSprite(image);
+    } catch (error) {
+        if (!loadingLevel) {
+            console.error(`Dessin du sprite impossible pour ${entite.id}`, error);
+            return { loaded: false, canvas, error: error.message };
+        }
+        console.warn('[LevelLoader] Sprite indisponible', entite.name, spriteSource, error);
     }
 
-    resolveSpriteReady({ loaded: true, canvas, image: spriteEntite });
-};
-
-spriteEntite.onerror = function () {
-    console.error(
-        "❌ Erreur chargement image :",
-        spriteEntite.src
-    );
-    resolveSpriteReady({
-      loaded: false,
-      canvas,
-      error: `Image inaccessible : ${spriteEntite.src}`
-    });
-};
-
-/*
- * Détermination du sprite après installation du onload.
- */
-const isDead = entityStartsDead;
-
-if (!isDead) {
-    canvas.classList.remove(
-        "dead",
-        "hbox"
-    );
-
-    spriteDiv.classList.remove(
-        "dead",
-        "hbox"
-    );
-
+    const model = entitesNest.find(entry => entry.serial === entite.serial);
+    const standard = entityStartsDead ? DEFAULT_DEAD_SPRITE : model?.sprite;
+    if (standard && (!spriteSource || resourceKey(standard) !== resourceKey(spriteSource))) {
+        try {
+            return drawSprite((await loadResource(standard)).image);
+        } catch (error) {
+            console.warn('[LevelLoader] Sprite du catalogue indisponible', standard, error);
+        }
+    }
+    // Ne jamais afficher une créature vivante à la place d'un cadavre.
+    const portrait = !entityStartsDead && (cachedResourceImage(entite.portrait) || cachedResourceImage(model?.portrait));
+    if (portrait) {
+        try {
+            return drawSprite(portrait, true);
+        } catch (error) {
+            console.warn('[LevelLoader] Portrait indisponible', entite.name, error);
+        }
+    }
+    return { loaded: false, canvas, error: 'Image indisponible' };
 }
-if (!spriteSource) {
-    console.error(`Sprite non defini pour l'entite ${entite.id}`);
-    resolveSpriteReady({ loaded: false, canvas, error: 'Sprite non defini' });
-} else if (spriteEntite.complete && spriteEntite.naturalWidth > 0) {
-    spriteEntite.onload();
-} else {
-    spriteEntite.src = cachedResourceUrl(spriteSource);
-}
+
+const spriteReady = paintSprite();
 // SPRITE TARGET INFOS
  let TargetInfos = document.createElement('div');
  TargetInfos.id = `TargetInfos_${entite.id}`; 

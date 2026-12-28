@@ -51,6 +51,70 @@ async function checkMapRecovery(view, button) {
   await checkSettings(view);
 }
 
+async function checkMobileSpriteRecovery() {
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  phone.on('pageerror', error => errors.push(error.message));
+  await phone.addInitScript(() => {
+    Element.prototype.requestFullscreen = async () => { throw new DOMException('Unavailable', 'NotAllowedError'); };
+  });
+  await phone.goto(`http://127.0.0.1:${server.address().port}/`);
+  await phone.locator('.entity-loot').first().waitFor();
+  await phone.evaluate(async () => {
+    const { entitesNest } = await import('/js/data/entityNest.js');
+    const { enrichEntityStats } = await import('/js/entities/runtime.js');
+    const actor = enrichEntityStats({ ...structuredClone(entitesNest.find(e => e.serial === 11)), id: 987127, side: 'A', level: 1 });
+    localStorage.setItem('selectedArmyA', JSON.stringify([actor]));
+  });
+  await phone.reload();
+  const stage = phone.locator('.level-button.scripted').first();
+  await stage.waitFor();
+  assert.equal(await phone.locator('#game-shell').getAttribute('data-rotated'), 'true');
+  let attempts = 0;
+  const sprite = '**/media/entites/mouche-asticoteuse/sprite.png';
+  await phone.route(sprite, route => ++attempts === 1
+    ? route.fulfill({ status: 503, body: 'Temporary outage' }) : route.continue());
+  await stage.tap();
+  const ready = phone.locator('.loading-h2.loaded');
+  const fallback = phone.locator('.side-B[data-sprite-fallback="portrait"]');
+  await ready.waitFor();
+  assert.equal(attempts, 2);
+  assert.equal(await fallback.count(), 0, 'A successful retry uses the real sprite');
+
+  await phone.unroute(sprite);
+  attempts = 0;
+  await phone.route(sprite, route => {
+    attempts++;
+    return route.fulfill({ status: 200, contentType: 'image/png', body: 'Invalid PNG' });
+  });
+  await phone.reload();
+  await ready.waitFor();
+  assert.equal(attempts, 2);
+  assert.equal(await phone.locator('#loadingProgressBar').evaluate(node => node.style.width), '100%');
+  assert.match(await ready.textContent(), /portrait de secours/i);
+  assert.ok(await fallback.evaluate(canvas => canvas.getContext('2d').getImageData(250, 250, 1, 1).data[3] === 255));
+  await phone.locator('.settings-icon').tap();
+  await phone.locator('.settings-menu-close').tap();
+  await ready.tap();
+  await phone.locator('#startButton').waitFor();
+  assert.equal(await fallback.count(), 1);
+  assert.equal(await phone.evaluate(async () => {
+    const { entites } = await import('/js/entities/battleRoster.js');
+    return entites.find(e => e.side === 'B').sprite;
+  }), './media/entites/mouche-asticoteuse/sprite.png', 'The fallback never replaces the entity asset');
+
+  await phone.route('**/media/entites/mouche-asticoteuse/portrait.jpg', route => route.fulfill({ status: 404 }));
+  await phone.reload();
+  await phone.locator('.master-menu > .stage-return-map').waitFor();
+  assert.equal(await phone.locator('#loadingProgressBar').evaluate(node => node.style.width), '85%');
+  assert.match(await phone.locator('.loading-h2').textContent(), /Mouche asticoteuse/);
+  assert.equal(await phone.locator('body > .entite-box').count(), 0);
+  await phone.locator('.settings-icon').tap();
+  await phone.locator('.settings-menu-close').tap();
+  await checkMapRecovery(phone, phone.locator('.master-menu > .stage-return-map'));
+  await phone.close();
+  console.log('PASS: mobile sprite retry, portrait fallback and reachable map exit at 85%');
+}
+
 try {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const result = await page.evaluate(async () => {
@@ -316,6 +380,7 @@ try {
   console.log('PASS: settings during loading, at 100%, on reload and in the level, recovery from errors and missing controls');
   assert.deepEqual(visitErrors, []);
   await firstVisit.close();
+  await checkMobileSpriteRecovery();
   console.log('PASS: cold scripted click, level-5 side B, shared-biome isolation, duplicate clicks, reload identity, missing-army guard and no world-map preload');
   assert.deepEqual(errors, []);
   console.log('PASS: level resources and independent cached GIF replay');

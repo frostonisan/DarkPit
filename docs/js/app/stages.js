@@ -25,7 +25,7 @@ import {
   screenLoadOptions,
   collectLevelResources,
   prepareLevelResources,
-  cachedResourceImage,
+  resourceKey,
 } from "../data/loaderList.js";
 import { saveCurrentGameData, getVisibleHexes } from '../storage/gameSession.js';
 import { setCurrentLevel, getCurrentLevel } from '../storage/gameSession.js';
@@ -535,10 +535,10 @@ function scheduleStageCombatStart() {
     }, 3000);
 }
 
-function displayStartMessage(startMessage, loadingScreen) {
+function displayStartMessage(startMessage, loadingScreen, portraitUsed) {
     setTimeout(() => {
-        startMessage.textContent =
-            "Cliquer sur l'écran pour continuer";
+        const notice = portraitUsed ? 'Portrait de secours affiché. ' : '';
+        startMessage.textContent = notice + "Cliquer sur l'écran pour continuer";
 
         startMessage.classList.add('loaded');
 
@@ -644,7 +644,7 @@ attackSurprise(selectedSurpriseAttack);
 
 const spriteDraws = entites.map(entite => {
   try {
-    return createEntiteInDOM(entite, { spriteImage: cachedResourceImage(getEntitySpriteSource(entite)) }).spriteReady;
+    return createEntiteInDOM(entite, { loadingLevel: true }).spriteReady;
   } catch (err) {
     console.error(
       `Erreur createEntiteInDOM pour ${entite?.name ?? entite?.id}:`,
@@ -655,7 +655,15 @@ const spriteDraws = entites.map(entite => {
   }
 });
 const drawnSprites = await Promise.all(spriteDraws);
-if (drawnSprites.some(result => !result?.loaded)) throw new Error('Un sprite ne peut pas etre affiche.');
+const missing = drawnSprites.findIndex(result => !result?.loaded);
+if (missing !== -1) {
+    // Ces vues ne sont pas encore sur le plateau. Ne pas laisser leurs
+    // jauges et zones tactiles flotter sur les commandes de secours.
+    for (const result of drawnSprites) result?.canvas.closest('.entite-box')?.remove();
+    const name = entites[missing].name || entites[missing].class;
+    throw new Error(`${name} — ${drawnSprites[missing]?.error || 'Image indisponible'}`);
+}
+const portraitUsed = drawnSprites.some(result => result.portrait);
 logPositionsAndAnalyze();
 observeRoleChanges();
 updateCombatantRoleIndex();
@@ -689,6 +697,13 @@ const lateFailures = await prepare(85, 99, deferredResources);
 lateFailures.forEach(error => {
     if (error.resourceKey) deferredResources.add(error.resourceKey);
 });
+// Les sprites en échec ont déjà eu leur seconde tentative avant le placement.
+if (deferredResources.size) {
+    for (const entity of entites) {
+        const source = getEntitySpriteSource(entity);
+        if (source) deferredResources.delete(resourceKey(source));
+    }
+}
 if (deferredResources.size) {
     const finalFailures = await prepareLevelResources(deferredResources, { allowFailures: true, retryOnly: true });
     if (finalFailures.length) {
@@ -708,7 +723,7 @@ setStageInterfaceLoading(false);
 restoreBattleGroundItems();
 
 // On attend que les 3 états soient connus avant d'afficher l'action.
-displayStartMessage(startMessage, loadingScreen);
+displayStartMessage(startMessage, loadingScreen, portraitUsed);
 return true;
     } catch (err) {
         console.error("Erreur lors du chargement :", err);
