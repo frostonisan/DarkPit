@@ -212,13 +212,14 @@ nav { gap:8px }
 #scale { min-width:52px; text-align:center; font-size:12px }
 .hint { color:#c7d2d3; font-size:12px; text-shadow:0 1px 3px #000; background:#0d151ac9; padding:7px 10px; border-radius:5px }
 .legend { display:none }
+#landscape { color:var(--gold); padding-right:11px; margin-right:4px; border-right:1px solid var(--line); font:700 15px Georgia,serif }
 @media(min-width:800px) {
   #map.compact .hint { display:none }
   #map.compact .legend { display:flex; align-items:center; gap:7px; color:var(--paper);
     background:#10191ef2; padding:10px 14px; border-radius:8px; margin-right:auto; font-size:12px }
   .legend .icon { width:16px; height:16px }
   .legend .icon:not(:first-child) { margin-left:9px }
-  .legend .icon:first-child,.legend .flame { color:var(--gold) }
+  .legend .icon:first-of-type,.legend .flame { color:var(--gold) }
   .legend .icon:last-of-type { color:var(--red) }
 }
 footer { border-top:1px solid var(--line); gap:16px; padding-block:12px; min-height:73px }
@@ -412,6 +413,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
     <button id="neighbors" aria-controls="landmarks" aria-pressed="false" hidden>Repérer les voisins</button>
     <div class="hint">Glisser pour déplacer · Molette ou pincement pour zoomer</div>
     <div class="legend">
+      <strong id="landscape"></strong>
       <svg class="icon"><use href="#compass"/></svg>Armée
       <svg class="icon"><use href="#cross"/></svg>Combat
       <svg class="icon flame"><use href="#flame"/></svg>Balise
@@ -447,27 +449,386 @@ const ranks = ['Homecamp','Lande','Village','Prison','Grotte','Forêt sombre','M
   'Zelen','Désert','Glacier','Magma','Citadelle','Trône'];
 const outcomes = {win:'Victoire', lose:'Défaite', flee:'Fuite'};
 const settings = {regen:6, nightRegen:30, enemyRegen:10, dailyXP:25, maxLight:6, fogBand:2.25};
-const random = (min,max) => min + Math.floor(Math.random()*(max-min+1));
 let game, visible, reachable;
 
-// Une seule famille par expédition. Les largeurs répartissent les onze
-// biomes sur les six paires combat/sortie, sans changer les treize étapes.
-function planRoute(previous) {
-  const forms=['fourche','isthme','delta','meandre','plateau'].filter(f=>f!==previous);
-  const form=forms[random(0,forms.length-1)];
-  const widths=[1,2,2,2,2,2];
-  if (form==='delta') {
-    // Trois vallées restent distinctes sur plusieurs étapes.
-    widths.splice(1,5,...(random(0,1) ? [2,3,3,1,1] : [1,3,3,2,1]));
-  } else if (form!=='fourche') {
-    // Une vallée plus large donne trois choix. Ailleurs les routes se
-    // resserrent dans un passage commun, avant de pouvoir se séparer à nouveau.
-    const neck=random(2,4);
-    const wide=[1,2,3,4,5].filter(i=>i!==neck);
-    widths[neck]--;
-    widths[wide[random(0,wide.length-1)]]++;
+/* Azgaar's Fantasy Map Generator 1.164.0
+   Port pour la carte de campagne. Modèles originaux de src/data/heightmap-templates.ts,
+   relief adapté de model/physical/heightmap-generator.ts, ruissellement et règles
+   de biomes adaptés de river-generator.ts et biomes-generator.ts du même dossier.
+   https://github.com/Azgaar/Fantasy-Map-Generator
+
+MIT License
+
+Copyright 2017-2024 Max Haniyeu (Azgaar), azgaar.fmg@yandex.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+You can produce, without restrictions, any derivative works from the original
+software and even reap commercial benefits from the sale of the secondary product.
+The derivates include created maps, map images, screenshots, videos, and other materials.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+const highIsland = `Hill 1 90-100 65-75 47-53
+  Add 7 all 0 0
+  Hill 5-6 20-30 25-55 45-55
+  Range 1 40-50 45-55 45-55
+  Multiply 0.8 land 0 0
+  Mask 3 0 0 0
+  Smooth 2 0 0 0
+  Trough 2-3 20-30 20-30 20-30
+  Trough 2-3 20-30 60-80 70-80
+  Hill 1 10-15 60-60 50-50
+  Hill 1.5 13-16 15-20 20-75
+  Range 1.5 30-40 15-85 30-40
+  Range 1.5 30-40 15-85 60-70
+  Pit 3-5 10-30 15-85 20-80`;
+
+const lowIsland = `Hill 1 90-99 60-80 45-55
+  Hill 1-2 20-30 10-30 10-90
+  Smooth 2 0 0 0
+  Hill 6-7 25-35 20-70 30-70
+  Range 1 40-50 45-55 45-55
+  Trough 2-3 20-30 15-85 20-30
+  Trough 2-3 20-30 15-85 70-80
+  Hill 1.5 10-15 5-15 20-80
+  Hill 1 10-15 85-95 70-80
+  Pit 5-7 15-25 15-85 20-80
+  Multiply 0.4 20-100 0 0
+  Mask 4 0 0 0`;
+
+const volcano = `Hill 1 90-100 44-56 40-60
+  Multiply 0.8 50-100 0 0
+  Range 1.5 30-55 45-55 40-60
+  Smooth 3 0 0 0
+  Hill 1.5 35-45 25-30 20-75
+  Hill 1 35-55 75-80 25-75
+  Hill 0.5 20-25 10-15 20-25
+  Mask 3 0 0 0`;
+
+const isthmus = `Hill 5-10 15-30 0-30 0-20
+  Hill 5-10 15-30 10-50 20-40
+  Hill 5-10 15-30 30-70 40-60
+  Hill 5-10 15-30 50-90 60-80
+  Hill 5-10 15-30 70-100 80-100
+  Smooth 2 0 0 0
+  Trough 4-8 15-30 0-30 0-20
+  Trough 4-8 15-30 10-50 20-40
+  Trough 4-8 15-30 30-70 40-60
+  Trough 4-8 15-30 50-90 60-80
+  Trough 4-8 15-30 70-100 80-100
+  Invert 0.25 x 0 0`;
+
+const shattered = `Hill 8 35-40 15-85 30-70
+  Trough 10-20 40-50 5-95 5-95
+  Range 5-7 30-40 10-90 20-80
+  Pit 12-20 30-40 15-85 20-80`;
+
+const pangea = `Hill 1-2 25-40 15-50 0-10
+  Hill 1-2 5-40 50-85 0-10
+  Hill 1-2 25-40 50-85 90-100
+  Hill 1-2 5-40 15-50 90-100
+  Hill 8-12 20-40 20-80 48-52
+  Smooth 2 0 0 0
+  Multiply 0.7 land 0 0
+  Trough 3-4 25-35 5-95 10-20
+  Trough 3-4 25-35 5-95 80-90
+  Range 5-6 30-40 10-90 35-65`;
+
+const peninsula = `Range 2-3 20-35 40-50 0-15
+  Add 5 all 0 0
+  Hill 1 90-100 10-90 0-5
+  Add 13 all 0 0
+  Hill 3-4 3-5 5-95 80-100
+  Hill 1-2 3-5 5-95 40-60
+  Trough 5-6 10-25 5-95 5-95
+  Smooth 3 0 0 0
+  Invert 0.4 both 0 0`;
+const landscapes={highIsland,lowIsland,volcano,isthmus,shattered,pangea,peninsula};
+const landscapeNames={highIsland:'Île haute',lowIsland:'Île basse',volcano:'Volcan',isthmus:'Isthme',
+  shattered:'Terres brisées',pangea:'Pangée',peninsula:'Péninsule'};
+
+// Grille d'Azgaar réduite au graphe nécessaire à la campagne. Une cellule par
+// emplacement, avec les diagonales les plus courtes du maillage perturbé.
+function reliefGraph(dice,template) {
+  const cols=120,rows=84,size=cols*rows;
+  const rand=(a,b)=>a+Math.floor(dice()*(b-a+1));
+  const amount=str=>{
+    if (str.includes('-')) return rand(...str.split('-').map(Number));
+    const whole=Math.floor(+str);
+    return whole+(dice()<+str-whole ? 1:0);
+  };
+  const pick=(range,length)=>{
+    const [a,b=a]=range.split('-').map(Number);
+    return clamp(Math.floor(rand(a*length/100,b*length/100)),0,length-1);
+  };
+  const x=new Float32Array(size),y=new Float32Array(size);
+  const links=Array.from({length:size},()=>[]);
+  function link(a,b) { links[a].push(b); links[b].push(a); }
+  const squared=(a,b)=>(x[a]-x[b])**2+(y[a]-y[b])**2;
+  for (let i=0;i<size;i++) {
+    x[i]=i%cols+(dice()-.5)*.64;
+    y[i]=Math.floor(i/cols)+(dice()-.5)*.64;
+    if (i%cols) link(i-1,i);
+    if (i>=cols) {
+      link(i-cols,i);
+      if (i%cols) {
+        if (squared(i,i-cols-1)<squared(i-1,i-cols)) link(i,i-cols-1);
+        else link(i-1,i-cols);
+      }
+    }
   }
-  return {form,widths};
+  let h=new Uint8Array(size);
+  const lim=n=>clamp(n,0,100);
+  // Coefficients blobPower et linePower du générateur pour 10 000 cellules.
+  const blobPower=.98,linePower=.81;
+  function hill(start,height) {
+    const change=new Uint8Array(size),queue=[start];
+    change[start]=height;
+    for (const i of queue) for (const j of links[i]) {
+      if (change[j]) continue;
+      change[j]=change[i]**blobPower*(.9+dice()*.2);
+      if (change[j]>1) queue.push(j);
+    }
+    for (let i=0;i<size;i++) h[i]=lim(h[i]+change[i]);
+  }
+  function pit(start,height) {
+    const used=new Uint8Array(size),queue=[start];
+    for (const i of queue) {
+      height=height**blobPower*(.9+dice()*.2);
+      if (height<1) break;
+      for (const j of links[i]) if (!used[j]) {
+        used[j]=1;
+        h[j]=lim(h[j]-height*(.9+dice()*.2));
+        queue.push(j);
+      }
+    }
+  }
+  function ridge(start,height,sign) {
+    let end;
+    for (let trial=0;trial<50;trial++) {
+      end=rand(12,cols-13)+rand(12,rows-13)*cols;
+      const d=Math.abs(y[end]-y[start])+Math.abs(x[end]-x[start]);
+      if (d>=cols/8 && d<=cols/(sign===1 ? 3:2)) break;
+    }
+    const used=new Uint8Array(size),path=[start];
+    used[start]=1;
+    for (let i=start;i!==end;) {
+      let best=Infinity;
+      for (const j of links[i]) if (!used[j]) {
+        const d=squared(j,end)*(dice()>(sign===1 ? .85:.8) ? .5:1);
+        if (d<best) { best=d;i=j; }
+      }
+      if (!Number.isFinite(best)) break;
+      path.push(i);used[i]=1;
+    }
+    let rings=0,front=path;
+    while (front.length) {
+      rings++;
+      for (const i of front) h[i]=lim(h[i]+sign*height*(.85+dice()*.3));
+      height=height**linePower-1;
+      if (height<2) break;
+      const next=[];
+      for (const i of front) for (const j of links[i]) if (!used[j]) {
+        used[j]=1;next.push(j);
+      }
+      front=next;
+    }
+    for (let k=0;k<path.length;k+=6) {
+      let i=path[k];
+      for (let n=0;n<rings;n++) {
+        const j=links[i].reduce((a,b)=>h[b]<h[a]?b:a);
+        h[j]=(2*h[i]+h[j])/3;
+        i=j;
+      }
+    }
+  }
+  for (const step of landscapes[template].split('\n')) {
+    const [op,n,value,rx,ry]=step.trim().split(' ');
+    if (op==='Mask') {
+      h=h.map((z,i)=>lim(z*(1-1/n+(1-(2*x[i]/cols-1)**2)*(1-(2*y[i]/rows-1)**2)/n)));
+    } else if (op==='Smooth') {
+      h=h.map((z,i)=>{
+        const avg=links[i].reduce((sum,j)=>sum+h[j],z)/(links[i].length+1);
+        return (z*(n-1)+avg)/n;
+      });
+    } else if (op==='Multiply' || op==='Add') {
+      const [min,max]=value==='land' ? [20,100] : value==='all' ? [0,100] : value.split('-').map(Number);
+      h=h.map(z=>z<min || z>max ? z : lim(op==='Add' ? z+(+n) : min===20 ? (z-20)*n+20:z*n));
+    } else if (op==='Invert') {
+      if (dice()<+n) h=h.map((_,i)=>
+        h[value==='both' ? size-1-i : i+cols-1-2*(i%cols)]);
+    } else {
+      const count=amount(n);
+      for (let m=0;m<count;m++) {
+        const height=amount(value);
+        let start;
+        for (let trial=0;trial<50;trial++) {
+          start=pick(rx,cols)+pick(ry,rows)*cols;
+          if (op==='Range' || (op==='Hill' ? h[start]+height<=90 : h[start]>=20)) break;
+        }
+        if (op==='Hill') hill(start,height);
+        else if (op==='Pit') pit(start,height);
+        else ridge(start,height,op==='Range' ? 1:-1);
+      }
+    }
+  }
+  // Régler le niveau marin de chaque monde en conservant les reliefs et les
+  // eaux intérieures. Ménager une marge pour le dessin des falaises.
+  const sea=h.slice().sort()[Math.floor(size*((template==='shattered' ? .22:.39)+dice()*.13))]+(template==='peninsula' ? 1:0);
+  // Le modèle Péninsule a un large palier à 18. Briser ce palier par
+  // une dorsale qui descend vers la pointe, avant le découpage des baies.
+  const phase=x[0]*9;
+  for (let i=0;i<size;i++) {
+    const u=i%cols,v=Math.floor(i/cols);
+    if (template==='peninsula') {
+      const t=y[i]/rows;
+      const axis=cols*(.5+.18*Math.sin(t*5+phase));
+      h[i]+=Math.max(0,13-5*t-((u-axis)/(12-4*t))**2);
+    }
+    const edge=Math.min(u,cols-1-u,v,rows-1-v);
+    const coast=12+3*Math.sin(u*.32+v*.17)+2*Math.cos(v*.42-u*.13);
+    const corner=((2*u/cols-1)*(2*v/rows-1))**2;
+    h[i]=lim((20+h[i]-sea)*Math.min(1,edge/coast)*(1-corner*.68));
+  }
+  return {cols,rows,h,links,x,y,template};
+}
+
+// Précipitations portées par le vent, ombre pluviométrique des crêtes et
+// refroidissement en altitude. Une seule saison suffit pour la gravure.
+function waterAndClimate(world,dice) {
+  const {h,links,x,y,cols,rows,template}=world,size=h.length;
+  const temp=new Float32Array(size),prec=new Float32Array(size);
+  const east=dice()<.5,north=dice()<.5,heat=26+dice()*9;
+  for (let row=0;row<rows;row++) {
+    let water=1;
+    const latitude=north ? row/rows:1-row/rows;
+    for (let col=0;col<cols;col++) {
+      const i=row*cols+(east ? col:cols-col-1);
+      const rise=col ? Math.max(0,h[i]-h[i+(east ? -1:1)]):0;
+      temp[i]=heat-27*latitude-Math.max(0,h[i]-25)*.37;
+      if (h[i]<20) { water=Math.min(1,water+.15);continue; }
+      prec[i]=water*(1+.12*rise)*(.84+.24*Math.cos(latitude*11));
+      water=Math.max(.15,water*.984-rise*.009);
+    }
+  }
+  // Résoudre les dépressions depuis les exutoires. L'ordre des cellules
+  // visitées départage les plateaux, sans cycle ni rivière qui remonte.
+  const buckets=Array.from({length:101},()=>[]),down=new Int32Array(size).fill(-1);
+  const flow=new Float32Array(size),order=[];
+  for (let i=0;i<size;i++) if (h[i]<20) buckets[19].push(i);
+  for (let level=19;level<=100;level++) for (const i of buckets[level]) {
+    if (h[i]>=20) {
+      order.push(i);
+      if (level-h[i]>=(template==='shattered' ? 23:9)) h[i]=16; // lac de cuvette
+    }
+    for (const j of links[i]) {
+      if (h[j]<20 || down[j]!==-1) continue;
+      down[j]=i;
+      buckets[Math.max(level,h[j])].push(j);
+    }
+  }
+  // Comme dans drainWater, cumuler la pluie de tout le bassin amont.
+  for (let k=order.length-1;k>=0;k--) {
+    const i=order[k];
+    flow[i]+=prec[i];
+    flow[down[i]]+=flow[i];
+  }
+  const biome=new Uint8Array(size);
+  const rules=[
+    [7,{prec:[.62,Infinity]}], [5,{prec:[.77,Infinity],temp:[1,19]}],
+    [8,{temp:[16,Infinity],prec:[0,.48]}], [4,{height:[54,100]}],
+    [6,{height:[20,36],water:true}], [9,{temp:[-Infinity,1]}],
+    [10,{height:[template==='volcano'?65:86,100],temp:[-12,Infinity]}]
+  ].map(([id,rule])=>({id,rule,weight:Object.keys(rule).length}));
+  for (const i of order) {
+    if (h[i]<20) continue;
+    const wet=flow[i]>=30 || links[i].some(j=>h[j]<20 || flow[j]>=30);
+    const values={height:h[i],temp:temp[i],prec:prec[i]};
+    biome[i]=1;
+    let best=0;
+    for (const {id,rule,weight} of rules) {
+      if (weight<best || (rule.water && !wet)) continue;
+      let matches=true;
+      for (const field in values) {
+        const range=rule[field];
+        if (range && (values[field]<range[0] || values[field]>range[1])) matches=false;
+      }
+      if (matches) { biome[i]=id;best=weight; }
+    }
+  }
+  const shore=coastDistances(h.map(z=>z>=20),cols);
+  Object.assign(world,{flow,down,biome,shore});
+}
+
+// Chercher des traversées sur le relief déjà formé. À chaque étape on mesure
+// l'espace en terre ferme de part et d'autre du passage et l'altitude locale.
+function planRoute(world,dice,attempt) {
+  const {cols,rows,shore,h}=world;
+  const inland=[];
+  for (let i=0;i<shore.length;i++) if (shore[i]>5) inland.push(i);
+  if (!inland.length) return null;
+  const corridors=[];
+  for (let trial=0;trial<750;trial++) {
+    const mid=inland[Math.floor(dice()*inland.length)];
+    const angle=dice()*Math.PI*2,ux=Math.cos(angle),uy=Math.sin(angle);
+    const scale=4.1+dice()*2.75-attempt*.34;
+    const turn=(dice()-.5)*9,wave=(dice()-.5)*3.9;
+    const path=[];
+    let cost=-scale*(14-attempt*2.7)+Math.hypot(mid%cols-cols/2,Math.floor(mid/cols)-rows/2)*.49;
+    for (let step=0;step<=13;step++) {
+      const t=(step-1)/12;
+      const along=(t-.5)*15.9+(step===0 ? 1:0);
+      const bend=turn*(Math.sin(t*Math.PI)-1)+wave*Math.sin(t*2*Math.PI);
+      const u=mid%cols/scale+along*ux-bend*uy;
+      const v=Math.floor(mid/cols)/scale+along*uy+bend*ux;
+      let room=0;
+      for (let lane=-3;lane<=3;lane++) {
+        const x=Math.round((u-uy*lane*1.08)*scale),y=Math.round((v+ux*lane*1.08)*scale);
+        const i=x+y*cols;
+        const margin=x>0 && x<cols-1 && y>0 && y<rows-1 ? shore[i]/scale:-3;
+        const weight=lane===0 ? 2 : Math.abs(lane)===1 ? 1 : Math.abs(lane)===2 ? .33:.09;
+        const penalty=margin<.62 ? Math.min(4,.62-margin):Math.max(0,h[i]-55)/100;
+        cost+=penalty*weight*(step<=1 || step>=12 ? .55:1);
+        room+=clamp(margin+.2,0,1)*(h[i]>64 ? .6:1);
+      }
+      path.push({u,v,room});
+    }
+    corridors.push({path,ux,uy,scale,cost});
+  }
+  corridors.sort((a,b)=>a.cost-b.cost);
+  const {path}=corridors[0];
+  const spans=[1,2,3,4,5].map(i=>({i,space:path[2*i+1].room+path[2*i+2].room+dice()*1.8}));
+  const widths=[1,2,2,2,2,2];
+  const necks=spans.slice(1,4).sort((a,b)=>a.space-b.space);
+  const wide=spans.sort((a,b)=>b.space-a.space);
+  // Les grands plateaux peuvent garder deux routes distinctes jusqu'au Trône.
+  const independent=necks[0].space>9 && dice()<.32;
+  if (!independent) {
+    const neck=necks[0].i;
+    widths[neck]=1;
+    widths[wide.find(s=>s.i!==neck).i]=3;
+    if (necks[1].space<9 && widths[necks[1].i]===2) {
+      widths[necks[1].i]=1;
+      widths[wide.find(s=>widths[s.i]===2).i]=3;
+    }
+  }
+  const random=(min,max)=>min+Math.floor(dice()*(max-min+1));
+  return {world,widths,independent,corridors:corridors.slice(0,11),random};
 }
 
 function makeRoute(plan) {
@@ -482,7 +843,7 @@ function makeRoute(plan) {
   function link(a,b) { a.links.add(b.id); b.links.add(a.id); }
   const home=node(0,0,0,0,'camp',0);
   let frontier=[[home]],rank=0;
-  const {form,widths}=plan;
+  const {independent,widths,random}=plan;
   const forks=[];
   widths.forEach((width,i)=>{
     const step=i*2+1;
@@ -492,7 +853,7 @@ function makeRoute(plan) {
     const pass=width===1 && i>0;
     for (let lane=0;lane<width;lane++) {
       rank++;
-      if (form==='fourche' && i===2) forks[lane]={from:random(2,4),beacon:random(0,1)};
+      if (independent && i===2) forks[lane]={from:random(2,4),beacon:random(0,1)};
       const fork=forks[lane], separated=fork && i>=fork.from;
       const beacon=rank===1 ? 1 : separated ? fork.beacon : random(0,1);
       const start=[0,1].map(j=>node(rank,j+1,step,(j ? 1:-1)*(rank===1?1.12:.64),
@@ -528,7 +889,7 @@ function makeRoute(plan) {
         link(beacon ? parents.at(-1) : parents[0],start[beacon]);
       }
       // Des liaisons transversales sont possibles entre vallées voisines.
-      if (form!=='fourche' && form!=='delta' && lane && frontier.length===width && random(0,1)) {
+      if (!independent && lane && frontier.length===width && random(0,1)) {
         link(frontier[lane-1].at(-1),start[0]);
       }
       next.push(ends);
@@ -541,43 +902,33 @@ function makeRoute(plan) {
   return nodes;
 }
 
-// Chaque étape suit la direction locale de la traversée. Les virages et
-// l'écartement des vallées sont indépendants de l'orientation de départ.
-function routePositions(nodes,lastStep,{form,widths},curve) {
-  const degree=Math.PI/180,heading=random(0,359)*degree;
-  const turn=(random(0,1) ? 1:-1)*degree;
-  const neck=2*widths.indexOf(1,1)+1;
-  const bend=turn*random(94,138)*curve;
-  const phase=random(0,360)*degree;
-  const points=[];
-  let x=0,y=0;
-  for (let step=0;step<=lastStep;step++) {
-    const t=Math.max(0,(step-2)/(lastStep-2));
-    let angle=heading,spacing=2.55;
-    if (form==='isthme') {
-      angle+=bend*clamp((step-neck+2)/5,0,1);
-    } else if (form==='meandre') {
-      angle+=bend*.48*Math.sin(2*Math.PI*t);
-    } else if (form==='delta') {
-      angle+=turn*28*Math.sin(t*Math.PI);
-      spacing+=1.85*Math.sin(t*Math.PI);
-    } else if (form==='fourche') {
-      angle+=turn*50*t;
-      spacing+=3.1*Math.sin(t*Math.PI);
-    } else {
-      angle+=turn*38*curve*Math.sin(t*Math.PI*1.6+phase);
-    }
-    const length=step===0 ? 0 : step===1 ? .18 : random(116,151)/100;
-    x+=Math.cos(angle)*length;
-    y+=Math.sin(angle)*length;
-    for (const n of nodes) {
-      if (n.step!==step) continue;
-      const fork=n.forkStep ? Math.sin(Math.PI*(step-n.forkStep+.5)/(lastStep-n.forkStep+.5)) : 0;
-      const across=(n.lane || 0)*spacing+n.offset*(1+1.6*fork);
-      const normal=form==='meandre' ? heading+(angle-heading)*.62 : angle;
-      const u=x-Math.sin(normal)*across+(step>1?random(-32,32)/100:0);
-      const v=y+Math.cos(normal)*across+(step>1?random(-32,32)/100:0);
-      points[n.id]={u,v,homeU:u,homeV:v};
+// Placer les étapes dans les bandes mesurées. Deux destinations de la même
+// étape peuvent emprunter des vallées différentes.
+function routePositions(nodes,lastStep,{random,world,independent},corridor) {
+  const {ux,uy,path,scale}=corridor;
+  const points=nodes.map(n=>{
+    const p=path[n.step];
+    const fork=n.forkStep ? Math.sin(Math.PI*(n.step-n.forkStep+.5)/(lastStep-n.forkStep+.5)):0;
+    const span=clamp(p.room*.59,2.4,independent ? 4.5:3.55);
+    const across=(n.lane || 0)*span+n.offset*(1+1.6*fork);
+    const u=p.u-uy*across+random(-37,37)/100;
+    const v=p.v+ux*across+random(-37,37)/100;
+    return {u,v,homeU:u,homeV:v};
+  });
+  const {cols,rows,h,shore,biome}=world;
+  // Rechercher la clairière proche qui convient au lieu et évite les sommets.
+  for (const n of nodes) {
+    const p=points[n.id];
+    let best=Infinity;
+    for (let y=Math.max(1,Math.floor(p.v*scale)-8);y<=Math.min(rows-2,p.v*scale+8);y++) {
+      for (let x=Math.max(1,Math.floor(p.u*scale)-8);x<=Math.min(cols-2,p.u*scale+8);x++) {
+        const i=x+y*cols;
+        if (shore[i]<1) continue;
+        const d=(p.u-x/scale)**2+(p.v-y/scale)**2;
+        const cost=d+Math.max(0,.65-shore[i]/scale)+Math.abs(h[i]-(n.rank>=9 ? 55:32))*.009
+          -(biome[i]===n.rank ? .39:0);
+        if (cost<best) { best=cost; p.homeU=x/scale; p.homeV=y/scale; }
+      }
     }
   }
   // Une passe de placement à la création uniquement. Raccourcir les longues
@@ -595,7 +946,7 @@ function routePositions(nodes,lastStep,{form,widths},curve) {
         p.u+=(p.homeU-p.u)*.06;
         p.v+=(p.homeV-p.v)*.06;
       }
-      for (const [a,b] of edges) adjust(a,b,1.35,.105);
+      for (const [a,b] of edges) adjust(a,b,1.38,.096);
     } else if (pass<48) {
       // Dégager les fiches étrangères au sentier, en réservant la place
       // du virage. Les dernières passes règlent l'espacement des fiches.
@@ -611,6 +962,17 @@ function routePositions(nodes,lastStep,{form,widths},curve) {
         }
       }
     }
+    if (pass<50) for (const p of points) {
+      p.u=clamp(p.u,2/scale,(cols-3)/scale);
+      p.v=clamp(p.v,2/scale,(rows-3)/scale);
+      const x=clamp(Math.round(p.u*scale),1,cols-2), y=clamp(Math.round(p.v*scale),1,rows-2);
+      const i=x+y*cols;
+      if (shore[i]<.65*scale) {
+        const push=Math.min(.15,.65-shore[i]/scale)*.52;
+        p.u+=push*(shore[i+1]-shore[i-1]);
+        p.v+=push*(shore[i+cols]-shore[i-cols]);
+      }
+    }
     for (let i=0;i<points.length;i++) {
       const a=points[i];
       for (let j=i+1;j<points.length;j++) {
@@ -619,7 +981,7 @@ function routePositions(nodes,lastStep,{form,widths},curve) {
       }
     }
   }
-  return {points,edges};
+  return {points,edges,scale};
 }
 
 // Une intersection doit correspondre à un vrai choix. Pénaliser aussi les
@@ -644,19 +1006,53 @@ function placementCost({points,edges}) {
 }
 
 function placeSites(nodes,lastStep,plan) {
+  const {world,corridors}=plan;
+  const {cols,rows,shore}=world;
   let best,cost=Infinity;
-  // Seul le placement est réessayé. Aucun tirage supplémentaire de combat
-  // ou de terrain et aucun travail de recherche en cours de jeu.
-  for (const curve of [1,1,.9,.75,.5,.25]) {
-    const candidate=routePositions(nodes,lastStep,plan,curve);
-    const score=placementCost(candidate);
-    if (score<cost) { best=candidate.points;cost=score; }
-    if (!cost) break;
+  for (const corridor of corridors) {
+    const candidate=routePositions(nodes,lastStep,plan,corridor);
+    const {points,edges,scale}=candidate;
+    let score=placementCost(candidate)*50+(6.85-scale)*2;
+    for (const p of points) {
+      const x=Math.round(p.u*scale),y=Math.round(p.v*scale);
+      const gap=x<1 || y<1 || x>=cols-1 || y>=rows-1 ? -5 : shore[y*cols+x]/scale;
+      score+=gap<.27 ? 10000:Math.max(0,.54-gap);
+    }
+    for (const [a,b] of edges) {
+      score+=Math.max(0,Math.hypot(a.u-b.u,a.v-b.v)-2.36)*6;
+      for (let k=1;k<6;k++) {
+        const x=Math.round((a.u+(b.u-a.u)*k/6)*scale),y=Math.round((a.v+(b.v-a.v)*k/6)*scale);
+        if (shore[y*cols+x]<1) score+=.5;
+      }
+    }
+    if (score<cost) { best=candidate;cost=score; }
+    if (cost<2) break;
   }
+  world.score=cost;
+  world.scale=best.scale;
+  world.ox=best.points[0].u*best.scale;
+  world.oy=best.points[0].v*best.scale;
   for (const n of nodes) {
-    n.u=best[n.id].u-best[0].u;
-    n.v=best[n.id].v-best[0].v;
+    n.u=best.points[n.id].u-best.points[0].u;
+    n.v=best.points[n.id].v-best.points[0].v;
   }
+}
+
+function expedition(seed,previous) {
+  const dice=inkRandom(seed);
+  const choices=Object.keys(landscapes).filter(t=>t!==previous);
+  const template=choices[Math.floor(dice()*choices.length)];
+  let best;
+  for (let attempt=0;attempt<5;attempt++) {
+    const world=reliefGraph(dice,template);
+    waterAndClimate(world,dice);
+    const plan=planRoute(world,dice,attempt);
+    if (!plan) continue;
+    const nodes=makeRoute(plan);
+    if (!best || world.score<best.world.score) best={world,nodes};
+    if (world.score<18) break;
+  }
+  return best;
 }
 
 // Gravure de campagne. Un tirage privé préserve la séquence de makeRoute.
@@ -664,9 +1060,16 @@ function inkRandom(seed) {
   return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 }
 
-// Les sentiers suivent une courbe de Bézier entre deux étapes. Resserrement
-// au départ des bifurcations aiguës pour garder les branches distinctes.
-function makeTrails(nodes,random) {
+
+// Préférer un col ou une berge à un sommet. Comparer les détours possibles
+// dans le couloir de chaque liaison, sans créer de nouvelle sortie jouable.
+function pointOnTrail({a,b,c,d},t) {
+  const s=1-t;
+  return {u:s**3*a.u+3*s*s*t*c.u+3*s*t*t*d.u+t**3*b.u,
+    v:s**3*a.v+3*s*s*t*c.v+3*s*t*t*d.v+t**3*b.v};
+}
+function makeTrails(nodes,random,world) {
+  const {ox,oy,scale,h,cols,shore,flow}=world;
   const trails=[];
   function bend(a,b) {
     const du=b.u-a.u,dv=b.v-a.v,length=Math.hypot(du,dv);
@@ -683,9 +1086,22 @@ function makeTrails(nodes,random) {
     const b=nodes[id],du=b.u-a.u,dv=b.v-a.v;
     const sign=random()<.5 ? 1:-1;
     const s=sign*bend(a,b),t=(random()<.58 ? -sign:sign)*bend(b,a);
-    const c={u:a.u+du/3-s*dv,v:a.v+dv/3+s*du};
-    const d={u:b.u-du/3-t*dv,v:b.v-dv/3+t*du};
-    trails.push({a,b,c,d});
+    let best,cost=Infinity;
+    for (const [left,right] of [[s,t],[-s,-t],[s,-t],[-s,t],[0,0]]) {
+      const c={u:a.u+du/3-left*dv,v:a.v+dv/3+left*du};
+      const d={u:b.u-du/3-right*dv,v:b.v-dv/3+right*du};
+      const trail={a,b,c,d};
+      let score=0,altitude;
+      for (let k=0;k<=12;k++) {
+        const {u,v}=pointOnTrail(trail,k/12);
+        const i=Math.round(ox+u*scale)+Math.round(oy+v*scale)*cols;
+        score+=Math.abs(h[i]-(altitude ?? h[i]))+Math.max(0,h[i]-55)*.32;
+        score+=Math.max(0,1.2-shore[i])*120+Math.min(4,flow[i]/20);
+        altitude=h[i];
+      }
+      if (score<cost) { best=trail;cost=score; }
+    }
+    trails.push(best);
   }
   return trails;
 }
@@ -731,74 +1147,15 @@ function coastDistances(land,cols) {
   return d;
 }
 
-function makeTerrain(nodes,form) {
-  const random=inkRandom(Math.round(nodes[1].u*1e7+nodes.at(-1).v*1e6));
-  const us=nodes.map(n=>n.u), vs=nodes.map(n=>n.v);
-  const u0=Math.min(...us)-2,v0=Math.min(...vs)-2;
-  const res=64,cols=Math.ceil((Math.max(...us)+2-u0)*res);
-  const rows=Math.ceil((Math.max(...vs)+2-v0)*res);
-  const size=cols*rows, weight=new Float32Array(size);
-  const owner=new Uint8Array(size);
-  // Les côtes sont larges sur le plateau, découpées entre les bras du
-  // delta et resserrées aux passages de l'isthme.
-  const breadth={isthme:1,delta:.81,meandre:.94,fourche:1,plateau:1.13}[form];
-  function spread(u,v,radius,rank) {
-    const cx=(u-u0)*res,cy=(v-v0)*res,r=radius*res;
-    for (let y=Math.floor(cy-r);y<=cy+r;y++) {
-      const h=1-((y-cy)/r)**2;
-      for (let x=Math.floor(cx-r);x<=cx+r;x++) {
-        const score=h-((x-cx)/r)**2;
-        if (score<=0) continue;
-        const i=y*cols+x;
-        if (score>weight[i]) {
-          weight[i]=score;owner[i]=rank;
-        }
-      }
-    }
-  }
-  const trails=makeTrails(nodes,random), corridor=[];
-  const span=n=>form==='isthme' && n.lane===0 && n.step>2 ? .72:breadth;
-  for (const n of nodes) spread(n.u,n.v,(1+random()*.58)*span(n),n.rank);
-  for (const {a,b,c,d} of trails) {
-    const steps=Math.ceil(Math.hypot(b.u-a.u,b.v-a.v)/.15);
-    const radius=(.72+random()*.44)*span(a);
-    for (let k=1;k<steps;k++) {
-      const t=k/steps,s=1-t;
-      const u=s**3*a.u+3*s*s*t*c.u+3*s*t*t*d.u+t**3*b.u;
-      const v=s**3*a.v+3*s*s*t*c.v+3*s*t*t*d.v+t**3*b.v;
-      corridor.push({u,v});
-      if (k%2===1) spread(u,v,radius,t<.5?a.rank:b.rank);
-    }
-  }
-  // Les reliefs s'avancent entre les vallées d'une même étape. Ils ne
-  // relient pas artificiellement deux morceaux éloignés d'un méandre.
-  for (let step=3;step<=12;step++) {
-    const row=nodes.filter(n=>n.step===step);
-    const left=row[0],right=row.at(-1);
-    const fill=form==='plateau' || form==='fourche' || (form!=='delta' && random()<.32);
-    const extent=fill ? 1 : random()*(form==='delta' ? .61:.36);
-    const reverse=random()<.5;
-    for (let k=.12;k<extent;k+=.12) {
-      const t=reverse ? 1-k:k;
-      const local=row[Math.floor(t*row.length)];
-      spread(left.u+(right.u-left.u)*t,left.v+(right.v-left.v)*t,
-        (.85+random()*.72)*breadth,local.rank);
-    }
-  }
-  // Des promontoires décalés vers le large détachent le littoral du tracé
-  // des cases. Le relief reste dans la marge réservée à la gravure.
-  const capCount=form==='delta' ? 7 : form==='plateau' ? 16 : 11;
-  for (let k=0;k<capCount;k++) {
-    const n=nodes[Math.floor(random()*nodes.length)];
-    const angle=random()*2*Math.PI;
-    const radius=.68+random()*.55;
-    const pad=radius+.27;
-    const u=clamp(n.u+Math.cos(angle)*1.48,u0+pad,u0+cols/res-pad);
-    const v=clamp(n.v+Math.sin(angle)*1.48,v0+pad,v0+rows/res-pad);
-    spread((u+n.u)/2,(v+n.v)/2,.72,n.rank);
-    spread(u,v,radius,n.rank);
-  }
-  // Perturbation continue à plusieurs échelles, dans le repère du monde.
+// Grille physique commune au relief, aux rivières, aux ponts et aux décors.
+// La côte est affinée à dix échantillons par cellule, indépendamment des cases.
+function makeTerrain(nodes,world,seed) {
+  const {cols:w,rows:h,x,y,ox,oy,scale,shore,flow,down}=world;
+  const random=inkRandom(seed^0xb47c);
+  const trails=makeTrails(nodes,random,world);
+  const factor=10,cols=w*factor,rows=h*factor,res=scale*factor,size=cols*rows;
+  const u0=-ox/scale,v0=-oy/scale;
+  const land=new Uint8Array(size);
   const noise=Float32Array.from({length:65536},()=>random()-.5);
   function grain(x,y) {
     const i=Math.floor(x), j=Math.floor(y), a=x-i,b=y-j;
@@ -806,93 +1163,171 @@ function makeTerrain(nodes,form) {
     return (1-b)*((1-a)*noise[k]+a*noise[(k+1)&65535])
       +b*((1-a)*noise[(k+193)&65535]+a*noise[(k+194)&65535]);
   }
-  const marks=[];
-  const trailGap=(u,v)=>corridor.reduce((gap,p)=>Math.min(gap,(p.u-u)**2+(p.v-v)**2),1);
-  // Les treize premières vignettes de gravures-campagne.png suivent ranks.
-  // Rochers, aiguilles et petits sapins complètent la dernière ligne.
-  const details=[[13,15],[13,20,23],[13,15,7],[13,14],[14,13],[15,5],[6,21],[7,15],
-    [8,13],[14,9],[14,13],[14,15],[14,13]];
-  const accent=[0,13,2,14,14,5,6,7,8,9,14,14,12];
-  const featured=new Set();
-  // Chercher une place libre autour de chaque fiche pour le motif principal.
-  // Les décors secondaires sont plus petits et plus denses dans les massifs.
-  for (const n of nodes) {
-    const main=!featured.has(n.rank);
-    let best=-Infinity,center;
-    for (let trial=0;trial<72;trial++) {
-      const a=random()*Math.PI*2,r=(trial<12 ? .48:.62)+random()*.26;
-      const u=n.u+r*Math.cos(a),v=n.v+r*Math.sin(a);
-      const i=Math.floor((v-v0)*res)*cols+Math.floor((u-u0)*res);
-      if (weight[i]<.23 || owner[i]!==n.rank) continue;
-      let gap=r*r;
-      for (const p of nodes) gap=Math.min(gap,(p.u-u)**2+(p.v-v)**2);
-      for (const p of marks) gap=Math.min(gap,(p.u-u)**2+(p.v-v)**2);
-      gap=Math.min(gap,trailGap(u,v));
-      const score=gap+weight[i]*.42-(n.rank===0?Math.abs(v)*.4:0);
-      if (score>best) { best=score;center={u,v}; }
+  for (let row=0;row<rows-factor;row++) {
+    const y=row/factor,b=y-Math.floor(y);
+    for (let col=0;col<cols-factor;col++) {
+      const x=col/factor,a=x-Math.floor(x),i=Math.floor(x)+w*Math.floor(y);
+      const depth=(shore[i]*(1-a)+shore[i+1]*a)*(1-b)+(shore[i+w]*(1-a)+shore[i+w+1]*a)*b;
+      if (depth<-.75) continue;
+      const rough=depth>.75 ? 0 : .69*grain(x*.7,y*.7)+.42*grain(x*2,y*2)+.18*grain(col,row);
+      if (depth>rough) land[col+cols*row]=1;
     }
-    if (!center || (!main && best<.38)) continue;
-    featured.add(n.rank);
-    const width=n.rank===12 ? 1.26 : main ? 1.03 : .45+random()*.21;
-    // Réserver un promontoire sous la gravure avant de découper le littoral.
-    // Même les grandes citadelles reposent ainsi sur la terre ferme.
-    spread(center.u,center.v,width*.71,n.rank);
-    marks.push({...center,id:main?n.rank:accent[n.rank],width,flip:random()<.5,alpha:main ? 1:.84});
-  }
-  const land=new Uint8Array(size);
-  for (let i=0;i<size;i++) {
-    if (!weight[i]) continue;
-    const x=i%cols,y=Math.floor(i/cols);
-    const rough=.44*grain(x/29,y/29)+.23*grain(x/10,y/10)+.14*grain(x/4,y/4)+.09*noise[i&65535];
-    if (weight[i]>.19+rough) land[i]=1;
   }
   const distance=coastDistances(land,cols);
+  const at=(u,v)=>Math.round((u-u0)*res)+cols*Math.round((v-v0)*res);
+  const riverPoint=i=>({u:(x[i]-ox)/scale,v:(y[i]-oy)/scale});
+  const rivers=[],joins=new Uint8Array(flow.length);
+  for (let i=0;i<flow.length;i++) if (world.h[i]>=20 && flow[i]>=14) joins[down[i]]=1;
+  for (let i=0;i<flow.length;i++) {
+    if (world.h[i]<20 || flow[i]<14 || joins[i]) continue;
+    const line=[riverPoint(i)];
+    for (let j=i;world.h[j]>=20;j=down[j]) {
+      line.push(riverPoint(down[j]));
+      if (joins[down[j]]===2) break;
+      joins[down[j]]=2;
+    }
+    rivers.push({line,width:clamp(3.2+Math.sqrt(flow[i])*.78,5,10)});
+  }
+  const corridor=[],bridges=[];
+  for (const trail of trails) {
+    let entry;
+    for (let k=0;k<=40;k++) {
+      const p=pointOnTrail(trail,k/40);
+      if (!(k%2)) corridor.push(p);
+      if (distance[at(p.u,p.v)]<1) entry??=Math.max(0,k-2);
+      else if (entry!==undefined) {
+        bridges.push({trail,from:entry/40,to:Math.min(1,(k+1)/40)});
+        entry=undefined;
+      }
+    }
+  }
+  const trailGap=(u,v)=>corridor.reduce((gap,p)=>Math.min(gap,(p.u-u)**2+(p.v-v)**2),1.5);
+  // Les lieux du jeu imposent une végétation locale. En dehors de leur
+  // voisinage, le climat reste seul maître du paysage. Un bras de mer
+  // interrompt la propagation et les crêtes freinent la forêt et les marais.
+  const biome=world.biome.slice(),influence=new Float32Array(biome.length);
+  for (const n of nodes) {
+    if (n.rank===0 || n.rank===2 || n.rank===3 || n.rank>10) continue;
+    const start=Math.round(ox+n.u*scale)+Math.round(oy+n.v*scale)*w;
+    const queue=[start],strength=[1];
+    for (let k=0;k<queue.length;k++) {
+      const i=queue[k],power=strength[k];
+      if (!biome[i] || power<=influence[i]+.01) continue;
+      influence[i]=power;biome[i]=n.rank;
+      for (const j of world.links[i]) {
+        const step=Math.hypot(x[i]-x[j],y[i]-y[j])/(1.13*scale);
+        const next=power-step-Math.abs(world.h[j]-world.h[i])*.01;
+        if (next>influence[j]) { queue.push(j);strength.push(next); }
+      }
+    }
+  }
+  const marks=[];
+  // Un repère majeur pour chaque destination de campagne. Chercher une
+  // clairière sur le bon versant, loin du chemin et des légendes des cases.
+  for (let rank=0;rank<=12;rank++) {
+    let best=-Infinity,center;
+    for (const n of nodes) {
+      if (n.rank!==rank) continue;
+      for (let trial=0;trial<52;trial++) {
+        const a=random()*Math.PI*2,r=.46+random()*.72;
+        const u=n.u+r*Math.cos(a),v=n.v+r*Math.sin(a);
+        const coast=distance[at(u,v)]/res;
+        if (!(coast>.12)) continue;
+        let gap=trailGap(u,v);
+        for (const p of marks) gap=Math.min(gap,(p.u-u)**2+(p.v-v)**2);
+        const i=Math.round(u*scale+ox)+Math.round(v*scale+oy)*w;
+        const score=Math.min(gap,.84)+Math.min(.62,coast)-r*.36+
+          (biome[i]===rank ? .23:0)-(flow[i]>=18 ? .3:0);
+        if (score>best) { best=score;center={u,v,coast}; }
+      }
+    }
+    if (!center) continue;
+    const width=clamp(center.coast*1.93,.62,rank===12?1.52:1.12);
+    marks.push({...center,id:rank,width,flip:random()<.5,alpha:1});
+  }
   const major=marks.length;
-  for (let t=0;t<nodes.length*72;t++) {
-    const i=Math.floor(random()*size);
-    if (distance[i]<5) continue;
-    const rank=owner[i],list=details[rank],id=list[Math.floor(random()*list.length)];
-    const u=u0+(i%cols)/res,v=v0+Math.floor(i/cols)/res;
-    // Regrouper les tampons en massifs avec des trouées plutôt que couvrir
-    // uniformément de petits symboles chaque parcelle disponible.
-    const patch=grain(1.7*u+32,1.7*v+32);
-    if (patch<(id===13 ? .18:.04)) continue;
-    const width=(.23+random()*.28)*(id===13 ? .65 : id===9 ? 1.88 : id>=16 ? .78 : 1.31);
-    if (distance[i]<res*width*.45 || trailGap(u,v)<(.07+width*.4)**2) continue;
-    if (marks.some((m,j)=>(u-m.u)**2+(v-m.v)**2<((width+m.width)*(j<major ? .42:.32))**2)) continue;
-    marks.push({u,v,id,width,flip:random()<.5,alpha:.55+random()*.32});
+  // Les crêtes forment des massifs. Les forêts suivent l'humidité du sol,
+  // les marais s'installent sur les berges et les dunes à l'abri du vent.
+  const decor={1:[13,18,20,23],4:[14,14,24],5:[5,15,16,17],6:[6,21,21],
+    7:[7,18,19],8:[8,8,25],9:[9,14,17],10:[14,31]};
+  const sites=[];
+  for (let i=0;i<world.h.length;i++) {
+    if (shore[i]<1 || flow[i]>14 || random()<.32) continue;
+    const rank=biome[i],u=(x[i]-ox)/scale,v=(y[i]-oy)/scale;
+    const patch=grain(x[i]*.32,y[i]*.32);
+    if (patch<(rank===5 || rank===4 ? -.26:.035)) continue;
+    const list=decor[rank];
+    const id=world.h[i]>56 && (rank===4 || rank===10) ? 14:list[Math.floor(random()*list.length)];
+    const peak=id===14 || id===9;
+    const width=peak ? .46+world.h[i]*.0065+random()*.29 : id<16 ? .34+random()*.45:.13+random()*.18;
+    if (distance[at(u,v)]<width*res*.4) continue;
+    sites.push({u,v,id,width,priority:world.h[i]+random()*15});
   }
-  // La végétation suit les clairières, les berges et le climat du lieu.
-  // Quelques arbres isolés prolongent les grandes gravures dans les trouées.
-  const plants=[[16,17,18],[18,20,23],[18,19,23],[16,20,22],[16,22,23],
-    [16,17,16],[20,21,21],[18,19,18],[22,23,25],[17,22,24],[20,22,31],[17,20,22],[20,22]];
-  const large=marks.slice();
-  for (let t=0;t<nodes.length*42;t++) {
-    const i=Math.floor(random()*size),shore=distance[i];
-    const u=u0+(i%cols)/res,v=v0+Math.floor(i/cols)/res;
-    if (shore<-20 && random()<.06) {
-      marks.push({u,v,id:30,width:.36+random()*.43,alpha:.48,flip:false});
-      continue;
-    }
-    if (shore<6 || grain(1.7*u+32,1.7*v+32)<-.08 || trailGap(u,v)<.22**2) continue;
-    const rank=owner[i],list=plants[rank];
-    const id=shore<10 && rank<8 ? 21 : list[Math.floor(random()*list.length)];
-    if (large.some(m=>(m.u-u)**2+(m.v-v)**2<(m.width*.46)**2)) continue;
-    const count=id<=19 ? 1+Math.floor(random()*4) : 1;
+  for (const p of sites.sort((a,b)=>b.priority-a.priority)) {
+    const {u,v,id,width}=p;
+    if (marks.some((m,k)=>(u-m.u)**2+(v-m.v)**2<((width+m.width)*(k<major ? .44:.33))**2)) continue;
+    if (trailGap(u,v)<(.075+.39*width)**2) continue;
+    const count=id>=16 && id<=19 ? 2+Math.floor(random()*3):1;
     for (let j=0;j<count;j++) {
-      const x=Math.round((u-u0+(j-(count-1)/2)*.092)*res),y=Math.round((v-v0+random()*.24-.12)*res);
-      if (distance[y*cols+x]<4) continue;
-      const width=(.095+random()*.125)*(id===24 || id===31 ? 1.7:1);
-      marks.push({u:u0+x/res,v:v0+y/res,id,width,flip:random()<.5,alpha:.5+random()*.37});
+      const du=j ? (random()-.5)*.43:0,dv=j ? (random()-.5)*.3:0;
+      if (distance[at(u+du,v+dv)]<width*res*.4) continue;
+      marks.push({u:u+du,v:v+dv,id,width,alpha:.57+random()*.35,flip:random()<.5});
     }
   }
-  return {distance,cols,res,u0,v0,marks,trails};
+  for (let k=0;k<200;k++) {
+    const i=Math.floor(random()*size);
+    if (distance[i]<-24) marks.push({id:30,u:u0+i%cols/res,v:v0+Math.floor(i/cols)/res,
+      width:.32+random()*.66,alpha:.45,flip:false});
+  }
+  // Trois encres par cellule, mélangées avec les voisines de même rive.
+  const inks={1:[4,8,13],4:[19,19,10],5:[48,25,37],6:[42,23,20],
+    7:[27,14,34],8:[0,28,57],9:[41,15,0],10:[3,42,45]};
+  const tint=new Uint8ClampedArray(w*h*3);
+  for (let i=0;i<biome.length;i++) if (biome[i]) {
+    const shadow=clamp((world.h[i-1]-world.h[i+1]+world.h[i-w]-world.h[i+w])*.85,-12,32);
+    for (let k=0;k<3;k++) {
+      let total=inks[biome[i]][k]*2,count=2;
+      for (const j of world.links[i]) if (biome[j]) {
+        total+=inks[biome[j]][k];count++;
+      }
+      tint[i*3+k]=total/count+shadow;
+    }
+  }
+  return {distance,cols,rows,res,u0,v0,marks,trails,bridges,rivers,tint,factor};
+}
+
+function drawWaters(ctx,terrain,project) {
+  ctx.save();
+  ctx.lineCap='round';ctx.lineJoin='round';
+  for (const river of terrain.rivers) {
+    const pts=river.line.map(p=>project(p.u,p.v));
+    ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+    for (let i=1;i<pts.length-1;i++) {
+      const p=pts[i],q=pts[i+1];
+      ctx.quadraticCurveTo(p.x,p.y,(p.x+q.x)/2,(p.y+q.y)/2);
+    }
+    ctx.lineTo(pts.at(-1).x,pts.at(-1).y);
+    ctx.strokeStyle='#5943379f';ctx.lineWidth=river.width+2.6;ctx.stroke();
+    ctx.strokeStyle='#88aaac';ctx.lineWidth=river.width;ctx.stroke();
+  }
+  for (const {trail,from,to} of terrain.bridges) {
+    ctx.beginPath();
+    for (let k=0;k<=10;k++) {
+      const p=pointOnTrail(trail,from+(to-from)*k/10);
+      const q=project(p.u,p.v);
+      ctx.lineTo(q.x,q.y);
+    }
+    ctx.strokeStyle='#473522';ctx.lineWidth=27;ctx.stroke();
+    ctx.strokeStyle='#d3b68b';ctx.lineWidth=22;ctx.setLineDash([5,3]);ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
 }
 
 // Une encre sur papier opaque permet aux cimes de dépasser de la côte
 // sans laisser le blanc rectangulaire des vignettes dans la mer.
 function drawCoasts(ctx,terrain,project,height) {
-  const {distance,cols,res,u0,v0}=terrain;
+  const {distance,cols,res,u0,v0,tint,factor}=terrain;
   const {width:w,height:h}=ctx.canvas;
   // Réutiliser une bande de pixels, sans doubler la surface de la carte.
   const image=ctx.createImageData(w,128),pixels=image.data;
@@ -909,7 +1344,7 @@ function drawCoasts(ctx,terrain,project,height) {
     let u=e+y*c,v=f+y*d;
     for (let x=0;x<w;x++,u+=a,v+=b) {
       const col=Math.floor(u),row=Math.floor(v),t=u-col,s=v-row;
-      let l=255,water=1;
+      let l=255,water=1,red=0,green=0,blue=0;
       if (col>=0 && col<cols-1 && row>=0 && row<distance.length/cols-1) {
         const i=col+row*cols;
         const z=(distance[i]*(1-t)+distance[i+1]*t)*(1-s)
@@ -919,6 +1354,12 @@ function drawCoasts(ctx,terrain,project,height) {
           water=0;
           l=255-84/(1+z*.35);
           if (z<.5) l-=106;
+          const gx=col/factor,gy=row/factor,ix=Math.floor(gx),iy=Math.floor(gy);
+          const stride=cols/factor*3,k=ix*3+iy*stride,fs=gx-ix,ft=gy-iy;
+          const nw=(1-fs)*(1-ft),ne=fs*(1-ft),sw=(1-fs)*ft,se=fs*ft;
+          red=tint[k]*nw+tint[k+3]*ne+tint[k+stride]*sw+tint[k+stride+3]*se;
+          green=tint[k+1]*nw+tint[k+4]*ne+tint[k+stride+1]*sw+tint[k+stride+4]*se;
+          blue=tint[k+2]*nw+tint[k+5]*ne+tint[k+stride+2]*sw+tint[k+stride+5]*se;
         } else if (z>-32) {
           const wall=y-lastLand[x],stripe=rock[x];
           const depth=cliffHeight*(.68+.26*stripe+.33*Math.sin(x*.035));
@@ -934,7 +1375,7 @@ function drawCoasts(ctx,terrain,project,height) {
       }
       const i=(x+y%image.height*w)*4;
       // Même teinte que la mer en CSS à la limite du canevas.
-      pixels[i]=l-73*water;pixels[i+1]=l-52*water;pixels[i+2]=l-39*water;pixels[i+3]=255;
+      pixels[i]=l-73*water-red;pixels[i+1]=l-52*water-green;pixels[i+2]=l-39*water-blue;pixels[i+3]=255;
     }
     if ((y+1)%image.height===0 || y===h-1) ctx.putImageData(image,0,y-y%image.height);
   }
@@ -1042,9 +1483,11 @@ function makeSketches() {
 
 function drawTerrain(terrain,project,width,height) {
   const canvas=$('terrain'), sheet=$('engravings');
-  const xs=game.nodes.map(n=>n.x),ys=game.nodes.map(n=>n.y);
-  const x0=Math.min(...xs)-width*2,y0=Math.min(...ys)-height*2;
-  const w=Math.ceil(Math.max(...xs)+width*2-x0),h=Math.ceil(Math.max(...ys)+height*2-y0);
+  const {u0,v0,res,rows,cols}=terrain;
+  const corners=[u0,u0+cols/res].flatMap(u=>[v0,v0+rows/res].map(v=>project(u,v)));
+  const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
+  const x0=Math.min(...xs),y0=Math.min(...ys);
+  const w=Math.ceil(Math.max(...xs)-x0),h=Math.ceil(Math.max(...ys)-y0);
   terrain.bounds={x0,y0,w,h};
   if (!sheet.complete) {
     sheet.addEventListener('load',projectSites,{once:true});
@@ -1062,14 +1505,17 @@ function drawTerrain(terrain,project,width,height) {
   ctx.globalCompositeOperation='multiply';
   ctx.fillStyle=ctx.createPattern(paper,'repeat');
   ctx.fillRect(x0,y0,w,h);
+  ctx.globalCompositeOperation='source-over';
+  drawWaters(ctx,terrain,project);
+  ctx.globalCompositeOperation='multiply';
   // Lavis légers, fondus entre biomes sur le papier. Les gravures restent
   // à l'encre noire et les cases sont entièrement indépendantes du lavis.
   const washes=['#eabe69','#d2b368','#d79047','#ab8878','#847988','#649950','#639885',
     '#a3b54f','#f3ac30','#6babe3','#ce4f21','#a38b93','#864653'];
   for (const n of game.nodes) {
-    const r=width*1.14;
+    const r=width*.95;
     const wash=ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,r);
-    wash.addColorStop(0,washes[n.rank]+'48');
+    wash.addColorStop(0,washes[n.rank]+'30');
     wash.addColorStop(1,washes[n.rank]+'00');
     ctx.fillStyle=wash;
     ctx.fillRect(n.x-r,n.y-r,2*r,2*r);
@@ -1088,13 +1534,12 @@ function drawTerrain(terrain,project,width,height) {
   }
 }
 
-// Conserver la carte lors d'une rotation de l'écran. Sur téléphone, orienter
-// la première bifurcation dans la hauteur et empiler les trois boutons.
+// En portrait, aligner la longueur du continent avec la hauteur de l'écran.
+// Seule la projection change, les gravures restent à l'endroit.
 const portrait=matchMedia('(max-width: 600px) and (orientation: portrait)');
 function projectSites() {
   const narrow=portrait.matches;
-  const [,a,b]=game.nodes;
-  const angle=narrow ? Math.PI/2-Math.atan2(b.v-a.v,b.u-a.u):0;
+  const angle=narrow ? Math.PI/2:0;
   const c=Math.cos(angle), s=Math.sin(angle);
   const width=narrow ? 266:330, height=narrow ? 280:208;
   map.classList.toggle('portrait',narrow);
@@ -1145,10 +1590,12 @@ function record(title,text) {
   if (game.events.length>100) game.events.length=100;
 }
 function start() {
-  const plan=planRoute(game?.form);
-  game={form:plan.form,nodes:makeRoute(plan), here:0, day:1, hp:100, anima:1, light:4, xp:0,
-    restore:null, ended:false, events:[]};
-  game.terrain=makeTerrain(game.nodes,game.form);
+  const seed=Math.floor(Math.random()*4294967296);
+  const {world,nodes}=expedition(seed,game?.form);
+  game={form:world.template,nodes,here:0,day:1,hp:100,anima:1,light:4,xp:0,
+    restore:null,ended:false,events:[],terrain:makeTerrain(nodes,world,seed)};
+  map.dataset.landscape=world.template;
+  $('landscape').textContent=landscapeNames[world.template];
   if (overview) overview.fit=0;
   projectSites();
   record('Départ du Homecamp','Choisissez une issue dans la Lande. Les pertes indiquées précèdent la régénération.');
@@ -1580,7 +2027,7 @@ function paintView() {
   const compact=!!overview && z<.48;
   map.classList.toggle('compact',compact);
   if (overview) map.style.setProperty('--road-width',Math.min(32,4/z));
-  if (compact) map.style.setProperty('--pin-scale',Math.min(4.5,.72/z));
+  if (compact) map.style.setProperty('--pin-scale',Math.min(6,.72/z));
   const transform='translate('+x+'px,'+y+'px) scale('+z+')';
   $('world').style.transform=transform;
   $('landmarks').style.transform=transform;

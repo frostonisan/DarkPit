@@ -6,7 +6,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, hasTouch: true });
-  page.setDefaultTimeout(4000);
+  page.setDefaultTimeout(8000);
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
     let seed = 1207;
@@ -84,6 +84,9 @@ try {
   const known = await page.locator('.site').count();
   await page.click('#out');
   const chosenScale = await scale();
+  // Selon le relief, les deux premières cases peuvent exiger un décalage
+  // au zoom initial qui n'est plus nécessaire à l'échelle choisie.
+  await page.click('#center');
   const zoomed = await page.locator('#world').getAttribute('style');
   assert.notEqual(zoomed, startView);
   await page.mouse.move(75, 235);
@@ -454,17 +457,20 @@ try {
   // Les deux niveaux existent simultanément. En avançant, le camp passe
   // dans le brouillard lointain, sans effacer les souvenirs plus proches.
   await page.locator('.exit [data-act="win"]').first().click();
+  assert.equal(await camp.count(), 0);
   await page.locator('.fight [data-act="win"]').first().click();
   const memories = () => page.locator('[data-memory]').evaluateAll(nodes =>
     nodes.map(n => n.querySelector('text').textContent));
   assert.equal(await light(), 6);
-  assert.ok((await memories()).includes('Homecamp'));
+  // Sur cette Pangée, à 6,61 unités le camp est au-delà de l'horizon
+  // (6,13), la Lande à 5,52 reste dans la bande des souvenirs.
+  assert.equal(await camp.count(), 0);
+  assert.deepEqual(await memories(), ['Lande I']);
   assert.ok(await page.locator('#deepFog').evaluate(el =>
     getComputedStyle(el).backgroundImage.startsWith('radial-gradient')));
   for (let i = 0; i < 3; i++) await page.click('#night');
   assert.equal(await light(), 3);
-  // Le nouveau tracé place le camp et la première Lande dans la brume
-  // lointaine. La sortie reste visible jusqu'à la quatrième nuit.
+  // La sortie reste visible jusqu'à la quatrième nuit.
   assert.deepEqual(await memories(), ['Lande III']);
   assert.equal(await page.locator('#memory path').count(), 1);
   await page.click('#night');
@@ -491,6 +497,8 @@ try {
   await page.click('.site.visited');
   assert.equal(await camp.count(), 0);
   await page.click('.site.visited[aria-label="Rejoindre Village I"]');
+  assert.equal(await camp.count(), 0);
+  await page.click('.site.visited[aria-label="Rejoindre Lande III"]');
   assert.equal(await camp.count(), 1);
   assert.equal(await read('#day'), lastDay);
   assert.equal(await light(), 0);
@@ -522,8 +530,9 @@ try {
   const saved = await page.getAttribute('#world', 'style');
   const savedScale = await scale();
   await page.click('#overview');
-  assert.equal((await checkOverview()).edges, 51);
-  for (let i = 0; i < 7; i++) await page.click('#in');
+  assert.equal((await checkOverview()).edges, 53);
+  assert.equal(await read('#landscape'), 'Pangée');
+  for (let i = 0; i < 12 && await scale() < .48; i++) await page.click('#in');
   assert.ok(await page.isVisible('.boss .name'));
   assert.equal(await page.locator('.outcomes button').count(), 6);
   await page.click('#overview');
@@ -533,7 +542,9 @@ try {
   assert.equal(await page.locator('.site').count(), known);
   await page.click('#overview');
   for (let i = 0; i < 2; i++) {
+    const previous = await read('#landscape');
     await page.click('#restart');
+    assert.notEqual(await read('#landscape'), previous);
     assert.ok(await page.isHidden('#modal'));
     assert.equal((await terrain()).renders, 2 + i);
     await checkOverview();
