@@ -309,6 +309,10 @@ spriteEntite.onload = function () {
   }
 
   try {
+    // Le tampon reste carré pour les effets. La largeur CSS automatique suit le PNG.
+    if (!entityStartsDead) {
+      canvas.style.aspectRatio = `${spriteEntite.naturalWidth} / ${spriteEntite.naturalHeight}`;
+    }
     ctx.clearRect(
         0,
         0,
