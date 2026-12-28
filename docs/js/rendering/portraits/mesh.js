@@ -26,17 +26,34 @@ function moteur(ctx, parts, { size, height = size, offsetX, offsetY }) {
       vs,
       xy,
       ind,
-      array,
-      w: tw,
-      h: th
+      source,
+      array: texture
     } = parts[id];
+    // Pour une pose intermédiaire en mode logiciel, lire uniquement le
+    // dessin précédent avec un pixel de marge pour le filtre bilinéaire.
+    let tw = parts[id].w, th = parts[id].h, left = 0, top = 0;
+    let array = texture;
+    if (source) {
+      left = source.x - 1;
+      top = source.y - 1;
+      tw = source.w + 2;
+      th = source.h + 2;
+      array = source.ctx.getImageData(left, top, tw, th).data;
+      for (let i = 0; i < array.length; i += 4) {
+        if (array[i + 3] === 255 || !array[i + 3]) continue;
+        const alpha = array[i + 3] / 255;
+        array[i] *= alpha;
+        array[i + 1] *= alpha;
+        array[i + 2] *= alpha;
+      }
+    }
     for (let k = 0, i = 0; k < vs.length; k++, i += 5) {
       const n = vs[k],
         pt = fn(n.x, n.y, n);
       xy[i] = (pt[0] + offsetX) * sz - .5;
       xy[i + 1] = (pt[1] + offsetY) * sy - .5;
-      xy[i + 2] = n.u - .5;
-      xy[i + 3] = n.v - .5;
+      xy[i + 2] = n.u - left - .5;
+      xy[i + 3] = n.v - top - .5;
       xy[i + 4] = pt[2] ?? 1;
     }
     for (let k = 0; k < ind.length; k += 3) {
@@ -49,6 +66,8 @@ function moteur(ctx, parts, { size, height = size, offsetX, offsetY }) {
         by = xy[b + 1],
         cx = xy[c],
         cy = xy[c + 1];
+      if (source && (max(xy[a+2], xy[b+2], xy[c+2]) < 0 || min(xy[a+2], xy[b+2], xy[c+2]) >= tw ||
+        max(xy[a+3], xy[b+3], xy[c+3]) < 0 || min(xy[a+3], xy[b+3], xy[c+3]) >= th)) continue;
       let det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
       if (abs(det) < .00001) continue;
       let x0 = max(0, ceil(min(ax, bx, cx))),
@@ -150,7 +169,8 @@ function acceleration(ctx, parts, signal, { size, height = size, offsetX, offset
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, piece.w, piece.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(piece.array.buffer, piece.array.byteOffset, piece.array.byteLength));
+      const pixels = piece.source ? null : new Uint8Array(piece.array.buffer, piece.array.byteOffset, piece.array.byteLength);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, piece.w, piece.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, piece.ind, gl.STATIC_DRAW);
       cache[key] = {
@@ -183,6 +203,10 @@ function acceleration(ctx, parts, signal, { size, height = size, offsetX, offset
         xy[k + 4] = pt[2] ?? 1;
       }
       gl.bindTexture(gl.TEXTURE_2D, tex);
+      if (parts[id].source) {
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, parts[id].source.ctx.canvas);
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       gl.bufferData(gl.ARRAY_BUFFER, xy, gl.STREAM_DRAW);
       gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 20, 0);

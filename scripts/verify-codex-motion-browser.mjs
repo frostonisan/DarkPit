@@ -483,47 +483,79 @@ async function checkFireling(page, id) {
   const requests = [];
   const listener = request => {
     const path = new URL(request.url()).pathname;
-    if (path.includes('/fireling/animation')) requests.push(path.split('/').pop());
+    if (path.includes('/fireling/animation') || path.endsWith('/fireling/motion.bin')) requests.push(path.split('/').pop());
   };
   page.on('request', listener);
   try {
+    // Keep the 60 Hz clock independent from the time needed to decode the HD sheets.
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
     await open(page, id);
+    for (let i = 0; i < 200 && !await page.locator(motion).count(); i++) {
+      await page.clock.fastForward(16);
+      await page.waitForTimeout(75);
+    }
     const canvas = await verifyCard(page, id);
     assert.ok(await page.locator('img.codex-scan-image').evaluate(node => node.classList.contains('fireling')));
-    assert.deepEqual(await canvas.evaluate(node => [node.width, node.height]), [252, 168]);
+    assert.deepEqual(await canvas.evaluate(node => [node.width, node.height]), [1008, 672]);
     const sheet = await page.evaluateHandle(async () => {
       const { cachedResourceImage } = await import('/js/data/loaderList.js');
-      return page => cachedResourceImage('./media/entites/fireling/animation' + (page === 2 ? '-2' : '') + '.webp');
+      return page => cachedResourceImage('./media/entites/fireling/animation' + (page === 1 ? '' : '-' + page) + '.webp');
     });
+    const waitForPages = async pages => {
+      for (let i = 0; i < 200; i++) {
+        if (await sheet.evaluate((get, ids) => ids.every(id => get(id)), pages)) {
+          return sheet.evaluateHandle((get, ids) => ids.map(get), pages);
+        }
+        await page.waitForTimeout(75);
+      }
+      assert.fail('Fireling sheets missing: ' + pages);
+    };
     const main = await sheet.evaluateHandle(get => get(1));
-    assert.ok(await main.evaluate(image => image instanceof ImageBitmap && image.width === 2048));
+    assert.ok(await main.evaluate(image => image instanceof ImageBitmap && image.width === 3872));
+    assert.deepEqual(requests.slice().sort(), ['animation.webp', 'motion.bin']);
     await page.locator(card).screenshot({ path: resolve(output, 'fireling-idle.png') });
+    await checkFirelingMotion(main);
     await select.evaluate(set => set(0x80000000));
-    await page.clock.fastForward(5000);
+    await page.clock.fastForward(1500);
+    const turn = await waitForPages([2, 3, 4]);
+    assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    await page.clock.fastForward(3450);
     assert.equal(await canvas.getAttribute('data-motion'), 'special');
     await page.locator(card).screenshot({ path: resolve(output, 'fireling-gesture.png') });
-    assert.deepEqual(requests, ['animation.webp'], 'Rotation uses the idle sheet');
+    assert.deepEqual(requests.slice().sort(), ['animation-2.webp', 'animation-3.webp', 'animation-4.webp',
+      'animation.webp', 'motion.bin'], 'No greeting sheets during the run');
     await page.clock.fastForward(5500);
     assert.equal(await canvas.getAttribute('data-motion'), 'idle');
+    assert.ok(await turn.evaluate(images => images.every(image => image.width === 0)));
+    await turn.dispose();
     // Avec le tirage médian, le repos dure huit cycles de 2,1 s.
     await page.clock.fastForward(14600);
-    await page.waitForFunction(get => !!get(2), sheet);
-    const extra = await sheet.evaluateHandle(get => get(2));
-    assert.ok(await extra.evaluate(image => image instanceof ImageBitmap && image.height === 948));
+    const extra = await waitForPages([5, 6]);
+    assert.deepEqual(await extra.evaluate(images => images.map(image => image.height)), [3631, 3823]);
     assert.equal(await canvas.getAttribute('data-motion'), 'idle');
     for (let n = 0; n < 12 && await canvas.getAttribute('data-motion') === 'idle'; n++) {
       await page.clock.fastForward(400);
     }
     assert.equal(await canvas.getAttribute('data-motion'), 'special');
+    await page.clock.fastForward(2450);
     await page.locator(card).screenshot({ path: resolve(output, 'fireling-salut.png') });
     await page.clock.fastForward(4500);
     assert.equal(await canvas.getAttribute('data-motion'), 'idle');
-    assert.deepEqual(requests, ['animation.webp', 'animation-2.webp']);
-    assert.equal(await extra.evaluate(image => image.width), 0, 'The greeting bitmap was closed');
-    assert.ok(await sheet.evaluate(get => !get(2) && !!get(1)));
+    assert.deepEqual(requests.slice().sort(), ['animation-2.webp', 'animation-3.webp', 'animation-4.webp',
+      'animation-5.webp', 'animation-6.webp', 'animation.webp', 'motion.bin']);
+    assert.ok(await extra.evaluate(images => images.every(image => image.width === 0)), 'Greeting bitmaps closed');
+    assert.ok(await sheet.evaluate(get => !!get(1) && [2, 3, 4, 5, 6].every(id => !get(id))));
+    await extra.dispose();
+    await sheet.dispose();
+    await page.clock.resume();
     await page.locator(camera).click();
     await canvas.waitFor({ state: 'detached' });
     assert.equal(await main.evaluate(image => image.width), 0, 'The last card released the idle sheet');
+    await main.dispose();
+    assert.ok(await page.evaluate(async () => {
+      const { cachedResourceUrl } = await import('/js/data/loaderList.js');
+      return !cachedResourceUrl('./media/entites/fireling/motion.bin').startsWith('blob:');
+    }));
     await page.locator(camera).click();
     await canvas.waitFor();
     assert.equal(await canvas.getAttribute('data-motion'), 'idle');
@@ -532,6 +564,41 @@ async function checkFireling(page, id) {
     await select.evaluate(set => set(null));
     await select.dispose();
   }
+}
+
+async function checkFirelingMotion(main) {
+  const result = await main.evaluate(async image => {
+    const { portraits } = await import('/js/rendering/portraits/catalog.js');
+    const { cachedResourceUrl } = await import('/js/data/loaderList.js');
+    const spec = portraits.get('fireling');
+    const { createRenderer } = await spec.renderer();
+    const motion = await (await fetch(cachedResourceUrl(spec.sources[1]))).arrayBuffer();
+    const canvas = document.createElement('canvas');
+    canvas.width = spec.left + spec.right;
+    canvas.height = spec.above + spec.below;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.translate(spec.left, spec.above);
+    const request = new AbortController();
+    try {
+      const draw = createRenderer([image, motion], request.signal);
+      function sample(step) {
+        draw(ctx, step, false);
+        return ctx.getImageData(310, 64, 340, 340).data;
+      }
+      // A canvas readback can round translucent RGB differently after the
+      // WebGL upload. Compare visible colours to within one 8-bit level.
+      const same = (a, b) => a.every((value, i) => i % 4 === 3 ? value === b[i]
+        : Math.abs(value - b[i]) * a[i | 3] <= 255);
+      const before = sample(42), middle = sample(43), after = sample(44);
+      const skipped = sample(43);
+      return {
+        cadence: [spec.fps, spec.idle, ...spec.special],
+        interpolated: !same(before, middle) && !same(middle, after),
+        seek: same(middle, skipped), redraw: same(before, sample(42)),
+      };
+    } finally { request.abort(); }
+  });
+  assert.deepEqual(result, { cadence: [60, 126, 306, 252], interpolated: true, seek: true, redraw: true });
 }
 
 async function checkFingerWatch(page, canvas) {

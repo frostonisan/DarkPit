@@ -203,7 +203,14 @@ async function loadPage(source, viewSignal, viewBitmap) {
 
 // Drawn portraits can reuse existing game textures. For numbered sheets,
 // load only the idle pages until the first gesture approaches.
-function loadPages({ key, spec, request }, offset = 0, count = spec.idlePages ?? 1, signal = request.signal) {
+function loadPages({ key, spec, request, variant }, offset = 0, count = spec.idlePages ?? 1, signal = request.signal) {
+  // Les gestes indépendants occupent le même emplacement dans images.
+  // Ne décoder que la plage du geste choisi, même si ce n'est pas le premier.
+  if (spec.variantOffsets) {
+    const first = offset ? spec.variantOffsets[variant] : 0;
+    return Promise.all(spec.sources.slice(first, first + count).map(source =>
+      loadPage(source, signal, spec.viewBitmap)));
+  }
   const sources = spec.sources ?? Array.from({ length: count }, (_, i) => {
     const number = offset + i + 1;
     const suffix = number === 1 ? '' : '-' + number;

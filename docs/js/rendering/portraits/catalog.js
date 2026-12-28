@@ -43,10 +43,15 @@ export const portraits = new Map([
     left: 236, right: 352, above: 316, below: 28, center: -4,
   }],
   ['fireling', {
-    renderer: () => import('./fireling.js'), idle: 63, special: [153, 126], pages: 2, fps: 30,
-    // La rotation partage la planche du repos. Seul le salut requiert la seconde.
-    variantPages: [1, 2], viewBitmap: true,
-    left: 116, right: 136, above: 148, below: 20, center: -2,
+    renderer: () => import('./fireling.js'), idle: 126, special: [306, 252], fps: 60,
+    // Au repos, une planche et les déplacements. Chaque geste a ses propres
+    // planches, chargées à son approche et libérées à la fin de la séquence.
+    sources: ['./media/entites/fireling/animation.webp', './media/entites/fireling/motion.bin',
+      './media/entites/fireling/animation-2.webp', './media/entites/fireling/animation-3.webp',
+      './media/entites/fireling/animation-4.webp', './media/entites/fireling/animation-5.webp',
+      './media/entites/fireling/animation-6.webp'],
+    idlePages: 2, variantPages: [5, 4], variantOffsets: [2, 5], viewBitmap: true,
+    left: 464, right: 544, above: 592, below: 80, center: -8,
   }],
   ['foudre-fange', {
     renderer: () => import('./foudreFange.js'), idle: 88, special: 420, fps: 30,
