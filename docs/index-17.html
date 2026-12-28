@@ -50,12 +50,11 @@ h1 { font: bold 24px/1.08 Georgia,serif; letter-spacing:.02em }
 #night small { display:block; font-size:11px; font-weight:550; color:#5f4627 }
 nav { gap:8px }
 .square { width:40px; height:40px; padding:0 }
-#map { position:relative; isolation:isolate; overflow:hidden; background:#111c20;
+#map { position:relative; isolation:isolate; overflow:hidden; background:#c5baa7;
   touch-action:none; user-select:none; cursor:grab; outline-offset:-3px }
 #map.dragging { cursor:grabbing }
-#terrain,#mist,#world,#roads,#sites { position:absolute; inset:0; pointer-events:none }
-#terrain { background-image:radial-gradient(#9fbfb329 1px, transparent 1px);
-  background-size:24px 24px }
+#mist,#world,#roads,#sites { position:absolute; inset:0; pointer-events:none }
+#terrain { position:absolute; pointer-events:none }
 @property --reach { syntax:"<number>"; initial-value:2.9; inherits:false }
 @property --far { syntax:"<number>"; initial-value:5.15; inherits:true }
 @property --clear { syntax:"<number>"; initial-value:1; inherits:false }
@@ -106,9 +105,10 @@ nav { gap:8px }
 #landmarks .site { opacity:.9 }
 #map:not(.locating) #landmarks .site:not(:hover,:focus-within) { opacity:.38 }
 #roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
-#roads path { stroke:#7a898d; stroke-width:2; stroke-dasharray:5 9 }
-#roads .open { stroke:#c8b487; stroke-dasharray:8 7; stroke-width:2.5 }
-#roads .taken { stroke:#85bba5; stroke-dasharray:none; stroke-width:3 }
+#roads line { stroke:#2a211b; opacity:.85; stroke-width:6 }
+#roads path { stroke:#c6bbac; stroke-width:2; stroke-dasharray:5 9 }
+#roads .open { stroke:#ffe1a1; stroke-dasharray:8 7; stroke-width:3 }
+#roads .taken { stroke:#91dbbe; stroke-dasharray:none; stroke-width:3 }
 #roads .refuge { stroke:#ffd390; stroke-dasharray:none; stroke-width:28; opacity:.1 }
 #roads .halo { fill:url(#beaconGlow) }
 .site {
@@ -309,9 +309,12 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
     <button id="restart" class="square" title="Nouvelle expédition" aria-label="Nouvelle expédition"><svg class="icon"><use href="#reset"/></svg></button>
   </nav>
 </header>
+<img hidden id="engravings" src="./media/gravures-campagne.png" alt="">
 <main id="map" aria-label="Carte de campagne" tabindex="0">
-  <div id="terrain"></div>
-  <div id="world"><svg id="roads" aria-hidden="true"></svg><div id="sites"></div></div>
+  <div id="world">
+    <canvas id="terrain" aria-hidden="true"></canvas>
+    <svg id="roads" aria-hidden="true"></svg><div id="sites"></div>
+  </div>
   <div id="mist" aria-hidden="true"><div id="clouds"><div id="deepFog"></div></div></div>
   <div id="landmarks"><svg id="memory" aria-hidden="true"></svg></div>
   <div class="overlay">
@@ -456,6 +459,228 @@ function placeSites(nodes,lastStep) {
   }
 }
 
+// Gravure de campagne. Un tirage privé préserve la séquence de makeRoute.
+function inkRandom(seed) {
+  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+}
+
+// Un papier continu, quadrillé et grainé, partagé par la mer et les îles.
+function makePaper() {
+  const random=inkRandom(1701);
+  const tile=grainTile(random,noise=>{
+    const grey=211+noise*.65+(random()-.5)*18;
+    return [grey+7,grey,grey-11];
+  });
+  const ctx=tile.getContext('2d');
+  ctx.fillStyle='#352519';
+  ctx.globalAlpha=.16;
+  for (let i=0;i<tile.width;i+=256) {
+    ctx.fillRect(i,0,1,tile.height);ctx.fillRect(0,i,tile.width,1);
+    for (let j=0;j<tile.height;j+=256) {
+      ctx.fillRect(i-4,j,9,1);ctx.fillRect(i,j-4,1,9);
+    }
+  }
+  map.style.backgroundImage='url('+tile.toDataURL()+')';
+  return tile;
+}
+
+// Distance au rivage sur la grille logique. Les passes aller et retour
+// propagent les distances dans les huit directions. Une seule grille sert
+// au trait, aux filets concentriques, aux ombres et à la tranche des falaises.
+function coastDistances(land,cols) {
+  const d=new Float32Array(land.length).fill(64);
+  for (let i=cols+1;i<land.length-cols-1;i++) {
+    if (land[i]!==land[i-1] || land[i]!==land[i+1] ||
+        land[i]!==land[i-cols] || land[i]!==land[i+cols]) d[i]=.5;
+    else d[i]=Math.min(d[i-1]+1,d[i-cols]+1,d[i-cols-1]+Math.SQRT2,d[i-cols+1]+Math.SQRT2);
+  }
+  for (let i=land.length-cols-2;i>cols;i--) {
+    d[i]=Math.min(d[i],d[i+1]+1,d[i+cols]+1,d[i+cols-1]+Math.SQRT2,d[i+cols+1]+Math.SQRT2);
+  }
+  for (let i=0;i<land.length;i++) if (!land[i]) d[i]=-d[i];
+  // Arrondir les marches de la grille sans effacer les petites criques.
+  for (let i=cols+1;i<d.length-cols-1;i++) {
+    if (Math.abs(d[i])<18) d[i]=(4*d[i]+d[i-1]+d[i+1]+d[i-cols]+d[i+cols])/8;
+  }
+  return d;
+}
+
+function makeTerrain(nodes) {
+  const random=inkRandom(Math.round(nodes[1].u*1e7+nodes.at(-1).v*1e6));
+  const us=nodes.map(n=>n.u), vs=nodes.map(n=>n.v);
+  const u0=Math.min(...us)-1.6,v0=Math.min(...vs)-1.6;
+  const res=64,cols=Math.ceil((Math.max(...us)+1.6-u0)*res);
+  const rows=Math.ceil((Math.max(...vs)+1.6-v0)*res);
+  const size=cols*rows, weight=new Float32Array(size), rival=new Float32Array(size);
+  const owner=new Uint8Array(size);
+  // Les biomes contigus de la même île peuvent partager une lisière. Entre
+  // deux îles, ménager un chenal là où les deux influences sont comparables.
+  const island=[0,0,1,2,2,1,1,1,3,4,5,5,5];
+  function spread(u,v,radius,rank) {
+    const cx=(u-u0)*res,cy=(v-v0)*res,r=radius*res;
+    for (let y=Math.floor(cy-r);y<=cy+r;y++) {
+      const h=1-((y-cy)/r)**2;
+      for (let x=Math.floor(cx-r);x<=cx+r;x++) {
+        const score=h-((x-cx)/r)**2;
+        if (score<=0) continue;
+        const i=y*cols+x;
+        const separate=island[owner[i]]!==island[rank];
+        if (score>weight[i]) {
+          if (separate) rival[i]=weight[i];
+          weight[i]=score;owner[i]=rank;
+        } else if (separate && score>rival[i]) rival[i]=score;
+      }
+    }
+  }
+  for (const n of nodes) {
+    spread(n.u,n.v,1.02+random()*.17,n.rank);
+    for (const id of n.links) {
+      const b=nodes[id];
+      if (id<=n.id || b.rank!==n.rank) continue;
+      for (const t of [.33,.67]) spread(n.u+(b.u-n.u)*t,n.v+(b.v-n.v)*t,.79,n.rank);
+    }
+  }
+  // Perturbation continue à plusieurs échelles, dans le repère du monde.
+  const noise=Float32Array.from({length:65536},()=>random()-.5);
+  function grain(x,y) {
+    const i=Math.floor(x), j=Math.floor(y), a=x-i,b=y-j;
+    const k=(i+j*193)&65535;
+    return (1-b)*((1-a)*noise[k]+a*noise[(k+1)&65535])
+      +b*((1-a)*noise[(k+193)&65535]+a*noise[(k+194)&65535]);
+  }
+  const land=new Uint8Array(size);
+  for (let i=0;i<size;i++) {
+    if (!weight[i]) continue;
+    const x=i%cols,y=Math.floor(i/cols);
+    const rough=.44*grain(x/29,y/29)+.23*grain(x/10,y/10)+.14*grain(x/4,y/4)+.09*noise[i&65535];
+    if (weight[i]>.19+rough && (!rival[i] || weight[i]-rival[i]>.24+rough*.5)) land[i]=1;
+  }
+  const distance=coastDistances(land,cols);
+  const marks=[];
+  // Les treize premières vignettes de gravures-campagne.png suivent ranks.
+  // Rochers, aiguilles et petits sapins complètent la dernière ligne.
+  const details=[[13,15],[13],[13,15],[13,14],[14,13],[15,5],[6,13],[7,15],
+    [8,13],[14,9],[14,13],[14,15],[14,13]];
+  const accent=[0,13,2,14,14,5,6,7,8,9,14,14,12];
+  const featured=new Set();
+  // Chercher une place libre autour de chaque fiche pour le motif principal.
+  // Les décors secondaires sont plus petits et plus denses dans les massifs.
+  for (const n of nodes) {
+    const main=!featured.has(n.rank);
+    let best=-Infinity,center;
+    for (let trial=0;trial<52;trial++) {
+      const a=random()*Math.PI*2,r=(n.rank===12 ? .43:.54)+random()*.21;
+      const u=n.u+r*Math.cos(a),v=n.v+r*Math.sin(a);
+      const i=Math.floor((v-v0)*res)*cols+Math.floor((u-u0)*res);
+      if (!land[i] || owner[i]!==n.rank) continue;
+      let gap=r*r;
+      for (const p of nodes) gap=Math.min(gap,(p.u-u)**2+(p.v-v)**2);
+      for (const p of marks) gap=Math.min(gap,(p.u-u)**2+(p.v-v)**2);
+      const score=gap+Math.min(distance[i]/48,main ? .68:.4)-(n.rank===0?Math.abs(v)*.5:0);
+      if (score>best) { best=score;center={u,v}; }
+    }
+    if (!center) continue;
+    featured.add(n.rank);
+    const width=n.rank===12 ? 1.04 : main ? .84 : .39+random()*.22;
+    marks.push({...center,id:main?n.rank:accent[n.rank],width,flip:random()<.5,alpha:1});
+  }
+  const major=marks.length;
+  for (let t=0;t<nodes.length*120;t++) {
+    const i=Math.floor(random()*size);
+    if (distance[i]<5) continue;
+    const rank=owner[i],list=details[rank],id=list[Math.floor(random()*list.length)];
+    const u=u0+(i%cols)/res,v=v0+Math.floor(i/cols)/res;
+    // Regrouper les tampons en massifs avec des trouées plutôt que couvrir
+    // uniformément de petits symboles chaque parcelle disponible.
+    const patch=grain(1.7*u+32,1.7*v+32);
+    if (patch<(id===13 ? .09:-.04)) continue;
+    const width=(.13+random()*.29)*(id===13 ? .58 : id===9 ? 1.94 : 1.48);
+    if (marks.some((m,j)=>(u-m.u)**2+(v-m.v)**2<((width+m.width)*(j<major ? .34:.24))**2)) continue;
+    marks.push({u,v,id,width,flip:random()<.5,alpha:.62+random()*.37});
+  }
+  return {distance,cols,res,u0,v0,marks};
+}
+
+// Une encre sur papier opaque permet aux cimes de dépasser de la côte
+// sans laisser le blanc rectangulaire des vignettes dans la mer.
+function drawCoasts(ctx,terrain,project,height) {
+  const {distance,cols,res,u0,v0}=terrain;
+  const {width:w,height:h}=ctx.canvas;
+  // Réutiliser une bande de pixels, sans doubler la surface de la carte.
+  const image=ctx.createImageData(w,128),pixels=image.data;
+  // Inverse de la projection des fiches, dans le repère de la grille.
+  const transform=ctx.getTransform(),right=project(1/res,0),down=project(0,1/res);
+  const start=project(u0,v0);
+  const grid=new DOMMatrix([right.x,right.y,down.x,down.y,start.x,start.y]);
+  const {a,b,c,d,e,f}=transform.multiply(grid).inverse();
+  const random=inkRandom(179);
+  const rock=Float32Array.from({length:w},()=>random());
+  const lastLand=new Int16Array(w).fill(-100);
+  const cliffHeight=height*transform.d*.072;
+  for (let y=0;y<h;y++) {
+    let u=e+y*c,v=f+y*d;
+    for (let x=0;x<w;x++,u+=a,v+=b) {
+      const col=Math.floor(u),row=Math.floor(v),t=u-col,s=v-row;
+      let l=255;
+      if (col>=0 && col<cols-1 && row>=0 && row<distance.length/cols-1) {
+        const i=col+row*cols;
+        const z=(distance[i]*(1-t)+distance[i+1]*t)*(1-s)
+          +(distance[i+cols]*(1-t)+distance[i+cols+1]*t)*s;
+        if (z>0) {
+          lastLand[x]=y;
+          l=255-70/(1+z*.35);
+          if (z<.42) l-=95;
+        } else if (z>-17) {
+          const wall=y-lastLand[x],stripe=rock[x];
+          const depth=cliffHeight*(.65+.25*stripe+.28*Math.sin(x*.035));
+          if (wall<depth) {
+            l=28+stripe**3*108+wall*2;
+          } else {
+            const wave=Math.abs(((-z*1.03+.5)%1)-.5);
+            l=255-(1+z/17)*(49+Math.max(0,1-wave*4.8)*121);
+          }
+        }
+      }
+      const i=(x+y%image.height*w)*4;
+      pixels[i]=pixels[i+1]=pixels[i+2]=l;pixels[i+3]=255;
+    }
+    if ((y+1)%image.height===0 || y===h-1) ctx.putImageData(image,0,y-y%image.height);
+  }
+}
+
+function drawTerrain(terrain,project,width,height) {
+  const canvas=$('terrain'), sheet=$('engravings');
+  if (!sheet.complete) {
+    sheet.addEventListener('load',projectSites,{once:true});
+    sheet.addEventListener('error',projectSites,{once:true});
+    return;
+  }
+  const xs=game.nodes.map(n=>n.x),ys=game.nodes.map(n=>n.y);
+  const x0=Math.min(...xs)-width*1.5,y0=Math.min(...ys)-height*1.65;
+  const w=Math.ceil(Math.max(...xs)+width*1.5-x0),h=Math.ceil(Math.max(...ys)+height*1.65-y0);
+  // Une seule surface bornée, remplacée à la création ou au changement
+  // d'orientation. Panoramique, zoom, lumière et combats ne la redessinent pas.
+  const scale=Math.min(1,4000/w,4000/h,Math.sqrt(9e6/(w*h)));
+  canvas.width=Math.floor(w*scale);canvas.height=Math.floor(h*scale);
+  Object.assign(canvas.style,{left:x0+'px',top:y0+'px',width:w+'px',height:h+'px'});
+  const ctx=canvas.getContext('2d');
+  ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x0,-y0);
+  drawCoasts(ctx,terrain,project,height);
+  ctx.globalCompositeOperation='multiply';
+  ctx.fillStyle=ctx.createPattern(paper,'repeat');
+  ctx.fillRect(x0,y0,w,h);
+  if (!sheet.naturalWidth) return;
+  const sw=sheet.naturalWidth/4,sh=sheet.naturalHeight/4;
+  const marks=terrain.marks.map(m=>({...m,...project(m.u,m.v)}));
+  for (const m of marks.sort((a,b)=>a.y-b.y)) {
+    const w=width*m.width,h=w*(m.id===8 ? .54 : m.id===12 ? 1 : .8);
+    ctx.save();ctx.translate(m.x,m.y);ctx.globalAlpha=m.alpha;
+    if (m.flip) ctx.scale(-1,1);
+    ctx.drawImage(sheet,(m.id%4)*sw,Math.floor(m.id/4)*sh,sw,sh,-w/2,-h/2,w,h);
+    ctx.restore();
+  }
+}
+
 // Conserver la carte lors d'une rotation de l'écran. Sur téléphone, orienter
 // la première bifurcation dans la hauteur et empiler les trois boutons.
 const portrait=matchMedia('(max-width: 600px) and (orientation: portrait)');
@@ -468,10 +693,13 @@ function projectSites() {
   map.classList.toggle('portrait',narrow);
   map.style.setProperty('--unit-x',width+'px');
   map.style.setProperty('--unit-y',height+'px');
+  const project=(u,v)=>({x:(u*c-v*s)*width, y:(u*s+v*c)*height});
   for (const n of game.nodes) {
-    n.x=Math.round((n.u*c-n.v*s)*width);
-    n.y=Math.round((n.u*s+n.v*c)*height);
+    const p=project(n.u,n.v);
+    n.x=Math.round(p.x);
+    n.y=Math.round(p.y);
   }
+  drawTerrain(game.terrain,project,width,height);
 }
 
 function location() { return game.nodes[game.here]; }
@@ -507,6 +735,7 @@ function record(title,text) {
 function start() {
   game={nodes:makeRoute(), here:0, day:1, hp:100, anima:1, light:4, xp:0,
     restore:null, ended:false, events:[]};
+  game.terrain=makeTerrain(game.nodes);
   projectSites();
   record('Départ du Homecamp','Choisissez une issue dans la Lande. Les pertes indiquées précèdent la régénération.');
   render(true);
@@ -806,7 +1035,8 @@ function drawRoutes() {
         const middle=`translate(${n.x+dx/2} ${n.y+dy/2}) rotate(${angle})`;
         clearings.push(`<ellipse transform="${middle}" rx="${Math.hypot(dx,dy)/2+100}" ry="175"/>`);
       }
-      paths.push('<path class="'+(through?'taken':open?'open':'')+'" d="'+path+'"/>');
+      paths.push(`<line x1="${n.x}" y1="${n.y}" x2="${other.x}" y2="${other.y}"/>`,
+        '<path class="'+(through?'taken':open?'open':'')+'" d="'+path+'"/>');
     }
     const card=drawSite(n);
     if (!game.light && !sheltered(n) && location().links.has(id) && !game.ended) {
@@ -852,9 +1082,9 @@ function render(focus=false) {
   else paintView();
 }
 
-// Une tuile sans couture pour les deux nappes. Le vent déplace les textures
-// en CSS, indépendamment du masque qui reste centré sur l'armée.
-function makeMist() {
+// Papier et brouillard utilisent le même bruit périodique avec des tirages
+// indépendants. Seules les deux nappes de brume se déplacent avec le vent.
+function grainTile(random,color) {
   const size=512, canvas=document.createElement('canvas');
   canvas.width=canvas.height=size;
   const ctx=canvas.getContext('2d');
@@ -862,7 +1092,7 @@ function makeMist() {
   const luma=new Float32Array(size*size);
   const smooth=x=>x*x*(3-2*x);
   for (let cells=4; cells<=128; cells*=2) {
-    const noise=Float32Array.from({length:cells*cells},()=>Math.random()-.5);
+    const noise=Float32Array.from({length:cells*cells},()=>random()-.5);
     const weight=78/Math.sqrt(cells);
     for (let y=0;y<size;y++) {
       const v=y*cells/size, row=Math.floor(v), b=smooth(v-row);
@@ -876,11 +1106,18 @@ function makeMist() {
     }
   }
   for (let i=0;i<luma.length;i++) {
-    const grey=luma[i]+56;
-    pixels.data[i*4]=grey*.85; pixels.data[i*4+1]=grey+8;
-    pixels.data[i*4+2]=grey+16; pixels.data[i*4+3]=255;
+    const [r,g,b]=color(luma[i]);
+    pixels.data[i*4]=r; pixels.data[i*4+1]=g;
+    pixels.data[i*4+2]=b; pixels.data[i*4+3]=255;
   }
   ctx.putImageData(pixels,0,0);
+  return canvas;
+}
+function makeMist() {
+  const canvas=grainTile(Math.random,noise=>{
+    const grey=noise+56;
+    return [grey*.85,grey+8,grey+16];
+  });
   $('mist').style.setProperty('--clouds','url('+canvas.toDataURL()+')');
 }
 // L'éclaircie au survol ou au clavier ne modifie ni la portée ni le ciblage.
@@ -904,7 +1141,8 @@ function paintView() {
   $('world').style.transform=transform;
   $('landmarks').style.transform=transform;
   $('clearings').setAttribute('transform',`translate(${x} ${y}) scale(${z})`);
-  $('terrain').style.backgroundPosition=x+'px '+y+'px';
+  map.style.backgroundPosition=x+'px '+y+'px';
+  map.style.backgroundSize=paper.width*z+'px';
   const p=location();
   const mist=$('mist').style;
   mist.setProperty('--z',z);
@@ -1003,6 +1241,7 @@ map.addEventListener('click',e=>{
   if (button.dataset.act==='travel') travel(n);
   else battle(n,button.dataset.act);
 });
+const paper=makePaper();
 makeMist();
 start();
 window.addEventListener('resize',()=>{

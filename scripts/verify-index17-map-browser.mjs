@@ -11,8 +11,38 @@ try {
   await page.addInitScript(() => {
     let seed = 1207;
     Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    // Observer les poses d'encre même en file://, où relire les pixels du
+    // canvas après dessin de la planche locale est interdit.
+    const { putImageData, drawImage } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.putImageData = function (...args) {
+      putImageData.apply(this, args);
+      if (this.canvas.id === 'terrain' && args[2] === 0) {
+        this.canvas.renders = (this.canvas.renders || 0) + 1;
+        this.canvas.stamps = [];
+      }
+    };
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+      drawImage.call(this, source, ...args);
+      if (this.canvas.id === 'terrain' && source.id === 'engravings') {
+        const [x, y, w, h] = args;
+        this.canvas.stamps.push(x / w + 4 * (y / h));
+      }
+    };
   });
   await page.goto(new URL('../docs/index-17.html', import.meta.url).href);
+  const terrain = () => page.locator('#world > #terrain').evaluate(canvas => ({
+    renders: canvas.renders, stamps: [...canvas.stamps].sort((a, b) => a - b),
+    width: canvas.width, height: canvas.height,
+    behind: canvas.nextElementSibling.id === 'roads' && getComputedStyle(canvas).pointerEvents === 'none'
+  }));
+  const initialTerrain = await terrain();
+  assert.ok(initialTerrain.behind);
+  assert.equal(initialTerrain.renders, 1);
+  assert.ok(initialTerrain.width <= 4000 && initialTerrain.height <= 4000
+    && initialTerrain.width * initialTerrain.height <= 9e6);
+  for (let rank = 0; rank <= 12; rank++) {
+    assert.ok(initialTerrain.stamps.includes(rank), 'Motif de campagne absent au rang ' + rank);
+  }
   const read = selector => page.locator(selector).innerText();
   const hp = async () => parseInt(await read('#hp'), 10);
   const light = () => page.locator('#forecast .on').count();
@@ -74,9 +104,13 @@ try {
   await page.click('#night');
   assert.equal(await hp(), 100);
   assert.equal(await light(), 2);
+  assert.deepEqual(await terrain(), initialTerrain, 'Caméra, combat et nuit doivent conserver la gravure');
 
   // Le voile passe devant les cartes, sans capter les clics, même à zéro.
   await restart();
+  const nextTerrain = await terrain();
+  assert.equal(nextTerrain.renders, 2);
+  assert.notDeepEqual(nextTerrain.stamps, initialTerrain.stamps);
   for (let i = 0; i < 3; i++) await page.click('#night');
   assert.equal(await light(), 1);
   assert.equal(await read('#weather'), 'Brouillard proche');
@@ -283,7 +317,7 @@ try {
     const box = await page.locator(selector).boundingBox();
     const clip = { x: Math.round(box.x + box.width / 2 + offset) - 5,
       y: Math.round(box.y + box.height / 2) - 5, width: 10, height: 10 };
-    const style = '#world, #terrain { visibility:hidden }';
+    const style = '#world { visibility:hidden } #map { background:#dad3c8 !important }';
     const withFog = await page.screenshot({ clip, style });
     const withoutFog = await page.screenshot({ clip, style: style + '#mist { visibility:hidden }' });
     return !withFog.equals(withoutFog);
@@ -367,12 +401,17 @@ try {
   assert.deepEqual(await memories(), ['Village I']);
   assert.equal(await page.locator('#memory path').count(), 1);
   assert.equal(await page.locator('[data-id="0"]').count(), 0);
+  const landscape = await terrain();
   for (let i = 0; i < 6; i++) await page.click('#out');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForSelector('#map.portrait');
+  const portrait = await terrain();
+  assert.equal(portrait.renders, landscape.renders + 1);
+  assert.deepEqual(portrait.stamps, landscape.stamps);
   assert.deepEqual(await memories(), ['Village I']);
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.waitForSelector('#map:not(.portrait)');
+  assert.deepEqual(await terrain(), { ...landscape, renders: landscape.renders + 2 });
   await page.click('#center');
   const lastDay = await read('#day');
   await page.click('.site.visited');
@@ -384,7 +423,7 @@ try {
   await restart();
   assert.equal(await page.locator('[data-memory]').count(), 0);
   assert.deepEqual(errors, []);
-  console.log('index-17 OK – carte, caméra, brouillard, PV, balises, Anima, fin de partie et mobile');
+  console.log('index-17 OK – carte, gravures, caméra, brouillard, PV, balises, Anima, fin de partie et mobile');
 } finally {
   await browser.close();
 }
