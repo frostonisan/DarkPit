@@ -1,5 +1,7 @@
-// Outils hors combat de l'atelier index-18. Toutes les coordonnées sont
+// Génération hors combat et atelier index-18. Toutes les coordonnées sont
 // exprimées en pixels du PNG source, indépendamment du zoom de la vue.
+
+export const hitboxDefaults = Object.freeze({ threshold: 1, tolerance: 3, minArea: 10 });
 
 // Chaque arête garde le pixel plein à droite. Au contact de deux coins
 // en diagonale, tourner à droite sépare les deux îlots.
@@ -129,4 +131,29 @@ export function comparePixels(paths, evenodd, alpha, width, height) {
     points: paths.reduce((total, path) => total + path.length, 0),
     extra, missed, overlap: inside / (inside + extra + missed || 1),
   };
+}
+
+// Recherche bornée hors jeu. Compter aussi les liaisons CSS. Un allègement
+// doit préserver à la fois les pixels visibles et les espaces transparents.
+export function automaticHitbox(alpha, width, height, loops = traceAlpha(alpha, width, height, hitboxDefaults.threshold)) {
+  let best;
+  for (const minArea of [hitboxDefaults.minArea, 25, 50, 100, 0]) {
+    if (minArea === 0 && best) break;
+    // Garder le réglage moyen, sauf si le PNG est si petit que sa zone disparaît.
+    const tolerance = minArea ? hitboxDefaults.tolerance : 0;
+    const paths = simplifyContours(loops, tolerance, minArea);
+    if (!paths.length) continue;
+    const vertices = paths.reduce((n, path) => n + path.length, 0)
+      + (paths.length > 1 ? 1 + 2 * (paths.length - 1) : 0);
+    if (best && vertices >= best.vertices) continue;
+    const score = comparePixels(paths, true, alpha, width, height);
+    if (best && (score.extra > best.score.extra || score.missed > best.score.missed)) continue;
+    best = { paths, vertices, score, settings: { ...hitboxDefaults, tolerance, minArea } };
+  }
+  if (!best) throw new Error('PNG entièrement transparent');
+  return best;
+}
+
+export function hitboxRule(key, css) {
+  return '.sprite.hb.' + key + '::after { clip-path: ' + css + '; }';
 }

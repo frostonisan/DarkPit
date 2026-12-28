@@ -40,9 +40,9 @@ h1 { font: 400 clamp(34px,3vw,46px)/1 EB, Georgia, serif; letter-spacing: -.025e
 .primary { background: var(--gold); color: #281e13; border-color: var(--gold); font-weight: 650 }
 button.primary:hover:not(:disabled) { background: #ffe2af; border-color: #ffe2af }
 main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(304px, 25vw, 364px); gap: 18px }
-.work { display: grid; grid-template-rows: 1fr auto; gap: 16px; min-width: 0 }
+.work { display: grid; grid-template-rows: 1fr auto; gap: 16px; min-width: 0; align-self: start }
 .box, dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
-.preview { display: grid; grid-template-rows: auto 1fr auto; min-height: clamp(430px, 59vh, 770px) }
+.preview { display: grid; grid-template-rows: auto 1fr auto; min-height: clamp(480px, 62vh, 770px) }
 .tools, .status { padding: 12px 17px; justify-content: space-between }
 .mode, .zoom { gap: 0; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: #101216 }
 .mode button, .square, .zoom button { padding: 7px 12px; font-size: 13px; border: 1px solid transparent; color: var(--dim) }
@@ -138,6 +138,12 @@ input[type=range]::-moz-range-thumb { border-radius: 50%; width: 12px; height: 1
 .switch input:checked { background: var(--gold) }
 .switch input:checked::after { background: #292016; transform: translateX(16px) }
 #behind { width: 100%; margin-top: 10px }
+.policy { display:grid;gap:7px }
+.policy select { flex:1;min-width:0;width:100px;font-size:13px }
+.policy button { padding:8px 10px;font-size:13px }
+#state { color:var(--gold);font-size:12px }
+aside section { padding-block:14px }
+.settings { gap:10px }
 dialog { width: min(540px,94%); color: var(--text); padding: 22px }
 dialog::backdrop { background: #08090bd9 }
 dialog h2 { color: var(--gold) }
@@ -170,7 +176,7 @@ dialog .actions { justify-content: flex-end; margin-top: 16px }
   .select { margin: 0; flex: 1; border: 0; padding: 0; background: transparent }
   .select img { width: 42px; height: 42px }
   #name { font-size: 14px; margin-bottom: 0 }
-  .work { gap: 14px }
+  .work { gap: 14px; align-self: stretch }
   .settings { gap: 12px }
 }
 @media (max-width: 600px) {
@@ -300,19 +306,31 @@ dialog .actions { justify-content: flex-end; margin-top: 16px }
         <h2><svg class="icon"><use href="#sliders"/></svg>Génération automatique</h2>
         <label class="setting">
           <span class="row">Seuil d’opacité <output for="alpha"></output></span>
-          <input type="range" id="alpha" min="1" max="255" value="1">
+          <input type="range" id="alpha" min="1" max="255">
           <small>Ignore les pixels sous ce seuil.</small>
         </label>
         <label class="setting">
           <span class="row">Simplification <output for="tolerance"></output></span>
-          <input type="range" id="tolerance" min="0" max="6" step=".25" value="2.75">
+          <input type="range" id="tolerance" min="0" max="6" step=".25">
           <small>Augmente pour réduire le nombre de points.</small>
         </label>
         <label class="setting">
           <span class="row">Surface minimale <output for="area"></output></span>
-          <input type="range" id="area" min="0" max="250" value="10">
+          <input type="range" id="area" min="0" max="250">
           <small>Écarte les îlots et les trous plus petits.</small>
         </label>
+      </section>
+      <section class="policy">
+        <div id="state"></div>
+        <div class="row">
+          <select id="policy" aria-label="Mode de génération à enregistrer">
+            <option value="auto">Automatique</option>
+            <option value="custom">Personnalisé</option>
+            <option value="manual">Manuel · figé</option>
+          </select>
+          <button type="button" id="apply" disabled>Enregistrer</button>
+        </div>
+        <p id="message" class="hint" role="status"></p>
       </section>
       <section>
         <h2><svg class="icon"><use href="#layers"/></svg>Test de superposition</h2>
@@ -329,7 +347,7 @@ dialog .actions { justify-content: flex-end; margin-top: 16px }
   </div>
   <p id="fileLabel"></p>
   <textarea readonly spellcheck="false" id="css" aria-label="Règle CSS"></textarea>
-  <p class="hint">Ici, seule la couche de saisie est découpée. Sur le sprite lui-même, le clip-path masque aussi les pixels hors de la zone.</p>
+  <p class="hint">Le contour s’applique à la couche de saisie. Le dessin reste entier.</p>
   <div class="actions">
     <button id="copy"><svg class="icon"><use href="#copyIcon"/></svg><span>Copier</span></button>
     <button id="save" class="primary"><svg class="icon"><use href="#download"/></svg>Télécharger</button>
@@ -338,12 +356,21 @@ dialog .actions { justify-content: flex-end; margin-top: 16px }
 <script type="module">
 import { entitesNest } from './js/data/entityNest.js';
 import { aberrationSprite, entityVisuals } from './js/data/entityVisuals.js';
-import { traceAlpha, simplifyContours, toClipPath, comparePixels } from './js/debug/hitboxContours.js';
+import { traceAlpha, simplifyContours, toClipPath, comparePixels, automaticHitbox, hitboxDefaults, hitboxRule } from './js/debug/hitboxContours.js';
 
 const byId = id => document.getElementById(id);
 const stage = byId('stage'), creature = byId('creature'), behind = byId('behind');
 const overlap = byId('overlap'), feedback = byId('feedback');
 const sliders = [...document.querySelectorAll('.setting input')];
+const policy = byId('policy'), apply = byId('apply'), message = byId('message');
+const settingsUrl = './js/debug/hitboxSettings.json';
+const [response, reference] = await Promise.all([fetch(settingsUrl, { cache: 'no-store' }), fetch('./js/debug/hitboxManual.json')]);
+const settings = await response.json(), originals = await reference.json();
+const local = response.headers.get('X-DarkPit-Hitboxes') === 'local';
+if (!local) apply.textContent = 'Exporter JSON';
+const saved = key => settings[key] ?? { mode: 'auto' };
+const labels = { auto: 'Automatique', custom: 'Personnalisé', manual: 'Manuel · protégé' };
+let saving = false;
 const format = new Intl.NumberFormat('fr-FR');
 const catalog = new Map();
 // Préférer le nom jouable à celui d'une variante admin du même sprite.
@@ -352,6 +379,12 @@ for (const entry of [...entitesNest].sort((a,b) => Number(!!a.adminOnly) - Numbe
 }
 catalog.set('aberration-profanee', { ...entityVisuals('aberration-profanee'), sprite: aberrationSprite, name: 'Aberration profanée' });
 catalog.set('seller-coquin', { ...entityVisuals('seller-coquin'), name: 'Marchand', portrait: null });
+// La feuille générée recense aussi les PNG déposés avant leur entrée au catalogue.
+const sheet = document.querySelector('link[href="css/monstre-hitbox.css"]').sheet;
+for (const rule of sheet.cssRules) {
+  const key = /^\.sprite\.hb\.([a-z0-9_-]+)::after$/.exec(rule.selectorText)?.[1];
+  if (key && !catalog.has(key)) catalog.set(key, { ...entityVisuals(key), name: key, portrait: null });
+}
 for (const { name, class: key } of [...catalog.values()].sort((a,b) => a.name.localeCompare(b.name, 'fr'))) {
   for (const select of [creature, behind]) select.add(new Option(name, key));
 }
@@ -368,15 +401,9 @@ let manual = false, zoom = 1, drag = null, frame = 0;
 const pressed = (id, on) => byId(id).setAttribute('aria-pressed', String(on));
 const instruction = feedback.textContent;
 
-// La feuille du jeu fait autorité. Une classe sans règle a la surface
-// rectangulaire normale du sprite et reste identifiable comme telle.
+// Les anciens contours sont des références de l'atelier uniquement.
 function readManual(key, width, height) {
-  const probe = document.createElement('div');
-  probe.className = key + ' hb';
-  probe.hidden = true;
-  document.body.append(probe);
-  const css = getComputedStyle(probe).clipPath;
-  probe.remove();
+  const css = settings[key]?.clipPath || originals[key] || 'none';
   if (css === 'none') return {
     css, paths: [[[0,0],[width,0],[width,height],[0,height]]], evenodd: false,
   };
@@ -384,7 +411,22 @@ function readManual(key, width, height) {
   const points = [...css.matchAll(/([-\d.]+)%\s+([-\d.]+)%/g)]
     .map(([,x,y]) => [Number(x) * width / 100, Number(y) * height / 100]);
   if (points.length < 3) throw new Error('Contour manuel illisible');
-  return { css, paths: [points], evenodd: css.startsWith('polygon(evenodd') };
+  const evenodd = css.startsWith('polygon(evenodd');
+  // Ne pas dessiner les liaisons aller-retour d'un ancien export figé.
+  const paths = [];
+  if (evenodd) {
+    const same = (a,b) => a[0] === b[0] && a[1] === b[1];
+    let start = 0;
+    for (let i = 3; i < points.length; i++) {
+      if (!same(points[i], points[start])) continue;
+      if (start && (!points[i+1] || !same(points[i+1], points[0]))) break;
+      paths.push(points.slice(start, i));
+      if (start) i++;
+      start = i+1;
+    }
+    if (start !== points.length) paths.length = 0;
+  }
+  return { css, paths: paths.length ? paths : [points], evenodd };
 }
 
 function readSprite(image, key) {
@@ -440,6 +482,7 @@ function updateScene() {
   display(back);
   const empty = front.source && !selected(front).paths.length;
   byId('export').disabled = !front.source || empty || !!frame;
+  apply.disabled = saving || byId('export').disabled || (manual && selected(front).css === 'none');
   byId('note').textContent = front.error || back.error || (!front.source ? 'Chargement…' :
     empty ? 'Zone vide. Réduis le seuil ou la simplification.' : '');
   feedback.textContent = manual && front.source?.current.css === 'none'
@@ -480,6 +523,8 @@ async function load(item) {
   const key = item.select.value, entry = catalog.get(key);
   if (item === front) {
     byId('name').textContent = entry.name;
+    byId('state').textContent = 'En jeu · ' + labels[saved(key).mode];
+    message.textContent = '';
     byId('portrait').src = entry.portrait || entry.sprite;
     byId('size').textContent = 'Chargement…';
     for (const cell of document.querySelectorAll('td')) cell.textContent = '—';
@@ -495,11 +540,17 @@ async function load(item) {
     item.source = readSprite(item.image, key);
     const { width, height, current } = item.source;
     if (item === front) {
+      const { alpha } = item.source;
+      item.source.threshold = hitboxDefaults.threshold;
+      item.source.loops = traceAlpha(alpha, width, height, hitboxDefaults.threshold);
+      item.source.defaults = automaticHitbox(alpha, width, height, item.source.loops).settings;
+      restoreSettings();
       byId('size').textContent = width + ' × ' + height + ' px';
       if (current.css === 'none') byId('current').cells[0].textContent = 'Rectangle';
       measurements('current', current, item.source);
     }
-    generate(item);
+    if (item === front) generate(back);
+    else generate(item);
     item.svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
     item.image.alt = entry.name;
     item.node.hidden = false;
@@ -524,11 +575,74 @@ function setMode(value) {
 function updateControls() {
   sliders.forEach((input, i) => {
     input.style.setProperty('--value', (input.value - input.min) / (input.max - input.min) * 100 + '%');
-    const label = format.format(input.valueAsNumber) + [' / 255', ' px', ' px²'][i];
+    const medium = input.id === 'tolerance' && input.valueAsNumber === hitboxDefaults.tolerance;
+    const label = (medium ? 'Moyenne · ' : '') + format.format(input.valueAsNumber) + [' / 255', ' px', ' px²'][i];
     input.previousElementSibling.querySelector('output').value = label;
     input.setAttribute('aria-valuetext', label);
   });
 }
+function setSliders({ threshold, tolerance, minArea }) {
+  [threshold, tolerance, minArea].forEach((value,i) => { sliders[i].value = value; });
+  updateControls();
+}
+function restoreSettings() {
+  cancelAnimationFrame(frame);
+  frame = 0;
+  const setting = saved(creature.value);
+  policy.value = setting.mode;
+  setSliders(setting.mode === 'custom' ? setting : front.source.defaults);
+  generate(front);
+  setMode(setting.mode === 'manual');
+  message.textContent = setting.mode === 'manual' ? 'Le contour est protégé lors des régénérations.' : '';
+}
+policy.onchange = () => {
+  if (!front.source) return;
+  cancelAnimationFrame(frame);
+  frame = 0;
+  if (policy.value === 'manual') {
+    message.textContent = 'Le tracé affiché sera figé même si le PNG change.';
+    updateScene();
+  } else {
+    if (policy.value === 'auto') setSliders(front.source.defaults);
+    refresh();
+    message.textContent = policy.value === 'auto' ? 'Recalcul à chaque changement du PNG.' : 'Ces réglages seront conservés pour ce sprite.';
+  }
+};
+apply.onclick = async () => {
+  const key = creature.value, previous = saved(key);
+  const [threshold, tolerance, minArea] = sliders.map(input => input.valueAsNumber);
+  const setting = policy.value === 'manual' ? { mode: 'manual', clipPath: selected(front).css }
+    : policy.value === 'custom' ? { mode: 'custom', threshold, tolerance, minArea } : { mode: 'auto' };
+  if (!local) {
+    const next = { ...settings, [key]: setting };
+    if (setting.mode === 'auto') delete next[key];
+    download('hitboxSettings.json', JSON.stringify(next, null, 2) + '\n', 'application/json');
+    message.textContent = 'Placer le fichier dans docs/js/debug/ puis lancer npm run hitboxes.';
+    return;
+  }
+  if (previous.mode === 'manual' && previous.clipPath !== setting.clipPath
+      && !confirm('Remplacer le tracé protégé de ' + catalog.get(key).name + ' ?')) return;
+  saving = apply.disabled = true;
+  message.textContent = 'Enregistrement…';
+  try {
+    const result = await fetch(settingsUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, setting, previous }),
+    });
+    if (!result.ok) throw new Error(await result.text());
+    if (setting.mode === 'auto') delete settings[key];
+    else settings[key] = setting;
+    if (creature.value === key) {
+      await load(front);
+      message.textContent = 'Enregistré dans le projet. CSS à jour.';
+    }
+  } catch (error) {
+    if (creature.value === key) message.textContent = error.message;
+  } finally {
+    saving = false;
+    updateScene();
+  }
+};
 function refresh() {
   frame = 0;
   generate(front);
@@ -536,12 +650,20 @@ function refresh() {
   setMode(false);
 }
 for (const input of sliders) input.oninput = () => {
+  policy.value = 'custom';
+  message.textContent = 'Ces réglages seront conservés pour ce sprite.';
   updateControls();
-  byId('export').disabled = true;
+  apply.disabled = byId('export').disabled = true;
   if (!frame) frame = requestAnimationFrame(refresh);
 };
-byId('manual').onclick = () => setMode(true);
-byId('auto').onclick = () => setMode(false);
+byId('manual').onclick = () => {
+  cancelAnimationFrame(frame);
+  frame = 0;
+  policy.value = 'manual';
+  setMode(true);
+  message.textContent = 'Ce tracé sera figé même si le PNG change.';
+};
+byId('auto').onclick = () => { policy.value = 'auto'; policy.onchange(); };
 creature.onchange = () => load(front);
 behind.onchange = () => load(back);
 overlap.onchange = () => {
@@ -569,8 +691,8 @@ byId('zone').onclick = () => pressed('zone', !stage.classList.toggle('hide-zone'
 byId('flip').onclick = () => pressed('flip', front.node.classList.toggle('mirror'));
 byId('reset').onclick = () => {
   cancelAnimationFrame(frame);
-  sliders.forEach(input => { input.value = input.defaultValue; });
-  updateControls();
+  if (!front.source) return;
+  restoreSettings();
   stage.classList.remove('hide-zone');
   pressed('zone', true);
   front.node.classList.remove('mirror');
@@ -579,7 +701,7 @@ byId('reset').onclick = () => {
   behind.value = 'alpha-poulet';
   overlap.onchange();
   setZoom(1);
-  refresh();
+  updateScene();
 };
 
 // Le navigateur choisit la première couche découpée qui contient le point.
@@ -620,7 +742,7 @@ window.addEventListener('blur', () => endDrag());
 
 const dialog = byId('dialog'), code = byId('css');
 byId('export').onclick = () => {
-  code.value = '.' + creature.value + '.hb {\n  clip-path: ' + selected(front).css + ';\n}\n';
+  code.value = hitboxRule(creature.value, selected(front).css) + '\n';
   byId('fileLabel').textContent = front.image.alt + (manual ? ' · Zone manuelle' : ' · Zone automatique');
   byId('copy').lastElementChild.textContent = 'Copier';
   dialog.showModal();
@@ -635,13 +757,14 @@ byId('copy').onclick = async () => {
     byId('copy').lastElementChild.textContent = 'Copier la sélection';
   }
 };
-byId('save').onclick = () => {
+function download(name, text, type) {
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([code.value], { type: 'text/css;charset=utf-8' }));
-  link.download = creature.value + (manual ? '-manuel' : '-auto') + '.css';
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-};
+}
+byId('save').onclick = () => download(creature.value + (manual ? '-manuel' : '-auto') + '.css', code.value, 'text/css;charset=utf-8');
 
 updateControls();
 load(front);

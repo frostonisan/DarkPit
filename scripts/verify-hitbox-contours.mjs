@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { comparePixels, simplifyContours, toClipPath, traceAlpha } from '../docs/js/debug/hitboxContours.js';
+import { automaticHitbox, comparePixels, simplifyContours, toClipPath, traceAlpha } from '../docs/js/debug/hitboxContours.js';
 
 // Toutes les configurations locales, dont les bords, diagonales et trous.
 for (let mask = 0; mask < 512; mask++) {
@@ -31,4 +31,10 @@ assert.equal(traceAlpha(alpha, 7, 6, 127).length, 3);
 assert.equal(traceAlpha(alpha, 7, 6, 128).length, 2);
 assert.equal(simplifyContours(loops, 10, 0).length, 0);
 assert.deepEqual(simplifyContours(loops, 0, 0), exact, 'Réglages réversibles');
+const small = automaticHitbox(Uint8Array.of(255), 1, 1);
+assert.equal(small.score.overlap, 1, 'Une créature minuscule reste saisissable');
+assert.equal(small.vertices, 4);
+assert.throws(() => automaticHitbox(Uint8Array.of(0), 1, 1), /transparent/);
+const automatic = automaticHitbox(alpha, 7, 6);
+assert.equal(automatic.vertices, toClipPath(automatic.paths, 7, 6).match(/%/g).length / 2);
 console.log('PASS contours, trous, îlots, seuil, simplification et référence alpha.');

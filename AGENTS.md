@@ -176,6 +176,33 @@ Le jeu est une application statique en modules JavaScript natifs, servie depuis
 - Les diagnostics lourds doivent être désactivés par défaut. Conserver erreurs,
   avertissements utiles et journal du jeu ; éviter les logs détaillés par impact/frame.
 
+### Zones de saisie des monstres
+
+- À chaque ajout ou remplacement d’un `docs/media/entites/<classe>/sprite.png`,
+  fournir un PNG détouré avec transparence. Utiliser la même classe dans
+  `entityVisuals`. La découverte des PNG fonctionne aussi avant leur ajout au
+  catalogue. Le dossier `_commun`, les cadavres et les coffres restent à part.
+- Exécuter `npm run hitboxes` avant la validation et la publication. Le serveur
+  local régénère aussi les contours au chargement de `monstre-hitbox.css`.
+  Le seul générateur est `scripts/build-hitboxes.mjs`, partagé avec l’atelier
+  via `docs/js/debug/hitboxContours.js`. Ne jamais analyser les PNG en combat.
+  Conserver le découpage sur le pseudo-élément de saisie et le sprite entier.
+- Respecter les réglages de `docs/js/debug/hitboxSettings.json`. Sans entrée,
+  le mode automatique suit le canal alpha avec une simplification moyenne
+  de 3 px à la résolution du PNG, sauf si elle efface toute la zone.
+  Le mode `custom` garde `threshold`, `tolerance` et `minArea` lors du remplacement
+  du PNG. Le mode `manual` conserve le `clipPath` exact, même si le PNG change.
+  Demander l’accord du joueur avant de remplacer ou déverrouiller un tracé protégé.
+  Ne pas modifier le bloc généré à la main. `hitboxManual.json` conserve les
+  anciens tracés de comparaison, chargés seulement dans l’atelier.
+- Pour contrôler ou corriger un contour, ouvrir `index-18.html` via `npm start`.
+  Vérifier la silhouette, les trous, le miroir et la saisie à travers une autre
+  créature. Enregistrer les exceptions dans l’atelier local. Vérifier que
+  `npm run verify` passe et lancer les scénarios ciblés avec
+  `node scripts/verify-suite.mjs verify-hitbox-contours verify-hitbox-build verify-index18-hitbox verify-sprite-proportions`.
+  Inclure le CSS généré et les éventuels réglages modifiés dans la même livraison
+  que le sprite. Un second passage du générateur doit laisser les fichiers inchangés.
+
 ## 8. Validation proportionnée et preuve des gains
 
 Avant d'implémenter, identifier le module propriétaire, le travail ajouté par entité,

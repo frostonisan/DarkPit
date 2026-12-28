@@ -56,6 +56,7 @@ for (const file of [...gameFiles, ...await walk('scripts')].filter(file => /\.[c
 }
 run(['--test', 'scripts/verify-assets.test.mjs', 'scripts/verify-test-imports.test.mjs']);
 run(['scripts/verify-assets.mjs']);
+run(['scripts/build-hitboxes.mjs', '--check']);
 run(['scripts/audit-sprite-atlases.mjs']);
 run(['scripts/build-sprite-preview.mjs', '--check']);
 run(['scripts/build-hidden-power.mjs', '--check']);

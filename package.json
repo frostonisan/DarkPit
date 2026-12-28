@@ -1,7 +1,7 @@
 {
   "name": "darkpit",
-  "version": "0.105.64-dev",
-  "gameVersion": "0.105.64-dev",
+  "version": "0.105.65-dev",
+  "gameVersion": "0.105.65-dev",
   "private": true,
   "description": "Local checks and browser tests for the static DarkPit game",
   "engines": {
@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node scripts/serve-docs.mjs",
+    "hitboxes": "node scripts/build-hitboxes.mjs",
     "verify": "node scripts/verify-project.mjs",
     "test": "node scripts/verify-suite.mjs --node",
     "test:browser": "node scripts/verify-suite.mjs --browser",

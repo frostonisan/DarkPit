@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.64-dev — 28 décembre 2026
+## Version actuelle : 0.105.65-dev — 28 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,28 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Zones de saisie des créatures — 0.105.65-dev — 28 décembre 2026
+
+Sur le plateau, la saisie suit les contours précalculés des créatures. Les
+espaces entre leurs membres peuvent laisser passer le pointeur vers une autre
+créature. Le dessin et ses effets restent entiers.
+
+Déposer le PNG transparent dans `docs/media/entites/<classe>/sprite.png` puis
+lancer `npm run hitboxes`. Le serveur de développement (`npm start`) effectue
+également cette mise à jour lors du chargement de la feuille des hitbox.
+Seuls les PNG nouveaux ou modifiés et les changements de réglage nécessitent
+un nouveau calcul. Le décodage utilise Chrome ou Chromium via Playwright.
+`npm run verify` signale un CSS périmé sans le réécrire.
+
+Dans [l’atelier de hitbox](docs/index-18.html), le mode automatique choisit
+une simplification moyenne de 3 px à la résolution du PNG. Ajuster les
+curseurs puis enregistrer en mode personnalisé
+pour réutiliser ces paramètres sur les prochains PNG de la créature. Le mode
+manuel fige le tracé affiché. Le bouton « Manuelle » permet aussi de retrouver
+les anciens contours. Sur le serveur local, « Enregistrer » actualise les
+réglages et le CSS. Sur un hébergement statique, exporter le JSON dans
+`docs/js/debug/hitboxSettings.json`, puis lancer `npm run hitboxes`.
 
 ### Chargement des créatures à 85 % — 0.105.64-dev — 28 décembre 2026
 

@@ -98,7 +98,8 @@ async function testScene(page, mobile) {
 try {
   const page = await openLab(false);
   assert.match(await page.innerText('#current'), /78,9 %/);
-  assert.match(await page.innerText('#generated'), /97,\d %/);
+  assert.equal(await page.inputValue('#tolerance'), '3');
+  assert.match(await page.innerText('#generated'), /9[6-9],\d %/);
   await testScene(page, false);
   await page.click('#more');
   assert.equal(await page.innerText('#scale'), '125 %');
@@ -112,8 +113,12 @@ try {
   assert.match(await page.innerText('#generated'), /100,0 %/);
   await page.click('#reset');
 
-  const sprites = (await readdir(resolve(root, 'media/entites'), { withFileTypes: true }))
-    .filter(entry => entry.isDirectory() && entry.name !== '_commun').map(entry => entry.name).sort();
+  const sprites = [];
+  for (const entry of await readdir(resolve(root, 'media/entites'), { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name !== '_commun'
+      && (await readdir(resolve(root, 'media/entites', entry.name))).includes('sprite.png')) sprites.push(entry.name);
+  }
+  sprites.sort();
   const options = await page.locator('#creature option').evaluateAll(nodes => nodes.map(n => n.value).sort());
   assert.deepEqual(options, sprites);
   for (const key of sprites) {
@@ -121,13 +126,22 @@ try {
     await page.waitForSelector('#export:enabled');
     assert.match(await page.locator('#front img').getAttribute('src'), new RegExp('/' + key + '/sprite.png$'));
     assert.equal(await page.innerText('#note'), '');
-    assert.ok(await page.locator('#front .hit').evaluate(hit => getComputedStyle(hit).clipPath.startsWith('polygon(evenodd,')), key);
+    const data = await page.locator('#front .hit').evaluate((hit, key) => {
+      const sprite = document.createElement('div');
+      sprite.className = 'sprite hb ' + key;
+      document.body.append(sprite);
+      const active = getComputedStyle(sprite, '::after').clipPath;
+      sprite.remove();
+      return { active, preview: getComputedStyle(hit).clipPath };
+    }, key);
+    assert.ok(data.active.startsWith('polygon('), key);
+    assert.equal(data.preview, data.active, 'Atelier identique au CSS du jeu pour ' + key);
     if (key === 'seller-coquin') assert.match(await page.innerText('#current'), /Rectangle/);
   }
   await page.selectOption('#creature', 'domingo-lacte');
   await page.click('#export');
   const rule = await page.inputValue('#css');
-  assert.match(rule, /^\.domingo-lacte\.hb \{\s*clip-path: polygon\(evenodd,/);
+  assert.match(rule, /^\.sprite\.hb\.domingo-lacte::after \{\s*clip-path: polygon\(evenodd,/);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
   assert.equal(await readFile(await download.path(), 'utf8'), rule);
   await page.click('#close');

@@ -42,7 +42,9 @@ async function fixture(config = {}) {
     const E = await import("/js/entities/runtime.js");
     const C = await import("/js/rendering/entities.js");
     const S = await import("/js/storage/gameStorage.js");
-    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
+    // Le scénario quitte le mode admin avant la saisie. Sa variante de test
+    // serait retirée du plateau à cet instant. Garder le même sprite jouable.
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 11);
     U.createGameContainer(); U.GameUi(); S.setAdminMode(true); window.levelRunning = 'admin';
     document.querySelector('.worldmap')?.remove();
     const store = await import("/js/storage/sessionStorage.js");
