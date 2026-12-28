@@ -57,6 +57,7 @@ nav { gap:8px }
 #terrain { background-image:radial-gradient(#9fbfb329 1px, transparent 1px);
   background-size:24px 24px }
 @property --reach { syntax:"<number>"; initial-value:2.9; inherits:false }
+@property --far { syntax:"<number>"; initial-value:5.15; inherits:true }
 @property --clear { syntax:"<number>"; initial-value:1; inherits:false }
 #mist {
   overflow:hidden; opacity:.91; --clear:1;
@@ -68,10 +69,16 @@ nav { gap:8px }
     rgb(0 0 0 / calc(1 - .18 * var(--clear))) 88%, black 100%);
   mask-image:var(--peek,linear-gradient(black,black)),var(--horizon);
   mask-composite:intersect;
-  transition:--reach .85s ease-in-out, --clear .85s ease-in-out, opacity .85s;
+  transition:--reach .85s ease-in-out, --far .85s ease-in-out, --clear .85s ease-in-out, opacity .85s;
 }
 #clouds { position:absolute; inset:0; overflow:hidden; background:#35434d }
 #mist.refuges #clouds { mask:url(#refugeMask) }
+#deepFog {
+  position:absolute; inset:0; z-index:1;
+  background:radial-gradient(ellipse calc(var(--unit-x) * var(--z) * var(--far))
+    calc(var(--unit-y) * var(--z) * var(--far)) at var(--x) var(--y),
+    transparent 68%, #09131d15 83%, #08131d94 100%, #070f17ba 121%);
+}
 #clouds::before,#clouds::after {
   content:""; position:absolute; inset:0 -512px -512px 0;
   background-image:var(--clouds); background-position:var(--drift);
@@ -80,7 +87,7 @@ nav { gap:8px }
 #clouds::after { opacity:.46; background-size:384px; animation:crosswind 32s linear infinite }
 @keyframes wind { to { transform:translateX(-512px) } }
 @keyframes crosswind { from { transform:translateX(-384px) } to { transform:translateY(-384px) } }
-#map.engulfed #mist { --clear:0; opacity:1 }
+#map.lost #mist { --clear:0; opacity:.72 }
 #mist.inspect {
   --peek:radial-gradient(ellipse calc(185px * var(--z)) calc(107px * var(--z))
     at calc(var(--x) + var(--dx) * var(--z)) calc(var(--y) + var(--dy) * var(--z)),
@@ -96,9 +103,8 @@ nav { gap:8px }
 #memory path { fill:none; stroke:#d4dfdc; stroke-width:2; stroke-dasharray:4 8 }
 #memory rect { fill:#142025; stroke:#c2d6d2; stroke-dasharray:4 4 }
 #memory text { fill:#e7f2ef; font-size:16px; font-weight:600; text-anchor:middle }
-#map.lost .current { opacity:0 }
 #landmarks .site { opacity:.9 }
-#map:not(.locating) #landmarks .site:not(:hover,:focus-within) { opacity:0 }
+#map:not(.locating) #landmarks .site:not(:hover,:focus-within) { opacity:.38 }
 #roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
 #roads path { stroke:#7a898d; stroke-width:2; stroke-dasharray:5 9 }
 #roads .open { stroke:#c8b487; stroke-dasharray:8 7; stroke-width:2.5 }
@@ -306,7 +312,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <main id="map" aria-label="Carte de campagne" tabindex="0">
   <div id="terrain"></div>
   <div id="world"><svg id="roads" aria-hidden="true"></svg><div id="sites"></div></div>
-  <div id="mist" aria-hidden="true"><div id="clouds"></div></div>
+  <div id="mist" aria-hidden="true"><div id="clouds"><div id="deepFog"></div></div></div>
   <div id="landmarks"><svg id="memory" aria-hidden="true"></svg></div>
   <div class="overlay">
     <div class="readout"><div class="row"><svg class="icon"><use href="#mistIcon"/></svg>
@@ -341,7 +347,7 @@ const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 const ranks = ['Homecamp','Lande','Village','Prison','Grotte','Forêt sombre','Marécage',
   'Zelen','Désert','Glacier','Magma','Citadelle','Trône'];
 const outcomes = {win:'Victoire', lose:'Défaite', flee:'Fuite'};
-const settings = {regen:6, nightRegen:30, enemyRegen:10, dailyXP:25, maxLight:6};
+const settings = {regen:6, nightRegen:30, enemyRegen:10, dailyXP:25, maxLight:6, fogBand:2.25};
 const random = (min,max) => min + Math.floor(Math.random()*(max-min+1));
 let game, visible, reachable;
 
@@ -630,14 +636,17 @@ function showHelp() {
     <h3>Visibilité et repos</h3>
     <p>Deux crans de lumière valent une connexion de visibilité, arrondie au
     supérieur. En lisière, survolez un stage pour mieux le lire.</p>
-    <p><b>Brouillard épais · 1 ou 2 crans.</b> Seuls les voisins directs sont
-    accessibles. Les stages conquis au-delà de votre champ de vision restent
-    dessinés en pointillés dans la brume. Ces repères ne permettent aucun
-    déplacement, même après un zoom.</p>
-    <p><b>Brouillard très épais · 0 cran.</b> Les repères disparaissent.
-    Les refuges des balises restent dégagés. Utilisez « Repérer les voisins »
-    pour retrouver les actions adjacentes sans dépenser de jour. Hors refuge,
-    la régénération s’arrête. Une victoire vous dégage avant le soin du jour.</p>
+    <p>Deux bandes de brouillard entourent votre armée. Elles s’éloignent
+    quand vous gagnez de la lumière et se rapprochent quand vous en perdez.</p>
+    <p><b>Niveau 1 · Brouillard épais.</b> Dans la bande proche, les stages
+    conquis hors de portée restent visibles en pointillés. Ils servent de repères.
+    À zéro lumière, vous pouvez encore agir sur les voisins directs.
+    « Repérer les voisins » les rend plus lisibles.</p>
+    <p><b>Niveau 2 · Brouillard très épais.</b> Plus loin, les stages et les
+    chemins disparaissent. Les repères reviennent quand vous vous rapprochez
+    ou que la brume recule. Les refuges des balises restent toujours dégagés.</p>
+    <p>À zéro lumière hors refuge, la régénération s’arrête. Une victoire
+    vous dégage avant le soin du jour.</p>
     <p>Chaque bataille prend un jour et rend jusqu’à 6 PV. Une nuit au repos
     coûte 1 cran avant de rendre jusqu’à 30 PV. Les ennemis récupèrent 10 PV
     et gagnent 25 XP par jour, soit 1 niveau tous les 4 jours. Leurs blessures
@@ -729,35 +738,42 @@ function drawSite(n) {
   return el;
 }
 
-// Les souvenirs sont des dessins sans cible interactive. Ils ne participent
-// ni à l'exploration, ni au calcul des trajets, ni au cadrage.
-function drawMemory(shown) {
-  const memory=$('memory');
-  if (!game.light) {
-    memory.replaceChildren();
-    return;
-  }
-  const paths=[], markers=[];
+// Les deux bandes suivent l'armée. Les coordonnées de génération gardent
+// la même distance après un zoom, un déplacement de caméra ou une rotation.
+function drawFog(shown) {
+  const p=location();
+  const distance=n=>Math.hypot(n.u-p.u,n.v-p.v);
+  const reach=1+Math.max(game.light,sheltered(p)?3:0)*.48;
+  // Une liaison exceptionnellement longue doit rester dans la bande proche.
+  const far=Math.max(reach+settings.fogBand,...Array.from(visible.keys(),id=>distance(game.nodes[id])));
+  $('mist').style.setProperty('--reach',reach);
+  $('mist').style.setProperty('--far',far);
+  const remembered=new Set();
   for (const n of game.nodes) {
-    if (!n.cleared || shown.has(n.id)) continue;
-    for (const id of n.links) {
-      const other=game.nodes[id];
-      if (!other.cleared || (!shown.has(id) && id<n.id)) continue;
+    if (n.cleared && !shown.has(n.id) && distance(n)<far) remembered.add(n.id);
+  }
+  // N'afficher ni repère ni tronçon vers un stage englouti au niveau 2.
+  const paths=[], markers=[];
+  for (const id of remembered) {
+    const n=game.nodes[id];
+    for (const next of n.links) {
+      const other=game.nodes[next];
+      if (!other.cleared || (!shown.has(next) && (!remembered.has(next) || next<id))) continue;
       const dx=other.x-n.x, dy=other.y-n.y;
       // Arrêter le trait avant la fiche d'un stage encore visible.
-      const t=shown.has(id) ? 1-Math.min(104/Math.abs(dx),62/Math.abs(dy)) : 1;
+      const t=shown.has(next) ? 1-Math.min(104/Math.abs(dx),62/Math.abs(dy)) : 1;
       paths.push(`<path d="M${n.x} ${n.y} l${dx*t} ${dy*t}"/>`);
     }
     markers.push(`<g data-memory="${n.id}" transform="translate(${n.x} ${n.y})">
       <rect x="-86" y="-22" width="172" height="44" rx="8"/>
       <text y="5">${n.name}</text></g>`);
   }
-  memory.innerHTML=paths.join('')+markers.join('');
+  $('memory').innerHTML=paths.join('')+markers.join('');
 }
 function locateNeighbors(on) {
   map.classList.toggle('locating',on);
   $('neighbors').setAttribute('aria-pressed',String(on));
-  $('neighbors').textContent=on?'Masquer les voisins':'Repérer les voisins';
+  $('neighbors').textContent=on?'Estomper les voisins':'Repérer les voisins';
 }
 function drawRoutes() {
   $('mist').classList.remove('inspect');
@@ -767,7 +783,7 @@ function drawRoutes() {
   // continue de déterminer les actions possibles et le cadrage de la caméra.
   const shown=new Set(visible.keys());
   for (const n of game.nodes) if (sheltered(n)) shown.add(n.id);
-  drawMemory(shown);
+  drawFog(shown);
   for (const id of shown) {
     const n=game.nodes[id];
     if (sheltered(n)) {
@@ -779,7 +795,7 @@ function drawRoutes() {
       if (j<id || !shown.has(j)) continue;
       const other=game.nodes[j];
       const beacon=litBeacon(n)||litBeacon(other);
-      if (!beacon && (!game.light||!visible.has(id)||!visible.has(j))) continue;
+      if (!beacon && (!visible.has(id)||!visible.has(j))) continue;
       const path='M'+n.x+' '+n.y+' L'+other.x+' '+other.y;
       const through = n.cleared && other.cleared;
       const open = n.cleared && reachable.has(j) || other.cleared && reachable.has(id);
@@ -819,7 +835,7 @@ function render(focus=false) {
   $('rest').textContent=game.ended?'':(!safeNight?'Aucun soin':nightGain?'+'+nightGain+' PV':'');
   $('night').title=(game.light?'−1 cran de lumière · ':'')+'+'+nightGain+' PV · +25 XP ennemie';
   $('weather').textContent=sheltered(location())?'Refuge de balise':
-    inFog()?'Brouillard très épais':['','Brouillard épais','Ciel clair','Horizon dégagé'][vision()];
+    inFog()?'Brouillard épais':['','Brouillard proche','Ciel clair','Horizon dégagé'][vision()];
   $('forecast').innerHTML=Array.from({length:settings.maxLight},(_,i)=>'<i class="'+(i<game.light?'on':'')+'"></i>').join('');
   $('sight').textContent=(vision()===1?'Stages adjacents':'Vision à '+vision()+' connexions')+
     (inFog()?' · Aucun soin passif':sheltered(location())?' · À l’abri':'');
@@ -830,7 +846,6 @@ function render(focus=false) {
   $('event').textContent=game.ended ? game.ended==='victory'?'Trône conquis':'Expédition terminée' : event.title;
   $('message').textContent=event.text;
   map.classList.toggle('lost',inFog());
-  map.classList.toggle('engulfed',game.light===0);
   locateNeighbors(false);
   drawRoutes();
   if (focus) center();
@@ -892,7 +907,6 @@ function paintView() {
   $('terrain').style.backgroundPosition=x+'px '+y+'px';
   const p=location();
   const mist=$('mist').style;
-  mist.setProperty('--reach',1+Math.max(game.light,sheltered(p)?3:0)*.48);
   mist.setProperty('--z',z);
   mist.setProperty('--x',x+p.x*z+'px');
   mist.setProperty('--y',y+p.y*z+'px');
@@ -983,11 +997,6 @@ window.addEventListener('pointerup',release);
 window.addEventListener('pointercancel',release);
 map.addEventListener('click',e=>{
   if (dragged && e.detail) return;
-  // Sur écran tactile, le premier appui révèle les choix cachés sans jouer.
-  if (e.pointerType==='touch' && e.target.closest('#landmarks .site') && !map.classList.contains('locating')) {
-    locateNeighbors(true);
-    return;
-  }
   const button=e.target.closest('button[data-act]');
   if (!button) return;
   const n=game.nodes[Number(button.closest('.site').dataset.id)];

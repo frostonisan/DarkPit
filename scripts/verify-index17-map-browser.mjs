@@ -79,7 +79,7 @@ try {
   await restart();
   for (let i = 0; i < 3; i++) await page.click('#night');
   assert.equal(await light(), 1);
-  assert.equal(await read('#weather'), 'Brouillard épais');
+  assert.equal(await read('#weather'), 'Brouillard proche');
   assert.equal(await page.locator('.fringe .outcomes').count(), 2);
   assert.ok(await page.locator('.fringe').first().evaluate(site =>
     getComputedStyle(site).maskImage.includes('linear-gradient')));
@@ -107,7 +107,7 @@ try {
   await restart();
   await play('win');
   for (let i = 0; i < 6; i++) await page.click('#night');
-  assert.equal(await read('#weather'), 'Brouillard très épais');
+  assert.equal(await read('#weather'), 'Brouillard épais');
   assert.equal(await page.locator('[data-id="2"]').count(), 0);
   await page.click('.visited.camp');
   assert.equal(await current(), 'Homecamp');
@@ -125,7 +125,7 @@ try {
   await choose('close');
   assert.equal(await light(), 0);
   assert.equal(await hp(), 40);
-  assert.equal(await read('#weather'), 'Brouillard très épais');
+  assert.equal(await read('#weather'), 'Brouillard épais');
   assert.equal(await page.locator('.site').count(), 3);
   assert.equal(await read('#regen'), '0 PV/j');
   await page.click('#night');
@@ -242,15 +242,9 @@ try {
     for (let i = 0; i < 4; i++) await page.tap('#night');
     assert.equal(await light(), 0);
     assert.ok(await checkButtons());
-    // Aucun combat accidentel au premier contact avec une cible masquée.
-    await page.tap('[data-id="1"] [data-act="win"]');
-    assert.equal(await hp(), 100);
-    assert.equal(await read('#day'), 'Jour 5');
-    assert.equal(await page.getAttribute('#neighbors', 'aria-pressed'), 'true');
-    await page.tap('#neighbors');
+    // Même à zéro lumière, un voisin reste visible et directement jouable.
     assert.equal(await page.getAttribute('#neighbors', 'aria-pressed'), 'false');
-    await page.tap('#neighbors');
-    assert.ok(await checkButtons());
+    assert.ok(await page.locator('[data-id="1"]').evaluate(el => Number(getComputedStyle(el).opacity) > 0));
     await page.tap('[data-id="1"] [data-act="win"]');
     assert.equal(await hp(), 95);
     assert.equal(await light(), 2);
@@ -269,7 +263,7 @@ try {
   await page.click('.visited.camp');
   await play('win');
   for (let i = 0; i < 6; i++) await page.click('#night');
-  assert.equal(await read('#weather'), 'Brouillard très épais');
+  assert.equal(await read('#weather'), 'Brouillard épais');
   assert.equal(await read('#regen'), '0 PV/j');
   assert.deepEqual(await protectedIds(), refuge);
   assert.ok(await page.isDisabled('.remote.beacon'));
@@ -316,7 +310,7 @@ try {
   const origin = await current();
   for (let i = 0; i < 4; i++) await page.click('#night');
   assert.equal(await light(), 2);
-  assert.equal(await read('#weather'), 'Brouillard épais');
+  assert.equal(await read('#weather'), 'Brouillard proche');
   assert.equal(await page.locator('[data-id="0"]').count(), 0);
   assert.equal(await page.locator('[data-memory]').count(), 1);
   const camp = page.locator('[data-memory="0"]');
@@ -338,19 +332,55 @@ try {
   await page.click('#night');
   await page.mouse.move(5, 5);
   assert.equal(await light(), 0);
-  assert.equal(await page.locator('[data-memory]').count(), 0);
+  assert.equal(await camp.count(), 1);
   assert.ok(await page.locator('.site').evaluateAll(sites =>
-    sites.every(site => getComputedStyle(site).opacity === '0')));
+    sites.every(site => Number(getComputedStyle(site).opacity) > 0)));
   const day = await read('#day');
   await page.click('#neighbors');
   assert.equal(await read('#day'), day);
   assert.equal(await light(), 0);
-  assert.equal(await camp.count(), 0);
+  assert.equal(await camp.count(), 1);
+  assert.ok(await page.locator('#landmarks .site').evaluateAll(sites =>
+    sites.length && sites.every(site => Number(getComputedStyle(site).opacity) > 0.8)));
   await page.locator('.fight [data-act="win"]').first().click();
   assert.equal(await light(), 2);
   assert.equal(await camp.count(), 1);
   assert.equal(await page.locator('[data-memory="1"]').count(), 1);
   assert.ok(await page.isHidden('#neighbors'));
+
+  // Les deux niveaux existent simultanément. En avançant, le camp passe
+  // dans le brouillard lointain, sans effacer les souvenirs plus proches.
+  await page.locator('.exit [data-act="win"]').first().click();
+  await page.locator('.fight [data-act="win"]').first().click();
+  const memories = () => page.locator('[data-memory]').evaluateAll(nodes =>
+    nodes.map(n => n.querySelector('text').textContent));
+  assert.equal(await light(), 6);
+  assert.ok((await memories()).includes('Homecamp'));
+  assert.ok(await page.locator('#deepFog').evaluate(el =>
+    getComputedStyle(el).backgroundImage.startsWith('radial-gradient')));
+  for (let i = 0; i < 3; i++) await page.click('#night');
+  assert.equal(await light(), 3);
+  assert.deepEqual(await memories(), ['Lande I', 'Lande III']);
+  assert.equal(await page.locator('#memory path').count(), 2);
+  for (let i = 0; i < 3; i++) await page.click('#night');
+  assert.equal(await light(), 0);
+  assert.deepEqual(await memories(), ['Village I']);
+  assert.equal(await page.locator('#memory path').count(), 1);
+  assert.equal(await page.locator('[data-id="0"]').count(), 0);
+  for (let i = 0; i < 6; i++) await page.click('#out');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForSelector('#map.portrait');
+  assert.deepEqual(await memories(), ['Village I']);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.waitForSelector('#map:not(.portrait)');
+  await page.click('#center');
+  const lastDay = await read('#day');
+  await page.click('.site.visited');
+  assert.equal(await camp.count(), 0);
+  await page.click('.site.visited[aria-label="Rejoindre Village I"]');
+  assert.equal(await camp.count(), 1);
+  assert.equal(await read('#day'), lastDay);
+  assert.equal(await light(), 0);
   await restart();
   assert.equal(await page.locator('[data-memory]').count(), 0);
   assert.deepEqual(errors, []);
