@@ -309,7 +309,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
     <button id="restart" class="square" title="Nouvelle expédition" aria-label="Nouvelle expédition"><svg class="icon"><use href="#reset"/></svg></button>
   </nav>
 </header>
-<img hidden id="engravings" src="./media/gravures-campagne.png" alt="">
+<img hidden id="engravings" alt="">
 <main id="map" aria-label="Carte de campagne" tabindex="0">
   <div id="world">
     <canvas id="terrain" aria-hidden="true"></canvas>
@@ -345,6 +345,10 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 // Laboratoire autonome. Aucune lecture ou écriture dans la partie DarkPit.
 const $ = id => document.getElementById(id);
 const map = $('map'), modal = $('modal');
+// Accepter aussi les serveurs qui ajoutent un « / » à la page sans extension.
+const pageUrl=new URL(document.URL);
+pageUrl.pathname=pageUrl.pathname.replace(/\/index-17(?:\.html)?\/$/,'/index-17');
+$('engravings').src=new URL('./media/gravures-campagne.png',pageUrl).href;
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 const ranks = ['Homecamp','Lande','Village','Prison','Grotte','Forêt sombre','Marécage',
@@ -354,8 +358,8 @@ const settings = {regen:6, nightRegen:30, enemyRegen:10, dailyXP:25, maxLight:6,
 const random = (min,max) => min + Math.floor(Math.random()*(max-min+1));
 let game, visible, reachable;
 
-// Un chemin court et une variante par biome. Les connexions entre biomes
-// voisins permettent de changer de route sans sauter une étape obligatoire.
+// Deux grandes routes après la Lande. Chacune peut se dédoubler à son tour
+// jusqu'au Trône. Les embranchements courts restent propres à un biome.
 function makeRoute() {
   const nodes = [];
   function node(rank,number,step,offset,kind,threat) {
@@ -368,24 +372,28 @@ function makeRoute() {
   function link(a,b) { a.links.add(b.id); b.links.add(a.id); }
   const home = node(0,0,0,0,'camp',0);
   let frontier = [[home]];
+  const forks=[];
   const groups = [[1],[2,3],[4,5],[6,7],[8,9],[10,11]];
   groups.forEach((group,i)=>{
     const lanes = group.map((rank,lane)=>{
-      const side = group.length===1 ? 0 : (lane ? 1 : -1)*1.24;
       const step = i*2+1;
-      const beacon = rank===1 ? 1 : random(0,1);
-      const start = [0,1].map(j=>node(rank,j+1,step,side+(j ? 1:-1)*(rank===1?1.12:.64),
+      if (i===2) forks[lane]={from:random(2,5),beacon:random(0,1)};
+      const fork=forks[lane], separated=fork && i>=fork.from;
+      const beacon = rank===1 ? 1 : separated ? fork.beacon : random(0,1);
+      const start = [0,1].map(j=>node(rank,j+1,step,(j ? 1:-1)*(rank===1?1.12:.64),
         beacon===j ? 'beacon':'fight', beacon===j ? random(1,2):0));
-      const split = random(0,1);
-      const ends = split ? [node(rank,3,step+1,side-.64,'exit',random(0,1)),
-        node(rank,4,step+1,side+.64,'exit',2)]
-        : [node(rank,3,step+1,side,'exit',random(1,2))];
+      const split = separated || random(0,1);
+      const ends = split ? [node(rank,3,step+1,-.64,'exit',random(0,1)),
+        node(rank,4,step+1,.64,'exit',2)]
+        : [node(rank,3,step+1,0,'exit',random(1,2))];
       start.forEach((n,j)=>link(n,ends[j%ends.length]));
-      if (split) {
+      if (separated) {
+        for (const n of [...start,...ends]) n.forkStep=2*fork.from+1;
+      } else if (split) {
         const k = random(0,1);
         link(start[k],ends[1-k]);
       }
-      if (rank>1 && random(0,1)) link(start[0],start[1]);
+      if (!separated && rank>1 && random(0,1)) link(start[0],start[1]);
       return {start,ends};
     });
     lanes.forEach(({start},j)=>{
@@ -393,13 +401,11 @@ function makeRoute() {
       const incoming = frontier.length===1 && frontier[0].length===2
         ? [frontier[0][j]] : frontier[j] || frontier[0];
       start.forEach((n,k)=>link(incoming[k%incoming.length],n));
-      // Aucun itinéraire vers le Trône ne doit imposer une balise.
+      // Une fois séparés, les deux sentiers ne communiquent plus. Garder
+      // le même côté pour les balises laisse un trajet libre sur chaque route.
+      if (incoming[0].forkStep) return;
       const fight = start.find(n=>n.kind==='fight');
       incoming.forEach(n=>link(n,fight));
-      if (frontier.length===2) {
-        const other = frontier[1-j];
-        link(j ? other.at(-1):other[0],start[j ? 0:1]);
-      }
     });
     frontier = lanes.map(row=>row.ends);
   });
@@ -409,24 +415,31 @@ function makeRoute() {
   return nodes;
 }
 
-// Une direction de départ et des virages propres à chaque carte. La progression
-// reste définie par les chemins, indépendamment de la position à l'écran.
+// Les deux routes contournent un bassin avec des courbures indépendantes.
+// Déporter les sentiers le long de la normale, y compris dans les virages.
 function placeSites(nodes,lastStep) {
-  const degree=Math.PI/180, turn=random(0,1)?1:-1;
-  let heading=(random(0,3)*90+random(29,59))*degree, x=0, y=0;
+  const heading=random(0,359)*Math.PI/180;
+  const dx=Math.cos(heading),dy=Math.sin(heading);
+  const length=random(85,107)/10;
+  const arms=[-1,1].map(sign=>({
+    sign,radius:random(35,51)/10,bend:random(-15,15)/10,skew:random(-14,14)/10
+  }));
   const points=[];
-  for (let step=0;step<=lastStep;step++) {
-    if (step>1) heading+=turn*random(11,24)*degree;
-    const dx=Math.cos(heading), dy=Math.sin(heading);
-    const length=step===0 ? 0 : step===1 ? .18 : random(130,155)/100;
-    x+=dx*length;
-    y+=dy*length;
-    for (const n of nodes) {
-      if (n.step!==step) continue;
-      const u=x-dy*n.offset+(step>1?random(-17,17)/100:0);
-      const v=y+dx*n.offset+(step>1?random(-17,17)/100:0);
-      points[n.id]={u,v,homeU:u,homeV:v};
+  for (const n of nodes) {
+    let a=n.step===0 ? 0 : n.step===1 ? .18 : 1.45, b=n.offset;
+    if (n.step===lastStep) a+=length;
+    else if (n.step>2) {
+      const {sign,radius,bend,skew}=arms[n.rank%2];
+      const t=(n.step-2)/(lastStep-2),s=Math.sin(Math.PI*t),c=Math.cos(Math.PI*t);
+      const fork=n.forkStep ? Math.sin(Math.PI*(n.step-n.forkStep+.5)/(lastStep-n.forkStep+.5)) : 0;
+      const lateral=n.offset*(1+1.85*fork);
+      a+=length*(t*.2+.4*(1-c))+skew*s-sign*c*lateral;
+      b=sign*((1-t)*.65+s*(radius+bend*c))+s*lateral;
+      a+=random(-20,20)/100;
+      b+=random(-20,20)/100;
     }
+    const u=a*dx-b*dy,v=a*dy+b*dx;
+    points[n.id]={u,v,homeU:u,homeV:v};
   }
   // Une passe de placement à la création uniquement. Raccourcir les longues
   // liaisons et séparer les cartes en tenant compte de leur format horizontal.
@@ -508,14 +521,13 @@ function coastDistances(land,cols) {
 function makeTerrain(nodes) {
   const random=inkRandom(Math.round(nodes[1].u*1e7+nodes.at(-1).v*1e6));
   const us=nodes.map(n=>n.u), vs=nodes.map(n=>n.v);
-  const u0=Math.min(...us)-1.6,v0=Math.min(...vs)-1.6;
-  const res=64,cols=Math.ceil((Math.max(...us)+1.6-u0)*res);
-  const rows=Math.ceil((Math.max(...vs)+1.6-v0)*res);
-  const size=cols*rows, weight=new Float32Array(size), rival=new Float32Array(size);
+  const u0=Math.min(...us)-2,v0=Math.min(...vs)-2;
+  const res=64,cols=Math.ceil((Math.max(...us)+2-u0)*res);
+  const rows=Math.ceil((Math.max(...vs)+2-v0)*res);
+  const size=cols*rows, weight=new Float32Array(size);
   const owner=new Uint8Array(size);
-  // Les biomes contigus de la même île peuvent partager une lisière. Entre
-  // deux îles, ménager un chenal là où les deux influences sont comparables.
-  const island=[0,0,1,2,2,1,1,1,3,4,5,5,5];
+  // Le biome détermine les motifs. Seule la distance aux lieux et aux
+  // chemins détermine la côte, même entre deux biomes différents.
   function spread(u,v,radius,rank) {
     const cx=(u-u0)*res,cy=(v-v0)*res,r=radius*res;
     for (let y=Math.floor(cy-r);y<=cy+r;y++) {
@@ -524,20 +536,35 @@ function makeTerrain(nodes) {
         const score=h-((x-cx)/r)**2;
         if (score<=0) continue;
         const i=y*cols+x;
-        const separate=island[owner[i]]!==island[rank];
         if (score>weight[i]) {
-          if (separate) rival[i]=weight[i];
           weight[i]=score;owner[i]=rank;
-        } else if (separate && score>rival[i]) rival[i]=score;
+        }
       }
     }
   }
   for (const n of nodes) {
-    spread(n.u,n.v,1.02+random()*.17,n.rank);
+    spread(n.u,n.v,1.15+random()*.48,n.rank);
     for (const id of n.links) {
       const b=nodes[id];
-      if (id<=n.id || b.rank!==n.rank) continue;
-      for (const t of [.33,.67]) spread(n.u+(b.u-n.u)*t,n.v+(b.v-n.v)*t,.79,n.rank);
+      if (id<=n.id) continue;
+      const du=b.u-n.u,dv=b.v-n.v;
+      const steps=Math.ceil(Math.hypot(du,dv)/.45);
+      const radius=.88+random()*.4;
+      for (let k=1;k<steps;k++) {
+        const t=k/steps;
+        spread(n.u+du*t,n.v+dv*t,radius,t<.5?n.rank:b.rank);
+      }
+    }
+  }
+  // Avancer quelques caps à l'intérieur des terres pour varier les bassins
+  // indépendamment des embranchements, sans ajouter de raccourcis jouables.
+  const inland=nodes.filter(n=>n.step>=5 && n.step<=10);
+  const midU=nodes.at(-1).u/2,midV=nodes.at(-1).v/2;
+  for (let k=0,count=2+Math.floor(random()*4);k<count;k++) {
+    const n=inland[Math.floor(random()*inland.length)];
+    const extension=.38+random()*.62;
+    for (let t=.14;t<=extension;t+=.14) {
+      spread(n.u+(midU-n.u)*t,n.v+(midV-n.v)*t,1+random()*.55,n.rank);
     }
   }
   // Perturbation continue à plusieurs échelles, dans le repère du monde.
@@ -553,13 +580,13 @@ function makeTerrain(nodes) {
     if (!weight[i]) continue;
     const x=i%cols,y=Math.floor(i/cols);
     const rough=.44*grain(x/29,y/29)+.23*grain(x/10,y/10)+.14*grain(x/4,y/4)+.09*noise[i&65535];
-    if (weight[i]>.19+rough && (!rival[i] || weight[i]-rival[i]>.24+rough*.5)) land[i]=1;
+    if (weight[i]>.19+rough) land[i]=1;
   }
   const distance=coastDistances(land,cols);
   const marks=[];
   // Les treize premières vignettes de gravures-campagne.png suivent ranks.
   // Rochers, aiguilles et petits sapins complètent la dernière ligne.
-  const details=[[13,15],[13],[13,15],[13,14],[14,13],[15,5],[6,13],[7,15],
+  const details=[[13,15],[13,20,23],[13,15,7],[13,14],[14,13],[15,5],[6,21],[7,15],
     [8,13],[14,9],[14,13],[14,15],[14,13]];
   const accent=[0,13,2,14,14,5,6,7,8,9,14,14,12];
   const featured=new Set();
@@ -594,9 +621,33 @@ function makeTerrain(nodes) {
     // uniformément de petits symboles chaque parcelle disponible.
     const patch=grain(1.7*u+32,1.7*v+32);
     if (patch<(id===13 ? .09:-.04)) continue;
-    const width=(.13+random()*.29)*(id===13 ? .58 : id===9 ? 1.94 : 1.48);
+    const width=(.13+random()*.29)*(id===13 ? .58 : id===9 ? 1.94 : id>=16 ? .78 : 1.32);
     if (marks.some((m,j)=>(u-m.u)**2+(v-m.v)**2<((width+m.width)*(j<major ? .34:.24))**2)) continue;
     marks.push({u,v,id,width,flip:random()<.5,alpha:.62+random()*.37});
+  }
+  // La végétation suit les clairières, les berges et le climat du lieu.
+  // Quelques arbres isolés prolongent les grandes gravures dans les trouées.
+  const plants=[[16,17,18],[18,20,23],[18,19,23],[16,20,22],[16,22,23],
+    [16,17,16],[20,21,21],[18,19,18],[22,23,25],[17,22,24],[20,22,31],[17,20,22],[20,22]];
+  const large=marks.slice();
+  for (let t=0;t<nodes.length*70;t++) {
+    const i=Math.floor(random()*size),shore=distance[i];
+    const u=u0+(i%cols)/res,v=v0+Math.floor(i/cols)/res;
+    if (shore<-20 && random()<.12) {
+      marks.push({u,v,id:30,width:.25+random()*.42,alpha:.35,flip:false});
+      continue;
+    }
+    if (shore<5 || grain(1.7*u+32,1.7*v+32)>.15) continue;
+    const rank=owner[i],list=plants[rank];
+    const id=shore<10 && rank<8 ? 21 : list[Math.floor(random()*list.length)];
+    if (large.some(m=>(m.u-u)**2+(m.v-v)**2<(m.width*.36)**2)) continue;
+    const count=id<=19 ? 1+Math.floor(random()*4) : 1;
+    for (let j=0;j<count;j++) {
+      const x=Math.round((u-u0+(j-(count-1)/2)*.092)*res),y=Math.round((v-v0+random()*.24-.12)*res);
+      if (distance[y*cols+x]<4) continue;
+      const width=(.095+random()*.125)*(id===24 || id===31 ? 1.7:1);
+      marks.push({u:u0+x/res,v:v0+y/res,id,width,flip:random()<.5,alpha:.5+random()*.37});
+    }
   }
   return {distance,cols,res,u0,v0,marks};
 }
@@ -648,6 +699,106 @@ function drawCoasts(ctx,terrain,project,height) {
   }
 }
 
+// Petits traits à la plume, calculés une fois pour toute la page. Ces seize
+// motifs restent disponibles même sur une copie du HTML sans le dossier media.
+function makeSketches() {
+  const tile=document.createElement('canvas'),random=inkRandom(1917);
+  tile.width=tile.height=800;
+  const pen=tile.getContext('2d');
+  pen.lineCap='round';
+  pen.strokeStyle='#271f18';
+  function stroke(x,y,dx,dy,w=1,opacity=.75) {
+    pen.globalAlpha=opacity;pen.lineWidth=w;
+    pen.beginPath();pen.moveTo(x,y);pen.lineTo(x+dx,y+dy);pen.stroke();
+  }
+  function tree(id) {
+    if (id<=17) {
+      // Branches superposées, ramilles tombantes et pied visible.
+      stroke(49,87,1,-80,2.4);
+      for (let j=0;j<42;j++) {
+        const y=76-j*1.6,sign=j%2 ? 1:-1;
+        const dx=sign*y*(.21+random()*.23),dy=Math.abs(dx)*.32;
+        stroke(50,y,dx,dy,1.3);
+        for (let k=0;k<17;k++) {
+          const t=random(),tip=(1-t)*random()*14;
+          stroke(50+dx*t,y+dy*t,sign*(2+tip*.65),tip-random()*5,.6+random()*1.2,.58);
+        }
+      }
+      return;
+    }
+    function branch(x,y,angle,length,depth) {
+      const px=clamp(x+length*Math.sin(angle),12,88);
+      const py=clamp(y-length*Math.cos(angle),12,82);
+      stroke(x,y,px-x,py-y,.55+depth*depth*.17,.92);
+      if (depth>0) {
+        branch(px,py,angle-.18-random()*.76,length*(.59+random()*.24),depth-1);
+        branch(px,py,angle+.18+random()*.76,length*(.59+random()*.24),depth-1);
+      } else if (id!==20) {
+        // Houppier irrégulier, éclairé à gauche.
+        for (let k=0;k<16;k++) {
+          const a=random()*Math.PI*2,r=Math.sqrt(random())*9;
+          const dx=Math.cos(a)*r,dy=Math.sin(a)*r;
+          stroke(px+dx-2,py+dy,2+random()*4,-random()*3,1+random(),dx+dy>0 ? .56:.27);
+        }
+      }
+    }
+    for (let j=-1;j<=1;j++) {
+      branch(50,87,j*.17,21+random()*6,5);
+      stroke(50,84,j*11,4,2);
+    }
+  }
+  function peak(x,y,w,h) {
+    for (let k=-w;k<=w;k++) {
+      const frac=Math.abs(k)/w,base=y+h*frac+random()*5;
+      stroke(x+k,base,Math.min(w-k,(1-frac)*9),h*(1-frac)*random(),1,k>0 ? .8:.26);
+      stroke(x+k,base,1,-1,.95);
+    }
+  }
+  function tower(x,y,w,h) {
+    peak(x,y-h-w,w,w);
+    for (let k=-w*.7;k<w*.7;k++)
+      stroke(x+k,y-h,0,h,1,k>0 ? .84:.24);
+    for (let k=7;k<h;k+=9) stroke(x-2,y-h+k,0,3,2);
+  }
+  for (let id=16;id<32;id++) {
+    pen.setTransform(2,0,0,2,id%4*200,Math.floor((id-16)/4)*200);
+    for (let k=0;k<68;k++) {
+      const x=10+random()*66,y=(id===30 ? 50:86)+(random()-.5)*(id===30 ? 38:12);
+      stroke(x,y,3+random()*16,random()*2-1,.7,.15+random()*.38);
+    }
+    if (id<=20) tree(id);
+    if (id===21 || id===23) {
+      for (let k=0;k<37;k++) {
+        const x=25+random()*50;
+        stroke(x,85,(x-50)*.45,(id===21 ? -48:-23)*random(),1.1);
+      }
+    }
+    if (id===22 || id===24 || id===31) {
+      peak(68,51,28,34);peak(45,id===22?49:12,38,id===22?36:73);
+      peak(26,57,23,29);
+    }
+    if (id===25) {
+      for (let k=0;k<13;k++) {
+        pen.lineWidth=.8;pen.globalAlpha=.7-k*.048;
+        pen.beginPath();pen.moveTo(6+k,57);
+        pen.bezierCurveTo(44,55-k*.4,48,20+k,92-k,57+k*.35);
+        pen.stroke();
+        stroke(35+k,74,40-k,-12+k,.65,.38);
+      }
+    }
+    if (id===26 || id===27 || id===29) {
+      const h=id===27 ? 70 : id===26 ? 47:28;
+      tower(51,80,13,h);tower(25,84,11,h*.65);tower(76,84,12,h*.75);
+      tower(40,88,10,h*.45);tower(64,88,9,h*.4);
+    }
+    if (id===28) {
+      peak(29,48,26,34);peak(67,41,26,41);
+      stroke(67,41,0,-18,2);stroke(67,24,16,3,5);
+    }
+  }
+  return tile;
+}
+
 function drawTerrain(terrain,project,width,height) {
   const canvas=$('terrain'), sheet=$('engravings');
   if (!sheet.complete) {
@@ -656,8 +807,8 @@ function drawTerrain(terrain,project,width,height) {
     return;
   }
   const xs=game.nodes.map(n=>n.x),ys=game.nodes.map(n=>n.y);
-  const x0=Math.min(...xs)-width*1.5,y0=Math.min(...ys)-height*1.65;
-  const w=Math.ceil(Math.max(...xs)+width*1.5-x0),h=Math.ceil(Math.max(...ys)+height*1.65-y0);
+  const x0=Math.min(...xs)-width*2,y0=Math.min(...ys)-height*2;
+  const w=Math.ceil(Math.max(...xs)+width*2-x0),h=Math.ceil(Math.max(...ys)+height*2-y0);
   // Une seule surface bornée, remplacée à la création ou au changement
   // d'orientation. Panoramique, zoom, lumière et combats ne la redessinent pas.
   const scale=Math.min(1,4000/w,4000/h,Math.sqrt(9e6/(w*h)));
@@ -669,14 +820,16 @@ function drawTerrain(terrain,project,width,height) {
   ctx.globalCompositeOperation='multiply';
   ctx.fillStyle=ctx.createPattern(paper,'repeat');
   ctx.fillRect(x0,y0,w,h);
-  if (!sheet.naturalWidth) return;
-  const sw=sheet.naturalWidth/4,sh=sheet.naturalHeight/4;
+  const substitutes=[28,20,29,26,24,16,20,19,25,24,31,27,27,22,24,17];
   const marks=terrain.marks.map(m=>({...m,...project(m.u,m.v)}));
   for (const m of marks.sort((a,b)=>a.y-b.y)) {
-    const w=width*m.width,h=w*(m.id===8 ? .54 : m.id===12 ? 1 : .8);
+    const id=m.id<16 && !sheet.naturalWidth ? substitutes[m.id] : m.id;
+    const source=id>=16 ? sketches:sheet;
+    const sw=(source.naturalWidth || source.width)/4,sh=(source.naturalHeight || source.height)/4;
+    const w=width*m.width,h=w*(id===8 || id===30 ? .54 : id===12 || id>=16 ? 1 : .8);
     ctx.save();ctx.translate(m.x,m.y);ctx.globalAlpha=m.alpha;
     if (m.flip) ctx.scale(-1,1);
-    ctx.drawImage(sheet,(m.id%4)*sw,Math.floor(m.id/4)*sh,sw,sh,-w/2,-h/2,w,h);
+    ctx.drawImage(source,(id%4)*sw,Math.floor(id%16/4)*sh,sw,sh,-w/2,-h/2,w,h);
     ctx.restore();
   }
 }
@@ -797,7 +950,7 @@ function battle(n,act) {
   const heal=endDay(act==='win' ? 2 : act==='lose' ? -2:-1);
   record(outcomes[act]+' · '+n.name,'−'+loss+' PV. '+detail+heal);
   if (!game.hp && !game.anima) game.ended='defeat';
-  render(act==='win'||(!wasFog && inFog()));
+  render(act==='win');
   if (game.ended) showEnd();
   else if (act==='lose' && game.anima) showAnima(true);
 }
@@ -854,7 +1007,8 @@ function showHelp() {
     Ce prototype utilise une entité de 100 PV et commence avec 1 Anima.</p>
     <h3>Parcourir la carte</h3>
     <p>Glissez la carte. Zoomez à la molette, avec deux doigts ou avec + et −.
-    Le viseur recentre la vue. Cliquez sur un stage conquis pour y retourner
+    Les déplacements conservent le zoom. Le viseur recentre la vue à cette échelle.
+    Cliquez sur un stage conquis pour y retourner
     sans passer de jour. Un cadenas indique qu’un combat bloque la route.</p>
     <h3>Simuler un combat</h3>
     <p>Choisissez l’issue. Les boutons affichent les pertes avant récupération.
@@ -1134,7 +1288,7 @@ map.addEventListener('pointerover',e=>{ if (e.pointerType!=='touch') inspectSite
 map.addEventListener('pointerleave',()=>inspectSite(null));
 map.addEventListener('focusin',e=>inspectSite(e.target));
 map.addEventListener('focusout',e=>inspectSite(e.relatedTarget));
-const view={x:0,y:0,z:1};
+const view={x:0,y:0,z:0};
 function paintView() {
   const {x,y,z}=view;
   const transform='translate('+x+'px,'+y+'px) scale('+z+')';
@@ -1154,19 +1308,22 @@ function paintView() {
 function center() {
   const {clientWidth:w,clientHeight:h}=map;
   const p=location();
-  // Les voisins peuvent se trouver dans n'importe quelle direction.
-  const nearby=[p,...Array.from(p.links,id=>game.nodes[id])];
   const margin=h<370 ? 32:h<540 ? 54:74;
   const halfW=portrait.matches ? 98:128, halfH=portrait.matches ? 105:70;
-  function frame(sites) {
-    const xs=sites.map(n=>n.x), ys=sites.map(n=>n.y);
-    const x1=Math.min(...xs), x2=Math.max(...xs), y1=Math.min(...ys), y2=Math.max(...ys);
-    const z=clamp(Math.min((w-20)/(x2-x1+2*halfW),(h-2*margin)/(y2-y1+2*halfH)),.28,1.04);
-    return {x:w/2-(x1+x2)/2*z,y:h/2-(y1+y2)/2*z,z};
+  const nearby=[p,...Array.from(p.links,id=>game.nodes[id])];
+  const xs=nearby.map(n=>n.x),ys=nearby.map(n=>n.y);
+  const x1=Math.min(...xs),x2=Math.max(...xs),y1=Math.min(...ys),y2=Math.max(...ys);
+  // Ajuster au premier affichage seulement. Ensuite la caméra suit l'armée
+  // par translation et privilégie les voisins qui tiennent à l'échelle choisie.
+  if (!view.z) {
+    view.z=clamp(Math.min((w-20)/(x2-x1+2*halfW),(h-2*margin)/(y2-y1+2*halfH),h/870),.28,.86);
   }
-  const close=frame(nearby);
-  const wide=frame(Array.from(visible.keys(),id=>game.nodes[id]));
-  Object.assign(view,wide.z>=close.z*.82 || (p.kind==='camp' && wide.z>=.72) ? wide:close);
+  function follow(pos,min,max,space) {
+    const radius=space/(2*view.z);
+    return max-min<=2*radius ? clamp(pos,max-radius,min+radius) : pos;
+  }
+  view.x=w/2-follow(p.x,x1-halfW,x2+halfW,w-20)*view.z;
+  view.y=h/2-follow(p.y,y1-halfH,y2+halfH,h-2*margin)*view.z;
   paintView();
 }
 function zoom(factor,x=map.clientWidth/2,y=map.clientHeight/2) {
@@ -1241,7 +1398,7 @@ map.addEventListener('click',e=>{
   if (button.dataset.act==='travel') travel(n);
   else battle(n,button.dataset.act);
 });
-const paper=makePaper();
+const paper=makePaper(),sketches=makeSketches();
 makeMist();
 start();
 window.addEventListener('resize',()=>{

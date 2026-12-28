@@ -23,9 +23,9 @@ try {
     };
     CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
       drawImage.call(this, source, ...args);
-      if (this.canvas.id === 'terrain' && source.id === 'engravings') {
+      if (this.canvas.id === 'terrain') {
         const [x, y, w, h] = args;
-        this.canvas.stamps.push(x / w + 4 * (y / h));
+        this.canvas.stamps.push((source.id === 'engravings' ? 0:16) + x / w + 4 * (y / h));
       }
     };
   });
@@ -43,6 +43,8 @@ try {
   for (let rank = 0; rank <= 12; rank++) {
     assert.ok(initialTerrain.stamps.includes(rank), 'Motif de campagne absent au rang ' + rank);
   }
+  assert.ok(initialTerrain.stamps.some(id => id >= 16 && id <= 20), 'Arbres à la plume absents');
+  const scale = () => page.locator('#world').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
   const read = selector => page.locator(selector).innerText();
   const hp = async () => parseInt(await read('#hp'), 10);
   const light = () => page.locator('#forecast .on').count();
@@ -81,6 +83,7 @@ try {
   const startView = await page.locator('#world').getAttribute('style');
   const known = await page.locator('.site').count();
   await page.click('#out');
+  const chosenScale = await scale();
   const zoomed = await page.locator('#world').getAttribute('style');
   assert.notEqual(zoomed, startView);
   await page.mouse.move(75, 235);
@@ -89,7 +92,8 @@ try {
   await page.mouse.up();
   assert.notEqual(await page.locator('#world').getAttribute('style'), zoomed);
   await page.click('#center');
-  assert.equal(await page.locator('#world').getAttribute('style'), startView);
+  assert.equal(await scale(), chosenScale);
+  assert.equal(await page.locator('#world').getAttribute('style'), zoomed);
   assert.equal(await page.locator('.site').count(), known);
 
   await play('flee');
@@ -105,6 +109,7 @@ try {
   assert.equal(await hp(), 100);
   assert.equal(await light(), 2);
   assert.deepEqual(await terrain(), initialTerrain, 'Caméra, combat et nuit doivent conserver la gravure');
+  assert.equal(await scale(), chosenScale);
 
   // Le voile passe devant les cartes, sans capter les clics, même à zéro.
   await restart();
@@ -135,7 +140,9 @@ try {
   await page.waitForFunction(() => getComputedStyle(document.getElementById('mist'))
     .getPropertyValue('--clear').trim() === '1');
   assert.equal(await current(), 'Lande I');
+  assert.equal(await scale(), chosenScale);
   await page.click('.visited.camp');
+  assert.equal(await scale(), chosenScale);
   await play('win', 2);
   assert.equal(await current(), 'Lande II');
   await restart();
@@ -238,6 +245,7 @@ try {
   for (let run = 0; run < 4; run++) {
     await restart();
     layouts.add(await read('#progress'));
+    let arm;
     for (let step = 0; step < 13; step++) {
       const next = await page.locator('.site:not(.beacon) [data-act="win"]').evaluateAll(buttons => {
         const sites = buttons.map(button => button.closest('.site'));
@@ -247,9 +255,16 @@ try {
         const from = document.querySelector('.current').style, to = sites[0].style;
         const dx = parseFloat(to.left) - parseFloat(from.left);
         const dy = parseFloat(to.top) - parseFloat(from.top);
-        return { id: sites[0].dataset.id, dx, dy };
+        return { id: sites[0].dataset.id, dx, dy, rank: rank(sites[0]) };
       });
       assert.ok(next, 'Aucune étape accessible vers le Trône');
+      if (step === 2) arm = next.rank % 2;
+      if (step >= 2 && step < 12) assert.equal(next.rank % 2, arm, 'Raccourci entre les grandes routes');
+      if (step >= 6 && step <= 9) {
+        const ranks = await page.locator('#sites .rank').allTextContents();
+        assert.ok(ranks.every(text => parseInt(text.match(/\d+/)[0], 10) % 2 === arm),
+          'Une autre route est à moins de trois connexions en milieu de parcours');
+      }
       if (Math.abs(next.dx) > 80) directions.add(next.dx > 0 ? 'est' : 'ouest');
       if (Math.abs(next.dy) > 80) directions.add(next.dy > 0 ? 'sud' : 'nord');
       assert.ok(await page.locator('.site').evaluateAll(sites => {
@@ -258,8 +273,14 @@ try {
           a.right <= b.left || a.left >= b.right || a.top >= b.bottom || a.bottom <= b.top));
       }), 'Deux stages se recouvrent');
       await play('win', next.id);
+      assert.equal(await scale(), chosenScale, 'La victoire a changé le zoom');
     }
     assert.equal(await current(), 'Trône');
+    const arrivals = await page.locator('.site.current').evaluate(boss =>
+      [...document.querySelectorAll('#roads line')].filter(line =>
+        line.x2.baseVal.value === parseFloat(boss.style.left)
+        && line.y2.baseVal.value === parseFloat(boss.style.top)).length);
+    assert.equal(arrivals, 4, 'Les quatre chemins doivent aboutir au Trône');
     assert.equal(await read('#modalHeading'), 'Le Trône est à vous');
     assert.equal(await read('#count'), '1');
     assert.equal(await read('#day'), 'Jour 14');
@@ -270,6 +291,7 @@ try {
   assert.equal(directions.size, 4, 'Les chemins doivent progresser dans toutes les directions');
   for (const [width, height] of [[390, 844], [844, 390], [360, 740]]) {
     await page.setViewportSize({ width, height });
+    await page.reload();
     await restart();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.ok(await checkButtons());
@@ -394,9 +416,14 @@ try {
     getComputedStyle(el).backgroundImage.startsWith('radial-gradient')));
   for (let i = 0; i < 3; i++) await page.click('#night');
   assert.equal(await light(), 3);
-  assert.deepEqual(await memories(), ['Lande I', 'Lande III']);
-  assert.equal(await page.locator('#memory path').count(), 2);
-  for (let i = 0; i < 3; i++) await page.click('#night');
+  // Sur cette branche le camp est à 4,58 unités, entre les deux horizons
+  // successifs de 4,69 puis 4,21. La quatrième nuit le masque.
+  assert.deepEqual(await memories(), ['Homecamp', 'Lande I', 'Lande III']);
+  assert.equal(await page.locator('#memory path').count(), 3);
+  await page.click('#night');
+  assert.deepEqual(await memories(), ['Lande I', 'Lande III', 'Village I']);
+  assert.equal(await page.locator('#memory path').count(), 3);
+  for (let i = 0; i < 2; i++) await page.click('#night');
   assert.equal(await light(), 0);
   assert.deepEqual(await memories(), ['Village I']);
   assert.equal(await page.locator('#memory path').count(), 1);
@@ -422,6 +449,13 @@ try {
   assert.equal(await light(), 0);
   await restart();
   assert.equal(await page.locator('[data-memory]').count(), 0);
+  // Une copie isolée du HTML doit garder ses paysages si le PNG est inaccessible.
+  await page.route('**/gravures-campagne.png', route => route.abort());
+  await page.reload();
+  const standalone = await terrain();
+  assert.equal(standalone.stamps.length, initialTerrain.stamps.length);
+  assert.ok(standalone.stamps.every(id => id >= 16));
+  assert.ok(standalone.stamps.some(id => id === 16) && standalone.stamps.some(id => id === 27));
   assert.deepEqual(errors, []);
   console.log('index-17 OK – carte, gravures, caméra, brouillard, PV, balises, Anima, fin de partie et mobile');
 } finally {
