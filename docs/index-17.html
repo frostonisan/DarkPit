@@ -80,7 +80,7 @@ nav { gap:8px }
 #clouds::after { opacity:.46; background-size:384px; animation:crosswind 32s linear infinite }
 @keyframes wind { to { transform:translateX(-512px) } }
 @keyframes crosswind { from { transform:translateX(-384px) } to { transform:translateY(-384px) } }
-#map.lost #mist { --clear:0; opacity:.72 }
+#map.engulfed #mist { --clear:0; opacity:1 }
 #mist.inspect {
   --peek:radial-gradient(ellipse calc(185px * var(--z)) calc(107px * var(--z))
     at calc(var(--x) + var(--dx) * var(--z)) calc(var(--y) + var(--dy) * var(--z)),
@@ -90,7 +90,15 @@ nav { gap:8px }
   #mist { transition:none }
   #clouds::before,#clouds::after { animation:none }
 }
-#world { transform-origin:0 0; width:0; height:0 }
+#world,#landmarks { transform-origin:0 0; width:0; height:0 }
+#landmarks { position:absolute; inset:0; pointer-events:none }
+#memory { position:absolute; inset:0; overflow:visible; width:1px; height:1px; opacity:.29 }
+#memory path { fill:none; stroke:#d4dfdc; stroke-width:2; stroke-dasharray:4 8 }
+#memory rect { fill:#142025; stroke:#c2d6d2; stroke-dasharray:4 4 }
+#memory text { fill:#e7f2ef; font-size:16px; font-weight:600; text-anchor:middle }
+#map.lost .current { opacity:0 }
+#landmarks .site { opacity:.9 }
+#map:not(.locating) #landmarks .site:not(:hover,:focus-within) { opacity:0 }
 #roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
 #roads path { stroke:#7a898d; stroke-width:2; stroke-dasharray:5 9 }
 #roads .open { stroke:#c8b487; stroke-dasharray:8 7; stroke-width:2.5 }
@@ -147,6 +155,13 @@ nav { gap:8px }
 #forecast i { width:11px; height:6px; border-radius:1px; background:#3a474b }
 #forecast i.on { background:#99d2bb }
 #map.lost #weather,#map.lost #sight { color:var(--red) }
+#neighbors { pointer-events:auto; margin-right:auto; border-color:#c3b38a; color:var(--gold);
+  font-size:13px; font-weight:600; background:#141f24 }
+#neighbors[hidden],#neighbors:not([hidden]) + .hint { display:none }
+#neighbors[aria-pressed="true"] { background:#433725 }
+@media(max-width:390px) {
+  #neighbors { padding:5px 8px; max-width:calc(100% - 174px); white-space:normal; font-size:12px }
+}
 #controls { position:absolute; bottom:16px; right:18px; left:18px; display:flex;
   align-items:center; justify-content:space-between; pointer-events:none }
 .tools { pointer-events:auto; display:flex; align-items:center; padding:2px; gap:1px }
@@ -292,6 +307,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   <div id="terrain"></div>
   <div id="world"><svg id="roads" aria-hidden="true"></svg><div id="sites"></div></div>
   <div id="mist" aria-hidden="true"><div id="clouds"></div></div>
+  <div id="landmarks"><svg id="memory" aria-hidden="true"></svg></div>
   <div class="overlay">
     <div class="readout"><div class="row"><svg class="icon"><use href="#mistIcon"/></svg>
       <strong id="weather"></strong><span id="forecast" aria-hidden="true"></span>
@@ -300,6 +316,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
       <strong id="enemy"></strong></div><small id="enemyXP"></small></div>
   </div>
   <div id="controls">
+    <button id="neighbors" aria-controls="landmarks" aria-pressed="false" hidden>Repérer les voisins</button>
     <div class="hint">Glisser pour déplacer · Molette ou pincement pour zoomer</div>
     <div class="tools">
       <button id="out" aria-label="Dézoomer"><svg class="icon"><use href="#minus"/></svg></button>
@@ -612,10 +629,15 @@ function showHelp() {
     Seule une défaite peut tuer votre entité.</p>
     <h3>Visibilité et repos</h3>
     <p>Deux crans de lumière valent une connexion de visibilité, arrondie au
-    supérieur. En lisière, les stages encore visibles restent cliquables si le
-    chemin est libre. Survolez-les pour mieux les lire. Même englouti, vous
-    pouvez toujours agir sur les voisins directs. À zéro, hors refuge, toute
-    régénération s’arrête. Gagner vous en sort avant le soin de fin de journée.</p>
+    supérieur. En lisière, survolez un stage pour mieux le lire.</p>
+    <p><b>Brouillard épais · 1 ou 2 crans.</b> Seuls les voisins directs sont
+    accessibles. Les stages conquis au-delà de votre champ de vision restent
+    dessinés en pointillés dans la brume. Ces repères ne permettent aucun
+    déplacement, même après un zoom.</p>
+    <p><b>Brouillard très épais · 0 cran.</b> Les repères disparaissent.
+    Les refuges des balises restent dégagés. Utilisez « Repérer les voisins »
+    pour retrouver les actions adjacentes sans dépenser de jour. Hors refuge,
+    la régénération s’arrête. Une victoire vous dégage avant le soin du jour.</p>
     <p>Chaque bataille prend un jour et rend jusqu’à 6 PV. Une nuit au repos
     coûte 1 cran avant de rendre jusqu’à 30 PV. Les ennemis récupèrent 10 PV
     et gagnent 25 XP par jour, soit 1 niveau tous les 4 jours. Leurs blessures
@@ -707,13 +729,45 @@ function drawSite(n) {
   return el;
 }
 
+// Les souvenirs sont des dessins sans cible interactive. Ils ne participent
+// ni à l'exploration, ni au calcul des trajets, ni au cadrage.
+function drawMemory(shown) {
+  const memory=$('memory');
+  if (!game.light) {
+    memory.replaceChildren();
+    return;
+  }
+  const paths=[], markers=[];
+  for (const n of game.nodes) {
+    if (!n.cleared || shown.has(n.id)) continue;
+    for (const id of n.links) {
+      const other=game.nodes[id];
+      if (!other.cleared || (!shown.has(id) && id<n.id)) continue;
+      const dx=other.x-n.x, dy=other.y-n.y;
+      // Arrêter le trait avant la fiche d'un stage encore visible.
+      const t=shown.has(id) ? 1-Math.min(104/Math.abs(dx),62/Math.abs(dy)) : 1;
+      paths.push(`<path d="M${n.x} ${n.y} l${dx*t} ${dy*t}"/>`);
+    }
+    markers.push(`<g data-memory="${n.id}" transform="translate(${n.x} ${n.y})">
+      <rect x="-86" y="-22" width="172" height="44" rx="8"/>
+      <text y="5">${n.name}</text></g>`);
+  }
+  memory.innerHTML=paths.join('')+markers.join('');
+}
+function locateNeighbors(on) {
+  map.classList.toggle('locating',on);
+  $('neighbors').setAttribute('aria-pressed',String(on));
+  $('neighbors').textContent=on?'Masquer les voisins':'Repérer les voisins';
+}
 function drawRoutes() {
   $('mist').classList.remove('inspect');
   const lights=[],paths=[],clearings=[],cards=document.createDocumentFragment();
+  const nearby=document.createDocumentFragment();
   // Les refuges agrandissent uniquement la carte dessinée. La portée de l'armée
   // continue de déterminer les actions possibles et le cadrage de la caméra.
   const shown=new Set(visible.keys());
   for (const n of game.nodes) if (sheltered(n)) shown.add(n.id);
+  drawMemory(shown);
   for (const id of shown) {
     const n=game.nodes[id];
     if (sheltered(n)) {
@@ -725,7 +779,7 @@ function drawRoutes() {
       if (j<id || !shown.has(j)) continue;
       const other=game.nodes[j];
       const beacon=litBeacon(n)||litBeacon(other);
-      if (!beacon && (!visible.has(id)||!visible.has(j))) continue;
+      if (!beacon && (!game.light||!visible.has(id)||!visible.has(j))) continue;
       const path='M'+n.x+' '+n.y+' L'+other.x+' '+other.y;
       const through = n.cleared && other.cleared;
       const open = n.cleared && reachable.has(j) || other.cleared && reachable.has(id);
@@ -738,8 +792,13 @@ function drawRoutes() {
       }
       paths.push('<path class="'+(through?'taken':open?'open':'')+'" d="'+path+'"/>');
     }
-    cards.append(drawSite(n));
+    const card=drawSite(n);
+    if (!game.light && !sheltered(n) && location().links.has(id) && !game.ended) {
+      nearby.append(card);
+    } else cards.append(card);
   }
+  $('neighbors').hidden=!nearby.childElementCount;
+  $('landmarks').replaceChildren($('memory'),nearby);
   $('clearings').innerHTML=clearings.join('');
   $('mist').classList.toggle('refuges',clearings.length>0);
   $('roads').innerHTML=lights.join('')+paths.join('');
@@ -760,7 +819,7 @@ function render(focus=false) {
   $('rest').textContent=game.ended?'':(!safeNight?'Aucun soin':nightGain?'+'+nightGain+' PV':'');
   $('night').title=(game.light?'−1 cran de lumière · ':'')+'+'+nightGain+' PV · +25 XP ennemie';
   $('weather').textContent=sheltered(location())?'Refuge de balise':
-    inFog()?'Dans le brouillard':['','Brouillard proche','Ciel clair','Horizon dégagé'][vision()];
+    inFog()?'Brouillard très épais':['','Brouillard épais','Ciel clair','Horizon dégagé'][vision()];
   $('forecast').innerHTML=Array.from({length:settings.maxLight},(_,i)=>'<i class="'+(i<game.light?'on':'')+'"></i>').join('');
   $('sight').textContent=(vision()===1?'Stages adjacents':'Vision à '+vision()+' connexions')+
     (inFog()?' · Aucun soin passif':sheltered(location())?' · À l’abri':'');
@@ -771,6 +830,8 @@ function render(focus=false) {
   $('event').textContent=game.ended ? game.ended==='victory'?'Trône conquis':'Expédition terminée' : event.title;
   $('message').textContent=event.text;
   map.classList.toggle('lost',inFog());
+  map.classList.toggle('engulfed',game.light===0);
+  locateNeighbors(false);
   drawRoutes();
   if (focus) center();
   else paintView();
@@ -809,7 +870,7 @@ function makeMist() {
 }
 // L'éclaircie au survol ou au clavier ne modifie ni la portée ni le ciblage.
 function inspectSite(target) {
-  const site=target?.closest?.('.site:not(.blocked,.current,.remote)');
+  const site=target?.closest?.('#sites .site:not(.blocked,.current,.remote,.sheltered)');
   const mist=$('mist');
   mist.classList.toggle('inspect',!!site);
   if (!site) return;
@@ -824,7 +885,9 @@ map.addEventListener('focusout',e=>inspectSite(e.relatedTarget));
 const view={x:0,y:0,z:1};
 function paintView() {
   const {x,y,z}=view;
-  $('world').style.transform='translate('+x+'px,'+y+'px) scale('+z+')';
+  const transform='translate('+x+'px,'+y+'px) scale('+z+')';
+  $('world').style.transform=transform;
+  $('landmarks').style.transform=transform;
   $('clearings').setAttribute('transform',`translate(${x} ${y}) scale(${z})`);
   $('terrain').style.backgroundPosition=x+'px '+y+'px';
   const p=location();
@@ -864,6 +927,11 @@ function zoom(factor,x=map.clientWidth/2,y=map.clientHeight/2) {
 $('in').onclick=()=>zoom(1.2);
 $('out').onclick=()=>zoom(1/1.2);
 $('center').onclick=center;
+$('neighbors').onclick=()=>{
+  const reveal=!map.classList.contains('locating');
+  if (reveal) center();
+  locateNeighbors(reveal);
+};
 map.addEventListener('wheel',e=>{
   e.preventDefault();
   const rect=map.getBoundingClientRect();
@@ -883,7 +951,7 @@ map.addEventListener('keydown',e=>{
 const pointers=new Map();
 let dragged=false;
 map.addEventListener('pointerdown',e=>{
-  if (e.button!==0 || e.target.closest('.tools')) return;
+  if (e.button!==0 || e.target.closest('#controls')) return;
   if (!pointers.size) dragged=false;
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if (pointers.size>1) dragged=true;
@@ -915,6 +983,11 @@ window.addEventListener('pointerup',release);
 window.addEventListener('pointercancel',release);
 map.addEventListener('click',e=>{
   if (dragged && e.detail) return;
+  // Sur écran tactile, le premier appui révèle les choix cachés sans jouer.
+  if (e.pointerType==='touch' && e.target.closest('#landmarks .site') && !map.classList.contains('locating')) {
+    locateNeighbors(true);
+    return;
+  }
   const button=e.target.closest('button[data-act]');
   if (!button) return;
   const n=game.nodes[Number(button.closest('.site').dataset.id)];
