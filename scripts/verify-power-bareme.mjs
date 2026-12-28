@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { POWER_BAREME as B, evaluatePowerEffects, evaluateEntityPower, evaluateItemPower,
+import { POWER_BAREME as B, evaluatePowerEffects, evaluateEntityPower, evaluateItemPower, evaluateItemTariff,
   setPowerCombatActive, getPowerBreakdownLines, finishPower } from '../docs/js/procedural/proc-bareme.js';
 import { evaluatePowerEffect, evaluateAttackComponents } from '../docs/js/procedural/powerAttack.js';
 
@@ -36,7 +36,15 @@ assert.equal(evaluateItemPower(armor).score, 1100);
 armor.armorReserve.current = 80;
 assert.equal(evaluateItemPower(armor).score, 1100);
 assert.equal(evaluateEntityPower(example, { equipment: [armor, armor] }).score, 1480);
-// Only intrinsic defenses take part. Spent pools, gear and combat buffs stay separate.
+const dagger = { ...armor, serial: 'i13', Stuffeffets: [{ type: 'stat-buff', stat: 'physicalDamage', value: 5 }] };
+const ring = { ...dagger, Stuffeffets: [{ type: 'stat-buff', stat: 'physicalResistance', value: 5 }] };
+assert.equal(evaluateItemTariff(dagger).score, 225);
+assert.equal(evaluateItemPower(dagger).score, 233);
+assert.equal(evaluateItemPower(ring).score, 203, 'Actual effects take priority over a stale serial');
+assert.equal(evaluateItemPower(armor).equipmentProfiles, 0, 'Unlisted mix uses the raw tariff');
+const unarmed = evaluateEntityPower(example, { equipment: [dagger] });
+assert.equal(unarmed.score, 380 + 225, 'No average damage bonus on a wearer without attacks');
+// The intrinsic part stays independent of spent pools, equipment and combat buffs.
 const defenseOf = (entity, options) => evaluateEntityPower(entity, options).details.find(row => row.stat === 'defenseInteraction');
 assert.equal(defenseOf(example), undefined);
 const immortal = { baseStats: { HP: 101, armor: 20, fadedLife: 1 } };
@@ -44,6 +52,12 @@ const defense = defenseOf(immortal);
 assert.equal(defense.survival.restored, 51, 'Faded life restores half the max HP rounded up, without armor');
 assert.equal(defense.survival.effectiveHp, 172);
 assert.equal(defense.survival.tariff, 506);
+const equippedDefense = equipment => evaluateEntityPower(immortal, { equipment }).details.find(row => row.stat === 'equipmentDefense');
+assert.equal(equippedDefense([armor, armor]).survival.targetProfile.armor, 100, 'One nominal reserve per item id');
+assert.equal(equippedDefense([armor, { ...armor, itemId: 'two' }]).survival.targetProfile.armor, 180);
+assert.equal(equippedDefense([ring]).survival.targetProfile.stats.physicalResistance, 5);
+assert.equal(equippedDefense([{ ...ring, Stuffeffets: [{ stat: 'HP', value: -120 }] }]).survival.targetProfile.hp, 2,
+  'One HP plus a one-HP resurrection after a large equipment penalty');
 assert.equal(defense.score, Math.round(0.30 * (172 * B.survie.power_par_pv_effectif - 506)));
 assert.deepEqual(defenseOf({ ...immortal, stats: { HP: { current: 1, max: 101 }, armor: 0, fadedLife: 0 },
   modifierStats: { durable: { stuff: { armor: 80 } } }, battleBoosts: { armor: [{ value: 999 }] } },

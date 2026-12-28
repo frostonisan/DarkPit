@@ -259,7 +259,17 @@ try {
     equal(Rules.getSafe(protectedEntity, 'physicalDamage'), 27, 'Ordinary battle buffs remain active');
     const restrictedHelp = _D.calculateStatsDisplay('robustness', protectedEntity);
     check(restrictedHelp.helpContent.includes('doit être éveillée'), 'Umbra helper explains the awakening requirement');
-    const beforeWear = D.calculateEntityPower(protectedEntity, { equipment: [blockedGear] }).score;
+    const dagger = ItemDetails.find(item => item.serial === 'i13');
+    const daggerPower = I.calculateItemPower(dagger);
+    equal(daggerPower.equipmentProfiles, 24, 'The inventory uses the level-one panel');
+    equal(dagger.power, daggerPower.score, 'The catalog and item display agree');
+    equal(daggerPower.score, 233, 'Dagger includes the mean attack and rotation gain');
+    const worn = D.calculateEntityPower(protectedEntity, { equipment: [blockedGear] });
+    const beforeWear = worn.score;
+    const equipped = worn.details.find(row => row.stat === 'equipmentDefense').survival.targetProfile;
+    equal(equipped.armor, 80, 'Survival counts nominal equipment armor without restricted Robustness');
+    equal(equipped.stats.physicalResistance, 20, 'Survival includes the equipment resistance once');
+    check(!worn.details.some(row => row.stat === 'equipmentReference'), 'No average added to the wearer');
     const automatic = attackDetails.find(attack => attack.functionName === 'autoAttack');
     const armorRatio = { ...automatic, ratio: { armor: 0.5 }, baseDamage: 0 };
     equal(D.calculateAttackPower(armorRatio, protectedEntity).reference.impact, 40, 'Armor ratio uses the full equipment reserve');
@@ -425,7 +435,7 @@ try {
     const report = JSON.parse(await readFile(await download.path(), 'utf8'));
     if (id === 'downloadSessionPower') {
       assert.equal(download.suggestedFilename(), 'PowerPartie.json');
-      assert.equal(report.bareme.version, 9);
+      assert.equal(report.bareme.version, 10);
       assert.equal(report.bareme.adversaires.taux, 0.30);
       assert.equal(report.bareme.rotation.taux, 0.30);
       assert.equal(report.bareme.survie.taux, 0.30);
@@ -433,10 +443,10 @@ try {
       assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 380);
     } else assert.equal(report.side, 'A');
   }
-  await mkdir('outputs/power-bareme-v9', { recursive: true });
-  await page.screenshot({ path: 'outputs/power-bareme-v9/desktop.png', fullPage: true });
+  await mkdir('outputs/power-bareme-v10', { recursive: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v10/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'outputs/power-bareme-v9/mobile.png', fullPage: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v10/mobile.png', fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile overflow');
   assert.deepEqual(errors, [], 'Browser runtime errors');
   const combat = await page.evaluate(async () => {

@@ -4,6 +4,7 @@ import { entitySizeInCells } from '../board/model.js';
 import { stats as definitions, STAT_KEY_ALIASES } from '../data/statsData.js';
 
 import { POWER_BAREME } from '../data/powerBareme.js';
+import { EQUIPMENT_PROFILES, EQUIPMENT_DELTAS } from '../data/equipmentPowerReference.js';
 import { evaluateDefenseInteraction } from './powerDefense.js';
 export { POWER_BAREME };
 
@@ -355,7 +356,7 @@ export function getScoredItemQuality(item, result = null) {
   return (result || evaluateItemPower(item)).quality;
 }
 
-export function evaluateItemPower(item = {}) {
+export function evaluateItemTariff(item = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   const effects = (Array.isArray(item.Stuffeffets) ? item.Stuffeffets : []).flatMap(effect =>
     effect?.stats && typeof effect.stats === 'object'
@@ -415,7 +416,33 @@ export function evaluateItemPower(item = {}) {
   return finishPower(details);
 }
 
-export function evaluateEntityPower(entity, { equipment = [], attacks = [], rotation = null, opposition = null } = {}) {
+// Only permanent modifiers affect the projection. A copy, a renamed item or a
+// depleted reserve must keep the same reference, even without a catalog id.
+export function equipmentPowerKey(tariff) {
+  return tariff.details.filter(row => row.rawQuantity != null)
+    .map(row => `${row.stat}:${row.unit}:${row.rawQuantity}`).sort().join('|');
+}
+
+export function evaluateItemPower(item = {}) {
+  const tariff = evaluateItemTariff(item);
+  if (!isPowerCalculationAllowed() || ![].concat(item.itemType || []).includes('stuff')) return tariff;
+  const key = equipmentPowerKey(tariff);
+  // Custom combinations retain their own tariff until measured.
+  if (!own(EQUIPMENT_DELTAS, key)) return { ...tariff, equipmentProfiles: 0 };
+  const [total, attacks, survival, rotation, offense, protection] = EQUIPMENT_DELTAS[key];
+  const n = EQUIPMENT_PROFILES;
+  const mean = sum => roundPower(sum / n);
+  const rounding = total - attacks - survival - rotation - offense - protection;
+  const adjustment = integerPower(total / n);
+  const matchup = { offense: (attacks + rotation + offense) / n, protection: (survival + protection) / n };
+  const calculation = `Attaques ${mean(attacks)} · survie ${mean(survival)} · rotation ${mean(rotation)}`
+    + ` · adversaires ${mean(offense + protection)}` + (rounding ? ` · arrondis ${mean(rounding)}` : '');
+  const interaction = { ...premiumDetail('equipmentReference', adjustment), category: 'interaction',
+    label: `Interactions moyennes sur ${n} porteurs`, calculation, matchup };
+  return finishPower([...tariff.details, interaction], { equipmentProfiles: n, tariff: tariff.score });
+}
+
+export function evaluateEntityPower(entity, { equipment = [], attacks = [], rotation = null, opposition = null, equippedInputs = null } = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   const base = entity?.baseStats || entity?.stats || {};
   const effects = Object.entries(base).filter(([key]) => key !== 'speed' && key !== 'weight' && !isUmbraRestricted(entity, key))
@@ -436,7 +463,24 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [], rota
   }
   if (speed > 0) effects.push({ stat: 'speed', mode: 'speed-percent', value: (POWER_BAREME.references.speed / speed - 1) * 100 });
   const details = [...evaluatePowerEffects(effects).details];
+  // The reference bonus of an unequipped item belongs only to its standalone
+  // score. Attack prices, rotation and opponents already use the actual wearer.
+  const seen = new Set(), gear = [];
+  for (const item of equipment) {
+    const id = item?.equippedId || item?.itemId || item;
+    if (!item || seen.has(id)) continue;
+    seen.add(id);
+    const result = evaluateItemTariff(item);
+    gear.push({ ...premiumDetail('equippedItem', result.score, String(id)), itemId: id,
+      label: item.displayName, breakdown: result, calculation: 'Tarif avant interactions du porteur' });
+  }
   const survival = evaluateDefenseInteraction(details, entity?.seuilUmbra);
+  let equippedSurvival = survival;
+  if (survival && gear.length) {
+    const modifiers = gear.flatMap(row => row.breakdown.details)
+      .filter(row => !row.fallback && !isUmbraRestricted(entity, row.stat));
+    equippedSurvival = evaluateDefenseInteraction([...details, ...modifiers], entity?.seuilUmbra, equippedInputs ?? {});
+  }
   if (survival) {
     const { adjustment, effectiveHp, alreadyPriced, rate, tariff, weight } = survival;
     const capacity = alreadyPriced ? `(${roundPower(effectiveHp)} − ${alreadyPriced})` : roundPower(effectiveHp);
@@ -457,7 +501,13 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [], rota
       rotation, coefficient: weight, quantity: target - tariff,
       calculation: `${roundPower(weight * 100)} % × ((${roundPower(damage)} + ${roundPower(healing)} − ${roundPower(losses)}) × ${Number(rate.toFixed(5))} − ${roundPower(tariff)})` });
   }
-  const matchup = opposition?.(survival);
+  if (equippedSurvival !== survival) {
+    const delta = equippedSurvival.adjustment - survival.adjustment;
+    details.push({ ...premiumDetail('equipmentDefense', delta), category: 'defense',
+      label: 'Survie avec équipement', survival: equippedSurvival,
+      calculation: `Correction équipée ${roundPower(equippedSurvival.adjustment)} − correction native ${roundPower(survival.adjustment)}` });
+  }
+  const matchup = opposition?.(equippedSurvival);
   if (matchup) {
     const { adjustment, offense, protection, weight } = matchup;
     details.push({ ...premiumDetail('opponentInteraction', integerPower(adjustment)), category: 'interaction',
@@ -465,14 +515,7 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [], rota
       matchup, coefficient: weight, quantity: adjustment / weight,
       calculation: `À ${roundPower(weight * 100)} % · attaque ${roundPower(offense)} + défense ${roundPower(protection)}` });
   }
-  const seen = new Set();
-  for (const item of equipment) {
-    const id = item?.equippedId || item?.itemId || item;
-    if (!item || seen.has(id)) continue;
-    seen.add(id);
-    const result = evaluateItemPower(item);
-    details.push({ ...premiumDetail('equippedItem', result.score, String(id)), itemId: id, label: item.displayName, breakdown: result });
-  }
+  details.push(...gear);
   for (const id of new Set(Object.values(entity?.stuff || {}).flat().filter(id => typeof id === 'string'))) {
     if (!seen.has(id)) details.push({ ...premiumDetail('missingEquipment', 0, id), fallback: true });
   }
@@ -695,7 +738,7 @@ export function evaluateEncounterPower(entries) {
 export function groupPowerByCategory(details = []) {
   const totals = { attack: 0, defense: 0, utility: 0 };
   for (const detail of details) {
-    if (detail.stat === 'opponentInteraction') {
+    if (detail.stat === 'opponentInteraction' || detail.stat === 'equipmentReference') {
       // Split the single rounded adjustment without pricing it as utility.
       const attack = integerPower(detail.matchup.offense);
       totals.attack += attack;

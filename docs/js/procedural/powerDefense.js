@@ -6,9 +6,10 @@ import { withStatReadSnapshot } from '../entities/statReadContext.js';
 
 const pricedDefenses = new Set(['HP', 'armor', 'physicalResistance', 'magicalResistance', 'dodge', 'fadedLife']);
 
-// Use the same intrinsic sources as the tariff, before equipment and attacks.
+// The same sources drive the naked and equipped projections. Repeated flat
+// bonuses stack, then the combined percentage applies once.
 // rawQuantity keeps a permanent percentage separate from its reference price.
-export function evaluateDefenseInteraction(details, seuilUmbra) {
+export function evaluateDefenseInteraction(details, seuilUmbra, equippedInputs = null) {
   const { taux, power_par_pv_effectif: rate } = POWER_BAREME.survie;
   if (!taux) return null;
   const inputs = Object.create(null), percentages = Object.create(null);
@@ -17,12 +18,19 @@ export function evaluateDefenseInteraction(details, seuilUmbra) {
     if (row.unit !== 'flat' && row.unit !== 'percent') continue;
     if (pricedDefenses.has(row.stat)) tariff += row.score;
     const source = row.unit === 'flat' ? inputs : percentages;
-    source[row.stat] = row.rawQuantity;
+    source[row.stat] = (source[row.stat] || 0) + row.rawQuantity;
   }
-  if (!(inputs.HP > 0)) return null;
+  if (!(inputs.HP > 0) && !equippedInputs) return null;
   for (const [stat, percent] of Object.entries(percentages)) {
     if (inputs[stat]) inputs[stat] = Math.round(inputs[stat] * (1 + percent / 100));
   }
+  // Live durable inputs already account for restrictions, point caps and
+  // Orfèvre. Equipment armor and lives have their own nominal reserves.
+  if (equippedInputs) {
+    const { armor, fadedLife } = inputs;
+    Object.assign(inputs, equippedInputs, { armor, fadedLife });
+  }
+  inputs.HP = Math.max(1, Number(inputs.HP) || 0);
 
   return withStatReadSnapshot(() => {
     const read = key => calculateStatSources(inputs, key, { seuilUmbra });

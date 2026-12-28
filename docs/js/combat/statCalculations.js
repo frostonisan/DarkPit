@@ -1040,7 +1040,10 @@ export function calculateEntityPower(entity, { equipment = null } = {}) {
     const rotation = actions && evaluatePowerRotation(actions);
     const opposition = POWER_BAREME.adversaires.taux
       ? survival => evaluateOpposition(actions, rotation, survival, referenceBurnRuns()) : null;
-    return evaluateEntityPower(entity, { equipment: equipped, attacks, rotation, opposition });
+    const modifiers = entity.modifierStats?.durable?.stuff?.byId;
+    const equippedInputs = entity.baseStats && equipped.some(item => modifiers?.[item.equippedId])
+      ? getStatSystemInputs(entity, { preview: false, combat: false }) : null;
+    return evaluateEntityPower(entity, { equipment: equipped, equippedInputs, attacks, rotation, opposition });
   });
 }
 

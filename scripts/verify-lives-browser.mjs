@@ -36,6 +36,7 @@ try {
     const D = await import("/js/ui/statistics/details.js");
     const P = await import("/js/entities/progression.js");
     const Q = await import('/js/procedural/proc-bareme.js');
+    const { nativeLifeSlot } = await import('/js/entities/lifeReserve.js');
     const checks = [];
     const check = (yes, message) => { if (!yes) throw Error(message); checks.push(message); };
     const equal = (a, b, msg) => check(a === b, `${msg}: ${a} = ${b}`);
@@ -85,7 +86,7 @@ try {
     equal(entity.stats.fadedLife, undefined, 'Depleted faded lives stay depleted');
     check(A.extraLifeConsumption(entity), 'Consume extra life');
     equal(entity.resourceStocks.extraLife.stuff[one.equippedId].current, 1, 'Slot 1 before lower item ID');
-    equal(entity.extraLifeRegen['001'].currentRegen, 3, 'Equipment before natural at same ready date');
+    equal(nativeLifeSlot(entity.extraLifeRegen, 1).currentRegen, 3, 'Equipment before natural at same ready date');
     check(A.extraLifeConsumption(entity), 'Second equipment life consumed');
     check(A.extraLifeConsumption(entity), 'Next slot consumed');
     equal(entity.stats.extraLife.current, 2, 'Only natural lives left');
@@ -97,9 +98,9 @@ try {
     equal(entity.resourceStocks.extraLife.stuff[one.equippedId].regen['001'].currentRegen, 1, 'Equipment timer advances');
     equal(entity.resourceStocks.extraLife.stuff[one.equippedId].regen['002'].currentRegen, 1, 'Same item timers advance in parallel');
     equal(entity.resourceStocks.extraLife.stuff[two.equippedId].regen['001'].currentRegen, 1, 'Other item advances in parallel');
-    equal(entity.extraLifeRegen['001'].currentRegen, 1, 'Natural timer advances in parallel');
+    equal(nativeLifeSlot(entity.extraLifeRegen, 1).currentRegen, 1, 'Natural timer advances in parallel');
     G.bumpExtraLifeRegenInStorage(1, 2);
-    equal(S.loadFromLocalStorage('selectedArmyA', [])[0].extraLifeRegen['001'].currentRegen, 1, 'Same day never recharges twice');
+    equal(nativeLifeSlot(S.loadFromLocalStorage('selectedArmyA', [])[0].extraLifeRegen, 1).currentRegen, 1, 'Same day never recharges twice');
     check(A.eternalLifeConsumption(entity), 'Consume absolute life');
     equal(entity.stats.eternalLife.current, 4, 'Absolute consumes just one of five');
     equal(entity.resourceStocks.eternalLife.stuff[eternal.equippedId].current, 2, 'Absolute consumes gear before base');
@@ -148,10 +149,10 @@ try {
     const old = fixture({ extraLife: 1 }); equipment = [gear('age', 'extraLife', 1, 6)]; recompute(old);
     localStorage.setItem('gameDay', '21'); old.stuff.slot1 = [equipment[0].equippedId]; recompute(old); persist(old);
     check(A.extraLifeConsumption(old), 'Oldest-ready life consumed');
-    equal(old.extraLifeRegen['001'].currentRegen, 0, 'Older natural life before newer equipment');
+    equal(nativeLifeSlot(old.extraLifeRegen, 1).currentRegen, 0, 'Older natural life before newer equipment');
     equal(R.getEquipmentResourceCurrent(old, 'extraLife'), 1, 'Newer equipment was not consumed');
     R.advanceLifeRegen(old, 'extraLife', 3, 24, true);
-    equal(old.extraLifeRegen['001'].readySince, 24, 'Batched days preserve actual readiness date');
+    equal(nativeLifeSlot(old.extraLifeRegen, 1).readySince, 24, 'Batched days preserve actual readiness date');
     check(A.extraLifeConsumption(old), 'Equipment now oldest ready');
     equal(R.getEquipmentResourceCurrent(old, 'extraLife'), 0, 'Previously ready gear before newly restored native');
     old.resourceStocks.extraLife.stuff[equipment[0].equippedId].lastUpdate = 24;
@@ -198,7 +199,10 @@ try {
       const item = ItemDetails.find(item => item.functionName === name);
       check(Boolean(item), `${name} available in catalog`);
       if (item.itemType.includes('consumable')) check(I.hasImplementedConsumableEffects(item), `${name} effect supported`);
-      const details = Q.evaluateItemPower(item).details;
+      const { details, score, equipmentProfiles } = Q.evaluateItemPower(item);
+      if (item.itemType.includes('stuff')) equal(equipmentProfiles, 24, `${name} uses the wearer panel`);
+      else equal(equipmentProfiles, undefined, `${name} stays outside equipment scoring`);
+      if (name === 'DevFadedLifeReserve') equal(score, 298, 'Faded lives include the benefit of restored HP');
       for (const stat of ['extraLife', 'eternalLife']) {
         const entries = details.filter(row => row.stat === stat && row.unit !== 'premium');
         check(entries.length <= 1, `${name} ${stat} not priced twice`);
@@ -224,10 +228,11 @@ try {
     host.style.cssText = 'position:fixed;inset:8px;overflow:auto;background:#240000;z-index:10'; document.body.append(host);
     UI.createCodexEntityScan(entity, host, `codex-entity_${entity.id}`);
     host.querySelector('.codex-inner-menu:has(.codex-stat)').click();
-    if (host.querySelector('.picto-extralife')) throw Error('Unexpected native life menu');
+    const lifeTab = () => host.querySelector('.codex-profile-fixed-menu:not([hidden]) .codex-substat-tab--resurrections');
+    if (lifeTab()) throw Error('Unexpected native life menu');
     const item = M.acquireItem(ItemDetails.find(item => item.functionName === 'DevExtraLifeDouble'), 'lives-audit');
     if (!Gear.equip({ item, targetEntity: entity, slotId: `slot1-${entity.id}` })) throw Error('Equipment failed');
-    const menu = host.querySelector('.picto-extralife');
+    const menu = lifeTab();
     if (!menu) throw Error('Equipping must immediately create resurrection tab');
     menu.click();
     if (host.querySelectorAll('.submenu-resurrections .ex-slot--equipment').length !== 2) throw Error('Equipment-only lives missing');
@@ -236,7 +241,7 @@ try {
     A.extraLifeConsumption(entity); _A.updateBonusLifeCounters(entity);
     if (host.querySelectorAll('.submenu-resurrections .ex-slot--progress').length !== 2) throw Error('Empty equipment lives must stay visible');
     Gear.unequip({ slotId: `slot1-${entity.id}`, targetEntity: entity });
-    if (host.querySelector('.picto-extralife')) throw Error('Unequip must remove unavailable capability');
+    if (lifeTab()) throw Error('Unequip must remove unavailable capability');
     const stored = M.getIngameItemById(item.itemId);
     if (stored.resourceStocks.extraLife.current !== 0) throw Error('Unequip must retain exhausted life stock');
     Gear.equip({ item: stored, targetEntity: entity, slotId: `slot1-${entity.id}` });
@@ -275,7 +280,7 @@ try {
     if (JSON.stringify(entity.resourceStocks.extraLife.stuff[firstId].regen) !== firstTimers) throw Error('Return swap changed timers');
     const eternal = M.acquireItem(ItemDetails.find(item => item.functionName === 'DevAbsoluteLifeTwo'), 'lives-audit');
     Gear.equip({ item: eternal, targetEntity: entity, slotId: `slot2-${entity.id}` });
-    host.querySelector('.picto-extralife').click();
+    lifeTab().click();
     if (host.querySelectorAll('.resu-block--eternal .ex-slot').length !== 2) throw Error('Absolute must show each equipment life');
     if (host.querySelectorAll('.ex-slot--next').length !== 1) throw Error('Exactly one next life');
     const view = host.querySelector('.submenu-resurrections');
