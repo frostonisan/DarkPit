@@ -13,6 +13,8 @@ let previous, bridges = 0, rivers = 0, stages = 0, trails = 0;
 const seen = new Set(), styles = new Set();
 const formations = { ranges: 0, rifts: 0, craters: 0, islands: 0, whirlpool: 0 };
 let longRanges = 0, tallRanges = 0;
+let glades = 0, woodlandTrails = 0, crossings = 0;
+const scenery = new Set();
 const variants = new Set();
 const total = Number(process.env.INDEX17_MAPS || 12);
 for (let run = 0; run < total; run++) {
@@ -37,7 +39,7 @@ for (let run = 0; run < total; run++) {
   const terrain = makeTerrain(nodes, world, seed);
   if (!run) {
     const copy = makeTerrain(nodes, world, seed);
-    for (const key of [...Object.keys(formations), 'marks', 'distance']) {
+    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome']) {
       assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
     }
   }
@@ -68,6 +70,56 @@ for (let run = 0; run < total; run++) {
   // Contrôler le masque dessiné et la distance au tracé courbe, y compris
   // sur les ponts. Le relief décoratif n'ajoute aucune étape de campagne.
   const outside = (p, radius) => !corridor.some(q => (q.u - p.u) ** 2 + (q.v - p.v) ** 2 < radius ** 2);
+  const { forest, soil } = terrain;
+  assert.equal(soil.length, terrain.distance.length);
+  let dark = 0, light = 0;
+  for (let i = 0; i < soil.length; i++) {
+    if (!soil[i]) continue;
+    if (terrain.distance[i] < 0) assert.fail(label + ' texture de sol en mer');
+    if (soil[i] < -7) dark++;
+    if (soil[i] > 7) light++;
+  }
+  assert.ok(dark && light, label + ' lavis uniforme');
+  const unique = new Set();
+  for (const p of terrain.marks.filter(p => p.id >= 48)) {
+    assert.ok(p.id < 64 && shore(p) >= .49 * p.width * terrain.res && outside(p, p.width * .39),
+      label + ' motif hors terrain ou sur la route ' + p.id);
+    if (p.id >= 59) {
+      assert.ok(!unique.has(p.id), label + ' vestige en double ' + p.id);
+      unique.add(p.id);
+    }
+    scenery.add(p.id);
+  }
+  assert.ok(forest.trees.length > 100 && forest.glades.length > 0 && forest.glades.length <= 5, label);
+  for (const p of forest.trees) {
+    assert.ok(p.id >= 32 && p.id < 48 && shore(p) >= .49 * p.width * terrain.res
+      && outside(p, p.width * .4), label + ' arbre sur une route ou dans l’eau');
+  }
+  let enclosed = 0;
+  for (const g of forest.glades) {
+    const sectors = new Set();
+    assert.ok(shore(g) > 0, label + ' clairière dans l’eau');
+    for (const p of forest.trees) {
+      const x = p.u - g.u, y = p.v - g.v, d = Math.hypot(x, y);
+      assert.ok(d > g.r * .56, label + ' arbre au centre du pré');
+      if (d < g.r + 1.12) sectors.add(Math.floor(Math.atan2(y, x) * 4 / Math.PI));
+    }
+    if (sectors.size >= 6) enclosed++;
+  }
+  assert.ok(enclosed, label + ' aucune clairière entourée de bois');
+  glades += forest.glades.length;
+  for (const trail of terrain.trails) {
+    const { a, b } = trail;
+    if (![5, 7].includes(a.rank) && ![5, 7].includes(b.rank)) continue;
+    woodlandTrails++;
+    const mid = pointOnTrail(trail, .5);
+    const sides = new Set();
+    for (const tree of forest.trees) {
+      const x = tree.u - mid.u, y = tree.v - mid.v;
+      if (x * x + y * y < .77 ** 2) sides.add(x * (b.v - a.v) > y * (b.u - a.u));
+    }
+    if (sides.size === 2) crossings++;
+  }
   const { ranges, rifts, craters, islands, whirlpool } = terrain;
   for (const key of Object.keys(formations)) {
     if (key === 'whirlpool' ? whirlpool : terrain[key].length) formations[key]++;
@@ -123,4 +175,7 @@ for (const key of ['ranges', 'rifts', 'craters', 'islands']) assert.ok(formation
 assert.ok(formations.whirlpool > 0 && formations.whirlpool < total);
 assert.ok(longRanges >= total / 2 && tallRanges >= total / 2, 'Les grands massifs sont devenus trop rares');
 assert.equal(variants.size, 5);
-console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations, longRanges, tallRanges });
+assert.equal(scenery.size, 16, 'Motifs paysage manquants');
+assert.ok(crossings > .8 * woodlandTrails, 'Trop de chemins forestiers sans arbres des deux côtés');
+console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations, longRanges, tallRanges,
+  scenery: scenery.size, glades, woodlandTrails, crossings });

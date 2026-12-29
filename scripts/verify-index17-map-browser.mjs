@@ -25,7 +25,8 @@ try {
       drawImage.call(this, source, ...args);
       if (this.canvas.id === 'terrain') {
         const [x, y, w, h] = args;
-        this.canvas.stamps.push((source.id === 'engravings' ? 0:16) + x / w + 4 * (y / h));
+        const offset = source.id === 'engravings' ? 0 : source.id === 'canopy' ? 32 : source.id === 'scenery' ? 48 : 16;
+        this.canvas.stamps.push(offset + x / w + 4 * (y / h));
       }
     };
   });
@@ -44,6 +45,10 @@ try {
     assert.ok(initialTerrain.stamps.includes(rank), 'Motif de campagne absent au rang ' + rank);
   }
   assert.ok(initialTerrain.stamps.some(id => id >= 16 && id <= 20), 'Arbres à la plume absents');
+  const groves = initialTerrain.stamps.filter(id => id >= 32 && id < 48);
+  assert.equal(new Set(groves).size, 16, 'Planche de forêt incomplète');
+  assert.ok(groves.length > 100, 'Forêt clairsemée');
+  assert.ok(new Set(initialTerrain.stamps.filter(id => id >= 48)).size >= 12, 'Décor incomplet');
   const scale = () => page.locator('#world').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
   const read = selector => page.locator(selector).innerText();
   const hp = async () => parseInt(await read('#hp'), 10);
@@ -565,12 +570,21 @@ try {
   assert.equal(await page.locator('.site').count(), 3);
   assert.equal(await page.locator('#landmarks .outcomes').count(), 2);
 
-  // Une copie isolée du HTML doit garder ses paysages si le PNG est inaccessible.
+  // Chaque planche dispose d’un repli. Conserver les emplacements et
+  // vérifier aussi le cas du fichier HTML copié sans le dossier media.
+  await page.route('**/gravures-forets.png', route => route.abort());
+  await page.reload();
+  const noForest = await terrain();
+  assert.equal(noForest.stamps.length, initialTerrain.stamps.length);
+  assert.ok(noForest.stamps.every(id => id < 32 || id >= 48));
+  assert.ok(noForest.stamps.filter(id => id === 7 || id === 15).length >= groves.length);
+  assert.ok(noForest.stamps.some(id => id >= 48));
+  await page.route('**/gravures-paysage.png', route => route.abort());
   await page.route('**/gravures-campagne.png', route => route.abort());
   await page.reload();
   const standalone = await terrain();
   assert.equal(standalone.stamps.length, initialTerrain.stamps.length);
-  assert.ok(standalone.stamps.every(id => id >= 16));
+  assert.ok(standalone.stamps.every(id => id >= 16 && id < 32));
   assert.ok(standalone.stamps.some(id => id === 16) && standalone.stamps.some(id => id === 27));
   assert.deepEqual(errors, []);
   console.log('index-17 OK – carte, gravures, caméra, brouillard, PV, balises, Anima, fin de partie et mobile');
