@@ -165,33 +165,26 @@ nav { gap:8px }
 .site.beacon:not(.blocked) { --ink:#ffda8f; --plaque:#382817 }
 .site.current { --ink:#362110; --plaque:#ffda90 }
 .site:hover,.site:focus-within,.site:has(:popover-open) { z-index:1 }
+/* Le pied des gravures est aligné dans chaque case de la planche.
+   L'ombre au sol reste sous le dessin, y compris au zoom maximal. */
 .site::before {
-  content:""; position:absolute; inset:50% -6% 3%;
-  background:radial-gradient(ellipse,#24160cc4,transparent 70%);
+  content:""; position:absolute; inset:73% 2% -7%;
+  background:radial-gradient(ellipse,#24160c94,transparent 70%);
 }
 .site .art {
-  position:absolute; inset:0; pointer-events:none;
+  position:absolute; width:190px; height:190px;
+  left:50%; bottom:-8px; translate:-50% 0; pointer-events:none;
 }
 .site .art,#map.compact .details::before {
-  background:var(--sheet) var(--tile) no-repeat;
+  background:var(--sites) var(--tile) no-repeat;
   filter:var(--pigment,saturate(.77)) drop-shadow(1px 3px 2px #27180488);
-  mask-image:linear-gradient(90deg,transparent,#000 6% 94%,transparent),
-    linear-gradient(transparent,#000 4% 92%,transparent);
-  mask-composite:intersect;
-}
-.site.sylves .art {
-  mask-image:radial-gradient(ellipse 66% 64%,#000 55%,#000a 75%,transparent 93%);
 }
 .art .icon { display:none }
-:is(.lieux-missing .lieux,.confins-missing .confins,.sylves-missing .sylves,
-    .forets-missing .forets,.cavernes-missing .cavernes,.enceintes-missing .enceintes,.climats-missing .climats) .art {
+.sites-missing .site .art {
   background:radial-gradient(closest-side,#302b22 55%,transparent 100%);
   display:grid; place-items:center; color:var(--gold);
 }
-:is(.lieux-missing .lieux,.confins-missing .confins,.sylves-missing .sylves,
-    .forets-missing .forets,.cavernes-missing .cavernes,.enceintes-missing .enceintes,.climats-missing .climats) .art .icon {
-  display:block; width:50px; height:50px;
-}
+.sites-missing .site .art .icon { display:block; width:50px; height:50px }
 /* Seule la plaque superposée à la gravure reçoit les clics.
    Le reste de la vignette laisse glisser la carte. */
 .site .place {
@@ -327,7 +320,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 /* En vue d'ensemble, seule la légende cède la place au symbole. */
 #map.compact .site .name { display:none }
 #map.compact .details::before {
-  content:""; float:left; width:75px; height:72px; margin-right:12px;
+  content:""; float:left; width:75px; height:75px; margin-right:12px;
 }
 #map.compact .details .title { font-size:18px }
 #map.compact .details .desc { flex-wrap:wrap; gap:3px }
@@ -527,7 +520,9 @@ function eligible(region,mode) {
   return region.points.filter(p=>(p.poids ?? 1)>0 && (p[mode] ?? mode!=='lieu'));
 }
 function validateLocations() {
-  const keys=new Set(),classes=new Set(regions.map(r=>r.classe));
+  const keys=new Set(),tiles=new Set(),classes=new Set(regions.map(r=>r.classe));
+  if (siteAtlas.cols<2 || siteAtlas.rows<2 || siteAtlas.count>siteAtlas.cols*siteAtlas.rows)
+    throw Error('Vérifiez les dimensions de la planche dans locationNest.js.');
   if (regions.length!==13 || classes.size!==13) throw Error('Il faut les 13 familles de la carte.');
   for (const [rank,r] of regions.entries()) {
     if (r.serial!==rank || !r.points.length || (r.fixe && !eligible(r,'biome').length))
@@ -539,7 +534,10 @@ function validateLocations() {
     }
     for (const p of r.points) {
       if (!p.key || keys.has(p.key)) throw Error('Clé de lieu absente ou répétée : '+p.key);
-      if (!p.title || !p.sheet || !Number.isInteger(p.tile) || p.tile<0 || (p.poids ?? 1)<0)
+      if (!p.title || !Number.isInteger(p.tile) || p.tile<0 || p.tile>=siteAtlas.count || tiles.has(p.tile))
+        throw Error('Gravure absente ou répétée pour '+p.key+' : '+p.tile);
+      tiles.add(p.tile);
+      if ((p.poids ?? 1)<0)
         throw Error('Fiche de lieu incorrecte : '+p.key);
       keys.add(p.key);
     }
@@ -3329,44 +3327,19 @@ $('history').onclick=()=>dialog('Journal de campagne','<ol class="records">'+gam
   '<li><strong>Jour '+e.day+' · '+e.title+'</strong>'+e.text+'</li>').join('')+'</ol>',closeButton);
 
 function conquests() { return game.nodes.filter(n=>n.cleared && n.rank).length; }
-// Les gouttières des gravures ne tombent pas toutes sur une division exacte.
-const quadrants=[0,313.5,627,940.5,1254];
-const detailSheet=id=>({image:$(id),width:1254,height:1254,rows:quadrants,columns:[quadrants]});
-const sheets={
-  forets:detailSheet('groves'),cavernes:detailSheet('caverns'),
-  enceintes:detailSheet('ramparts'),climats:detailSheet('climates'),
-  lieux:{src:'./media/gravures-lieux.png',width:1254,height:1254,rows:[5,249,497,737,974,1237],
-    columns:[[6,264,520,745,986,1250],[6,268,485,751,994,1250],[5,254,508,747,997,1250],
-      [4,248,500,745,999,1250],[4,251,500,747,995,1250]]},
-  confins:{src:'./media/gravures-confins.png',width:1254,height:1254,rows:[0,248,496,732,979,1233],
-    columns:[[3,251,502,753,1003,1250]]},
-  sylves:{src:'./media/gravures-sylves.png',width:1774,height:887,rows:[0,431,877],
-    columns:[[0,442,886,1330,1774]]}
-};
-try {
-  validateLocations();
-  for (const region of regions) for (const {key,sheet,tile} of region.points) {
-    const plan=sheets[sheet];
-    if (!plan || tile>=(plan.rows.length-1)*(plan.columns[0].length-1))
-      throw Error('Gravure introuvable pour '+key+' : '+sheet+' / '+tile);
-  }
-} catch (error) { reportSettingsError(error); }
-for (const [file,{src,image}] of Object.entries(sheets)) {
-  const img=image ?? new Image();
-  img.onerror=()=>map.classList.add(file+'-missing');
-  if (!image) img.src=new URL(src,pageUrl).href;
-  map.style.setProperty('--'+file,'url("'+img.src+'")');
-}
-function placeArt(el,{sheet,tile,key}) {
-  const {width,height,rows,columns}=sheets[sheet];
-  const count=columns[0].length-1;
-  const row=Math.floor(tile/count),col=tile%count;
-  const cuts=columns[row] ?? columns[0];
-  const x=cuts[col],y=rows[row],w=cuts[col+1]-x,h=rows[row+1]-y;
+// Une seule planche de lieux pour les boutons et les fiches. Les planches
+// de décors restent réservées au terrain, avec leurs propres replis.
+try { validateLocations(); }
+catch (error) { reportSettingsError(error); }
+const siteImage=new Image();
+siteImage.onerror=()=>map.classList.add('sites-missing');
+siteImage.src=new URL(siteAtlas.file,pageUrl).href;
+map.style.setProperty('--sites','url("'+siteImage.src+'")');
+function placeArt(el,{tile,key}) {
+  const {cols,rows}=siteAtlas;
+  const col=tile%cols,row=Math.floor(tile/cols);
   el.dataset.poi=key;
-  el.classList.add(sheet);
-  el.style.setProperty('--sheet','var(--'+sheet+')');
-  el.style.setProperty('--tile',`${100*x/(width-w)}% ${100*y/(height-h)}% / ${100*width/w}% ${100*height/h}%`);
+  el.style.setProperty('--tile',`${100*col/(cols-1)}% ${100*row/(rows-1)}% / ${cols*100}% ${rows*100}%`);
 }
 
 const displayLevel=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});

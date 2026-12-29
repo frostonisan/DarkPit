@@ -8,40 +8,36 @@ const html = readFileSync(new URL('../docs/index-17.html', import.meta.url), 'ut
 const data = readFileSync(new URL('../docs/js/data/locationNest.js', import.meta.url), 'utf8') +
   readFileSync(new URL('../docs/js/data/mapSettings.js', import.meta.url), 'utf8');
 const model = html.slice(html.indexOf('const clamp ='), html.indexOf('function drawWaters('));
-const catalogs = runInThisContext('(() => {' + data + '\nreturn {locationNest, mapSettings}; })()');
-const createMap = runInThisContext('((locationNest, mapSettings) => { "use strict";' + model +
+const catalogs = runInThisContext('(() => {' + data + '\nreturn {locationNest, mapSettings, siteAtlas}; })()');
+const createMap = runInThisContext('((locationNest, mapSettings, siteAtlas) => { "use strict";' + model +
   '\nvalidateLocations(); return {expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions, settings, permission}; })');
 function loadModel(configure) {
   const regions = catalogs.locationNest(), settings = catalogs.mapSettings();
   configure?.(regions, settings);
-  return createMap(() => regions, () => settings);
+  return createMap(() => regions, () => settings, catalogs.siteAtlas);
 }
 const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions, settings, permission } = loadModel();
 
 const places = regions.flatMap(biome => biome.points);
-assert.ok(places.length > 50);
+assert.ok(places.length >= 66);
+assert.equal(places.length, catalogs.siteAtlas.count);
 assert.equal(new Set(places.map(p => p.key)).size, places.length, 'Identifiant de lieu en double');
-assert.equal(new Set(places.map(p => p.sheet + p.tile)).size, places.length, 'Gravure de lieu en double');
-for (const [rank, { points }] of regions.entries()) {
-  for (const [j, { sheet, tile }] of points.entries()) {
-    if (j>=4 && rank!==12) {
-      const tiles={1:['forets',0,3,5,7],2:['lieux',1,2,3,4],3:['enceintes',5],
-        4:['cavernes',4],5:['forets',8,11,13,15],6:['lieux',20],7:['climats',14]}[rank];
-      assert.equal(sheet,tiles[0]);
-      assert.ok(tiles.includes(tile));
-      continue;
-    }
-    assert.ok(Number.isInteger(tile) && tile >= 0);
-    if (rank === 1 || rank === 5) {
-      assert.equal(sheet, 'sylves', 'Construction dans la Lande ou la Forêt sombre');
-      assert.equal(Math.floor(tile / 4), rank === 1 ? 0 : 1);
-    } else {
-      const index = tile + (sheet === 'confins' ? 25 : 0);
-      assert.ok(['lieux', 'confins'].includes(sheet) && tile < 25);
-      assert.equal(index >= 45 ? 12 : Math.ceil(index / 4), rank, 'Gravure hors biome');
-    }
+assert.equal(new Set(places.map(p => p.tile)).size, places.length, 'Gravure de lieu en double');
+// Le même atlas sert à toutes les tailles de lieux. Le décor des quartiers
+// doit rester indépendant de cette planche de 9 × 8 cases de 384 pixels.
+const atlas = readFileSync(new URL('../docs/media/gravures-sites.png', import.meta.url));
+assert.equal(atlas.readUInt32BE(16), catalogs.siteAtlas.cols * 384);
+assert.equal(atlas.readUInt32BE(20), catalogs.siteAtlas.rows * 384);
+assert.equal(atlas[25], 6, 'La planche des lieux doit préserver le canal alpha RGBA');
+const firstTiles = [0,1,9,17,22,27,35,40,45,49,53,57,61,66];
+for (const [rank,{points}] of regions.entries()) {
+  for (const {tile} of points) {
+    assert.ok(Number.isInteger(tile) && tile < catalogs.siteAtlas.count);
+    if (tile < 66) assert.ok(tile >= firstTiles[rank] && tile < firstTiles[rank + 1], 'Gravure hors biome');
   }
 }
+assert.equal(regions[3].points.find(p => p.key === 'tour-de-garde').tile, 17);
+assert.equal(regions[3].points.find(p => p.key === 'forteresse').tile, 19);
 assert.ok(regions[7].points.some(p => p.key === 'cabane-sorciere'));
 assert.deepEqual(regions.filter(r => r.poids?.lieu).map(r => r.classe), ['village', 'prison', 'grotte']);
 assert.equal(regions[7].hotes.forest, 'zone');

@@ -23,9 +23,10 @@
 // filtre CSS appliqué à la gravure. district : motifs du décor (ids), pas entre
 // les motifs (pitch), largeur (size) et rapport hauteur/largeur (aspect).
 //
-// Dans points, sheet = planche et tile = index depuis 0, de gauche à droite.
-// « lieux » et « confins » ont 25 cases, « sylves » en a 8. Les planches
-// « forets », « cavernes », « enceintes » et « climats » en ont 16 chacune.
+// Dans points, tile est la case de media/gravures-sites.png, de gauche à
+// droite puis de haut en bas. La première ligne va de 0 à 8, la deuxième
+// de 9 à 17. Les 66 dessins ont le même point d'appui, en bas de leur case.
+// Conservez ce numéro si vous déplacez un lieu dans le catalogue.
 // lieu: true ouvre le format solitaire à cette illustration précise. Par
 // défaut un point est disponible en zone et en biome. Ajoutez zone: false ou
 // biome: false pour l'en retirer, ou poids: 0 pour désactiver la gravure.
@@ -35,13 +36,18 @@
 // Exemple : pour empêcher un moulin isolé, retirez « lieu: true » au moulin.
 // Pour retirer tous les villages isolés, mettez le poids « lieu » du Village à 0.
 //
+// La planche contient 9 colonnes et 8 lignes de 384 px. Pour un nouveau dessin,
+// utilisez la première case libre (66), augmentez count de 1 et ajoutez sa fiche.
+// Les six emplacements de fin sont réservés aux prochains lieux.
+const siteAtlas = Object.freeze({file: './media/gravures-sites.png', cols: 9, rows: 8, count: 66});
+
 // Chaque appel donne une copie indépendante, y compris en ouverture file://.
 const locationNest = () => [
     {
       serial: 0, classe: 'homecamp', name: 'Homecamp', fixe: true,
       ground: 0xedb068, wash: '#c7803f',
       points: [
-        { key: 'campement', title: 'Campement de départ', sheet: 'lieux', tile: 0 }
+        { key: 'campement', title: 'Campement de départ', tile: 0 }
       ]
     },
 
@@ -50,16 +56,16 @@ const locationNest = () => [
       poids: { biome: 5, zone: 1, lieu: 0 },
       hotes: { forest: 'zone', marecage: 'eau', desert: 'roche' },
       ground: 0xc9a781, wash: '#866b3c',
-      pigment: 'saturate(.74) brightness(.93) blur(.55px)',
+      pigment: 'saturate(.82) brightness(.96)',
       points: [
-        { key: 'bosquet-des-pins', title: 'Bosquet des pins', sheet: 'sylves', tile: 0 },
-        { key: 'pin-du-vent', title: 'Pin du vent', sheet: 'sylves', tile: 1 },
-        { key: 'clairiere-des-sables', title: 'Clairière des sables', sheet: 'sylves', tile: 2 },
-        { key: 'roches-aux-bruyeres', title: 'Roches aux bruyères', sheet: 'sylves', tile: 3 },
-        { key: 'pineraie', title: 'Pineraie des vents', sheet: 'forets', tile: 0 },
-        { key: 'hautes-aiguilles', title: 'Hautes aiguilles', sheet: 'forets', tile: 3 },
-        { key: 'clair-bois', title: 'Bois des sables', sheet: 'forets', tile: 5 },
-        { key: 'pins-du-cap', title: 'Pins du cap', sheet: 'forets', tile: 7 }
+        { key: 'bosquet-des-pins', title: 'Bosquet des pins', tile: 1 },
+        { key: 'pin-du-vent', title: 'Pin du vent', tile: 2 },
+        { key: 'clairiere-des-sables', title: 'Clairière des sables', tile: 3 },
+        { key: 'roches-aux-bruyeres', title: 'Roches aux bruyères', tile: 4 },
+        { key: 'pineraie', title: 'Pineraie des vents', tile: 5 },
+        { key: 'hautes-aiguilles', title: 'Hautes aiguilles', tile: 6 },
+        { key: 'clair-bois', title: 'Bois des sables', tile: 7 },
+        { key: 'pins-du-cap', title: 'Pins du cap', tile: 8 }
       ]
     },
 
@@ -72,14 +78,14 @@ const locationNest = () => [
       pigment: 'saturate(.69) brightness(.85)',
       district: {pitch: 0.244, ids: [64,65,66,67,68,69,70,71], size: 0.325, aspect: 0.84},
       points: [
-        { key: 'auberge-du-renard', title: 'Auberge du Renard', sheet: 'lieux', tile: 5, lieu: true },
-        { key: 'moulin', title: 'Moulin du bourg', sheet: 'lieux', tile: 6, lieu: true },
-        { key: 'place-du-clocher', title: 'Place du clocher', sheet: 'lieux', tile: 7 },
-        { key: 'porte-des-tuiles', title: 'Porte des Tuiles', sheet: 'lieux', tile: 8 },
-        { key: 'chaumiere', title: 'Chaumière des bois', sheet: 'lieux', tile: 1, lieu: true },
-        { key: 'vigie', title: 'Vigie du bourg', sheet: 'lieux', tile: 2 },
-        { key: 'chapelle', title: 'Chapelle de la colline', sheet: 'lieux', tile: 3 },
-        { key: 'palissade', title: 'Enclos des pionniers', sheet: 'lieux', tile: 4 }
+        { key: 'auberge-du-renard', title: 'Auberge du Renard', tile: 9, lieu: true },
+        { key: 'moulin', title: 'Moulin du bourg', tile: 10, lieu: true },
+        { key: 'place-du-clocher', title: 'Place du clocher', tile: 11 },
+        { key: 'porte-des-tuiles', title: 'Porte des Tuiles', tile: 12 },
+        { key: 'chaumiere', title: 'Chaumière des bois', tile: 13, lieu: true },
+        { key: 'vigie', title: 'Vigie du bourg', tile: 14 },
+        { key: 'chapelle', title: 'Chapelle de la colline', tile: 15 },
+        { key: 'palissade', title: 'Enclos des pionniers', tile: 16 }
       ]
     },
 
@@ -92,11 +98,11 @@ const locationNest = () => [
       pigment: 'saturate(.7)',
       district: {pitch: 0.4, ids: [72,72,74,75,82,83,83], size: 0.39, aspect: 0.79},
       points: [
-        { key: 'tour-de-garde', title: 'Tour de garde', sheet: 'lieux', tile: 9, lieu: true },
-        { key: 'cachot', title: 'Cachot de fer', sheet: 'lieux', tile: 10, lieu: true },
-        { key: 'forteresse', title: 'Forteresse de la Herse', sheet: 'lieux', tile: 11 },
-        { key: 'donjon', title: 'Donjon des chaînes', sheet: 'lieux', tile: 12, lieu: true },
-        { key: 'bastion', title: 'Bastion de guet', sheet: 'enceintes', tile: 5 }
+        { key: 'tour-de-garde', title: 'Tour de garde', tile: 17, lieu: true },
+        { key: 'cachot', title: 'Cachot de fer', tile: 18, lieu: true },
+        { key: 'forteresse', title: 'Forteresse de la Herse', tile: 19 },
+        { key: 'donjon', title: 'Donjon des chaînes', tile: 20, lieu: true },
+        { key: 'bastion', title: 'Bastion de guet', tile: 21 }
       ]
     },
 
@@ -106,15 +112,15 @@ const locationNest = () => [
       hotes: { lande: 'libre', forest: 'libre', marecage: 'libre', zelen: 'libre', desert: 'libre', glacier: 'libre',
         magma: 'libre', village: 'libre', prison: 'libre', citadelle: 'libre' },
       ground: 0x446e7b, wash: '#5eaeb8',
-      pigment: 'saturate(.7) hue-rotate(-12deg)',
+      pigment: 'saturate(.84)',
       district: {pitch: 0.29, ids: [80,81,80,81,82,83,85,86,87], size: 0.43, aspect: 0.86},
       points: [
-        { key: 'autel-amethyste', title: 'Autel d’améthyste', sheet: 'lieux', tile: 13 },
-        { key: 'treuil', title: 'Treuil de la mine', sheet: 'lieux', tile: 14, lieu: true },
-        { key: 'vasque', title: 'Vasque des profondeurs', sheet: 'lieux', tile: 15 },
-        { key: 'pont-des-spores', title: 'Pont des spores', sheet: 'lieux', tile: 16 },
+        { key: 'autel-amethyste', title: 'Autel d’améthyste', tile: 22 },
+        { key: 'treuil', title: 'Treuil de la mine', tile: 23, lieu: true },
+        { key: 'vasque', title: 'Vasque des profondeurs', tile: 24 },
+        { key: 'pont-des-spores', title: 'Pont des spores', tile: 25 },
         // Dans une grotte étendue, les bouches sont déjà dessinées aux passages de la paroi.
-        { key: 'grotte-isolee', title: 'Grotte de la source', sheet: 'cavernes', tile: 4, lieu: true, zone: false, biome: false }
+        { key: 'grotte-isolee', title: 'Grotte de la source', tile: 26, lieu: true, zone: false, biome: false }
       ]
     },
 
@@ -123,16 +129,16 @@ const locationNest = () => [
       poids: { biome: 5, zone: 1, lieu: 0 },
       hotes: { lande: 'zone', marecage: 'zone', zelen: 'zone', glacier: 'hauteur' },
       ground: 0x2a3967, wash: '#1a1e35',
-      pigment: 'grayscale(1) sepia(.7) hue-rotate(182deg) saturate(2.1) brightness(.83) blur(.55px)',
+      pigment: 'saturate(.92) brightness(.92)',
       points: [
-        { key: 'chene-noir', title: 'Chêne noir', sheet: 'sylves', tile: 4 },
-        { key: 'sapiniere', title: 'Sapinière obscure', sheet: 'sylves', tile: 5 },
-        { key: 'arche-des-racines', title: 'Arche des racines', sheet: 'sylves', tile: 6 },
-        { key: 'etang-de-minuit', title: 'Étang de minuit', sheet: 'sylves', tile: 7 },
-        { key: 'chenes-anciens', title: 'Chênaie ancienne', sheet: 'forets', tile: 8 },
-        { key: 'bois-muet', title: 'Bois muet', sheet: 'forets', tile: 11 },
-        { key: 'sous-bois', title: 'Sous-bois des ombres', sheet: 'forets', tile: 13 },
-        { key: 'futaie', title: 'Futaie de la nuit', sheet: 'forets', tile: 15 }
+        { key: 'chene-noir', title: 'Chêne noir', tile: 27 },
+        { key: 'sapiniere', title: 'Sapinière obscure', tile: 28 },
+        { key: 'arche-des-racines', title: 'Arche des racines', tile: 29 },
+        { key: 'etang-de-minuit', title: 'Étang de minuit', tile: 30 },
+        { key: 'chenes-anciens', title: 'Chênaie ancienne', tile: 31 },
+        { key: 'bois-muet', title: 'Bois muet', tile: 32 },
+        { key: 'sous-bois', title: 'Sous-bois des ombres', tile: 33 },
+        { key: 'futaie', title: 'Futaie de la nuit', tile: 34 }
       ]
     },
 
@@ -143,11 +149,11 @@ const locationNest = () => [
       ground: 0x96a681, wash: '#6e7b59',
       district: {pitch: 0.302, ids: [88,89,90,91,94,95,120,121,122,123,120,121,122,123], size: 0.47, aspect: 0.61},
       points: [
-        { key: 'pilotis', title: 'Maison sur pilotis', sheet: 'lieux', tile: 21 },
-        { key: 'temple-des-lianes', title: 'Temple des lianes', sheet: 'lieux', tile: 22 },
-        { key: 'idole', title: 'Idole des fougères', sheet: 'lieux', tile: 23 },
-        { key: 'pont-suspendu', title: 'Pont suspendu', sheet: 'lieux', tile: 24 },
-        { key: 'observatoire', title: 'Observatoire des lianes', sheet: 'lieux', tile: 20 }
+        { key: 'pilotis', title: 'Maison sur pilotis', tile: 35 },
+        { key: 'temple-des-lianes', title: 'Temple des lianes', tile: 36 },
+        { key: 'idole', title: 'Idole des fougères', tile: 37 },
+        { key: 'pont-suspendu', title: 'Pont suspendu', tile: 38 },
+        { key: 'observatoire', title: 'Observatoire des lianes', tile: 39 }
       ]
     },
 
@@ -157,14 +163,14 @@ const locationNest = () => [
       poids: { biome: 2, zone: 5, lieu: 0 },
       hotes: { lande: 'eau', forest: 'zone', marecage: 'zone' },
       ground: 0x70827a, wash: '#515a52',
-      pigment: 'saturate(.55) brightness(.86)',
+      pigment: 'saturate(.72) brightness(.9)',
       district: {pitch: 0.35, ids: [88,89,90,91,92,93,94,95], size: 0.43, aspect: 0.61},
       points: [
-        { key: 'cabane-sorciere', title: 'Cabane de sorcière', sheet: 'confins', tile: 0 },
-        { key: 'arbre-aux-lanternes', title: 'Arbre aux lanternes', sheet: 'confins', tile: 1 },
-        { key: 'beffroi', title: 'Beffroi englouti', sheet: 'confins', tile: 2 },
-        { key: 'arche-du-marais', title: 'Arche du marais', sheet: 'confins', tile: 3 },
-        { key: 'cabane-aux-brumes', title: 'Chaumière des brumes', sheet: 'climats', tile: 14 }
+        { key: 'cabane-sorciere', title: 'Cabane de sorcière', tile: 40 },
+        { key: 'arbre-aux-lanternes', title: 'Arbre aux lanternes', tile: 41 },
+        { key: 'beffroi', title: 'Beffroi englouti', tile: 42 },
+        { key: 'arche-du-marais', title: 'Arche du marais', tile: 43 },
+        { key: 'cabane-aux-brumes', title: 'Chaumière des brumes', tile: 44 }
       ]
     },
 
@@ -175,10 +181,10 @@ const locationNest = () => [
       ground: 0xffdb9c, wash: '#deb67e',
       district: {pitch: 0.415, ids: [76,77,78,79], size: 0.72, aspect: 0.5},
       points: [
-        { key: 'oasis', title: 'Oasis du voyageur', sheet: 'confins', tile: 4 },
-        { key: 'tour-de-turquoise', title: 'Tour de turquoise', sheet: 'confins', tile: 5 },
-        { key: 'temple-du-sphinx', title: 'Temple du Sphinx', sheet: 'confins', tile: 6 },
-        { key: 'cite-des-dunes', title: 'Cité des dunes', sheet: 'confins', tile: 7 }
+        { key: 'oasis', title: 'Oasis du voyageur', tile: 45 },
+        { key: 'tour-de-turquoise', title: 'Tour de turquoise', tile: 46 },
+        { key: 'temple-du-sphinx', title: 'Temple du Sphinx', tile: 47 },
+        { key: 'cite-des-dunes', title: 'Cité des dunes', tile: 48 }
       ]
     },
 
@@ -189,10 +195,10 @@ const locationNest = () => [
       ground: 0xaccfe9, wash: '#527795',
       district: {pitch: 0.38, ids: [116,117,118,119], size: 0.79, aspect: 0.88},
       points: [
-        { key: 'refuge-des-cimes', title: 'Refuge des cimes', sheet: 'confins', tile: 8 },
-        { key: 'vigie-des-neiges', title: 'Vigie des neiges', sheet: 'confins', tile: 9 },
-        { key: 'sanctuaire-de-glace', title: 'Sanctuaire de glace', sheet: 'confins', tile: 10 },
-        { key: 'monastere', title: 'Monastère du col', sheet: 'confins', tile: 11 }
+        { key: 'refuge-des-cimes', title: 'Refuge des cimes', tile: 49 },
+        { key: 'vigie-des-neiges', title: 'Vigie des neiges', tile: 50 },
+        { key: 'sanctuaire-de-glace', title: 'Sanctuaire de glace', tile: 51 },
+        { key: 'monastere', title: 'Monastère du col', tile: 52 }
       ]
     },
 
@@ -203,10 +209,10 @@ const locationNest = () => [
       ground: 0x965349, wash: '#8f260f',
       district: {pitch: 0.42, ids: [112,113,114,115,58], size: 0.41, aspect: 0.97},
       points: [
-        { key: 'forge', title: 'Forge du brasier', sheet: 'confins', tile: 12 },
-        { key: 'autel-des-braises', title: 'Autel des braises', sheet: 'confins', tile: 13 },
-        { key: 'pont-de-basalte', title: 'Pont de basalte', sheet: 'confins', tile: 14 },
-        { key: 'porte-du-volcan', title: 'Porte du volcan', sheet: 'confins', tile: 15 }
+        { key: 'forge', title: 'Forge du brasier', tile: 53 },
+        { key: 'autel-des-braises', title: 'Autel des braises', tile: 54 },
+        { key: 'pont-de-basalte', title: 'Pont de basalte', tile: 55 },
+        { key: 'porte-du-volcan', title: 'Porte du volcan', tile: 56 }
       ]
     },
 
@@ -215,12 +221,12 @@ const locationNest = () => [
       poids: { biome: 3, zone: 4, lieu: 0 },
       hotes: { lande: 'zone', forest: 'zone', marecage: 'eau', zelen: 'eau', desert: 'zone', glacier: 'hauteur', magma: 'roche' },
       ground: 0x355949, wash: '#187058',
-      pigment: 'sepia(.3) hue-rotate(100deg) saturate(.52) brightness(.79)',
+      pigment: 'saturate(.85) brightness(.92)',
       points: [
-        { key: 'caserne', title: 'Caserne du rempart', sheet: 'confins', tile: 16 },
-        { key: 'cathedrale', title: 'Cathédrale royale', sheet: 'confins', tile: 17 },
-        { key: 'porte-des-lions', title: 'Porte des lions', sheet: 'confins', tile: 18 },
-        { key: 'citadelle', title: 'Citadelle d’émeraude', sheet: 'confins', tile: 19 }
+        { key: 'caserne', title: 'Caserne du rempart', tile: 57 },
+        { key: 'cathedrale', title: 'Cathédrale royale', tile: 58 },
+        { key: 'porte-des-lions', title: 'Porte des lions', tile: 59 },
+        { key: 'citadelle', title: 'Citadelle d’émeraude', tile: 60 }
       ]
     },
 
@@ -228,11 +234,11 @@ const locationNest = () => [
       serial: 12, classe: 'throne', name: 'Trône', fixe: true,
       ground: 0x84323e, wash: '#431419',
       points: [
-        { key: 'trone-du-lion', title: 'Trône du Lion', sheet: 'confins', tile: 20 },
-        { key: 'tour-du-souverain', title: 'Tour du souverain', sheet: 'confins', tile: 21 },
-        { key: 'palais-obsidienne', title: 'Palais d’obsidienne', sheet: 'confins', tile: 22 },
-        { key: 'trone-de-fer', title: 'Trône de fer', sheet: 'confins', tile: 23 },
-        { key: 'palais-vermeil', title: 'Palais vermeil', sheet: 'confins', tile: 24 }
+        { key: 'trone-du-lion', title: 'Trône du Lion', tile: 61 },
+        { key: 'tour-du-souverain', title: 'Tour du souverain', tile: 62 },
+        { key: 'palais-obsidienne', title: 'Palais d’obsidienne', tile: 63 },
+        { key: 'trone-de-fer', title: 'Trône de fer', tile: 64 },
+        { key: 'palais-vermeil', title: 'Palais vermeil', tile: 65 }
       ]
     }
 ];

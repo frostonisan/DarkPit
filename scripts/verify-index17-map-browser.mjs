@@ -670,12 +670,10 @@ try {
       if (p.rank === '3') prisonPlaces.add(p.title);
       assert.ok(p.classe && p.combat === p.classe);
       if (p.extent === 'solo') assert.ok(['village','prison','grotte'].includes(p.classe));
-      assert.ok(p.rank === '1' || p.rank === '5'
-        ? /gravures-(sylves|forets)\.png/.test(p.sheet)
-        : /gravures-(lieux|confins|cavernes|enceintes|climats)\.png/.test(p.sheet));
+      assert.ok(p.sheet.includes('gravures-sites.png'), 'Gravure de lieu manquante');
       assert.equal(Number(p.bonus) > 0, p.rank !== p.host);
     }
-    assert.equal(await page.locator('.lieux-missing, .confins-missing, .sylves-missing').count(), 0);
+    assert.equal(await page.locator('.sites-missing').count(), 0);
     if (locations.some(p => p.rank === '3' && p.extent === 'region')) {
       assert.ok((await terrain()).stamps.filter(id => id >= 96 && id < 100).length >= 5, 'Tours de la prison absentes');
     }
@@ -700,7 +698,7 @@ try {
   const overviewScale = await scale();
   const cave = await inspect(page.locator('.site[data-poi="grotte-isolee"]'));
   assert.equal(await cave.locator('.title').innerText(), 'Grotte de la source');
-  assert.ok(await cave.evaluate(el => getComputedStyle(el, '::before').backgroundImage.includes('gravures-cavernes.png')));
+  assert.ok(await cave.evaluate(el => getComputedStyle(el, '::before').backgroundImage.includes('gravures-sites.png')));
   assert.match(await cave.innerText(), /Hors de portée/);
   assert.match(await cave.innerText(), /Solitaire · Détour · \+35 %/);
   assert.match(await cave.innerText(), /Niv. 1,35/);
@@ -800,16 +798,14 @@ try {
   assert.ok(noDistricts.stamps.every(id => id < 64));
   await page.route('**/gravures-paysage.png', route => route.abort());
   await page.route('**/gravures-campagne.png', route => route.abort());
-  await page.route('**/gravures-lieux.png', route => route.abort());
-  await page.route('**/gravures-confins.png', route => route.abort());
-  await page.route('**/gravures-sylves.png', route => route.abort());
+  await page.route('**/gravures-sites.png', route => route.abort());
   await page.reload();
   const standalone = await terrain();
   assert.equal(standalone.stamps.length, initialTerrain.stamps.length);
   assert.ok(standalone.stamps.every(id => id >= 16 && id < 32));
   assert.ok(standalone.stamps.includes(16), 'Pins de repli absents');
   assert.ok(!standalone.stamps.includes(27), 'Palais de repli hors des cases');
-  await page.waitForSelector('#map.lieux-missing.confins-missing.sylves-missing');
+  await page.waitForSelector('#map.sites-missing');
   assert.ok(await firstSite.locator('.art .icon').isVisible());
   await page.click('#overview');
   assert.ok(await page.locator('[data-poi="grotte-isolee"] .art .icon').isVisible());
