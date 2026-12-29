@@ -25,7 +25,7 @@ try {
       drawImage.call(this, source, ...args);
       if (this.canvas.id === 'terrain') {
         const [x, y, w, h] = args;
-        const offset = { engravings: 0, canopy: 32, scenery: 48, towns: 64, caverns: 80, ramparts: 96,
+        const offset = { engravings: 0, canopy: 32, nightCanopy: 32, scenery: 48, towns: 64, caverns: 80, ramparts: 96,
           climates: 112 }[source.id] ?? 16;
         this.canvas.stamps.push(offset + x / w + 4 * (y / h));
       }
@@ -72,7 +72,7 @@ try {
   const current = () => read('.site.current .name');
   const inspect = async site => {
     const panel = site.locator('.details');
-    if (!await panel.isVisible()) await site.locator('.place .art').click();
+    if (!await panel.isVisible()) await site.locator('button.place').click();
     assert.ok(await panel.isVisible(), 'Fiche du lieu absente');
     return panel;
   };
@@ -113,8 +113,22 @@ try {
   assert.equal(await page.locator('.outcomes:visible').count(), 0);
   const firstSite = page.locator('.site[data-id="1"]');
   const unaltered = await page.getAttribute('#world', 'style');
+  const picture = firstSite.locator(':scope > .art');
+  const frame = await picture.boundingBox();
+  const caption = await firstSite.locator('button.place').boundingBox();
+  assert.ok(caption.y > frame.y && caption.y < frame.y + frame.height, 'Bouton hors de la gravure');
+  const filter = await picture.evaluate(el => getComputedStyle(el).filter);
+  const xTree = frame.x + frame.width / 2, yTree = frame.y + frame.height / 3;
+  await page.mouse.move(xTree, yTree);
+  assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [xTree, yTree]), 'map');
+  assert.equal(await page.locator('#mist.inspect, .place:hover').count(), 0);
+  await page.mouse.click(xTree, yTree);
+  assert.equal(await page.locator('.details:popover-open').count(), 0);
+  await firstSite.locator('.place').hover();
+  assert.equal(await picture.evaluate(el => getComputedStyle(el).filter), filter);
   const firstPanel = await inspect(firstSite);
-  assert.equal(await firstPanel.locator('h3').innerText(), 'Cabane du trappeur');
+  assert.equal(await firstPanel.locator('h3').innerText(), 'Bosquet des pins');
+  assert.equal(await picture.evaluate(el => getComputedStyle(el).filter), filter);
   assert.equal(await current(), 'Homecamp');
   assert.equal(await hp(), 100);
   assert.equal(await read('#day'), 'Jour 1');
@@ -408,7 +422,7 @@ try {
     // Même à zéro lumière, un voisin reste visible et directement jouable.
     assert.equal(await page.getAttribute('#neighbors', 'aria-pressed'), 'false');
     assert.ok(await page.locator('[data-id="1"]').evaluate(el => Number(getComputedStyle(el).opacity) > 0));
-    await firstSite.locator('.art').tap();
+    await firstSite.locator('.place').tap();
     assert.equal(await current(), 'Homecamp');
     await page.tap('[data-id="1"] [data-act="win"]');
     assert.equal(await hp(), 95);
@@ -573,14 +587,18 @@ try {
     const total = Number((await page.textContent('#progress')).match(/\/ (\d+)/)[1]) + 1;
     assert.equal(await page.locator('#sites .pin:visible').count(), total);
     const locations = await page.locator('#sites .place').evaluateAll(buttons => buttons.map(button => {
-      const art = getComputedStyle(button.querySelector('.art'));
-      return { title: button.popoverTargetElement.querySelector('.title').textContent,
+      const { poi, rank } = button.parentElement.dataset;
+      const art = getComputedStyle(button.previousElementSibling);
+      return { poi, rank, title: button.popoverTargetElement.querySelector('.title').textContent,
         sheet: art.backgroundImage, position: art.backgroundPosition };
     }));
     assert.equal(new Set(locations.map(p => p.title)).size, total);
     assert.equal(new Set(locations.map(p => p.sheet + p.position)).size, total);
-    assert.ok(locations.every(p => /gravures-(lieux|confins)\.png/.test(p.sheet)));
-    assert.equal(await page.locator('.lieux-missing, .confins-missing').count(), 0);
+    assert.equal(new Set(locations.map(p => p.poi)).size, total);
+    assert.ok(locations.some(p => p.rank === '7' && p.poi === 'cabane-sorciere'));
+    assert.ok(locations.every(p => p.rank === '1' || p.rank === '5'
+      ? p.sheet.includes('gravures-sylves.png') : /gravures-(lieux|confins)\.png/.test(p.sheet)));
+    assert.equal(await page.locator('.lieux-missing, .confins-missing, .sylves-missing').count(), 0);
     for (const title of ['Tour de garde', 'Cachot de fer', 'Forteresse de la Herse']) {
       assert.ok(locations.some(p => p.title === title), title + ' absent de la prison');
     }
@@ -666,13 +684,14 @@ try {
   await page.route('**/gravures-campagne.png', route => route.abort());
   await page.route('**/gravures-lieux.png', route => route.abort());
   await page.route('**/gravures-confins.png', route => route.abort());
+  await page.route('**/gravures-sylves.png', route => route.abort());
   await page.reload();
   const standalone = await terrain();
   assert.equal(standalone.stamps.length, initialTerrain.stamps.length);
   assert.ok(standalone.stamps.every(id => id >= 16 && id < 32));
   assert.ok(standalone.stamps.includes(16) && standalone.stamps.includes(26), 'Pins ou remparts de repli absents');
   assert.ok(!standalone.stamps.includes(27), 'Palais de repli hors des cases');
-  await page.waitForSelector('#map.lieux-missing.confins-missing');
+  await page.waitForSelector('#map.lieux-missing.confins-missing.sylves-missing');
   assert.ok(await firstSite.locator('.art .icon').isVisible());
   await play('win');
   assert.equal(await current(), 'Lande I');

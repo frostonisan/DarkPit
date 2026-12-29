@@ -6,9 +6,28 @@ import { runInThisContext } from 'node:vm';
 // autonome que le navigateur sans charger son interface ni les images.
 const html = readFileSync(new URL('../docs/index-17.html', import.meta.url), 'utf8');
 const model = html.slice(html.indexOf('const clamp ='), html.indexOf('function drawWaters('));
-const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType } = runInThisContext(
-  '(() => { "use strict";' + model + '\nreturn {expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType}; })()'
+const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions } = runInThisContext(
+  '(() => { "use strict";' + model + '\nreturn {expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions}; })()'
 );
+
+const places = regions.flatMap(biome => biome.points);
+assert.equal(places.length, 50);
+assert.equal(new Set(places.map(p => p.key)).size, places.length, 'Identifiant de lieu en double');
+assert.equal(new Set(places.map(p => p.sheet + p.tile)).size, places.length, 'Gravure de lieu en double');
+for (const [rank, { points }] of regions.entries()) {
+  for (const { sheet, tile } of points) {
+    assert.ok(Number.isInteger(tile) && tile >= 0);
+    if (rank === 1 || rank === 5) {
+      assert.equal(sheet, 'sylves', 'Construction dans la Lande ou la Forêt sombre');
+      assert.equal(Math.floor(tile / 4), rank === 1 ? 0 : 1);
+    } else {
+      const index = tile + (sheet === 'confins' ? 25 : 0);
+      assert.ok(['lieux', 'confins'].includes(sheet) && tile < 25);
+      assert.equal(index >= 45 ? 12 : Math.ceil(index / 4), rank, 'Gravure hors biome');
+    }
+  }
+}
+assert.ok(regions[7].points.some(p => p.key === 'cabane-sorciere'));
 
 // Un confluent en T, avec un exutoire décalé de quatre points par
 // l'affinage du littoral. Le masque doit rejoindre la mer sans barrage.
@@ -74,7 +93,7 @@ for (let run = 0; run < total; run++) {
   const terrain = makeTerrain(nodes, world, seed);
   if (!run) {
     const copy = makeTerrain(nodes, world, seed);
-    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'rivers', 'scenes', 'enclosures', 'floor']) {
+    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'tint', 'rivers', 'scenes', 'enclosures', 'floor']) {
       assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
     }
   }
@@ -138,10 +157,9 @@ for (let run = 0; run < total; run++) {
   assert.ok(details.every(p => !onSlope(p, p.width * .7)), label + ' tour ou stalagmite sur un sommet');
   assert.ok(!terrain.marks.some(m => m.layer || [0, 1, 2, 3, 4, 10, 11, 12].includes(m.id)),
     label + ' lieu de campagne ou bouche isolée');
-  assert.equal(new Set(nodes.map(n => n.place)).size, nodes.length, label + ' illustration en double');
+  assert.equal(new Set(nodes.map(n => n.place.key)).size, nodes.length, label + ' lieu en double');
   for (const { rank, place } of nodes) {
-    assert.ok(Number.isInteger(place) && (rank === 0 ? place === 0 : rank === 12 ?
-      place >= 45 && place < 50 : place > 4 * (rank - 1) && place <= 4 * rank), label + ' lieu hors biome');
+    assert.ok(regions[rank].points.includes(place), label + ' lieu hors biome');
   }
   for (const p of entrances) {
     assert.ok(p.id === 4 && shore(p) > 0 && !outside(p, .072), label + ' entrée hors piste');

@@ -148,7 +148,7 @@ nav { gap:8px }
 }
 #map.overview #roads .taken { stroke-dasharray:none }
 .site {
-  position:absolute; transform:translate(-50%,-50%); pointer-events:auto;
+  position:absolute; transform:translate(-50%,-50%); pointer-events:none;
   width:178px; height:174px; --ink:#f1dfb8; --plaque:#29231d;
 }
 .site.fringe:not(:hover,:focus-within) {
@@ -160,41 +160,51 @@ nav { gap:8px }
 .site.beacon:not(.blocked) { --ink:#ffda8f; --plaque:#382817 }
 .site.current { --ink:#362110; --plaque:#ffda90 }
 .site:hover,.site:focus-within,.site:has(:popover-open) { z-index:1 }
-.site .place {
-  position:relative; width:100%; height:100%; padding:0; border:0; background:none;
-  color:var(--ink); align-items:flex-end; touch-action:none;
-}
-.place::before {
+.site::before {
   content:""; position:absolute; inset:50% -6% 3%;
   background:radial-gradient(ellipse,#24160cc4,transparent 70%);
 }
-.place .art {
-  position:absolute; width:90%; height:87%; top:0; left:5%;
-  filter:saturate(.77) drop-shadow(1px 3px 2px #27180488);
+.site .art {
+  position:absolute; inset:0; pointer-events:none;
 }
-.place .art,#map.compact .details::before {
+.site[data-rank="1"] { --pigment:saturate(.74) brightness(.93) blur(.55px) }
+.site[data-rank="2"] { --pigment:saturate(.69) brightness(.85) }
+.site[data-rank="3"] { --pigment:saturate(.7) }
+.site[data-rank="4"] { --pigment:saturate(.7) hue-rotate(-12deg) }
+.site[data-rank="5"] { --pigment:grayscale(1) sepia(.7) hue-rotate(182deg) saturate(2.1) brightness(.83) blur(.55px) }
+.site[data-rank="7"] { --pigment:saturate(.55) brightness(.86) }
+.site[data-rank="11"] { --pigment:sepia(.3) hue-rotate(100deg) saturate(.52) brightness(.79) }
+.site .art,#map.compact .details::before {
   background:var(--sheet) var(--tile) no-repeat;
+  filter:var(--pigment,saturate(.77)) drop-shadow(1px 3px 2px #27180488);
   mask-image:linear-gradient(90deg,transparent,#000 6% 94%,transparent),
     linear-gradient(transparent,#000 4% 92%,transparent);
   mask-composite:intersect;
 }
+.site.sylves .art {
+  mask-image:radial-gradient(ellipse 66% 64%,#000 55%,#000a 75%,transparent 93%);
+}
 .art .icon { display:none }
-.lieux-missing .lieux .art,.confins-missing .confins .art {
+:is(.lieux-missing .lieux,.confins-missing .confins,.sylves-missing .sylves) .art {
   background:radial-gradient(closest-side,#302b22 55%,transparent 100%);
   display:grid; place-items:center; color:var(--gold);
 }
-.lieux-missing .lieux .art .icon,.confins-missing .confins .art .icon { display:block; width:50px; height:50px }
-.current .art,.place:is(:hover,:focus-visible) .art,.site:has(:popover-open) .art {
-  filter:drop-shadow(0 0 3px #fff3ca) drop-shadow(0 0 10px #f6be57);
+:is(.lieux-missing .lieux,.confins-missing .confins,.sylves-missing .sylves) .art .icon {
+  display:block; width:50px; height:50px;
 }
-.place .plate {
-  position:relative; display:flex; align-items:center; gap:5px; background:var(--plaque);
-  border:1.5px solid var(--ink); border-radius:5px; padding:4px 10px;
+/* Seule la plaque superposée à la gravure reçoit les clics.
+   Le reste de la vignette laisse glisser la carte. */
+.site .place {
+  position:absolute; left:50%; top:79%; translate:-50% -50%; scale:var(--plate-scale,1);
+  pointer-events:auto; touch-action:none; gap:5px; background:var(--plaque); color:var(--ink);
+  border:1.5px solid var(--ink); border-radius:5px; padding:6px 10px;
   box-shadow:0 3px 7px #2216046b; font:bold 17px/1.2 Georgia,serif;
 }
 .place .icon { width:18px; height:18px }
-.current .plate { box-shadow:0 0 0 2px #ffda90,0 4px 13px #48280699 }
-.site .place:focus-visible { outline:3px solid #fff3cb }
+.current .place { box-shadow:0 0 0 2px #ffda90,0 4px 13px #48280699 }
+.site .place:focus-visible,.site:has(:popover-open) .place {
+  outline:2px solid #fff3cb; outline-offset:2px;
+}
 .details {
   position:fixed; inset:auto; margin:0; width:min(312px,calc(100vw - 16px));
   padding:15px; color:var(--paper); background:#142024; border:1px solid #ad9470;
@@ -322,12 +332,12 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 #map.compact .details .title { font-size:18px }
 #map.compact .details .desc { flex-wrap:wrap; gap:3px }
 #map.compact .details .outcomes { clear:both }
-#map.compact .plate {
-  border-radius:50%; padding:0; width:32px; height:32px; justify-content:center;
-  transform:scale(var(--pin-scale)); transform-origin:50% 70%;
+#map.compact .place {
+  top:50%; border-radius:50%; padding:0; width:32px; height:32px; justify-content:center;
+  scale:var(--pin-scale);
 }
 #map.compact .pin { display:block }
-#map.compact .plate > .icon { display:none }
+#map.compact .place > .icon { display:none }
 #map.compact .site:hover:not(:has(:popover-open))::after {
   content:attr(data-name); position:absolute; bottom:110%; white-space:nowrap;
   font:600 17px system-ui; padding:5px 10px; color:var(--paper);
@@ -436,7 +446,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   <div class="margins" aria-hidden="true"></div>
   <div id="controls">
     <button id="neighbors" aria-controls="landmarks" aria-pressed="false" hidden>Repérer les voisins</button>
-    <div class="hint">Cliquer sur un lieu pour l’examiner · Glisser pour déplacer · Molette pour zoomer</div>
+    <div class="hint">Cliquer sur un nom pour examiner le lieu · Glisser pour déplacer · Molette pour zoomer</div>
     <div class="legend">
       <strong id="landscape"></strong>
       <svg class="icon"><use href="#compass"/></svg>Armée
@@ -476,8 +486,90 @@ $('climates').src=new URL('./media/gravures-climats.png',pageUrl).href;
 map.style.setProperty('--atlas','url("'+new URL('./media/worldmap.jpg',pageUrl).href+'")');
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
-const ranks = ['Homecamp','Lande','Village','Prison','Grotte','Forêt sombre','Marécage',
-  'Zelen','Désert','Glacier','Magma','Citadelle','Trône'];
+// Le lieu est choisi une fois avec la route. Sa clé identifie le point
+// d'intérêt indépendamment de sa gravure et du numéro de l'étape.
+const point=(key,title,sheet,tile)=>({key,title,sheet,tile});
+// Nuances relevées dans les fonds, sols et premiers plans de media/decors.
+// On éclaircit les sols avant le passage du papier et des ombres du relief.
+const regions=[
+  {name:'Homecamp',ground:0xedb068,wash:'#c7803f',points:[
+    point('campement','Campement de départ','lieux',0)
+  ]},
+  {name:'Lande',ground:0xc9a781,wash:'#866b3c',points:[
+    point('bosquet-des-pins','Bosquet des pins','sylves',0),
+    point('pin-du-vent','Pin du vent','sylves',1),
+    point('clairiere-des-sables','Clairière des sables','sylves',2),
+    point('roches-aux-bruyeres','Roches aux bruyères','sylves',3)
+  ]},
+  {name:'Village',ground:0x96735b,wash:'#523d2b',points:[
+    point('auberge-du-renard','Auberge du Renard','lieux',5),
+    point('moulin','Moulin du bourg','lieux',6),
+    point('place-du-clocher','Place du clocher','lieux',7),
+    point('porte-des-tuiles','Porte des Tuiles','lieux',8)
+  ]},
+  {name:'Prison',ground:0x747f93,wash:'#624a3b',points:[
+    point('tour-de-garde','Tour de garde','lieux',9),
+    point('cachot','Cachot de fer','lieux',10),
+    point('forteresse','Forteresse de la Herse','lieux',11),
+    point('donjon','Donjon des chaînes','lieux',12)
+  ]},
+  {name:'Grotte',ground:0x446e7b,wash:'#5eaeb8',points:[
+    point('autel-amethyste','Autel d’améthyste','lieux',13),
+    point('treuil','Treuil de la mine','lieux',14),
+    point('vasque','Vasque des profondeurs','lieux',15),
+    point('pont-des-spores','Pont des spores','lieux',16)
+  ]},
+  {name:'Forêt sombre',ground:0x2a3967,wash:'#1a1e35',points:[
+    point('chene-noir','Chêne noir','sylves',4),
+    point('sapiniere','Sapinière obscure','sylves',5),
+    point('arche-des-racines','Arche des racines','sylves',6),
+    point('etang-de-minuit','Étang de minuit','sylves',7)
+  ]},
+  {name:'Marécage',ground:0x96a681,wash:'#6e7b59',points:[
+    point('pilotis','Maison sur pilotis','lieux',21),
+    point('temple-des-lianes','Temple des lianes','lieux',22),
+    point('idole','Idole des fougères','lieux',23),
+    point('pont-suspendu','Pont suspendu','lieux',24)
+  ]},
+  {name:'Zelen',ground:0x70827a,wash:'#515a52',points:[
+    point('cabane-sorciere','Cabane de sorcière','confins',0),
+    point('arbre-aux-lanternes','Arbre aux lanternes','confins',1),
+    point('beffroi','Beffroi englouti','confins',2),
+    point('arche-du-marais','Arche du marais','confins',3)
+  ]},
+  {name:'Désert',ground:0xffdb9c,wash:'#deb67e',points:[
+    point('oasis','Oasis du voyageur','confins',4),
+    point('tour-de-turquoise','Tour de turquoise','confins',5),
+    point('temple-du-sphinx','Temple du Sphinx','confins',6),
+    point('cite-des-dunes','Cité des dunes','confins',7)
+  ]},
+  {name:'Glacier',ground:0xaccfe9,wash:'#527795',points:[
+    point('refuge-des-cimes','Refuge des cimes','confins',8),
+    point('vigie-des-neiges','Vigie des neiges','confins',9),
+    point('sanctuaire-de-glace','Sanctuaire de glace','confins',10),
+    point('monastere','Monastère du col','confins',11)
+  ]},
+  {name:'Magma',ground:0x965349,wash:'#8f260f',points:[
+    point('forge','Forge du brasier','confins',12),
+    point('autel-des-braises','Autel des braises','confins',13),
+    point('pont-de-basalte','Pont de basalte','confins',14),
+    point('porte-du-volcan','Porte du volcan','confins',15)
+  ]},
+  {name:'Citadelle',ground:0x355949,wash:'#187058',points:[
+    point('caserne','Caserne du rempart','confins',16),
+    point('cathedrale','Cathédrale royale','confins',17),
+    point('porte-des-lions','Porte des lions','confins',18),
+    point('citadelle','Citadelle d’émeraude','confins',19)
+  ]},
+  {name:'Trône',ground:0x84323e,wash:'#431419',points:[
+    point('trone-du-lion','Trône du Lion','confins',20),
+    point('tour-du-souverain','Tour du souverain','confins',21),
+    point('palais-obsidienne','Palais d’obsidienne','confins',22),
+    point('trone-de-fer','Trône de fer','confins',23),
+    point('palais-vermeil','Palais vermeil','confins',24)
+  ]}
+];
+const regionalInks=regions.map(({ground})=>[16,8,0].map(shift=>255-((ground>>shift)&255)));
 const outcomes = {win:'Victoire', lose:'Défaite', flee:'Fuite'};
 const settings = {regen:6, nightRegen:30, enemyRegen:10, dailyXP:25, maxLight:6, fogBand:2.25};
 let game, visible, reachable;
@@ -865,9 +957,10 @@ function planRoute(world,dice,attempt) {
 function makeRoute(plan,seed) {
   const nodes = [];
   function node(rank,number,step,offset,kind,threat) {
+    const {name,points}=regions[rank];
     const n = {id:nodes.length, rank, kind, threat, cleared:rank===0, enemyHP:100,
-      name:ranks[rank]+(number ? ' '+['','I','II','III','IV'][number] : ''),
-      place:rank===0 ? 0:rank===12 ? 45+(seed>>>0)%5:4*(rank-1)+number,
+      name:name+(number ? ' '+['','I','II','III','IV'][number] : ''),
+      place:points[number ? number-1:(seed>>>0)%points.length],
       step,offset,links:new Set()};
     nodes.push(n);
     return n;
@@ -1965,12 +2058,11 @@ function makeTerrain(nodes,world,seed) {
     if (distance[i]<-24) marks.push({id:30,u:u0+i%cols/res,v:v0+Math.floor(i/cols)/res,
       width:.32+random()*.66,alpha:.45,flip:false});
   }
-  // Trois encres par cellule, mélangées avec les voisines de même rive.
-  const inks={1:[8,7,23],2:[4,16,34],3:[81,74,65],4:[19,19,10],5:[53,26,43],6:[46,28,22],
+  // Les mêmes pigments sont appliqués à toute la zone d'influence. Hors
+  // des étapes, les climats gardent un lavis moins chargé.
+  const inks={1:[8,7,23],4:[19,19,10],5:[53,26,43],6:[46,28,22],
     7:[35,17,51],8:[0,28,57],9:[41,15,0],10:[22,53,56]};
-  const localInks={1:[0,31,77],4:[94,91,79],5:[198,169,159],6:[135,70,100],7:[91,48,48],
-    8:[0,38,86],9:[37,9,0],10:[59,85,96]};
-  const inkAt=i=>influence[i] && localInks[biome[i]] || inks[biome[i]];
+  const inkAt=i=>influence[i] ? regionalInks[biome[i]]:inks[biome[i]];
   const tint=new Uint8ClampedArray(w*h*3);
   for (let i=0;i<biome.length;i++) if (biome[i]) {
     const shadow=clamp((world.h[i-1]-world.h[i+1]+world.h[i-w]-world.h[i+w])*.85,-12,32);
@@ -1980,6 +2072,22 @@ function makeTerrain(nodes,world,seed) {
         total+=inkAt(j)[k];count++;
       }
       tint[i*3+k]=total/count+shadow;
+    }
+  }
+  // Le camp, la citadelle et le trône n'ont pas de climat à eux.
+  // Teinter les terres autour de leurs étapes sans remplacer le relief.
+  for (const n of nodes) if (n.rank===0 || n.rank>=11) {
+    const radius=scale*(n.rank===0 ? 1:1.35);
+    const cx=ox+n.u*scale,cy=oy+n.v*scale;
+    const ink=regionalInks[n.rank];
+    for (let j=Math.max(0,Math.floor(cy-radius));j<=Math.min(h-1,cy+radius);j++) {
+      for (let k=Math.max(0,Math.floor(cx-radius));k<=Math.min(w-1,cx+radius);k++) {
+        const i=j*w+k;
+        if (!biome[i]) continue;
+        const t=clamp(2-2*Math.hypot(x[i]-cx,y[i]-cy)/radius,0,1);
+        const strength=t*t*(3-2*t)*(1-clamp(influence[i],0,.9));
+        for (let c=0;c<3;c++) tint[3*i+c]+=(ink[c]-tint[3*i+c])*strength;
+      }
     }
   }
   // Le masque terre / mer n'est plus nécessaire. Réutiliser son octet
@@ -2137,8 +2245,8 @@ function drawCoasts(ctx,terrain,project,height,bank) {
           blue=tint[k+2]*nw+tint[k+5]*ne+tint[k+stride+2]*sw+tint[k+stride+5]*se+shade*.34;
           if (floor[i]===floorType.rock) {
             const seam=Math.abs(shade+Math.sin(v*.35)*7);
-            l=174-shade*1.55-(z<.65 ? 58:0)-(seam<1.6 ? 26:0);
-            red=0;green=9;blue=10;
+            l=114-shade*1.16-(z<.65 ? 58:0)-(seam<1.6 ? 26:0);
+            red=0;green=26;blue=28;
           }
         } else if (z>-32 || hollow<=0) {
           const wall=y-lastLand[x],stripe=rock[x];
@@ -2154,8 +2262,8 @@ function drawCoasts(ctx,terrain,project,height,bank) {
             const rim=1/(1-z*.64),grain=soil[i]*.66;
             if (kind===floorType.lava) {
               // Même gravure que le littoral, sous un lavis de terre cuite.
-              l=248+grain*.47-coastLines(z)*.68;
-              green=49-12*rim;blue=81-19*rim;
+              l=225+grain*.47-coastLines(z)*.63;
+              green=93-14*rim;blue=130-23*rim;
             } else {
               // Les filets d'encre s'espacent autour des ruptures de pente.
               const contour=(.5+.5*Math.cos(z*3.1))**4*rim;
@@ -2473,10 +2581,10 @@ function drawGeology(ctx,terrain,project,bankAt,scenes) {
   // Les lavis se superposent sous les groupes de rochers et les hauts-fonds.
   // L'eau du marais reste décorative et ne coupe pas les déplacements.
   for (const p of scenes) {
-    if (p.rank===4) wash(p.u,p.v,p.width*.85,'#302d3978');
-    if (p.rank===9) wash(p.u,p.v,p.width*.82,'#e3faffeb');
+    if (p.rank===4) wash(p.u,p.v,p.width*.85,p.id===84 || p.id===85 ? '#6cbcc7aa':'#102e368d');
+    if (p.rank===9) wash(p.u,p.v,p.width*.82,'#a9d8e9be');
     if (p.rank===6 || p.rank===7) {
-      wash(p.u,p.v,p.width*1.35,p.rank===7 ? '#527978aa':p.id>=120 ? '#24543edb':'#397273b7');
+      wash(p.u,p.v,p.width*1.35,p.rank===7 ? '#444f48ab':p.id>=120 ? '#465534bd':'#648e97c7');
       if (p.id>=120 && p.id!==122) continue;
       ctx.save();ctx.translate(p.u,p.v+p.width*.16);ctx.scale(p.width,p.width*.49);
       for (let k=0;k<3;k++) {
@@ -2490,7 +2598,7 @@ function drawGeology(ctx,terrain,project,bankAt,scenes) {
   // Un lavis continu sous les houppiers et quelques brins d'herbe à la
   // plume dans les trouées, avant le grain du papier et les cours d'eau.
   for (const p of terrain.forest.trees) {
-    const color=p.rank===5 ? '#07151cd9':p.rank===1 ? '#78612b53':p.id<40 ? '#31534374':'#6a793c77';
+    const color=p.rank===5 ? '#0c1027d9':p.rank===1 ? '#55402d76':p.id<40 ? '#31534374':'#6a793c77';
     wash(p.u+.025,p.v+.046,p.width*.79,color);
   }
   for (const {u,v,r,seed,pine} of terrain.forest.glades) {
@@ -2528,7 +2636,14 @@ function tintGroves(sheet) {
     pen.fillStyle=wash;pen.fillRect(x,y,w,h);
   }
   pen.globalCompositeOperation='destination-in';pen.drawImage(sheet,0,0);
-  return tile;
+  // Deux variantes de la même planche fixe pour toute la page. Préparer
+  // le bleu de nuit une fois au lieu de filtrer chaque arbre sur la carte.
+  const night=document.createElement('canvas');
+  night.id='nightCanopy';night.width=tile.width;night.height=tile.height;
+  const moon=night.getContext('2d');
+  moon.filter='grayscale(1) sepia(.76) hue-rotate(182deg) saturate(2.45) brightness(.62)';
+  moon.drawImage(tile,0,0);
+  return {day:tile,night};
 }
 
 function drawTerrain(terrain,project,width,height) {
@@ -2578,15 +2693,12 @@ function drawTerrain(terrain,project,width,height) {
   ctx.globalCompositeOperation='source-over';
   drawWaters(ctx,terrain,project);
   ctx.globalCompositeOperation='multiply';
-  // Lavis légers, fondus entre biomes sur le papier. Les gravures restent
-  // à l'encre noire et les cases sont entièrement indépendantes du lavis.
-  const washes=['#eabe69','#d2b368','#d79047','#ab8878','#847988','#091c26','#417756',
-    '#639885','#f3ac30','#6babe3','#db9c75','#a38b93','#864653'];
+  // Accorder les ombres proches des lieux à leurs décors de combat.
   for (const n of game.nodes) {
     const r=width*.95;
     const wash=ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,r);
-    wash.addColorStop(0,washes[n.rank]+'30');
-    wash.addColorStop(1,washes[n.rank]+'00');
+    wash.addColorStop(0,regions[n.rank].wash+'30');
+    wash.addColorStop(1,regions[n.rank].wash+'00');
     ctx.fillStyle=wash;
     ctx.fillRect(n.x-r,n.y-r,2*r,2*r);
   }
@@ -2616,7 +2728,8 @@ function drawTerrain(terrain,project,width,height) {
     if (id>=48 && id<64 && !scenery.naturalWidth) id=landscapeFallback[id-48];
     if (id>=32 && id<48 && !groves.naturalWidth) id=id<40 ? 15:7;
     if (id<16 && !sheet.naturalWidth) id=substitutes[id];
-    const source=id>=112 ? climates:id>=96 ? ramparts:id>=80 ? caverns:id>=64 ? towns:id>=48 ? scenery:id>=32 ? canopy:id>=16 ? sketches:sheet;
+    const source=id>=112 ? climates:id>=96 ? ramparts:id>=80 ? caverns:id>=64 ? towns:id>=48 ? scenery:
+      id>=32 ? (m.rank===5 ? canopy.night:canopy.day):id>=16 ? sketches:sheet;
     const sw=(source.naturalWidth || source.width)/4,sh=(source.naturalHeight || source.height)/4;
     const ratio=id>=48 ? (id>=61 ? .95:.74)
       : id>=32 ? (id<40 ? .84:.68):id===8 || id===30 ? .54:id===12 || id>=16 ? 1:.8;
@@ -2644,8 +2757,12 @@ function drawTerrain(terrain,project,width,height) {
       ctx.fillRect(-w*.52,-h*.62,w*1.04,h*1.2);
       ctx.globalCompositeOperation='multiply';
     }
-    if (m.rank===5) ctx.filter='brightness(.57) saturate(.87)';
-    if (m.rank===10) ctx.filter='saturate(.58)';
+    if (m.rank===2) ctx.filter='brightness(.79) saturate(.72)';
+    if (m.rank===3 || (id>=96 && id<=99)) ctx.filter='saturate(.64) brightness(.85)';
+    if (m.rank===4) ctx.filter='grayscale(.52) sepia(.34) hue-rotate(134deg) brightness(.84)';
+    if (m.rank===7) ctx.filter='saturate(.6) brightness(.85)';
+    if (m.rank===9) ctx.filter='saturate(1.35)';
+    if (m.rank===10) ctx.filter='saturate(.73) brightness(.78)';
     ctx.drawImage(source,(id%4)*sw,Math.floor(id%16/4)*sh,sw,sh,-w/2,-h/2,w,h);
     ctx.restore();
   }
@@ -2724,7 +2841,7 @@ function start() {
   $('landscape').textContent=landscapeNames[world.template];
   if (overview) overview.fit=0;
   projectSites();
-  record('Départ du Homecamp','Cliquez sur un lieu de la Lande pour consulter sa fiche et choisir une issue.');
+  record('Départ du Homecamp','Cliquez sur le nom d’un lieu de la Lande pour consulter sa fiche et choisir une issue.');
   render(true);
 }
 function damage(n,act) {
@@ -2842,7 +2959,7 @@ function showHelp() {
     <h3>Parcourir la carte</h3>
     <p>Glissez la carte. Zoomez à la molette, avec deux doigts ou avec + et −.
     Les déplacements conservent le zoom. Le viseur recentre la vue à cette échelle.
-    Cliquez sur l’illustration d’un lieu pour consulter sa fiche.
+    Cliquez sur le nom d’un lieu pour consulter sa fiche.
     Sur un lieu conquis, « Rejoindre » permet d’y retourner sans passer de jour.
     Un cadenas indique qu’un combat bloque la route.</p>
     <p><b>Vue complète</b> affiche tous les chemins et toutes les cases sans brouillard.
@@ -2899,45 +3016,32 @@ $('history').onclick=()=>dialog('Journal de campagne','<ol class="records">'+gam
   '<li><strong>Jour '+e.day+' · '+e.title+'</strong>'+e.text+'</li>').join('')+'</ol>',closeButton);
 
 function conquests() { return game.nodes.filter(n=>n.cleared && n.rank).length; }
-// Deux planches de cinq rangées. Le numéro du lieu est fixé avec la route,
-// indépendamment de la caméra, des combats et de l'ordre de découverte.
-const places=[
-  'Campement de départ',
-  'Cabane du trappeur','Guet des pins','Chapelle des sables','Porte de la lande',
-  'Auberge du Renard','Moulin du bourg','Place du clocher','Porte des Tuiles',
-  'Tour de garde','Cachot de fer','Forteresse de la Herse','Donjon des chaînes',
-  'Autel d’améthyste','Treuil de la mine','Vasque des profondeurs','Pont des spores',
-  'Chêne creux','Loge du forestier','Cercle des pierres','Guet des racines',
-  'Maison sur pilotis','Temple des lianes','Idole des fougères','Pont suspendu',
-  'Chaumière de la sorcière','Arbre aux lanternes','Beffroi englouti','Arche du marais',
-  'Oasis du voyageur','Tour de turquoise','Temple du Sphinx','Cité des dunes',
-  'Refuge des cimes','Vigie des neiges','Sanctuaire de glace','Monastère du col',
-  'Forge du brasier','Autel des braises','Pont de basalte','Porte du volcan',
-  'Caserne du rempart','Cathédrale royale','Porte des lions','Citadelle d’azur',
-  'Trône du Lion','Tour du souverain','Palais d’obsidienne','Trône de fer','Palais vermeil'
-];
-// Les gouttières des gravures ne tombent pas toutes sur un multiple de 20 %.
-const sheets=[
-  {file:'lieux',src:'./media/gravures-lieux.png',rows:[5,249,497,737,974,1237],
+// Les gouttières des gravures ne tombent pas toutes sur une division exacte.
+const sheets={
+  lieux:{src:'./media/gravures-lieux.png',width:1254,height:1254,rows:[5,249,497,737,974,1237],
     columns:[[6,264,520,745,986,1250],[6,268,485,751,994,1250],[5,254,508,747,997,1250],
       [4,248,500,745,999,1250],[4,251,500,747,995,1250]]},
-  {file:'confins',src:'./media/gravures-confins.png',rows:[0,248,496,732,979,1233]}
-];
-for (const {file,src} of sheets) {
+  confins:{src:'./media/gravures-confins.png',width:1254,height:1254,rows:[0,248,496,732,979,1233],
+    columns:[[3,251,502,753,1003,1250]]},
+  sylves:{src:'./media/gravures-sylves.png',width:1774,height:887,rows:[0,431,877],
+    columns:[[0,442,886,1330,1774]]}
+};
+for (const [file,{src}] of Object.entries(sheets)) {
   const img=new Image();
   img.onerror=()=>map.classList.add(file+'-missing');
   img.src=new URL(src,pageUrl).href;
   map.style.setProperty('--'+file,'url("'+img.src+'")');
 }
-function placeArt(el,place) {
-  const {file,rows,columns}=sheets[Math.floor(place/25)];
-  const row=Math.floor(place%25/5),col=place%5;
-  const cuts=columns?.[row] ?? [3,251,502,753,1003,1250];
+function placeArt(el,{sheet,tile,key}) {
+  const {width,height,rows,columns}=sheets[sheet];
+  const count=columns[0].length-1;
+  const row=Math.floor(tile/count),col=tile%count;
+  const cuts=columns[row] ?? columns[0];
   const x=cuts[col],y=rows[row],w=cuts[col+1]-x,h=rows[row+1]-y;
-  const size=1254;
-  el.classList.add(file);
-  el.style.setProperty('--sheet','var(--'+file+')');
-  el.style.setProperty('--tile',`${100*x/(size-w)}% ${100*y/(size-h)}% / ${100*size/w}% ${100*size/h}%`);
+  el.dataset.poi=key;
+  el.classList.add(sheet);
+  el.style.setProperty('--sheet','var(--'+sheet+')');
+  el.style.setProperty('--tile',`${100*x/(width-w)}% ${100*y/(height-h)}% / ${100*width/w}% ${100*height/h}%`);
 }
 
 function drawSite(n) {
@@ -2958,7 +3062,7 @@ function drawSite(n) {
   }
   const badge=active ? 'crown':locked ? 'lock':n.cleared ? 'check':
     ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross'})[n.kind];
-  const id='place-'+n.id, title=places[n.place];
+  const id='place-'+n.id, title=n.place.title;
   const status=active ? (sheltered(n)?'Ici · Refuge':'Vous êtes ici') :
     remote ? 'Hors de portée':locked ? 'Chemin bloqué':n.cleared ? 'Déjà visité':
     n.enemyHP<100 ? 'Ennemi '+n.enemyHP+' PV' : ['Facile','Normal','Difficile','Décisif'][n.threat];
@@ -2966,9 +3070,10 @@ function drawSite(n) {
   if (active) el.setAttribute('aria-current','location');
   el.dataset.name=n.name+' · '+title;
   placeArt(el,n.place);
-  el.innerHTML=`<button class="place" popovertarget="${id}" aria-label="${el.dataset.name} · ${status}">
-    <span class="art" aria-hidden="true">${icon(badge)}</span>
-    <span class="plate">${icon(badge)}<span class="name">${n.name}</span></span>
+  el.dataset.rank=n.rank;
+  el.innerHTML=`<span class="art" aria-hidden="true">${icon(badge)}</span>
+  <button class="place" popovertarget="${id}" aria-label="${el.dataset.name} · ${status}">
+    ${icon(badge)}<span class="name">${n.name}</span>
   </button>
   <div class="details" id="${id}" popover aria-labelledby="${id}-title">
     <button class="close" popovertarget="${id}" popovertargetaction="hide" aria-label="Fermer">×</button>
@@ -3081,7 +3186,7 @@ function drawRoutes() {
     if (overview) {
       const mark=n===location() ? 'compass' : n.cleared ? 'check' :
         ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross'})[n.kind];
-      card.querySelector('.plate').insertAdjacentHTML('beforeend','<span class="pin" aria-hidden="true">'+icon(mark)+'</span>');
+      card.querySelector('.place').insertAdjacentHTML('beforeend','<span class="pin" aria-hidden="true">'+icon(mark)+'</span>');
       cards.append(card);
     } else if (!game.light && !sheltered(n) && location().links.has(id) && !game.ended) {
       nearby.append(card);
@@ -3201,6 +3306,7 @@ function paintView() {
   map.classList.toggle('compact',compact);
   if (overview) map.style.setProperty('--road-width',Math.min(32,4/z));
   if (compact) map.style.setProperty('--pin-scale',Math.min(6,.72/z));
+  else map.style.setProperty('--plate-scale',clamp(.72/z,1,1.62));
   const transform='translate('+x+'px,'+y+'px) scale('+z+')';
   $('world').style.transform=transform;
   $('landmarks').style.transform=transform;
@@ -3317,7 +3423,7 @@ function inspectPlace(button) {
   const panel=button.popoverTargetElement;
   if (panel.matches(':popover-open')) return panel.hidePopover();
   panel.showPopover({source:button});
-  const r=button.getBoundingClientRect();
+  const r=button.closest('.site').getBoundingClientRect();
   const {width:w,height:h}=panel.getBoundingClientRect();
   const bounds=map.getBoundingClientRect();
   const cx=r.left+(r.width-w)/2,cy=r.top+(r.height-h)/2;
@@ -3325,7 +3431,7 @@ function inspectPlace(button) {
   const bottom=bounds.height>h+16 ? bounds.bottom-h-8:innerHeight-h-8;
   const left=8,right=innerWidth-w-8;
   // Ne mesurer les autres lieux qu'à l'ouverture, jamais pendant le déplacement.
-  const sites=Array.from(map.querySelectorAll('.place'),p=>p.getBoundingClientRect());
+  const sites=Array.from(map.querySelectorAll('.site'),p=>p.getBoundingClientRect());
   const candidates=[[cx,r.bottom+9],[cx,r.top-h-9],[r.right+9,cy],[r.left-w-9,cy]];
   let score=Infinity;
   for (const [px,py] of candidates) {
