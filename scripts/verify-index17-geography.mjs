@@ -10,13 +10,42 @@ const data = readFileSync(new URL('../docs/js/data/locationNest.js', import.meta
 const model = html.slice(html.indexOf('const clamp ='), html.indexOf('function drawWaters('));
 const catalogs = runInThisContext('(() => {' + data + '\nreturn {locationNest, mapSettings, siteAtlas}; })()');
 const createMap = runInThisContext('((locationNest, mapSettings, siteAtlas) => { "use strict";' + model +
-  '\nvalidateLocations(); return {expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions, settings, permission}; })');
+  '\nvalidateLocations(); return {expedition, landscapes, makeTerrain, climateBelts, belt, pointOnTrail, riverBanks, floorType, regions, settings, permission}; })');
 function loadModel(configure) {
   const regions = catalogs.locationNest(), settings = catalogs.mapSettings();
   configure?.(regions, settings);
   return createMap(() => regions, () => settings, catalogs.siteAtlas);
 }
 const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions, settings, permission } = loadModel();
+
+// Une coupe de vallée à pente et pluie contrôlées. L'écotone doit occuper
+// plusieurs cellules contiguës, s'adapter à la météo et s'arrêter à la mer.
+{
+  const { climateBelts, belt } = loadModel();
+  const cols=20,rows=9,size=cols*rows,at=x=>4*cols+x;
+  const x=Array.from({length:size},(_,i)=>i%cols),y=x.map((_,i)=>Math.floor(i/cols));
+  const links=x.map((_,i)=>[i-1,i+1,i-cols,i+cols].filter(j=>j>=0 && j<size && Math.abs(x[i]-x[j])<=1));
+  const world={cols,rows,scale:6,ox:0,oy:0,x,y,links,h:new Uint8Array(size).fill(28),
+    flow:new Float32Array(size),temp:new Float32Array(size).fill(14),prec:new Float32Array(size).fill(.25)};
+  function cross(right=8,channel=false) {
+    const soil=Uint8Array.from(x,c=>c<10 ? 9:channel && c===10 ? 0:right);
+    return climateBelts(world,[],soil,new Float32Array(size),()=>0);
+  }
+  const dry=cross();
+  assert.deepEqual([...dry.slice(at(8),at(12))],[belt.tundra,belt.tundra,belt.steppe,belt.steppe]);
+  assert.equal(dry[at(0)]+dry[at(19)],0, 'Le climat a envahi toute la vallée');
+  assert.ok(!cross(8,true).some(Boolean), 'Propagation des climats à travers un détroit');
+  world.h.fill(80);
+  assert.equal(cross()[at(9)],belt.scree, 'Col sans pierrier');
+  world.h.fill(28);
+  world.temp.fill(-2);
+  assert.equal(cross(5)[at(10)],belt.tundra, 'Gel sans toundra');
+  world.temp.fill(12);
+  world.prec.fill(.9);
+  assert.equal(cross(5)[at(10)],belt.fen, 'Précipitations sans prairie humide');
+  assert.equal(cross(10)[at(9)],belt.basalt, 'Glacier au contact de la lave sans roche');
+  assert.throws(()=>loadModel((_,s)=>{s.climat.noyau=-1;}),/climat/);
+}
 
 const places = regions.flatMap(biome => biome.points);
 assert.ok(places.length >= 66);
@@ -183,7 +212,7 @@ for (let run = 0; run < total; run++) {
   const terrain = makeTerrain(nodes, world, seed);
   if (!run) {
     const copy = makeTerrain(nodes, world, seed);
-    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'surface', 'tint', 'rivers', 'scenes', 'enclosures', 'floor', 'bridges']) {
+    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'surface', 'belts', 'tint', 'rivers', 'scenes', 'enclosures', 'floor', 'bridges']) {
       assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
     }
   }
@@ -191,6 +220,16 @@ for (let run = 0; run < total; run++) {
   assert.deepEqual(biome, climates, 'Le décor local ne doit pas altérer le climat');
   assert.ok(terrain.surface.every((rank,i) => terrain.biome[i] ? rank < regions.length : rank === 255),
     label + ' matériau inconnu ou terrain peint en mer');
+  for (let i=0;i<h.length;i++) {
+    if (terrain.belts[i]) {
+      assert.ok(h[i]>=20 && terrain.surface[i]===1 && !terrain.influence[i], label+' écotone hors terrain libre');
+    }
+    if (terrain.surface[i]!==9) continue;
+    for (const j of world.links[i]) {
+      if (Math.abs(j-i)!==1 && Math.abs(j-i)!==cols && h[i-i%cols+j%cols]<20 && h[j-j%cols+i%cols]<20) continue;
+      assert.ok(![6,7,8,10].includes(terrain.surface[j]), label+' contact direct du glacier avec le biome '+terrain.surface[j]);
+    }
+  }
   const shore = ({ u, v }) => terrain.distance[Math.round((u - terrain.u0) * terrain.res)
     + terrain.cols * Math.round((v - terrain.v0) * terrain.res)];
   const banks = riverBanks(terrain);
@@ -214,6 +253,7 @@ for (let run = 0; run < total; run++) {
     counts[n.extent]++;
     assert.equal(n.level, n.host * (100 + n.bonus) / 100);
     const cell = Math.round(n.u * world.scale + world.ox) + cols * Math.round(n.v * world.scale + world.oy);
+    assert.equal(terrain.belts[cell],0,label+' écotone sur un lieu '+n.place.key);
     assert.equal(terrain.surface[cell], n.extent === 'solo' ? n.host : n.rank,
       label + ' sol incohérent sous ' + n.place.key);
     if (n.extent === 'solo') {

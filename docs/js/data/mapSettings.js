@@ -52,6 +52,17 @@ const mapSettings = () => ({
     cote: 1,                 // Ou à moins d'une unité du rivage.
     hauteur: 48, roche: 44   // Altitudes minimales sur la grille du relief (mer à 20).
   },
+  // Espaces naturels sans niveau entre climats contrastés. Largeur indicative
+  // de chaque côté en unités de carte (1 ≈ la distance entre deux étapes).
+  // Le relief, les précipitations et la proximité des lieux ajustent l'emprise.
+  climat: {
+    extremes: 0.45,          // Glace contre dunes ou marais, y compris Zelen.
+    sec: 0.31,               // Désert contre forêt ou marécage.
+    altitude: 0.20,          // Limite basse des neiges et abords volcaniques.
+    noyau: 0.41,             // Rayon de sol à préserver autour d'un lieu.
+    gel: 4,                  // Sous cette température, la toundra gagne les cols.
+    humidite: 0.66           // Pluie minimale pour les prairies humides hors rivière.
+  },
 
   // Simulation du laboratoire uniquement. Les PV et les XP sont des valeurs par jour.
   regen: 6, nightRegen: 30, enemyRegen: 10, dailyXP: 25,

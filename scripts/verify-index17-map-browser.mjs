@@ -89,6 +89,7 @@ try {
   const initialTerrain = await terrain();
   const originalInk = await page.locator('#engraving').elementHandle();
   const originalFringes = await page.locator('#fringes').elementHandle();
+  const originalBelts = await page.locator('#ecotones').elementHandle();
   const originalTracks = await page.locator('#tracks').elementHandle();
   const originalStreams = await page.locator('#streams').elementHandle();
   const originalCoast = await page.locator('#littoral').elementHandle();
@@ -218,6 +219,8 @@ try {
     }
     assert.deepEqual(links['10-12'], ['stoneTracks/193'], 'Dalles usées entre les deux prisons');
     assert.deepEqual(links['32-34'], ['stoneTracks/6'], 'Empreintes du glacier');
+    assert.ok(Object.values(links).some(m => m.includes('stoneTracks/6') && m.includes('trackArt/285')),
+      'Aucun sentier ne quitte la neige pour le gravier');
     assert.ok(links['0-1'].includes('trackArt/38') && links['0-1'].includes('earthTracks/12'),
       'Le chemin du camp doit se fondre dans la lande');
     const spans = await page.locator('#tracks canvas[data-bridges]:not([data-bridges=""])').evaluateAll(nodes =>
@@ -234,7 +237,7 @@ try {
   }
   await checkMaterials();
   assert.ok(await page.locator('#tracks canvas[data-bridges~="river"]').count(), 'Aucun pont sur la rivière');
-  let landscapeFringes;
+  let landscapeFringes, landscapeBelts;
   async function checkDecor() {
     const floors = await page.locator('#engraving #materials').evaluate(el => {
       const types = [];
@@ -275,6 +278,19 @@ try {
     assert.ok(fringe.count > 100 && fringe.varieties >= 12, 'Lisières dégarnies ou uniformes');
     landscapeFringes ??= fringe.stamps;
     assert.deepEqual(fringe.stamps, landscapeFringes, 'Les motifs de la lisière changent en portrait');
+    const patches = await page.locator('#transitions > #ecotones').evaluate(layer => {
+      const tiles = [...layer.querySelectorAll('use')];
+      return {
+        passive: getComputedStyle(layer).pointerEvents === 'none',
+        rows: [...new Set(tiles.map(el => Math.floor(Number(el.href.baseVal.split('-').at(-1))/4)))].sort(),
+        stamps: tiles.map(el => el.href.baseVal+'/'+el.getAttribute('width')).sort(),
+        art: document.querySelector('#ecotones-0 image')?.href.baseVal
+      };
+    });
+    assert.ok(patches.passive && patches.art.endsWith('/gravures-ecotones.png'));
+    assert.deepEqual(patches.rows, [0,1,2,3], 'Toundra, rochers, steppe ou prés humides absents');
+    landscapeBelts ??= patches.stamps;
+    assert.deepEqual(patches.stamps, landscapeBelts, 'Écotones différents en portrait');
     const layers = await page.evaluate(() => {
       const blocks = [...document.querySelectorAll('#decor .building')];
       const relief = [...document.querySelectorAll('#decor .landform')];
@@ -497,6 +513,8 @@ try {
   await originalTracks.dispose();
   assert.ok(await originalFringes.evaluate(el => el.isConnected), 'Les lisières ont été repeintes en voyageant');
   await originalFringes.dispose();
+  assert.ok(await originalBelts.evaluate(el => el.isConnected), 'Les écotones ont été repeints en voyageant');
+  await originalBelts.dispose();
   assert.equal(await scale(), chosenScale);
 
   // Le voile passe devant les cartes, sans capter les clics, même à zéro.
@@ -1115,6 +1133,7 @@ try {
   await page.route('**/gravures-pontons.png', route => route.abort());
   await page.route('**/gravures-lisieres.png', route => route.abort());
   await page.route('**/gravures-confins-sol.png', route => route.abort());
+  await page.route('**/gravures-ecotones.png', route => route.abort());
   await page.route('**/decors/glacier/ground.jpg', route => route.abort());
   await page.route('**/gravures-stalagmites.png', route => route.abort());
   await page.reload();
