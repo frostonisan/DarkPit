@@ -6,9 +6,30 @@ import { runInThisContext } from 'node:vm';
 // autonome que le navigateur sans charger son interface ni les images.
 const html = readFileSync(new URL('../docs/index-17.html', import.meta.url), 'utf8');
 const model = html.slice(html.indexOf('const clamp ='), html.indexOf('function drawWaters('));
-const { expedition, landscapes, makeTerrain, pointOnTrail } = runInThisContext(
-  '(() => { "use strict";' + model + '\nreturn {expedition, landscapes, makeTerrain, pointOnTrail}; })()'
+const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks } = runInThisContext(
+  '(() => { "use strict";' + model + '\nreturn {expedition, landscapes, makeTerrain, pointOnTrail, riverBanks}; })()'
 );
+
+// Un confluent en T, avec un exutoire décalé de quatre points par
+// l'affinage du littoral. Le masque doit rejoindre la mer sans barrage.
+{
+  const cols = 64, rows = 40;
+  const distance = Float32Array.from({ length: cols * rows }, (_, i) => 55.5 - i % cols);
+  const coast = distance.slice();
+  const junction = { u: 28, v: 23, flow: 42 };
+  const rivers = [
+    { line: [{ u: 5, v: 23, flow: 15 }, junction, { u: 52, v: 23, flow: 72, outlet: true }] },
+    { line: [{ u: 28, v: 4, flow: 16 }, junction] }
+  ];
+  const grid = { cols, rows, res: 1, u0: 0, v0: 0, distance, rivers };
+  const bank = riverBanks(grid);
+  assert.deepEqual(distance, coast, 'Le lit a modifié la géographie de la campagne');
+  assert.deepEqual(riverBanks({ ...grid, rivers: rivers.toReversed() }), bank, 'Confluent dépendant de l’ordre');
+  for (let x = 5; x <= 56; x++) assert.ok(bank[x + 23 * cols] < 0, 'Embouchure fermée');
+  for (let y = 4; y <= 23; y++) assert.ok(bank[28 + y * cols] < 0, 'Affluent interrompu');
+  assert.ok(bank[5 + 24 * cols] > 0 && bank[48 + 24 * cols] < 0, 'Largeur constante de la source à la mer');
+  assert.ok(bank[42 + 17 * cols] > 0 && bank[42 + 29 * cols] > 0, 'Berges absentes');
+}
 let previous, bridges = 0, rivers = 0, stages = 0, trails = 0;
 const seen = new Set(), styles = new Set();
 const formations = { ranges: 0, rifts: 0, craters: 0, islands: 0, whirlpool: 0 };
@@ -39,7 +60,7 @@ for (let run = 0; run < total; run++) {
   const terrain = makeTerrain(nodes, world, seed);
   if (!run) {
     const copy = makeTerrain(nodes, world, seed);
-    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome']) {
+    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'rivers']) {
       assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
     }
   }
@@ -47,6 +68,14 @@ for (let run = 0; run < total; run++) {
   assert.deepEqual(biome, climates, 'Le décor local ne doit pas altérer le climat');
   const shore = ({ u, v }) => terrain.distance[Math.round((u - terrain.u0) * terrain.res)
     + terrain.cols * Math.round((v - terrain.v0) * terrain.res)];
+  const banks = riverBanks(terrain);
+  for (const { line } of terrain.rivers) {
+    for (const p of line.slice(1)) {
+      if (p.outlet) continue; // La côte affinée peut décaler l'embouchure.
+      const i = Math.round((p.u - terrain.u0) * terrain.res) + terrain.cols * Math.round((p.v - terrain.v0) * terrain.res);
+      assert.ok(banks[i] < 0, label + ' lit interrompu en amont');
+    }
+  }
   const reached = new Set([0]);
   for (const n of nodes) {
     assert.ok(shore(n) > 0, label + ' case dans l’eau ' + n.id);

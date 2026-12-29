@@ -1543,7 +1543,7 @@ function makeTerrain(nodes,world,seed) {
   const islands=makeArchipelagos(world,land,factor,grain,trails,seed);
   const distance=coastDistances(land,cols);
   const at=(u,v)=>Math.round((u-u0)*res)+cols*Math.round((v-v0)*res);
-  const riverPoint=i=>({u:(x[i]-ox)/scale,v:(y[i]-oy)/scale});
+  const riverPoint=i=>({u:(x[i]-ox)/scale,v:(y[i]-oy)/scale,flow:flow[i],outlet:world.h[i]<20});
   const rivers=[],joins=new Uint8Array(flow.length);
   for (let i=0;i<flow.length;i++) if (world.h[i]>=20 && flow[i]>=14) joins[down[i]]=1;
   for (let i=0;i<flow.length;i++) {
@@ -1554,7 +1554,7 @@ function makeTerrain(nodes,world,seed) {
       if (joins[down[j]]===2) break;
       joins[down[j]]=2;
     }
-    rivers.push({line,width:clamp(3.2+Math.sqrt(flow[i])*.78,5,10)});
+    rivers.push({line});
   }
   const corridor=[],bridges=[];
   for (const trail of trails) {
@@ -1740,20 +1740,56 @@ function makeTerrain(nodes,world,seed) {
     soil,biome,seed};
 }
 
+// Même grille que le rivage, uniquement le temps de graver la carte.
+// Une distance négative indique de l'eau. L'union des lits évite qu'un
+// trait de rive traverse le confluent ou qu'un affluent reste détaché.
+function riverBanks({rivers,cols,rows,res,u0,v0,distance}) {
+  const bank=new Float32Array(cols*rows).fill(6);
+  for (const {line} of rivers) {
+    const points=line.map(({u,v,flow,outlet},i)=>{
+      let x=(u-u0)*res,y=(v-v0)*res;
+      let r=i ? Math.min(3.6,.94+Math.sqrt(flow)*.19):.21;
+      // L'affinage du rivage peut décaler la mer ou refermer un petit
+      // lac de cuvette. Rejoindre l'eau proche ou préserver la cuvette.
+      if (outlet && distance[Math.round(x)+Math.round(y)*cols]>0) {
+        let best=64,px=x,py=y;
+        for (let b=Math.max(0,Math.ceil(y-8));b<=Math.min(y+8,rows-1);b++) {
+          for (let a=Math.max(0,Math.ceil(x-8));a<=Math.min(x+8,cols-1);a++) {
+            const d=(a-x)**2+(b-y)**2;
+            if (d<best && distance[a+b*cols]<0) { best=d;px=a;py=b; }
+          }
+        }
+        x=px;y=py;
+        if (best===64) r=4.2;
+      }
+      return {x,y,r};
+    });
+    // Interpoler en passant par les points communs du réseau. La source
+    // s'effile, le lit s'élargit avec le débit cumulé en aval.
+    for (let j=1;j<points.length;j++) {
+      const b=points[j-1],c=points[j],a=points[j-2]||b,d=points[j+1]||c;
+      const steps=Math.max(1,Math.ceil(Math.hypot(c.x-b.x,c.y-b.y)*2.5));
+      for (let k=0;k<=steps;k++) {
+        const t=k/steps,s=1-t,w=t*t*(3-2*t);
+        const x=b.x+(c.x-b.x)*w+.5*s*t*(s*(c.x-a.x)-t*(d.x-b.x));
+        const y=b.y+(c.y-b.y)*w+.5*s*t*(s*(c.y-a.y)-t*(d.y-b.y));
+        const r=b.r+(c.r-b.r)*(j===1 ? Math.sqrt(t):w);
+        const reach=r+4,xEnd=Math.min(cols-1,x+reach),yEnd=Math.min(rows-1,y+reach);
+        for (let v=Math.max(0,Math.ceil(y-reach));v<=yEnd;v++) {
+          for (let u=Math.max(0,Math.ceil(x-reach));u<=xEnd;u++) {
+            const i=u+v*cols;
+            bank[i]=Math.min(bank[i],Math.sqrt((u-x)**2+(v-y)**2)-r);
+          }
+        }
+      }
+    }
+  }
+  return bank;
+}
+
 function drawWaters(ctx,terrain,project) {
   ctx.save();
   ctx.lineCap='round';ctx.lineJoin='round';
-  for (const river of terrain.rivers) {
-    const pts=river.line.map(p=>project(p.u,p.v));
-    ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
-    for (let i=1;i<pts.length-1;i++) {
-      const p=pts[i],q=pts[i+1];
-      ctx.quadraticCurveTo(p.x,p.y,(p.x+q.x)/2,(p.y+q.y)/2);
-    }
-    ctx.lineTo(pts.at(-1).x,pts.at(-1).y);
-    ctx.strokeStyle='#5943379f';ctx.lineWidth=river.width+2.6;ctx.stroke();
-    ctx.strokeStyle='#88aaac';ctx.lineWidth=river.width;ctx.stroke();
-  }
   for (const {trail,from,to} of terrain.bridges) {
     ctx.beginPath();
     for (let k=0;k<=10;k++) {
@@ -1770,7 +1806,7 @@ function drawWaters(ctx,terrain,project) {
 
 // Une encre sur papier opaque permet aux cimes de dépasser de la côte
 // sans laisser le blanc rectangulaire des vignettes dans la mer.
-function drawCoasts(ctx,terrain,project,height) {
+function drawCoasts(ctx,terrain,project,height,bank) {
   const {distance,cols,res,u0,v0,tint,factor,soil}=terrain;
   const {width:w,height:h}=ctx.canvas;
   // Réutiliser une bande de pixels, sans doubler la surface de la carte.
@@ -1791,13 +1827,22 @@ function drawCoasts(ctx,terrain,project,height) {
       let l=255,water=1,red=0,green=0,blue=0;
       if (col>=0 && col<cols-1 && row>=0 && row<distance.length/cols-1) {
         const i=col+row*cols;
-        const z=(distance[i]*(1-t)+distance[i+1]*t)*(1-s)
+        const sea=(distance[i]*(1-t)+distance[i+1]*t)*(1-s)
           +(distance[i+cols]*(1-t)+distance[i+cols+1]*t)*s;
+        // Resserrer les filets dans la rivière. Le littoral prend le
+        // relais au large sans fermer l'embouchure d'un trait noir.
+        const bed=bank[i]<6 ? (bank[i]*(1-t)+bank[i+1]*t)*(1-s)
+          +(bank[i+cols]*(1-t)+bank[i+cols+1]*t)*s:6;
+        const river=bed<4 && bed*1.38<sea;
+        let z=river ? bed*1.38:sea;
+        // Arrondir les pointes des deux rives là où les filets se rejoignent.
+        if (bed<3 && sea<3) z-=Math.max(0,2-Math.abs(sea-bed*1.38))**2/8;
         if (z>0) {
           lastLand[x]=y;
           water=0;
-          l=255-84/(1+z*.35);
-          if (z<.5) l-=106;
+          l=255-84/(1+sea*.35);
+          if (river) l-=66*(1-bed*.25)**2+104*clamp(1.53-bed*3,0,1);
+          else if (z<.5) l-=106;
           const shade=(soil[i]*(1-t)+soil[i+1]*t)*(1-s)+(soil[i+cols]*(1-t)+soil[i+cols+1]*t)*s;
           l-=shade;
           const gx=u/factor,gy=v/factor,ix=Math.floor(gx),iy=Math.floor(gy);
@@ -1809,13 +1854,16 @@ function drawCoasts(ctx,terrain,project,height) {
         } else if (z>-32) {
           const wall=y-lastLand[x],stripe=rock[x];
           const depth=cliffHeight*(.68+.26*stripe+.33*Math.sin(x*.035));
-          if (wall<depth) {
+          if (!river && wall<depth) {
             water=0;
             l=24+stripe**3*105+wall*2;
           } else {
-            water=.38-.62*z/32;
+            water=river ? .7-.26*z/8:.38-.62*z/32;
             const wave=Math.abs(((-z*.72+.5)%1)-.5);
-            l=255-(1+z/32)**2*(46+Math.max(0,1-wave*4.8)*127);
+            // Adoucir les filets resserrés sur les petites courbes pour
+            // garder un trait continu même à deux pixels d'intervalle.
+            if (river) l=255-(1+z/8)**2*(54+46*Math.cos(wave*2*Math.PI));
+            else l=255-(1+z/32)**2*(46+Math.max(0,1-wave*4.8)*127);
           }
         }
       }
@@ -1929,7 +1977,7 @@ function makeSketches() {
 
 // Petits traits par nappes sur le lavis. Les brins restent verticaux
 // en portrait, les rides du sable et du givre suivent le même vent local.
-function drawGround(ctx,{biome,soil,distance,cols,res,factor,u0,v0,seed},project,width,height) {
+function drawGround(ctx,{biome,soil,distance,cols,res,factor,u0,v0,seed},project,width,height,bank) {
   const random=inkRandom(seed^0x5ca1),stride=cols/factor;
   ctx.save();
   ctx.scale(width,height);
@@ -1968,6 +2016,7 @@ function drawGround(ctx,{biome,soil,distance,cols,res,factor,u0,v0,seed},project
         }
       }
     }
+    if (bank[k]<6) continue;
     ctx.lineWidth=.006;
     ctx.strokeStyle=ice?'#54778066':sand?'#934e2859':stone?'#392c245e':marsh?'#3e5b526e':'#57562563';
     ctx.stroke(lines);
@@ -1979,7 +2028,7 @@ function drawGround(ctx,{biome,soil,distance,cols,res,factor,u0,v0,seed},project
 
 // Dessin à la plume dans les coordonnées de la carte. Les mêmes cassures,
 // éboulis et couches de roche réapparaissent lors d'une rotation de l'écran.
-function drawGeology(ctx,terrain,project) {
+function drawGeology(ctx,terrain,project,bankAt) {
   const x=project(1,0),y=project(0,1);
   ctx.save();
   ctx.transform(x.x,x.y,y.x,y.y,0,0);
@@ -2050,6 +2099,7 @@ function drawGeology(ctx,terrain,project) {
     for (let k=0;k<76*r;k++) {
       const a=random()*Math.PI*2,d=Math.sqrt(random())*r*.88;
       const x=u+Math.cos(a)*d,y=v+Math.sin(a)*d*.84;
+      if (bankAt(x,y)<.07) continue;
       ink([[x-.023,y],[x+random()*.07,y]],'#54432563',.007);
       if (random()<.41) for (let j=-2;j<=2;j++) {
         ink([[x,y],[x+.013*j,y-random()*.05-.016]],'#3c482998',.006);
@@ -2211,9 +2261,14 @@ function drawTerrain(terrain,project,width,height) {
   Object.assign(canvas.style,{left:x0+'px',top:y0+'px',width:w+'px',height:h+'px'});
   const ctx=canvas.getContext('2d');
   ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x0,-y0);
-  drawCoasts(ctx,terrain,project,height);
-  drawGround(ctx,terrain,project,width,height);
-  drawGeology(ctx,terrain,project);
+  const bank=riverBanks(terrain);
+  const bankAt=(u,v)=>{
+    const gap=bank[Math.round((u-u0)*res)+cols*Math.round((v-v0)*res)];
+    return gap<6 ? gap/res:Infinity;
+  };
+  drawCoasts(ctx,terrain,project,height,bank);
+  drawGround(ctx,terrain,project,width,height,bank);
+  drawGeology(ctx,terrain,project,bankAt);
   ctx.globalCompositeOperation='multiply';
   ctx.fillStyle=ctx.createPattern(paper,'repeat');
   ctx.fillRect(x0,y0,w,h);
@@ -2237,6 +2292,7 @@ function drawTerrain(terrain,project,width,height) {
   const marks=terrain.marks.concat(terrain.forest.trees).map(m=>({layer:0,...m,...project(m.u,m.v)}));
   // Les lieux de campagne restent lisibles au pied des grands massifs.
   for (const m of marks.sort((a,b)=>a.layer-b.layer || a.y-b.y)) {
+    if (m.id>=48 && m.id<=58 && bankAt(m.u,m.v)<m.width*.18) continue;
     // Dans une copie sans les planches PNG, garder la plantation à la
     // plume, les mêmes clairières et les mêmes ouvertures sur les chemins.
     let id=m.id;
