@@ -173,6 +173,8 @@ nav { gap:8px }
 #roads .refuge { stroke:#b6dfcf; stroke-width:34; opacity:.09 }
 #roads .halo { fill:url(#beaconGlow) }
 #map.overview #mist,#map.overview .overlay,#map.overview #landmarks { display:none }
+#streams { inset:0 }
+#streams canvas { position:absolute; pointer-events:none }
 #tracks { inset:0; clip-path:url(#tunnels) }
 #tracks canvas { position:absolute; transform-origin:0 0; pointer-events:none; opacity:.9 }
 #tracks .open { opacity:1; filter:brightness(1.11) }
@@ -469,6 +471,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="bridgeArt" alt="">
 <img hidden id="northBridgeArt" alt="">
 <img hidden id="footbridgeArt" alt="">
+<img hidden id="riverArt" alt="">
 <img hidden id="cliffArt" alt="">
 <img hidden id="zelenArt" alt="">
 <img hidden id="peakArt" alt="">
@@ -547,6 +550,7 @@ $('trackArt').src=new URL('./media/gravures-chemins.png',pageUrl).href;
 $('bridgeArt').src=new URL('./media/gravures-ponts.png',pageUrl).href;
 $('northBridgeArt').src=new URL('./media/gravures-ponts-nord.png',pageUrl).href;
 $('footbridgeArt').src=new URL('./media/gravures-passerelles.png',pageUrl).href;
+$('riverArt').src=new URL('./media/gravures-berges.png',pageUrl).href;
 $('cliffArt').src=new URL('./media/gravures-falaise.png',pageUrl).href;
 $('zelenArt').src=new URL('./media/gravures-zelen.png',pageUrl).href;
 $('peakArt').src=new URL('./media/gravures-sommets.png',pageUrl).href;
@@ -2205,6 +2209,16 @@ function carveRelief(grid,{biome,influence,grain},factor,nodes,scenes,craters,ri
   return floor;
 }
 
+function terrainGrain(random) {
+  const noise=Float32Array.from({length:65536},()=>random()-.5);
+  return (x,y)=>{
+    const i=Math.floor(x), j=Math.floor(y), a=x-i,b=y-j;
+    const k=(i+j*193)&65535;
+    return (1-b)*((1-a)*noise[k]+a*noise[(k+1)&65535])
+      +b*((1-a)*noise[(k+193)&65535]+a*noise[(k+194)&65535]);
+  };
+}
+
 // Grille physique commune au relief, aux rivières, aux ponts et aux décors.
 // La côte est affinée à dix échantillons par cellule, indépendamment des cases.
 function makeTerrain(nodes,world,seed) {
@@ -2214,13 +2228,7 @@ function makeTerrain(nodes,world,seed) {
   const factor=10,cols=w*factor,rows=h*factor,res=scale*factor,size=cols*rows;
   const u0=-ox/scale,v0=-oy/scale;
   const land=new Uint8Array(size);
-  const noise=Float32Array.from({length:65536},()=>random()-.5);
-  function grain(x,y) {
-    const i=Math.floor(x), j=Math.floor(y), a=x-i,b=y-j;
-    const k=(i+j*193)&65535;
-    return (1-b)*((1-a)*noise[k]+a*noise[(k+1)&65535])
-      +b*((1-a)*noise[(k+193)&65535]+a*noise[(k+194)&65535]);
-  }
+  const grain=terrainGrain(random);
   for (let row=0;row<rows-factor;row++) {
     const y=row/factor,b=y-Math.floor(y);
     for (let col=0;col<cols-factor;col++) {
@@ -2817,16 +2825,20 @@ function outlines(rings) {
 function sector(p) {
   return Math.floor(p.x/960)+','+Math.floor(p.y/960);
 }
-function strokesBySector(rings) {
+function strokesBySector(rings,visible) {
   const tiles=new Map();
   for (const ring of rings) {
-    let key=sector(ring[0]),d='M'+xy(ring[0].x,ring[0].y);
+    let key=sector(ring[0]),d='',drawing=false;
     for (let i=1;i<=ring.length;i++) {
-      const p=ring[i%ring.length],next=sector(p);
-      d+=' '+xy(p.x,p.y);
+      const prev=ring[i-1],p=ring[i%ring.length],next=sector(p);
+      if (visible(p.i) && visible(prev.i)) {
+        if (!drawing) d+='M'+xy(prev.x,prev.y);
+        d+=' '+xy(p.x,p.y);
+        drawing=true;
+      } else drawing=false;
       if (key!==next || i===ring.length) {
-        tiles.set(key,(tiles.get(key)||'')+d);
-        d='M'+xy(p.x,p.y);key=next;
+        if (d) tiles.set(key,(tiles.get(key)||'')+d);
+        d='';key=next;drawing=false;
       }
     }
   }
@@ -2976,8 +2988,183 @@ function drawZelen(ctx,decor,svg,terrain,bank,trace,field,width,grid) {
   }
 }
 
-// Un seul calque statique à la taille logique de la carte. Ni tuiles
-// recalculées en déplaçant la caméra, ni canevas géant au zoom maximal.
+// Motifs de la planche par climat. Les répétitions règlent la fréquence
+// relative des plantes et des roches. La lande sauvage garde ses prairies.
+const bankPlants=[
+  [0,1,2], [12,14,0,9], [0,1,2,2], [11,3,11,0], [11,15,8,11],
+  [8,9,9,8,1], [4,5,4,0,5], [6,7,6,6,4], [12,13,12,0], [10,10,11,10],
+  [15,15,11], [11,3,8]
+];
+
+function riverStamps(rings,{bank,distance,biome,influence,cols,factor,seed},cuts) {
+  const random=inkRandom(seed^0xb4a6),marks=[];
+  for (const ring of rings) {
+    let gap=0,last;
+    for (let k=0;k<ring.length;k++) {
+      const p=ring[k],i=p.i;
+      if (bank[i]>.7 || distance[i]<.8 || cuts[i]<1) continue;
+      const q=ring[(k+1)%ring.length],dx=q.x-p.x,dy=q.y-p.y;
+      const length=Math.hypot(dx,dy);
+      if (!length) continue;
+      // Le contour tourne autour de la terre. Décaler la souche vers
+      // l'intérieur, laisser dépasser les galets mouillés dans le courant.
+      const nx=-dy/length,ny=dx/length;
+      const j=Math.round((i%cols)/factor)+Math.round(Math.floor(i/cols)/factor)*cols/factor;
+      const rank=biome[j]||0,marsh=rank===6 || rank===7;
+      const stones=rank===8 ? 13:rank===9 ? 10:rank===10 ? 15:rank===4 ? 11:3;
+      if (random()<(marsh ? .37:.52)) {
+        const d=random()*7-2;
+        marks.push({x:p.x+d*nx,y:p.y+d*ny,w:6+random()**2*13,tile:stones,flip:random()<.5});
+        if (random()<.32) {
+          const r=d+random()*11+2;
+          marks.push({x:p.x+r*nx,y:p.y+r*ny,w:5+random()*9,tile:stones,flip:random()<.5});
+        }
+      }
+      // Espacement en mailles de terrain, indépendant du zoom.
+      gap--;
+      if (gap>0) continue;
+      const pool=rank===1 && !influence[j] ? bankPlants[0]:bankPlants[rank]||bankPlants[0];
+      let tile=pool[Math.floor(random()*pool.length)];
+      const size=(marsh ? 23:17)+random()**2*27;
+      const d=(.045+random()*.22)*size;
+      // Éviter les rangs de rochers ou de souches identiques côte à côte.
+      if (last?.tile===tile && Math.hypot(last.x-p.x,last.y-p.y)<(size+last.w)*.7) {
+        tile=pool.find(id=>id!==tile)??tile;
+      }
+      last={x:p.x+d*nx,y:p.y+d*ny,w:size,tile,flip:random()<.5};
+      marks.push(last);
+      gap=2+Math.floor(random()**2*(marsh ? 9:14));
+    }
+  }
+  return marks.sort((a,b)=>a.y-b.y);
+}
+
+// Teinte du courant et des hauts-fonds par biome. Mélanger les quatre
+// cases voisines au lieu de changer de couleur à la frontière d'une zone.
+const streamInks=[
+  [75,102,108],[68,102,103],[70,104,101],[61,83,89],[49,85,91],
+  [41,63,79],[64,91,78],[65,79,68],[77,112,111],[90,135,150],
+  [60,77,83],[62,84,86],[78,80,87]
+];
+function sampleCell(field,i,stride,t,s) {
+  return (1-s)*(field[i]+t*(field[i+1]-field[i]))+
+    s*(field[i+stride]+t*(field[i+stride+1]-field[i+stride]));
+}
+
+// Ombres des rives, éclats sur le courant et graviers humides. Le bruit
+// est ancré dans la carte, sans discontinuité entre les secteurs adjacents.
+function riverWash(ctx,{bank,cols,distance,soil,factor,biome},cuts,inv,grain) {
+  const {width,height}=ctx.canvas,stride=cols/factor;
+  const image=ctx.createImageData(width,height),pixels=image.data;
+  const {a,b,c,d,e,f}=inv,portrait=Math.abs(b)>Math.abs(a);
+  for (let y=0;y<height;y++) {
+    let u=e+c*y,v=f+d*y;
+    for (let x=0;x<width;x++,u+=a,v+=b) {
+      const col=Math.floor(u),row=Math.floor(v),i=col+row*cols;
+      if (bank[i]>3.8 || distance[i]<-2 || cuts[i]<0 || col<0 || row<0 ||
+          col>=cols-factor || row>=bank.length/cols-factor) continue;
+      const t=u-col,s=v-row,bed=sampleCell(bank,i,cols,t,s);
+      if (bed>2.7) continue;
+      const coast=sampleCell(distance,i,cols,t,s);
+      const inland=clamp((coast+1.1)*.34,0,1);
+      const coarse=grain(u*.61,v*.61),fine=grain(u*3.1,v*3.1),sand=grain(u*9,v*9);
+      const z=bed+coarse*.94+fine*.48+sand*.22;
+      if (z>2.1 || !inland) continue;
+      const n=(x+y*width)*4;
+      if (z>0) {
+        const rank=biome[Math.round(u/factor)+Math.round(v/factor)*stride];
+        const ice=rank===9,stone=rank===3 || rank===4 || rank===10 || ice;
+        const light=56+clamp(z*1.6,0,1)*46+coarse*40+fine*52+sand*84+soil[i]*.42;
+        pixels[n]=light+(ice ? 33:rank===8 ? 47:stone ? 0:11);
+        pixels[n+1]=light+(ice ? 47:rank===8 ? 23:stone ? -3:-6);
+        pixels[n+2]=light+(ice ? 51:stone ? -8:-32);
+        pixels[n+3]=inland*252*(1-z/2.1)**1.6;
+      } else {
+        const gx=u/factor,gy=v/factor,j=Math.floor(gx)+Math.floor(gy)*stride;
+        const tx=gx%1,ty=gy%1;
+        const nw=streamInks[biome[j]],ne=streamInks[biome[j+1]];
+        const sw=streamInks[biome[j+stride]],se=streamInks[biome[j+stride+1]];
+        const shallow=clamp(1+z*.87,0,1);
+        const ripple=grain((portrait ? v:u)*1.25,(portrait ? u:v)*7.3+coarse*2.7);
+        const glint=Math.max(0,ripple+fine*.25-.23);
+        const light=coarse*40+fine*24+sand*31+glint*326+ripple*22
+          +shallow*(27-78*shallow)+grain(u*.17,v*.17)*49;
+        for (let k=0;k<3;k++) {
+          const tone=(1-ty)*(nw[k]+(ne[k]-nw[k])*tx)+ty*(sw[k]+(se[k]-sw[k])*tx);
+          pixels[n+k]=tone+light+shallow*(k===0 ? 31:k===1 ? 12:-4);
+        }
+        pixels[n+3]=inland*252;
+      }
+    }
+  }
+  ctx.putImageData(image,0,0);
+}
+
+function drawRiverbanks(decor,terrain,grid,rings,cuts) {
+  const {bank,cols,distance,seed}=terrain,art=$('riverArt');
+  // Seules les portions proches de l'eau ont besoin d'une surface nette.
+  // Les petites marges se recouvrent pour éviter un jour au zoom fractionnaire.
+  const tiles=new Map(),side=144;
+  function cover(x,y,r,mark) {
+    for (let a=Math.floor((x-r)/side);a*side<=x+r;a++) {
+      for (let b=Math.floor((y-r)/side);b*side<=y+r;b++) {
+        const key=a+','+b;
+        let tile=tiles.get(key);
+        if (!tile) {
+          tile={x:(a+1)*side,y:(b+1)*side,right:a*side,bottom:b*side,marks:[]};
+          tiles.set(key,tile);
+        }
+        tile.x=Math.min(tile.x,Math.max(a*side,Math.floor(x-r)));
+        tile.y=Math.min(tile.y,Math.max(b*side,Math.floor(y-r)));
+        tile.right=Math.max(tile.right,Math.min((a+1)*side,Math.ceil(x+r)));
+        tile.bottom=Math.max(tile.bottom,Math.min((b+1)*side,Math.ceil(y+r)));
+        if (mark) tile.marks.push(mark);
+      }
+    }
+  }
+  const pad=3*Math.max(grid.a,grid.b,grid.d,Math.abs(grid.c));
+  for (let i=0;i<bank.length;i++) if (bank[i]<.6 && distance[i]>-2 && cuts[i]>0) {
+    const u=i%cols,v=Math.floor(i/cols);
+    cover(grid.a*u+grid.c*v+grid.e,grid.b*u+grid.d*v+grid.f,pad);
+  }
+  if (!tiles.size) return;
+  if (art.naturalWidth) {
+    for (const m of riverStamps(rings,terrain,cuts)) cover(m.x,m.y,.61*m.w,m);
+  }
+  const grain=terrainGrain(inkRandom(seed^0x9dda));
+  const layer=document.createElement('div');
+  layer.id='streams';
+  // Même budget quel que soit le réseau. Les canevas appartiennent à cette
+  // projection, remplacée à la génération et au changement d'orientation.
+  let area=0;
+  for (const t of tiles.values()) area+=(t.right-t.x+1)*(t.bottom-t.y+1);
+  const density=Math.min(2,Math.sqrt(8e6/area));
+  for (const {x,y,right,bottom,marks} of tiles.values()) {
+    const w=right-x+1,h=bottom-y+1,canvas=document.createElement('canvas');
+    canvas.width=Math.floor(w*density);canvas.height=Math.floor(h*density);
+    Object.assign(canvas.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+    const ctx=canvas.getContext('2d');
+    ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x,-y);
+    riverWash(ctx,terrain,cuts,ctx.getTransform().multiply(grid).inverse(),grain);
+    ctx.imageSmoothingQuality='medium';
+    for (const m of marks) {
+      const {tile,w}=m;
+      ctx.save();
+      ctx.translate(m.x,m.y);
+      if (m.flip) ctx.scale(-1,1);
+      ctx.beginPath();
+      ctx.ellipse(.03*w,-w*.025,w*.4,w*.11,0,0,Math.PI*2);
+      ctx.fillStyle='#1a130e4f';ctx.fill();
+      ctx.drawImage(art,tile%4*384,Math.floor(tile/4)*256,384,256,-w*.5,-w*.51,w,w*2/3);
+      ctx.restore();
+    }
+    layer.append(canvas);
+  }
+  decor.append(layer);
+}
+
+// Les détails partagent la projection des lieux. Ni recalcul en déplaçant
+// la caméra, ni canevas géant au zoom maximal.
 function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt}) {
   const {distance,rows,cols,bounds:{x0,y0,w,h}}=terrain;
   const svg=etch(decor,'svg',{id:'engraving','aria-hidden':'true'});
@@ -3003,8 +3190,7 @@ function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,sc
   drawGround(svg,terrain,project,width,height,bank);
   drawClearings(svg,terrain.forest.glades,scenes,project,bankAt);
 
-  // Lignes de sonde de plus en plus espacées au large. Seuls les
-  // premiers seuils passent dans les cours d'eau les plus profonds.
+  // Réserver les lignes de sonde à la mer. Ne pas barrer les embouchures.
   const sea=etch(svg,'g',{id:'soundings'});
   // Le premier filet passe au pied de la falaise, même devant les
   // îlots. Le bas de l'écran suit v en paysage et u en portrait.
@@ -3019,7 +3205,7 @@ function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,sc
   }
   for (let k=0;k<11;k++) {
     const rings=trace(shore,-1.02-k*(1.17+k*.079)).filter(r=>r.length>9);
-    for (const d of strokesBySector(rings)) {
+    for (const d of strokesBySector(rings,i=>distance[i]<0)) {
       pen(sea,d,'#243b3d',1.17-k*.04,{'stroke-opacity':.71*(1-k/11)**1.25});
       if (!k) pen(sea,d,'#fcf9d99e',1,{transform:'translate(0 1.18)'});
     }
@@ -3028,10 +3214,11 @@ function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,sc
   drawCliffs(walls,coast,bank,height,rock,terrain.seed);
   drawZelen(ctx,decor,svg,terrain,bank,trace,shore,width,grid);
   const lip=etch(svg,'g',{id:'banks'});
-  for (const d of strokesBySector(banks)) {
+  for (const d of strokesBySector(banks,i=>bank[i]>.7 || cuts[i]<1)) {
     pen(lip,d,'#ffecbf99',1.38,{transform:'translate(0 -1.55)'});
     pen(lip,d,'#241f1a',1.85);
   }
+  drawRiverbanks(decor,terrain,grid,banks,cuts);
   drawWaters(decor,terrain,project);
 }
 
@@ -3757,7 +3944,7 @@ function drawTerrain(terrain,project,width,height) {
   // du prototype. Le même mécanisme d'attente sert aussi en ouverture locale.
   const peakArt=$('peakArt'),willows=$('zelenArt');
   const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows,
-    $('trackArt'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt')];
+    $('trackArt'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt'),$('riverArt')];
   if ([reliefArt,scenery,districtArt].some(img=>img.complete && !img.naturalWidth)) {
     for (const [img,file] of [[sheet,'./media/gravures-campagne.png'],[groves,'./media/gravures-forets.png'],
       [towns,'./media/gravures-bourgs.png'],[caverns,'./media/gravures-cavernes.png'],

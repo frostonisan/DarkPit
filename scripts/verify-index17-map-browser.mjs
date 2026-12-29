@@ -16,6 +16,7 @@ try {
     const { putImageData, drawImage } = CanvasRenderingContext2D.prototype;
     CanvasRenderingContext2D.prototype.putImageData = function (...args) {
       putImageData.apply(this, args);
+      this.canvas.hasWash = true;
       if (this.canvas.id === 'terrain' && args[2] === 0) {
         this.canvas.renders = (this.canvas.renders || 0) + 1;
         this.canvas.stamps = [];
@@ -24,6 +25,10 @@ try {
     CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
       drawImage.call(this, source, ...args);
       if (source.id === 'trackArt') this.canvas.textured = true;
+      if (source.id === 'riverArt') {
+        const [x,y,w,h] = args;
+        (this.canvas.riverside ??= new Set()).add(x/w+4*y/h);
+      }
       if (['bridgeArt','northBridgeArt','footbridgeArt'].includes(source.id)) {
         (this.canvas.decks ??= new Set()).add(source.id);
       }
@@ -50,6 +55,24 @@ try {
   const initialTerrain = await terrain();
   const originalInk = await page.locator('#engraving').elementHandle();
   const originalTracks = await page.locator('#tracks').elementHandle();
+  const originalStreams = await page.locator('#streams').elementHandle();
+  async function checkStreams(textured = true) {
+    const info = await page.locator('#decor > #streams').evaluate(layer => {
+      const tiles = [...layer.querySelectorAll('canvas')];
+      return {
+        underBridges: layer.nextElementSibling?.id === 'tracks',
+        painted: tiles.length && tiles.every(t => t.hasWash && getComputedStyle(t).pointerEvents === 'none'),
+        area: tiles.reduce((sum,t) => sum+t.width*t.height,0),
+        motifs: [...new Set(tiles.flatMap(t => [...(t.riverside || [])]))]
+      };
+    });
+    assert.ok(info.painted && info.underBridges && info.area > 0 && info.area <= 8e6);
+    if (textured) {
+      assert.ok([3,4,6,9,10,11,12].every(id => info.motifs.includes(id)),
+        'Galets, roseaux, branches ou roches de biome absents des berges');
+    } else assert.deepEqual(info.motifs, []);
+  }
+  await checkStreams();
   async function checkTracks(overview, textured = true) {
     const tracks = await page.locator('#tracks canvas').evaluateAll(nodes => nodes.map(n => ({
       hidden: n.hidden, link: n.dataset.link, bridges: n.dataset.bridges,
@@ -273,6 +296,8 @@ try {
   assert.deepEqual(await terrain(), initialTerrain, 'Caméra, combat et nuit doivent conserver la gravure');
   assert.ok(await originalInk.evaluate(el => el.isConnected), 'La caméra a reconstruit les tracés du terrain');
   await originalInk.dispose();
+  assert.ok(await originalStreams.evaluate(el => el.isConnected), 'Les rivières ont été repeintes en voyageant');
+  await originalStreams.dispose();
   assert.ok(await originalTracks.evaluate(el => el.isConnected), 'Les pistes ont été repeintes en voyageant');
   await originalTracks.dispose();
   assert.equal(await scale(), chosenScale);
@@ -692,6 +717,7 @@ try {
   assert.equal(portrait.renders, landscape.renders + 1);
   assert.deepEqual(portrait.stamps, landscape.stamps);
   await checkTracks(false);
+  await checkStreams();
   await checkDecor();
   assert.deepEqual(await memories(), ['Lande V']);
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -912,12 +938,13 @@ try {
   await page.route('**/gravures-sol.png', route => route.abort());
   await page.route('**/gravures-falaise.png', route => route.abort());
   await page.route('**/gravures-zelen.png', route => route.abort());
-  for (const name of ['chemins','ponts','ponts-nord','passerelles']) {
+  for (const name of ['chemins','ponts','ponts-nord','passerelles','berges']) {
     await page.route('**/gravures-'+name+'.png', route => route.abort());
   }
   await page.reload();
   const standalone = await terrain();
   await checkTracks(false, false);
+  await checkStreams(false);
   assert.equal(await page.locator('#engraving pattern').count(), 0);
   assert.equal(await page.locator('#decor .zelen').count(), 0);
   for (const id of ['banks', 'hatching', 'escarpments', 'soundings']) {
