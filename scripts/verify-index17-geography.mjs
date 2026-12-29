@@ -183,12 +183,14 @@ for (let run = 0; run < total; run++) {
   const terrain = makeTerrain(nodes, world, seed);
   if (!run) {
     const copy = makeTerrain(nodes, world, seed);
-    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'tint', 'rivers', 'scenes', 'enclosures', 'floor', 'bridges']) {
+    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'surface', 'tint', 'rivers', 'scenes', 'enclosures', 'floor', 'bridges']) {
       assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
     }
   }
   assert.deepEqual(h, heights, 'La gravure ne doit pas créer de terre sous les chemins');
   assert.deepEqual(biome, climates, 'Le décor local ne doit pas altérer le climat');
+  assert.ok(terrain.surface.every((rank,i) => terrain.biome[i] ? rank < regions.length : rank === 255),
+    label + ' matériau inconnu ou terrain peint en mer');
   const shore = ({ u, v }) => terrain.distance[Math.round((u - terrain.u0) * terrain.res)
     + terrain.cols * Math.round((v - terrain.v0) * terrain.res)];
   const banks = riverBanks(terrain);
@@ -212,6 +214,8 @@ for (let run = 0; run < total; run++) {
     counts[n.extent]++;
     assert.equal(n.level, n.host * (100 + n.bonus) / 100);
     const cell = Math.round(n.u * world.scale + world.ox) + cols * Math.round(n.v * world.scale + world.oy);
+    assert.equal(terrain.surface[cell], n.extent === 'solo' ? n.host : n.rank,
+      label + ' sol incohérent sous ' + n.place.key);
     if (n.extent === 'solo') {
       trips.add(n.trip);
       soloTypes.add(n.environment);

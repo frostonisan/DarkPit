@@ -13,7 +13,11 @@ try {
     Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     // Observer les poses d'encre même en file://, où relire les pixels du
     // canvas après dessin de la planche locale est interdit.
-    const { putImageData, drawImage } = CanvasRenderingContext2D.prototype;
+    const { putImageData, drawImage, createPattern } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.createPattern = function (source, repeat) {
+      if (source.flagstones) this.canvas.paving = true;
+      return createPattern.call(this, source, repeat);
+    };
     CanvasRenderingContext2D.prototype.putImageData = function (...args) {
       putImageData.apply(this, args);
       this.canvas.hasWash = true;
@@ -26,6 +30,7 @@ try {
       drawImage.call(this, source, ...args);
       if (source.id === 'trackArt') this.canvas.textured = true;
       if (source.id === 'wallArt') this.canvas.masonry = true;
+      if (source.id === 'pavingArt') this.canvas.flagstones = true;
       if (source.masonry) {
         const [,sy] = args;
         (this.canvas.stoneBands ??= new Set()).add(sy);
@@ -74,12 +79,18 @@ try {
   const originalCoast = await page.locator('#littoral').elementHandle();
   const originalFractures = await page.locator('#fractures').elementHandle();
   const originalWall = await page.locator('#decor > canvas').first().elementHandle();
+  const originalFloor = await page.locator('#paving canvas').first().elementHandle();
   const originalSpire = await page.locator('#decor .stalagmite').first().elementHandle();
   async function checkEnclosures(textured = true) {
     const details = await page.locator('#decor').evaluate(decor => {
       const stones = [...decor.querySelectorAll('[data-stamp="80"],[data-stamp="81"]')];
       const walls = [...decor.querySelectorAll(':scope > canvas')];
+      const paving = [...decor.querySelectorAll('#paving canvas')];
       return {
+        courts: paving.length, walls: walls.length,
+        paved: paving.every(el => el.hasWash && el.paving && getComputedStyle(el).pointerEvents === 'none'),
+        area: paving.reduce((sum,el) => sum + el.width * el.height,0),
+        order: !!decor.querySelector('#engraving ~ #paving ~ #littoral ~ #tracks'),
         bands: [...new Set(walls.flatMap(el => [...(el.stoneBands || [])]))],
         variants: new Set(stones.map(el => el.style.getPropertyValue('--cut'))).size,
         spires: stones.filter(el => el.classList.contains('stalagmite')).length,
@@ -88,6 +99,9 @@ try {
       };
     });
     assert.ok(details.count >= 20, 'La bordure de la grotte a disparu');
+    assert.equal(details.courts, textured ? details.walls : 0);
+    assert.equal(details.order, textured);
+    assert.ok(details.paved && details.area <= 4e6, 'Dallage absent, interactif ou trop grand');
     assert.equal(details.spires, textured ? details.count : 0);
     if (textured) {
       assert.ok(details.bands.length >= 2, 'Façade ou chemin de ronde absent');
@@ -182,6 +196,20 @@ try {
   assert.deepEqual(await checkTracks(false), new Set(['bridgeArt','northBridgeArt','footbridgeArt']));
   assert.ok(await page.locator('#tracks canvas[data-bridges~="river"]').count(), 'Aucun pont sur la rivière');
   async function checkDecor() {
+    const floors = await page.locator('#engraving #materials').evaluate(el => {
+      const types = [];
+      for (const rect of el.querySelectorAll('rect')) {
+        const type = rect.getAttribute('fill').match(/^url\(#ground-(\w+)\)$/)?.[1];
+        const art = document.querySelector('#ground-'+type+' image');
+        const mask = document.querySelector('#fade-'+type+' image');
+        if (art?.href.baseVal.endsWith('/decors/'+type+'/ground.jpg') &&
+            rect.getAttribute('mask') === 'url(#fade-'+type+')' && mask?.href.baseVal.startsWith('data:image/png') &&
+            rect.width.baseVal.value > 0 && rect.height.baseVal.value > 0) types.push(type);
+      }
+      return types.sort();
+    });
+    assert.deepEqual(floors, ['citadelle','desert','forest','glacier','grotte','homecamp',
+      'lande','magma','marecage','throne','village','zelen']);
     const layers = await page.evaluate(() => {
       const blocks = [...document.querySelectorAll('#decor .building')];
       const relief = [...document.querySelectorAll('#decor .landform')];
@@ -393,7 +421,7 @@ try {
   await originalCoast.dispose();
   assert.ok(await originalFractures.evaluate(el => el.isConnected), 'Le voyage a reconstruit les failles');
   await originalFractures.dispose();
-  for (const el of [originalWall, originalSpire]) {
+  for (const el of [originalWall, originalSpire, originalFloor]) {
     assert.ok(await el.evaluate(node => node.isConnected), 'Le voyage a reconstruit les enceintes');
     await el.dispose();
   }
@@ -1009,9 +1037,13 @@ try {
   // vérifier aussi le cas du fichier HTML copié sans le dossier media.
   await page.route('**/gravures-sommets.png', route => route.abort());
   await page.route('**/gravures-remparts.png', route => route.abort());
+  await page.route('**/gravures-dallage.png', route => route.abort());
+  await page.route('**/decors/glacier/ground.jpg', route => route.abort());
   await page.route('**/gravures-stalagmites.png', route => route.abort());
   await page.reload();
   await checkEnclosures(false);
+  assert.equal(await page.locator('#ground-glacier').count(),0);
+  assert.equal(await page.locator('#materials rect').count(),11);
   assert.deepEqual(await terrain(),initialTerrain, 'Les montagnes doivent garder leur emplacement');
   assert.equal(await page.locator('#decor .summit').count(),0);
   await page.route('**/gravures-terroirs.png', route => route.abort());
@@ -1044,6 +1076,7 @@ try {
   // Bloquer toutes les gravures, y compris la mer et le littoral, pour
   // simuler une copie sans planches, même si d'autres sont ajoutées.
   await page.route('**/gravures-*.png', route => route.abort());
+  await page.route('**/decors/*/ground.jpg', route => route.abort());
   await page.reload({ waitUntil: 'domcontentloaded' });
   // Sans aucune planche, le navigateur redessine aussi les milliers de
   // motifs de secours sur le fond. Seule cette ouverture a un délai dédié.
