@@ -88,6 +88,7 @@ try {
   }));
   const initialTerrain = await terrain();
   const originalInk = await page.locator('#engraving').elementHandle();
+  const originalFringes = await page.locator('#fringes').elementHandle();
   const originalTracks = await page.locator('#tracks').elementHandle();
   const originalStreams = await page.locator('#streams').elementHandle();
   const originalCoast = await page.locator('#littoral').elementHandle();
@@ -233,6 +234,7 @@ try {
   }
   await checkMaterials();
   assert.ok(await page.locator('#tracks canvas[data-bridges~="river"]').count(), 'Aucun pont sur la rivière');
+  let landscapeFringes;
   async function checkDecor() {
     const floors = await page.locator('#engraving #materials').evaluate(el => {
       const types = [];
@@ -248,6 +250,31 @@ try {
     });
     assert.deepEqual(floors, ['citadelle','desert','forest','glacier','grotte','homecamp',
       'lande','magma','marecage','throne','village','zelen']);
+    const fringe = await page.locator('#materials > #transitions').evaluate(layer => {
+      const beds = [...layer.querySelectorAll('rect')].map(rect => {
+        const k = rect.getAttribute('fill').match(/^url\(#fringe-ground-(\d)\)$/)?.[1];
+        const sheet = document.querySelector('#fringe-ground-'+k+'-piece image');
+        const mask = document.querySelector('#fade-verge-'+k+' image');
+        return sheet?.href.baseVal.endsWith('/gravures-confins-sol.png') &&
+          rect.getAttribute('mask') === 'url(#fade-verge-'+k+')' &&
+          mask?.href.baseVal.startsWith('data:image/png') && k;
+      });
+      const marks = [...layer.querySelectorAll('#fringes use')];
+      const motifs = new Set(marks.map(m => m.href.baseVal));
+      return {
+        beds, count: marks.length, varieties: motifs.size,
+        clipped: layer.parentNode.getAttribute('clip-path') === 'url(#dryLand)',
+        passive: getComputedStyle(layer).pointerEvents === 'none',
+        atlas: [...motifs].every(id => document.querySelector(id+' image')?.href.baseVal.endsWith('/gravures-lisieres.png')),
+        // En portrait le tri en profondeur change, pas les tirages de la carte.
+        stamps: marks.map(m => m.href.baseVal+'/'+m.getAttribute('width')).sort()
+      };
+    });
+    assert.deepEqual(fringe.beds, ['0','1','2','3'], 'Éboulis, sable, humus ou vase absents');
+    assert.ok(fringe.clipped && fringe.passive && fringe.atlas, 'Lisières hors sol, interactives ou sans planche');
+    assert.ok(fringe.count > 100 && fringe.varieties >= 12, 'Lisières dégarnies ou uniformes');
+    landscapeFringes ??= fringe.stamps;
+    assert.deepEqual(fringe.stamps, landscapeFringes, 'Les motifs de la lisière changent en portrait');
     const layers = await page.evaluate(() => {
       const blocks = [...document.querySelectorAll('#decor .building')];
       const relief = [...document.querySelectorAll('#decor .landform')];
@@ -290,6 +317,9 @@ try {
     const district = id => (id >= 64 && id <= 72) || id === 74 || id === 75 || (id >= 96 && id <= 99);
     assert.ok(layers.engraving, 'Gravure du terrain absente ou interactive');
     assert.ok(layers.wetland, 'Sol ou silhouettes de Zelen absents');
+    assert.ok(await page.locator('#backwaters path').evaluateAll(paths =>
+      paths.every(path => Number(path.getAttribute('stroke-width')) < 1)),
+      'Le bord de Zelen doit rester sans cerne sous les roseaux');
     assert.ok(layers.passive && layers.native && layers.lava, 'Décor interactif ou texture absente');
     assert.deepEqual(layers.size,[2688,2688]);
     assert.ok(layers.sharp && !layers.fallback, 'Planche manquante ou ancien décor chargé en double');
@@ -465,6 +495,8 @@ try {
   }
   assert.ok(await originalTracks.evaluate(el => el.isConnected), 'Les pistes ont été repeintes en voyageant');
   await originalTracks.dispose();
+  assert.ok(await originalFringes.evaluate(el => el.isConnected), 'Les lisières ont été repeintes en voyageant');
+  await originalFringes.dispose();
   assert.equal(await scale(), chosenScale);
 
   // Le voile passe devant les cartes, sans capter les clics, même à zéro.
@@ -1081,6 +1113,8 @@ try {
   await page.route('**/gravures-sentiers.png', route => route.abort());
   await page.route('**/gravures-viaducs*.png', route => route.abort());
   await page.route('**/gravures-pontons.png', route => route.abort());
+  await page.route('**/gravures-lisieres.png', route => route.abort());
+  await page.route('**/gravures-confins-sol.png', route => route.abort());
   await page.route('**/decors/glacier/ground.jpg', route => route.abort());
   await page.route('**/gravures-stalagmites.png', route => route.abort());
   await page.reload();
@@ -1090,6 +1124,7 @@ try {
     nodes.every(el => [...el.materials].every(id => id.startsWith('trackArt/')))),
     'Les pistes de secours doivent rester texturées avec la planche de terre');
   assert.equal(await page.locator('#ground-glacier').count(),0);
+  assert.equal(await page.locator('#transitions').count(),0);
   assert.equal(await page.locator('#materials rect').count(),11);
   assert.deepEqual(await terrain(),initialTerrain, 'Les montagnes doivent garder leur emplacement');
   assert.equal(await page.locator('#decor .summit').count(),0);
