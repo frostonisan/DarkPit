@@ -482,6 +482,9 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="bridgeArt" alt="">
 <img hidden id="northBridgeArt" alt="">
 <img hidden id="footbridgeArt" alt="">
+<img hidden id="viaductArt" alt="">
+<img hidden id="northViaductArt" alt="">
+<img hidden id="timberArt" alt="">
 <img hidden id="riverArt" alt="">
 <img hidden id="coastArt" alt="">
 <img hidden id="fractureArt" alt="">
@@ -567,6 +570,9 @@ $('earthTracks').src=new URL('./media/gravures-sentiers.png',pageUrl).href;
 $('bridgeArt').src=new URL('./media/gravures-ponts.png',pageUrl).href;
 $('northBridgeArt').src=new URL('./media/gravures-ponts-nord.png',pageUrl).href;
 $('footbridgeArt').src=new URL('./media/gravures-passerelles.png',pageUrl).href;
+$('viaductArt').src=new URL('./media/gravures-viaducs.png',pageUrl).href;
+$('northViaductArt').src=new URL('./media/gravures-viaducs-nord.png',pageUrl).href;
+$('timberArt').src=new URL('./media/gravures-pontons.png',pageUrl).href;
 $('riverArt').src=new URL('./media/gravures-berges.png',pageUrl).href;
 $('coastArt').src=new URL('./media/gravures-littoral.png',pageUrl).href;
 $('fractureArt').src=new URL('./media/gravures-fractures.png',pageUrl).href;
@@ -2590,6 +2596,7 @@ function drawWaters(decor,terrain,project,grid) {
   const layer=document.createElement('div');
   layer.id='tracks';
   const inverse=grid.inverse(),materials=trailMaterials();
+  const sheets=bridgeSheets();
   const tracks=terrain.trails.map(trail=>projectTrack(trail,terrain,project,inverse));
   const area=tracks.reduce((sum,t)=>sum+t.w*t.h,0);
   const density=Math.min(2,Math.sqrt(12e6/area));
@@ -2613,7 +2620,7 @@ function drawWaters(decor,terrain,project,grid) {
     ctx.lineJoin='round';ctx.lineCap='round';
     const random=inkRandom(terrain.seed^Math.imul(trail.a.id+1,331)^Math.imul(trail.b.id+1,7567));
     paintFootpath(ctx,points,spans,materials,random);
-    for (const span of spans) paintBridge(ctx,span,project);
+    for (const span of spans) paintBridge(ctx,span,project,points,sheets);
     trail.ink.canvas=canvas;
     canvas.hidden=trail.ink.state==null;
     canvas.className=trail.ink.state||'';
@@ -2787,20 +2794,87 @@ const bridgeCrops=[
   {side:[957,290,1046],north:[935,310,1080],short:[768,550,725]}
 ];
 
-function paintBridge(ctx,{trail,from,to,kind},project) {
+// Le sol à chaque culée est celui de la piste, même pour un lieu isolé
+// ou une liaison qui traverse une autre région. Dans le doute, conserver
+// une structure unique, indépendante du sens de parcours de la liaison.
+// Chaque vue indique x, y, largeur, hauteur et axe de passage sur la planche.
+// L'ordre donne la priorité entre deux rives différentes.
+const palaceBridge={side:[0,1263,1024,273,1398],north:[1260,0,266,1024,1381],backup:2};
+const bridgeModels={
+  prison:   {side:[0,280,1024,263,402],north:[291,0,244,1024,414],backup:2},
+  throne:palaceBridge,
+  citadelle:palaceBridge,
+  glacier:  {side:[0,12,1024,265,143],north:[20,0,268,1024,164],backup:0},
+  magma:    {side:[0,1032,1024,230,1119],north:[1021,0,237,1024,1142],backup:3},
+  grotte:   {side:[0,546,1024,240,647],north:[538,0,229,1024,653],backup:3},
+  desert:   {side:[0,788,1024,242,899],north:[769,0,251,1024,897],backup:2},
+  zelen:    {side:[628,252,626,244,380],north:[927,501,327,753,1078],timber:true,backup:1},
+  marecage: {side:[0,252,626,244,377],north:[617,501,305,753,773],timber:true,backup:1},
+  village:  {side:[0,16,626,234,137],north:[24,501,290,753,175],timber:true,backup:0},
+  forest:   {side:[628,16,626,234,139],north:[320,501,290,753,469],timber:true,backup:0},
+  lande:null,homecamp:null
+};
+const bridgeOrder=Object.keys(bridgeModels);
+
+// Filtrer les petites gravures avant de les incliner pour conserver les
+// chaînes et les pas sans crénelage. Les trois demi-planches temporaires
+// (1,18 Mpx au total) ne vivent que pendant le dessin de cette projection.
+function bridgeSheets() {
+  function prepare(id) {
+    const sheet=$(id);
+    if (!sheet.naturalWidth) return null;
+    const tile=document.createElement('canvas'),ctx=tile.getContext('2d');
+    tile.width=sheet.naturalWidth/2;tile.height=sheet.naturalHeight/2;
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(sheet,0,0,tile.width,tile.height);
+    if (id==='northViaductArt') {
+      // Éliminer le voile pâle entre les piles sans lire les pixels en file://.
+      ctx.globalCompositeOperation='destination-in';
+      for (let i=0;i<3;i++) ctx.drawImage(tile,0,0);
+      ctx.globalCompositeOperation='source-over';
+      ctx.drawImage(tile,0,0);
+    }
+    return tile;
+  }
+  return {timber:prepare('timberArt'),side:prepare('viaductArt'),north:prepare('northViaductArt')};
+}
+
+function bridgePrint(classe,north,short,sheets) {
+  const model=bridgeModels[classe];
+  const art=model?.timber ? sheets.timber:north ? sheets.north:sheets.side;
+  if (model && art) {
+    const crop=north ? model.north:model.side;
+    if (!short && (model.timber || !north)) {
+      return {art:model.timber ? $('timberArt'):$('viaductArt'),crop,wood:model.timber};
+    }
+    return {art,crop:crop.map(n=>n/2),wood:model.timber,half:true};
+  }
+  // Les planches en chêne du camp et de la pinède servent aussi de
+  // secours avec leurs variantes mousse, pierre et basalte.
+  const backup=model?.backup ?? 0;
+  const {side,north:column,short:cell}=bridgeCrops[backup];
+  const crop=north ? [column[0],0,column[1],1254,column[2]]:
+    short ? [cell[0],cell[1],768,420,cell[2]]:[0,side[0],1254,side[1],side[2]];
+  return {art:north ? $('northBridgeArt'):short ? $('footbridgeArt'):$('bridgeArt'),crop,backup};
+}
+
+function paintBridge(ctx,{trail,from,to,kind},project,points,sheets) {
   function at(t) {
     const p=pointOnTrail(trail,from+(to-from)*t);
     return project(p.u,p.v);
   }
   const a=at(0),b=at(1),dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
   if (length<1) return;
-  const ranks=[trail.a.rank,trail.b.rank];
-  const type=kind==='basalt' ? 3:kind==='coast' || ranks.some(r=>r===3 || r>=11) ? 2:
-    ranks.some(r=>r===6 || r===7) ? 1:0;
+  const start=points[Math.floor(from*(points.length-1))],end=points[Math.ceil(to*(points.length-1))];
+  const left=regions[start.rank].classe,right=regions[end.rank].classe;
+  // La chaussée sur lave est toujours minérale. Les deux marbres du
+  // palais peuvent la franchir si les deux rives ont le même dallage.
+  const marble=left===right && (left==='citadelle' || left==='throne');
+  const classe=kind==='basalt' && !marble ? 'magma':
+    bridgeOrder.find(key=>key===left || key===right) ?? left;
   const north=Math.abs(dy)>Math.abs(dx);
   const short=length<112;
-  const art=north ? $('northBridgeArt'):short ? $('footbridgeArt'):$('bridgeArt');
-  const {side,north:column,short:cell}=bridgeCrops[type];
+  const {art,crop,wood,backup,half}=bridgePrint(classe,north,short,sheets);
   const reverse=(north ? dy:dx)<0;
   const count=short ? 2:Math.ceil(length/32);
 
@@ -2816,7 +2890,7 @@ function paintBridge(ctx,{trail,from,to,kind},project) {
     }
     ctx.strokeStyle='#19171332';ctx.lineWidth=width;ctx.stroke();
   }
-  if (!art.naturalWidth) {
+  if (!art.width) {
     // Conserver la traversée dans une copie locale sans la planche.
     ctx.beginPath();
     for (let k=0;k<=count;k++) {
@@ -2824,7 +2898,7 @@ function paintBridge(ctx,{trail,from,to,kind},project) {
       ctx.lineTo(p.x,p.y);
     }
     ctx.strokeStyle='#382f27';ctx.lineWidth=21;ctx.stroke();
-    ctx.strokeStyle=type<2 ? '#87735c':'#766f66';
+    ctx.strokeStyle=backup<2 ? '#87735c':'#766f66';
     ctx.lineWidth=17;ctx.setLineDash([5,1]);ctx.stroke();
     ctx.restore();
     return;
@@ -2837,26 +2911,58 @@ function paintBridge(ctx,{trail,from,to,kind},project) {
     const t=.5+(k/count-.5)*reach/length;
     return at(reverse ? 1-t:t);
   };
-  const scale=north ? .146:short ? clamp(.083+length*.00049,.104,.131):.182;
+  const [sx,sy,w,h,axis]=crop;
+  let scale;
+  if (backup!=null) scale=north ? .146:short ? clamp(.083+length*.00049,.104,.131):.182;
+  else if (north) scale=wood ? .16:.18;
+  else scale=wood ? clamp(.14+length*.0004,.153,.195):clamp(.15+length*.00042,.17,.225);
+  if (half) scale*=2;
+  // Garder les mêmes valeurs de lumière que les sentiers sous les arbres.
+  if (classe==='forest') ctx.filter='brightness(.77) saturate(.78)';
+  else if (classe==='zelen' || classe==='village') ctx.filter='brightness(.83) saturate(.84)';
+  else if (classe==='marecage') ctx.filter='brightness(.88) saturate(.73)';
+  else if (classe==='homecamp') ctx.filter='sepia(.32) brightness(1.05)';
   for (let k=0;k<count;k++) {
     const p=point(k),q=point(k+1),x=q.x-p.x,y=q.y-p.y;
     const span=Math.hypot(x,y),u=x/span,v=y/span;
     ctx.save();
     if (north) {
       // Pour les petits ponts, raccorder les deux culées sans tasser le pavage.
-      const [left,w,axis]=column;
-      const h=short ? 332:1254/count,top=short ? k*(1254-h):k*h;
+      const slice=short ? h*(wood ? .36:.265):h/count,top=short ? k*(h-slice):k*slice;
       ctx.transform(v,-u,u,v,p.x,p.y);
-      ctx.drawImage(art,left,top,w,h,(left-axis)*scale,-.45,w*scale,span+.9);
+      ctx.drawImage(art,sx,sy+top,w,slice,(sx-axis)*scale,-.45,w*scale,span+.9);
     } else {
-      const [left,top,h,axis]=short ? [cell[0],cell[1],420,cell[2]]:[0,...side];
-      const width=(short ? 768:1254)/count;
+      const slice=w/count;
       ctx.transform(u,v,-v*.37,1,p.x,p.y);
-      ctx.drawImage(art,left+k*width,top,width,h,-.45,(top-axis)*scale,span+.9,h*scale);
+      ctx.drawImage(art,sx+k*slice,sy,slice,h,-.45,(sy-axis)*scale,span+.9,h*scale);
     }
     ctx.restore();
   }
   ctx.restore();
+
+  // Le sable, la neige ou la tourbe débordent de chaque rive sur le
+  // début du tablier. L'allée du Trône se prolonge entre les deux dorures.
+  const royal=marble && classe==='throne';
+  const steps=Math.ceil(reach/4);
+  for (let i=0;i<steps;i++) {
+    const t=(i+.5)/steps,d=Math.min(t,1-t)*reach;
+    const bank=t<.5 ? start:end;
+    const {tile,length:period}=bank.material;
+    const fade=1-d/Math.min(32,reach*.4);
+    if (!tile || (!royal && fade<=0)) continue;
+    const u=.5+(i/steps-.5)*reach/length;
+    const p=at(u),q=at(u+reach/(steps*length));
+    const step=Math.hypot(q.x-p.x,q.y-p.y);
+    const along=start.distance+(end.distance-start.distance)*u;
+    const pos=36+((along%period+period)%period)*3;
+    ctx.save();
+    ctx.translate(p.x,p.y);
+    ctx.rotate(Math.atan2(q.y-p.y,q.x-p.x));
+    ctx.globalAlpha=royal ? .96:fade*(regions[bank.rank].classe===classe ? .42:.88);
+    const width=north ? 22:16;
+    ctx.drawImage(tile,pos,0,step*3+1,tile.height,-.15,-width/2,step+.3,width);
+    ctx.restore();
+  }
 }
 
 function etch(parent,tag,attributes) {
@@ -4530,7 +4636,7 @@ function drawTerrain(terrain,project,width,height) {
   const peakArt=$('peakArt'),willows=$('zelenArt'),calcite=$('calciteArt');
   const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows,
     $('trackArt'),$('stoneTracks'),$('earthTracks'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt'),
-    $('riverArt'),$('coastArt'),$('seaArt'),
+    $('viaductArt'),$('northViaductArt'),$('timberArt'),$('riverArt'),$('coastArt'),$('seaArt'),
     $('fractureArt'),$('impactArt'),$('wallArt'),$('pavingArt'),calcite,...groundArt.filter(Boolean)];
   if ([reliefArt,scenery,districtArt].some(img=>img.complete && !img.naturalWidth)) {
     for (const [img,file] of [[sheet,'./media/gravures-campagne.png'],[groves,'./media/gravures-forets.png'],

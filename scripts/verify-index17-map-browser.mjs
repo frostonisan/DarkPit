@@ -56,8 +56,15 @@ try {
         const [x,y,w,h] = args;
         (this.canvas.riverside ??= new Set()).add(x/w+4*y/h);
       }
-      if (['bridgeArt','northBridgeArt','footbridgeArt'].includes(source.id)) {
-        (this.canvas.decks ??= new Set()).add(source.id);
+      if (['viaductArt','northViaductArt','timberArt'].includes(source.id) && !this.canvas.dataset.link) {
+        this.canvas.bridgeSheet = source.id;
+      }
+      const deck = source.bridgeSheet || source.id;
+      if (this.canvas.dataset.link &&
+          ['bridgeArt','northBridgeArt','footbridgeArt','viaductArt','northViaductArt','timberArt'].includes(deck)) {
+        (this.canvas.decks ??= new Set()).add(deck);
+        const ratio = source.bridgeSheet ? 2 : 1;
+        this.canvas.firstSpan ??= [deck,args[0]*ratio,args[1]*ratio];
       }
       if (this.canvas.id === 'terrain') {
         const [x, y, w, h] = args;
@@ -200,8 +207,8 @@ try {
     assert.equal(tracks.every(t => !t.hidden), overview);
     return new Set(tracks.flatMap(t => t.decks));
   }
-  assert.deepEqual(await checkTracks(false), new Set(['bridgeArt','northBridgeArt','footbridgeArt']));
-  async function checkMaterials() {
+  assert.deepEqual(await checkTracks(false), new Set(['footbridgeArt','viaductArt','northViaductArt','timberArt']));
+  async function checkMaterials(portrait = false) {
     const links = await page.locator('#tracks canvas').evaluateAll(nodes =>
       Object.fromEntries(nodes.map(el => [el.dataset.link, [...el.materials]])));
     const used = new Set(Object.values(links).flat());
@@ -212,6 +219,17 @@ try {
     assert.deepEqual(links['32-34'], ['stoneTracks/6'], 'Empreintes du glacier');
     assert.ok(links['0-1'].includes('trackArt/38') && links['0-1'].includes('earthTracks/12'),
       'Le chemin du camp doit se fondre dans la lande');
+    const spans = await page.locator('#tracks canvas[data-bridges]:not([data-bridges=""])').evaluateAll(nodes =>
+      Object.fromEntries(nodes.map(el => [el.dataset.link, el.firstSpan])));
+    // Suivre les rectangles sources jusque sur le chemin, y compris les
+    // demi-planches. La rotation change la vue, jamais le matériau.
+    const stone = (side, north) => portrait ? ['viaductArt',0,side] : ['northViaductArt',north,0];
+    assert.deepEqual(spans['4-10'], stone(280,291), 'Chaînes à la porte de la prison');
+    assert.deepEqual(spans['34-40'], stone(1263,1260), 'Les deux berges sont en marbre, malgré le départ du glacier');
+    assert.deepEqual(spans['29-35'], stone(1032,1021), 'Basalte sur la lave malgré le départ du désert');
+    assert.deepEqual(spans['15-20'], portrait ? ['timberArt',617,501] : ['timberArt',0,252], 'Rondins du marécage');
+    assert.deepEqual(spans['24-26'], portrait ? ['timberArt',927,501] : ['timberArt',628,252], 'Planches de Zelen');
+    assert.deepEqual(spans['16-18'], portrait ? ['timberArt',320,501] : ['timberArt',628,16], 'Racines de la forêt');
   }
   await checkMaterials();
   assert.ok(await page.locator('#tracks canvas[data-bridges~="river"]').count(), 'Aucun pont sur la rivière');
@@ -872,7 +890,7 @@ try {
   await checkCoast();
   await checkFractures();
   await checkEnclosures();
-  await checkMaterials();
+  await checkMaterials(true);
   await checkDecor();
   assert.deepEqual(await memories(), ['Lande V']);
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -1061,11 +1079,13 @@ try {
   await page.route('**/gravures-dallage.png', route => route.abort());
   await page.route('**/gravures-pistes.png', route => route.abort());
   await page.route('**/gravures-sentiers.png', route => route.abort());
+  await page.route('**/gravures-viaducs*.png', route => route.abort());
+  await page.route('**/gravures-pontons.png', route => route.abort());
   await page.route('**/decors/glacier/ground.jpg', route => route.abort());
   await page.route('**/gravures-stalagmites.png', route => route.abort());
   await page.reload();
   await checkEnclosures(false);
-  await checkTracks(false);
+  assert.deepEqual(await checkTracks(false), new Set(['bridgeArt','northBridgeArt','footbridgeArt']));
   assert.ok(await page.locator('#tracks canvas').evaluateAll(nodes =>
     nodes.every(el => [...el.materials].every(id => id.startsWith('trackArt/')))),
     'Les pistes de secours doivent rester texturées avec la planche de terre');
