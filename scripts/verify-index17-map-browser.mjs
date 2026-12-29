@@ -25,7 +25,7 @@ try {
       drawImage.call(this, source, ...args);
       if (this.canvas.id === 'terrain') {
         const [x, y, w, h] = args;
-        const offset = { engravings: 0, canopy: 32, scenery: 48, towns: 64, caverns: 80 }[source.id] ?? 16;
+        const offset = { engravings: 0, canopy: 32, scenery: 48, towns: 64, caverns: 80, ramparts: 96 }[source.id] ?? 16;
         this.canvas.stamps.push(offset + x / w + 4 * (y / h));
       }
     };
@@ -37,6 +37,8 @@ try {
     behind: canvas.nextElementSibling.id === 'roads' && getComputedStyle(canvas).pointerEvents === 'none'
   }));
   const initialTerrain = await terrain();
+  assert.ok(initialTerrain.stamps.filter(id => id >= 96 && id < 100).length >= 5, 'Tours de la prison absentes');
+  assert.ok(initialTerrain.stamps.filter(id => id >= 104 && id < 112).length >= 20, 'Corniche de stalactites absente');
   assert.ok(initialTerrain.behind);
   assert.equal(initialTerrain.renders, 1);
   assert.ok(initialTerrain.width <= 4000 && initialTerrain.height <= 4000
@@ -586,6 +588,7 @@ try {
   assert.ok(noForest.stamps.some(id => id >= 48 && id < 64));
   await page.route('**/gravures-bourgs.png', route => route.abort());
   await page.route('**/gravures-cavernes.png', route => route.abort());
+  await page.route('**/gravures-enceintes.png', route => route.abort());
   await page.reload();
   const noDistricts = await terrain();
   assert.equal(noDistricts.stamps.length, initialTerrain.stamps.length);

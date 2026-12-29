@@ -39,6 +39,16 @@ const scenery = new Set();
 const districts = new Map([[2, [64, 71]], [3, [72, 75, 82, 83]], [4, [80, 87]], [6, [88, 95]], [8, [76, 79]]]);
 const districtArt = new Set();
 let localTrails = 0, decorated = 0;
+let enclosedSites = 0;
+function encloses(path, site) {
+  let inside = false;
+  for (const [j, a] of path.entries()) {
+    const b = path.at(j - 1);
+    if ((a.v > site.v) === (b.v > site.v)) continue;
+    if (site.u < a.u + (site.v - a.v) * (b.u - a.u) / (b.v - a.v)) inside = !inside;
+  }
+  return inside;
+}
 const variants = new Set();
 const total = Number(process.env.INDEX17_MAPS || 12);
 for (let run = 0; run < total; run++) {
@@ -63,7 +73,7 @@ for (let run = 0; run < total; run++) {
   const terrain = makeTerrain(nodes, world, seed);
   if (!run) {
     const copy = makeTerrain(nodes, world, seed);
-    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'rivers', 'scenes']) {
+    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'rivers', 'scenes', 'enclosures']) {
       assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
     }
   }
@@ -102,6 +112,24 @@ for (let run = 0; run < total; run++) {
   // Contrôler le masque dessiné et la distance au tracé courbe, y compris
   // sur les ponts. Le relief décoratif n'ajoute aucune étape de campagne.
   const outside = (p, radius) => !corridor.some(q => (q.u - p.u) ** 2 + (q.v - p.v) ** 2 < radius ** 2);
+  const { rings, details } = terrain.enclosures;
+  for (const rank of [3, 4]) {
+    const loops = rings.filter(r => r.rank === rank);
+    const sites = [...nodes.filter(n => n.rank === rank), ...terrain.marks.filter(m => m.layer && m.id === rank)];
+    for (const p of sites) {
+      assert.ok(loops.some(r => encloses(r.path, p)), label + ' case ou repère hors enceinte ' + rank);
+      enclosedSites++;
+    }
+    for (const { path } of loops) {
+      assert.ok(path.filter(p => !p.open).length > path.length / 2, label + ' enceinte fragmentée');
+      for (const [j, p] of path.entries()) {
+        const q = path.at(j - 1);
+        assert.ok(Math.hypot(p.u - q.u, p.v - q.v) < .069, label + ' rupture du contour');
+        if (!p.open) assert.ok(shore(p) > 0 && outside(p, .075), label + ' rempart sur un passage');
+      }
+    }
+  }
+  assert.ok(details.some(p => p.id >= 96 && p.id < 100) && details.some(p => p.id >= 104));
   for (const [rank, [low, high, ...other]] of districts) {
     const local = terrain.scenes.filter(p => p.rank === rank);
     assert.ok(local.length >= 5, label + ' quartier trop clairsemé ' + rank);
@@ -228,4 +256,4 @@ assert.equal(districtArt.size, 32, 'Motifs de biome manquants');
 assert.ok(decorated > .95 * localTrails, 'Trop de chemins sans décor entre deux cases du même biome');
 assert.ok(crossings > .8 * woodlandTrails, 'Trop de chemins forestiers sans arbres des deux côtés');
 console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations, longRanges, tallRanges,
-  scenery: scenery.size, glades, woodlandTrails, crossings, districtArt: districtArt.size, localTrails, decorated });
+  scenery: scenery.size, glades, woodlandTrails, crossings, districtArt: districtArt.size, localTrails, decorated, enclosedSites });

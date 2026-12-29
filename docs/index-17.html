@@ -133,12 +133,12 @@ nav { gap:8px }
 #landmarks .site { opacity:.9 }
 #map:not(.locating) #landmarks .site:not(:hover,:focus-within) { opacity:.38 }
 #roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
-#roads .bed { stroke:#fff0ce; stroke-width:9; opacity:.75 }
-#roads .trail { stroke:#463223; stroke-width:3.5; stroke-dasharray:6 8 }
-#roads .bed.active { stroke:#39251c; opacity:.94; stroke-width:7 }
-#roads .open { stroke:#ffe1a1; stroke-dasharray:8 7 }
+#roads .bed { stroke:#ede6d7; stroke-width:6; opacity:.64 }
+#roads .trail { stroke:#40372f; stroke-width:3; stroke-dasharray:6 8 }
+#roads .bed.active { stroke:#352d28; opacity:.94; stroke-width:6 }
+#roads .open { stroke:#f5f1e7; stroke-dasharray:8 7 }
 #roads .taken { stroke:#91dbbe; stroke-dasharray:none }
-#roads .refuge { stroke:#ffd390; stroke-dasharray:none; stroke-width:28; opacity:.1 }
+#roads .refuge { stroke:#b6dfcf; stroke-dasharray:none; stroke-width:20; opacity:.1 }
 #roads .halo { fill:url(#beaconGlow) }
 #map.overview #mist,#map.overview .overlay,#map.overview #landmarks { display:none }
 #map.overview #roads .bed { stroke-width:var(--road-width) }
@@ -398,6 +398,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="scenery" alt="">
 <img hidden id="towns" alt="">
 <img hidden id="caverns" alt="">
+<img hidden id="ramparts" alt="">
 <main id="map" aria-label="Carte de campagne" tabindex="0">
   <div id="world">
     <canvas id="terrain" aria-hidden="true"></canvas>
@@ -450,6 +451,7 @@ $('groves').src=new URL('./media/gravures-forets.png',pageUrl).href;
 $('scenery').src=new URL('./media/gravures-paysage.png',pageUrl).href;
 $('towns').src=new URL('./media/gravures-bourgs.png',pageUrl).href;
 $('caverns').src=new URL('./media/gravures-cavernes.png',pageUrl).href;
+$('ramparts').src=new URL('./media/gravures-enceintes.png',pageUrl).href;
 map.style.setProperty('--atlas','url("'+new URL('./media/worldmap.jpg',pageUrl).href+'")');
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
@@ -1572,6 +1574,85 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat) {
   return {ranges,rifts,craters,forest,scenes,occupied:(u,v)=>used[index(u,v)]};
 }
 
+// Suivre les côtés exposés des cellules du biome, dans le sens horaire.
+// Les boucles intérieures et les petits fragments isolés restent ouverts.
+function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,craters) {
+  const {cols,scale,ox,oy}=world,stride=cols+1;
+  const random=inkRandom(seed^0xb435),rings=[],details=[];
+  for (const rank of [3,4]) {
+    const edges=new Map();
+    const landmark=marks.find(m=>m.layer && m.id===rank);
+    const inside=i=>{
+      if (!biome[i]) return false;
+      const u=(i%cols-ox)/scale,v=(Math.floor(i/cols)-oy)/scale;
+      if (landmark && (u-landmark.u)**2+(v-landmark.v)**2<(.52*landmark.width)**2) return true;
+      if (biome[i]!==rank || !influence[i]) return false;
+      return !craters.some(c=>(u-c.u)**2+(v-c.v)**2<(c.r*1.14+.09)**2);
+    };
+    function link(a,b) {
+      if (!edges.has(a)) edges.set(a,[]);
+      edges.get(a).push(b);
+    }
+    for (let i=0;i<biome.length;i++) if (inside(i)) {
+      const a=i+Math.floor(i/cols),b=a+1,c=b+stride,d=a+stride;
+      if (!inside(i-cols)) link(a,b);
+      if (!inside(i+1)) link(b,c);
+      if (!inside(i+cols)) link(c,d);
+      if (!inside(i-1)) link(d,a);
+    }
+    while (edges.size) {
+      const start=edges.keys().next().value,loop=[];
+      let a=start,area=0;
+      do {
+        const next=edges.get(a),b=next.pop();
+        if (!next.length) edges.delete(a);
+        area+=(a%stride)*Math.floor(b/stride)-(b%stride)*Math.floor(a/stride);
+        loop.push({u:(a%stride-.5-ox)/scale,v:(Math.floor(a/stride)-.5-oy)/scale});
+        a=b;
+      } while (a!==start);
+      if (area<scale*scale) continue;
+      // Adoucir les angles de la grille, puis rentrer légèrement le
+      // contour pour asseoir le pied du mur sur la terre ferme.
+      const rim=loop.map((p,i)=>{
+        const prev=loop.at(i-1),next=loop[(i+1)%loop.length];
+        const dx=next.u-prev.u,dy=next.v-prev.v,len=Math.hypot(dx,dy)||1;
+        const u=(prev.u+2*p.u+next.u)/4,v=(prev.v+2*p.v+next.v)/4;
+        const inset=clamp(.115-coast(u,v),.055,.3);
+        return {u:u-dy/len*inset,v:v+dx/len*inset};
+      });
+      const path=[];
+      for (const [i,p] of rim.entries()) {
+        const q=rim[(i+1)%rim.length];
+        const steps=Math.ceil(Math.hypot(q.u-p.u,q.v-p.v)/.068);
+        for (let j=0;j<steps;j++) {
+          const u=p.u+(q.u-p.u)*j/steps,v=p.v+(q.v-p.v)*j/steps;
+          const gap=Math.sqrt(trailGap(u,v));
+          const blocked=landmark && Math.hypot(u-landmark.u,v-landmark.v)<landmark.width*.34;
+          path.push({u,v,open:gap<(rank===4 ? .175:.13) || coast(u,v)<.012 || !!blocked});
+        }
+      }
+      rings.push({rank,path});
+      let spacing=0;
+      for (const [i,p] of path.entries()) {
+        const prev=path.at(i-1),next=path[(i+1)%path.length];
+        spacing-=Math.hypot(p.u-prev.u,p.v-prev.v);
+        if (p.open) continue;
+        const gate=prev.open || next.open;
+        if (spacing>0 && !gate) continue;
+        const cave=rank===4;
+        const width=cave ? (gate ? .22:.27+random()*.15):gate ? .23:.29+random()*.07;
+        if (!cave && landmark && Math.hypot(p.u-landmark.u,p.v-landmark.v)<.4*(width+landmark.width)) continue;
+        if (!cave && details.some(q=>Math.hypot(p.u-q.u,p.v-q.v)<.28)) continue;
+        const id=cave ? 104+Math.floor(random()*8):96+Math.floor(random()*4);
+        details.push({u:p.u,v:p.v,id,width,aspect:cave ? .64+random()*.39:1,
+          flip:random()<.5,alpha:1,layer:.5});
+        spacing=cave ? width*.39:.78+random()*.42;
+      }
+    }
+  }
+  return {rings,details};
+}
+
 // Grille physique commune au relief, aux rivières, aux ponts et aux décors.
 // La côte est affinée à dix échantillons par cellule, indépendamment des cases.
 function makeTerrain(nodes,world,seed) {
@@ -1806,7 +1887,7 @@ function makeTerrain(nodes,world,seed) {
     soil[i]=Math.round(26*folds+28*patches+26*flecks+15*grain(u*32,v*32));
   }
   return {...grid,marks,trails,bridges,rivers,tint,factor,islands,ranges,rifts,craters,whirlpool,forest,
-    soil,biome,seed,scenes};
+    soil,biome,seed,scenes,enclosures:makeEnclosures(world,habitat,seed,marks,craters)};
 }
 
 // Même grille que le rivage, uniquement le temps de graver la carte.
@@ -1858,17 +1939,33 @@ function riverBanks({rivers,cols,rows,res,u0,v0,distance}) {
 
 function drawWaters(ctx,terrain,project) {
   ctx.save();
-  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.lineCap='butt';ctx.lineJoin='round';
   for (const {trail,from,to} of terrain.bridges) {
-    ctx.beginPath();
-    for (let k=0;k<=10;k++) {
-      const p=pointOnTrail(trail,from+(to-from)*k/10);
-      const q=project(p.u,p.v);
-      ctx.lineTo(q.x,q.y);
+    const point=t=>{
+      const p=pointOnTrail(trail,t);
+      return project(p.u,p.v);
+    };
+    const left=new Path2D(),right=new Path2D(),deck=new Path2D();
+    const piers=[];
+    for (let k=0;k<=24;k++) {
+      const t=from+(to-from)*k/24,p=point(t),q=point(t+.001);
+      const angle=Math.atan2(q.y-p.y,q.x-p.x);
+      const x=Math.sin(angle)*9,y=-Math.cos(angle)*9;
+      left.lineTo(p.x+x,p.y+y);right.lineTo(p.x-x,p.y-y);deck.lineTo(p.x,p.y);
+      if (k%6===0) piers.push([p.x+x,p.y+y],[p.x-x,p.y-y]);
     }
-    ctx.strokeStyle='#473522';ctx.lineWidth=27;ctx.stroke();
-    ctx.strokeStyle='#d3b68b';ctx.lineWidth=22;ctx.setLineDash([5,3]);ctx.stroke();
-    ctx.setLineDash([]);
+    // Des traverses à bouts droits laissent passer l'encre entre deux
+    // planches, même quand les chemins visibles sont masqués par le brouillard.
+    ctx.strokeStyle='#342d29';ctx.lineWidth=19;ctx.stroke(deck);
+    ctx.strokeStyle='#968575';ctx.lineWidth=17;ctx.setLineDash([5,2.5]);ctx.stroke(deck);ctx.setLineDash([]);
+    for (const rail of [left,right]) {
+      ctx.strokeStyle='#332923';ctx.lineWidth=4;ctx.stroke(rail);
+      ctx.strokeStyle='#c2b9a2';ctx.lineWidth=1.6;ctx.stroke(rail);
+    }
+    for (const [x,y] of piers) {
+      ctx.fillStyle='#322b29';ctx.fillRect(x-3,y-3,6,8);
+      ctx.fillStyle='#b8ad99';ctx.fillRect(x-2,y-2,4,4);
+    }
   }
   ctx.restore();
 }
@@ -2044,35 +2141,88 @@ function makeSketches() {
   return tile;
 }
 
-// Pavage continu de la prison. Les joints sont décalés d'une rangée à
-// l'autre, les pierres ébréchées et les lacunes laissent voir le sol.
-function drawPaving(ctx,{cols,rows,biome,factor,distance,res,u0,v0,seed},project,bank) {
+// Schiste usé, éclats de pierre et fines cassures sur le lavis de la prison.
+// Les plaques affleurent par endroits sans quadrillage ni joints continus.
+function drawStoneFloor(ctx,{cols,biome,factor,distance,res,u0,v0,seed,soil},project,bank) {
   const random=inkRandom(seed^0x136),x=project(1,0),y=project(0,1);
   ctx.save();ctx.transform(x.x,x.y,y.x,y.y,0,0);
-  const dx=.12,dy=.105;
-  for (let j=1;j<rows/(res*dy);j++) for (let i=1;i<cols/(res*dx);i++) {
-    const a=(i+j%2*.5)*dx,b=j*dy;
-    const stride=cols/factor,k=Math.round(a*res/factor)+Math.round(b*res/factor)*stride;
-    if (biome[k]!==3) continue;
-    const cell=Math.round(a*res)+Math.round(b*res)*cols;
-    if (distance[cell]<.11*res || bank[cell]<3 || random()<.115) continue;
-    ctx.globalAlpha=biome[k-1]===3 && biome[k+1]===3 && biome[k-stride]===3 && biome[k+stride]===3
-      ? 1:.24+random()*.42;
-    const u=u0+a-dx/2,v=v0+b-dy/2,chip=.006+random()**3*.049;
-    const w=dx-.006,h=dy-.006;
-    ctx.beginPath();ctx.moveTo(u+chip,v);ctx.lineTo(u+w-.008,v+.003);
-    ctx.lineTo(u+w,v+.011);ctx.lineTo(u+w-.003,v+h-chip);
-    ctx.lineTo(u+w-chip,v+h);ctx.lineTo(u+.009,v+h-.002);
-    ctx.lineTo(u,v+h-.018);ctx.lineTo(u+.002,v+chip);ctx.closePath();
-    ctx.fillStyle=random()<.45 ? '#e5e0d446':'#382e3342';ctx.fill();
-    ctx.strokeStyle='#28222486';ctx.lineWidth=.005;ctx.stroke();
-    ctx.beginPath();ctx.moveTo(u+.009,v+h-.02);ctx.lineTo(u+.009,v+chip);
-    ctx.lineTo(u+chip,v+.009);ctx.lineTo(u+w-.014,v+.009);
-    ctx.strokeStyle='#fff5d897';ctx.stroke();
-    if (random()<.26) {
-      ctx.beginPath();ctx.moveTo(u+w*.47,v);ctx.lineTo(u+w*.58,v+.035);
-      ctx.lineTo(u+w*.43,v+.052);ctx.lineTo(u+w*.62,v+h*random());
-      ctx.strokeStyle='#241c1c90';ctx.stroke();
+  ctx.lineJoin='round';
+  for (let i=0;i<biome.length;i++) if (biome[i]===3) {
+    const stride=cols/factor;
+    for (let j=0;j<8;j++) {
+      const col=(i%stride+random()-.5)*factor,row=(Math.floor(i/stride)+random()-.5)*factor;
+      const k=Math.round(col)+cols*Math.round(row);
+      if (distance[k]<3 || bank[k]<3 || soil[k]<-8) continue;
+      const u=u0+col/res,v=v0+row/res,r=.015+random()**3*.114;
+      ctx.beginPath();
+      for (let n=0;n<6;n++) {
+        const a=(n+random()*.62)*Math.PI/3;
+        ctx.lineTo(u+Math.cos(a)*r,v+Math.sin(a)*r*.72);
+      }
+      ctx.closePath();
+      ctx.fillStyle=random()<.46 ? '#fff3d825':'#241b241a';ctx.fill();
+      ctx.lineWidth=.004;ctx.strokeStyle='#211c2831';ctx.stroke();
+      const cut=random()<.09;
+      ctx.beginPath();ctx.moveTo(u-r*.7,v);
+      for (let n=1;n<=(cut ? 7:2);n++) {
+        ctx.lineTo(u-r*.7+n*(cut ? .028:r*.62),v+(random()-.5)*(cut ? .062:.014));
+      }
+      ctx.strokeStyle=cut ? '#2b212375':'#f3ead757';ctx.lineWidth=cut ? .006:.009;ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// Tracer la masse, les assises puis les créneaux. La verticale de la
+// maçonnerie reste celle de l'écran quelle que soit la projection.
+function drawEnclosures(ctx,{enclosures,seed},project) {
+  const random=inkRandom(seed^0xb436);
+  ctx.save();ctx.globalCompositeOperation='source-over';ctx.lineJoin='round';ctx.lineCap='round';
+  for (const {rank,path} of enclosures.rings) {
+    const points=path.map(p=>({...project(p.u,p.v),open:p.open}));
+    const rim=new Path2D(),segments=[];
+    for (const [i,p] of points.entries()) {
+      const q=points.at(i-1);
+      if (p.open || q.open) continue;
+      rim.moveTo(q.x,q.y);rim.lineTo(p.x,p.y);
+      segments.push([p,q]);
+    }
+    function stroke(dy,color,width) {
+      ctx.save();ctx.translate(0,dy);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(rim);ctx.restore();
+    }
+    if (rank===4) {
+      stroke(0,'#1e181a65',35);stroke(-14,'#322826f0',28);stroke(-21,'#69554b',18);
+      continue;
+    }
+    stroke(7,'#19141936',49);stroke(4,'#1c181b62',36);
+    stroke(0,'#2b2522',24);
+    for (let j=1;j<=6;j++) {
+      const y=-j*5;
+      stroke(y,'#413730',23);
+      stroke(y-1,'#847365',20);
+      for (const [p,q] of segments) {
+        const t=(j%2 ? .18:.59)+random()*.19;
+        const x=p.x+(q.x-p.x)*t,b=p.y+(q.y-p.y)*t+y+10;
+        ctx.fillStyle=random()<.5 ? '#1e191783':'#483837a0';ctx.fillRect(x,b,1.9,5);
+        ctx.fillStyle='#ffedcd5c';ctx.fillRect(x+2,b,5+random()*5,1.5);
+      }
+    }
+    stroke(-32,'#302823',23);stroke(-34,'#c0b49d',19);stroke(-35,'#796d5e',12);
+    for (const [p,q] of segments) {
+      const angle=Math.atan2(q.y-p.y,q.x-p.x);
+      const x=(p.x+q.x)/2-Math.sin(angle)*6,y=(p.y+q.y)/2+Math.cos(angle)*6-34;
+      ctx.save();ctx.translate(x,y);
+      const rise=6+random()*5;
+      for (let j=0;j<=rise;j+=2) {
+        ctx.save();ctx.translate(0,-j);ctx.rotate(angle);
+        ctx.fillStyle=j<2 ? '#372c26':'#685749';ctx.fillRect(-6,-5,12,10);
+        ctx.restore();
+      }
+      ctx.translate(0,-rise);ctx.rotate(angle);
+      ctx.fillStyle='#312924';ctx.fillRect(-6,-5,12,10);
+      ctx.fillStyle=random()<.5 ? '#bcb09d':'#a39888';ctx.fillRect(-5,-4,10,8);
+      ctx.fillStyle='#e2d4b8';ctx.fillRect(-5,-4,10,2);
+      ctx.restore();
     }
   }
   ctx.restore();
@@ -2359,14 +2509,14 @@ function tintGroves(sheet) {
 
 function drawTerrain(terrain,project,width,height) {
   const canvas=$('terrain'),sheet=$('engravings'),groves=$('groves'),scenery=$('scenery');
-  const towns=$('towns'),caverns=$('caverns');
+  const towns=$('towns'),caverns=$('caverns'),ramparts=$('ramparts');
   const {u0,v0,res,rows,cols}=terrain;
   const corners=[u0,u0+cols/res].flatMap(u=>[v0,v0+rows/res].map(v=>project(u,v)));
   const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
   const x0=Math.min(...xs),y0=Math.min(...ys);
   const w=Math.ceil(Math.max(...xs)-x0),h=Math.ceil(Math.max(...ys)-y0);
   terrain.bounds={x0,y0,w,h};
-  const pending=[sheet,groves,scenery,towns,caverns].find(image=>!image.complete);
+  const pending=[sheet,groves,scenery,towns,caverns,ramparts].find(image=>!image.complete);
   if (pending) {
     pending.addEventListener('load',projectSites,{once:true});
     pending.addEventListener('error',projectSites,{once:true});
@@ -2386,7 +2536,7 @@ function drawTerrain(terrain,project,width,height) {
     return gap<6 ? gap/res:Infinity;
   };
   drawCoasts(ctx,terrain,project,height,bank);
-  drawPaving(ctx,terrain,project,bank);
+  drawStoneFloor(ctx,terrain,project,bank);
   drawGround(ctx,terrain,project,width,height,bank);
   drawGeology(ctx,terrain,project,bankAt);
   ctx.globalCompositeOperation='multiply';
@@ -2411,27 +2561,35 @@ function drawTerrain(terrain,project,width,height) {
   const landscapeFallback=[18,23,13,13,21,6,13,9,14,20,31,8,22,26,29,27];
   const districtFallback=[29,29,2,29,29,2,29,29,54,26,22,54,8,8,25,8,
     24,14,54,22,4,50,48,54,52,54,52,52,20,20,21,51];
-  const marks=terrain.marks.concat(terrain.forest.trees,terrain.scenes).map(m=>({layer:0,...m,...project(m.u,m.v)}));
+  const marks=terrain.marks.concat(terrain.forest.trees,terrain.scenes,terrain.enclosures.details)
+    .map(m=>({layer:0,...m,...project(m.u,m.v)}));
+  let enclosed=false;
   // Les lieux de campagne restent lisibles au pied des grands massifs.
   for (const m of marks.sort((a,b)=>a.layer-b.layer || a.y-b.y)) {
+    if (!enclosed && m.layer>0) {
+      drawEnclosures(ctx,terrain,project);
+      enclosed=true;
+    }
     if (m.id>=48 && m.id<=58 && bankAt(m.u,m.v)<m.width*.18) continue;
-    if (m.id>=64 && bankAt(m.u,m.v)<m.width*(m.rank===6 ? -.05:.36)) continue;
+    if (m.id>=64 && m.id<96 && bankAt(m.u,m.v)<m.width*(m.rank===6 ? -.05:.36)) continue;
     // Dans une copie sans les planches PNG, garder la plantation à la
     // plume, les mêmes clairières et les mêmes ouvertures sur les chemins.
     let id=m.id;
-    if (id>=64 && !(id<80 ? towns:caverns).naturalWidth) id=districtFallback[id-64];
+    if (id>=96 && !ramparts.naturalWidth) id=id<104 ? 26:81;
+    if (id>=64 && id<96 && !(id<80 ? towns:caverns).naturalWidth) id=districtFallback[id-64];
     if (id>=48 && id<64 && !scenery.naturalWidth) id=landscapeFallback[id-48];
     if (id>=32 && id<48 && !groves.naturalWidth) id=id<40 ? 15:7;
     if (id<16 && !sheet.naturalWidth) id=substitutes[id];
-    const source=id>=80 ? caverns:id>=64 ? towns:id>=48 ? scenery:id>=32 ? canopy:id>=16 ? sketches:sheet;
+    const source=id>=96 ? ramparts:id>=80 ? caverns:id>=64 ? towns:id>=48 ? scenery:id>=32 ? canopy:id>=16 ? sketches:sheet;
     const sw=(source.naturalWidth || source.width)/4,sh=(source.naturalHeight || source.height)/4;
     const ratio=id>=48 ? (id>=61 ? .95:.74)
       : id>=32 ? (id<40 ? .84:.68):id===8 || id===30 ? .54:id===12 || id>=16 ? 1:.8;
     const w=width*m.width,h=w*(m.summitAspect ?? m.aspect ?? ratio);
-    ctx.save();ctx.translate(m.x,m.y);ctx.globalAlpha=m.alpha;
+    ctx.save();ctx.translate(m.x,m.y-(m.id>=104 ? h*.11:m.id>=96 ? h*.24:0));ctx.globalAlpha=m.alpha;
     if (m.flip) ctx.scale(-1,1);
+    if (m.id>=104 && id<104) ctx.scale(1,-1);
     if (id>=32) ctx.globalCompositeOperation='source-over';
-    if (id>=48 && m.rank!==8 && m.rank!==6) {
+    if (id>=48 && id<104 && m.rank!==8 && m.rank!==6) {
       // Une ombre de contact effilée relie le pied de la gravure au lavis.
       ctx.save();ctx.translate(w*.04,h*.31);ctx.scale(w*.56,h*.23);
       const shade=ctx.createRadialGradient(0,0,0,0,0,1);
