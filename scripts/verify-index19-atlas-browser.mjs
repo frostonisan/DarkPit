@@ -46,9 +46,28 @@ try {
   });
   const geometry = () => page.locator('.site').evaluateAll(nodes =>
     nodes.map(n => [n.dataset.kind, n.style.left, n.style.top, n.textContent]));
-  const settle = () => page.waitForFunction(() => document.getElementById('scene').style.transform === 'none');
+  const settle = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))));
+  const covered = () => page.evaluate(() => {
+    const r = document.getElementById('map').getBoundingClientRect();
+    return ['ground', 'veil'].every(id => {
+      const box = document.getElementById(id).getBoundingClientRect();
+      return box.left <= r.left && box.top <= r.top && box.right >= r.right && box.bottom >= r.bottom;
+    });
+  });
   await visit();
   assert.equal(await text('#place'), 'Village IV');
+  assert.ok(await page.locator('#haze').evaluate(el =>
+    ['::before','::after'].every(p => getComputedStyle(el,p).animationName !== 'none')));
+  const originalSite = await page.locator(site(13)).elementHandle();
+  await page.evaluate(() => {
+    const write = CanvasRenderingContext2D.prototype.putImageData;
+    window.pixelWrites = 0;
+    CanvasRenderingContext2D.prototype.putImageData = function (...args) {
+      window.pixelWrites++;
+      return write.apply(this, args);
+    };
+  });
   const firstView = await geometry();
   const clear = await fog();
   assert.ok(clear.gray > 500 && clear.dark > 500 && clear.clear > 500, 'Lisière progressive');
@@ -58,13 +77,29 @@ try {
   await page.mouse.move(480, 335);
   await page.mouse.down();
   await page.mouse.move(583, 390, { steps: 4 });
+  await settle();
+  assert.ok(await covered(), 'La feuille couvre le cadre pendant le glissement');
   await page.mouse.up();
   await settle();
   assert.equal(await page.locator('dialog[open]').count(), 0, 'Un déplacement ne lance pas un combat');
   await click('#center');
   assert.deepEqual(await geometry(), firstView);
+  // Le clic était perdu si le bouton disparaissait entre l'appui et le
+  // relâchement, lors du recalcul différé qui suivait le zoom.
+  const box = await originalSite.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 100);
+  await page.mouse.down();
+  await page.waitForTimeout(330);
+  await page.mouse.up();
+  await page.waitForSelector('dialog[open]');
+  assert.equal(await text('#modalHeading'), 'Grotte II');
+  await click('[data-choice=close]');
+  assert.ok(await originalSite.evaluate(el => el.isConnected), 'Le bouton reste en place pendant le zoom');
+  await click('#center');
   await click('#night');
   await click('#night');
+  assert.equal(await page.evaluate(() => window.pixelWrites), 0, 'Aucune réécriture pixel par pixel en navigation ou en fin de journée');
   assert.ok((await fog()).dark > clear.dark, 'Le brouillard a gagné du terrain');
   assert.equal(await text('#weather'), 'Brouillard épais');
   assert.equal(await page.locator('.site[data-reachable=true]:not(.here)').count(), 4);
@@ -136,19 +171,32 @@ try {
   await visit(777);
   await click('#overview');
   assert.notDeepEqual(await geometry(), whole, 'Un autre tirage change la carte');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await click('#new');
   await click('[data-choice=demo]');
+  assert.ok(await page.locator('#haze').evaluate(el =>
+    ['::before','::after'].every(p => getComputedStyle(el,p).animationName === 'none')));
   await page.mouse.move(1, 1);
   for (const [width, height] of [[390, 844], [844, 390]]) {
     await page.setViewportSize({ width, height });
     await page.waitForFunction(() => {
       const area = document.getElementById('map').getBoundingClientRect();
-      return document.getElementById('ground').width === area.width &&
+      const ground = document.getElementById('ground');
+      return ground.width > area.width && ground.width === ground.getBoundingClientRect().width &&
+        ground.height > area.height && ground.height === ground.getBoundingClientRect().height &&
         Array.from(document.querySelectorAll('.site')).every(el => {
           const r = el.getBoundingClientRect();
           return r.left >= 0 && r.right <= innerWidth && r.top >= area.top && r.bottom <= area.bottom;
         });
     });
+    assert.ok(await covered());
+    // Aller au-delà de la réserve d'un écran dans les deux sens.
+    for (const key of ['ArrowRight','ArrowLeft']) {
+      for (let i=0;i<8;i++) await page.keyboard.press(key);
+      await settle();
+      assert.ok(await covered(), 'Le glissement garde les quatre bords couverts');
+    }
+    await click('#center');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator(site(13)).tap();
     assert.equal(await page.locator('[data-act]').count(), 3);

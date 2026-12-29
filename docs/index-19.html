@@ -41,10 +41,17 @@ button.action:hover:not(:disabled),button.action:focus-visible{background:#f2d9a
 #map{position:relative;touch-action:none;user-select:none;isolation:isolate;overflow:clip;cursor:grab;background:#151319;outline:none}
 #map.dragging{cursor:grabbing}
 #scene,#targets,#haze,#vignette{position:absolute;inset:0;pointer-events:none}
-#scene{transform-origin:0 0}
+#sheet{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 canvas{position:absolute;display:block;left:0;top:0;width:100%;height:100%;pointer-events:none}
-#haze{animation:breathe 6s ease-in-out infinite alternate}
-@keyframes breathe{from{opacity:.16;transform:translate(-6px,3px)}to{opacity:.85;transform:translate(6px,-3px)}}
+/* Deux nappes de la même tuile périodique glissent sous les réserves du papier.
+   Le navigateur anime le vent même quand la caméra est immobile. */
+#haze{overflow:hidden;background:#100e16}
+#haze:before,#haze:after{content:'';position:absolute;inset:0 -512px -512px 0;background-image:var(--clouds);animation:wind 46s linear infinite}
+#haze:after{opacity:.47;background-size:384px;animation:crosswind 32s linear infinite}
+@keyframes wind{to{transform:translateX(-512px)}}
+@keyframes crosswind{from{transform:translateX(-384px)}to{transform:translateY(-384px)}}
+#veil{opacity:.54}
+@media(prefers-reduced-motion:reduce){#haze:before,#haze:after{animation:none}}
 #vignette{box-shadow:inset 0 0 55px #22131575}
 #vignette:before,#vignette:after{content:'';position:absolute;inset:7px;border:1px solid #d6b98950}
 #vignette:after{inset:10px;border-color:#99815f30}
@@ -64,7 +71,7 @@ button.site:hover:not(:disabled),button.site:focus-visible{outline:none;backgrou
 #map.compact .site:hover .caption,#map.compact .site:focus-visible .caption{display:block;z-index:2}
 .site:hover,.site:focus-visible{z-index:3}
 .site:focus-visible .caption{outline:2px solid #e3b973}
-.standard{position:absolute;bottom:6%;left:65%;width:29%;height:auto;overflow:visible;filter:drop-shadow(1px 3px 2px #19070662);pointer-events:none}
+.standard{position:absolute;bottom:6%;left:65%;width:29%;height:auto;overflow:visible;pointer-events:none}
 .fire{position:absolute;width:24%;height:36%;top:-9%;left:38%;background:radial-gradient(ellipse,#fffabc 1%,#ffb52e82 27%,#f5901600 69%);mix-blend-mode:screen;animation:fire 1.4s ease-in-out infinite alternate;pointer-events:none}
 @keyframes fire{0%,60%{opacity:.35}40%,100%{opacity:1;transform:scale(1.13) translateY(-2px)}}
 #fogInfo{position:absolute;top:21px;left:22px;gap:8px;color:#f3e7d2;border:1px solid #ac906659;background:#17151ae8;padding:7px 12px;font-size:12px;pointer-events:none}
@@ -165,7 +172,10 @@ input{width:100%;border:1px solid #887554;padding:10px 12px;margin:7px 0;backgro
 <symbol id="dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" transform="rotate(13 12 12)"/><path stroke-width="2.9" d="M9 7h.01M17 9h.01M12 12h.01M7 15h.01M15 17h.01"/></symbol>
 <linearGradient id="brass"><stop stop-color="#4f2c0f"/><stop offset=".35" stop-color="#ffdc78"/><stop offset=".65" stop-color="#c88c2e"/><stop offset="1" stop-color="#5a2a12"/></linearGradient>
 <linearGradient id="redSilk"><stop stop-color="#8f0d0a"/><stop offset=".24" stop-color="#db2b16"/><stop offset=".54" stop-color="#840806"/><stop offset=".72" stop-color="#b2110a"/><stop offset="1" stop-color="#e13919"/></linearGradient>
+<radialGradient id="poleShadow"><stop stop-color="#190706" stop-opacity=".67"/><stop offset="1" stop-color="#190706" stop-opacity="0"/></radialGradient>
 <symbol id="pennon" viewBox="0 0 94 118">
+<ellipse cx="32" cy="109" rx="32" ry="9" fill="url(#poleShadow)"/>
+<path fill="#190706" opacity=".29" d="M17 14h4v81l-4 5ZM20 21C48 9 50 38 92 21L74 41 93 55C57 72 45 42 20 55Z"/>
 <g fill="url(#brass)" stroke="#341909" stroke-linejoin="round" stroke-width="1.6">
 <ellipse cx="16" cy="107" rx="14" ry="5"/><path d="M5 107l3-6 6-4V11h4v86l6 4 3 6q-11 5-22 0Z"/>
 <ellipse cx="16" cy="101" rx="8" ry="3"/><path d="M12 98l2-14h4l2 14q-4 3-8 0ZM16 1l4 9-4 5-4-5Z"/>
@@ -193,7 +203,7 @@ input{width:100%;border:1px solid #887554;padding:10px 12px;margin:7px 0;backgro
 </header>
 <main id="map" aria-label="Carte interactive" tabindex="0">
 <div id="scene">
-<canvas id="ground"></canvas><canvas id="veil"></canvas><canvas id="haze"></canvas>
+<div id="haze" aria-hidden="true"></div><div id="sheet"><canvas id="ground"></canvas><canvas id="veil"></canvas></div>
 <div id="targets"></div>
 </div>
 <div id="vignette" aria-hidden="true"></div>
@@ -1282,20 +1292,24 @@ function sceneState(){
   return {shown,memory};
 }
 let scene;
-function setup(canvas,ratio,projected=true) {
-  const w=Math.ceil(W*ratio),h=Math.ceil(H*ratio);
+// Une seule feuille visible, avec une réserve autour du cadre. La résolution
+// du terrain et du lavis reste celle de la vue. Sur chaque axe, deux marges
+// de 160 à 320 px sont réparties selon la direction du déplacement.
+const sheet=$('sheet');
+let area;
+function setup(canvas,ratio) {
+  const {width,height,x,y,z}=area;
+  const w=Math.ceil(width*ratio),h=Math.ceil(height*ratio);
   if(canvas.width!==w || canvas.height!==h){canvas.width=w;canvas.height=h}
   const c=canvas.getContext('2d');
   c.resetTransform();c.clearRect(0,0,w,h);
-  if(projected){
-    c.scale(ratio,ratio);c.translate(camera.x,camera.y);c.scale(camera.z,camera.z);
-  }
+  c.scale(w/width,h/height);c.translate(x,y);c.scale(z,z);
   return c;
 }
 function ground() {
   const density=Math.min(2,Math.max(1,devicePixelRatio),Math.sqrt(4500000/(W*H)));
   const c=setup($('ground'),density);
-  const {x,y,z}=camera, left=-x/z, top=-y/z, w=W/z,h=H/z;
+  const {x,y,z,width,height}=area, left=-x/z, top=-y/z, w=width/z,h=height/z;
   const inFrame=n=>n.x>left-330 && n.x<left+w+330 && n.y>top-340 && n.y<top+h+340;
   c.fillStyle='#fff';c.fillRect(left-1,top-1,w+2,h+2);
   if(z>.18){
@@ -1348,95 +1362,105 @@ function ground() {
   }
 }
 
-// L'encre combine une carte de visibilité à basse résolution et un grain fin
-// continu, en coordonnées du monde. Les balises découpent leur propre clairière.
+// Même principe que dans index-17. Une tuile périodique de nuages, deux vents
+// CSS. Les réserves dentelées de l'encre utilisent le grain du papier.
+// Ces trois petites textures sont créées une fois pour toute la page.
+function makeMist(){
+  const size=512;
+  const tile=surface(size),brush=surface(size),context=tile.getContext('2d');
+  const clouds=context.createImageData(size,size),edge=context.createImageData(size,size);
+  const soft=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+  for(let y=0,k=0;y<size;y++){
+    for(let x=0;x<size;x++,k+=4){
+      const n=grain(x*2,y*2),s=grain(y*6+31,x*6),g=grain(x*22+59,y*22+151);
+      const fleck=grain(y*82,x*82),salt=n*24+s*15+g*9+fleck*7;
+      const gray=21+salt;
+      const a=clouds.data;
+      a[k]=gray+2;a[k+1]=gray*.95;a[k+2]=gray+9;a[k+3]=255;
+      const light=1-((x-256)**2+(y-256)**2)/65536;
+      if(light<=0)continue;
+      const wet=light+(.34*n+.19*s+.085*g+.04*fleck)*Math.min(1,light*6,Math.max(0,.84-light)*3.6);
+      const body=soft((.44-wet)*3.8),wash=soft((.56-wet)*7.4);
+      const rim=soft(1-Math.abs(wet-.51)*51)+.65*soft(1-Math.abs(wet-.36)*42);
+      edge.data[k+3]=255*(1-body*.66-wash*.34-rim*.34);
+    }
+  }
+  brush.getContext('2d').putImageData(edge,0,0);
+  context.putImageData(clouds,0,0);
+  $('haze').style.setProperty('--clouds','url('+tile.toDataURL()+')');
+  return {tile,brush};
+}
+const mist=makeMist();
 function ink() {
   $('veil').hidden=$('haze').hidden=overview;
   if(overview)return;
   const ratio=Math.min(1.25,devicePixelRatio,Math.sqrt(2200000/(W*H)));
-  const c=setup($('veil'),ratio,false), hctx=setup($('haze'),ratio,false);
-  const w=c.canvas.width,h=c.canvas.height;
-  const fieldStep=4,nx=Math.ceil(w/fieldStep)+2,ny=Math.ceil(h/fieldStep)+2;
-  const m=new Float32Array(nx*ny);
-  const {x,y,z}=camera, p=location();
-  function spot(u,v,rx,ry,power) {
-    const sx=(x+u*z)*ratio/fieldStep,sy=(y+v*z)*ratio/fieldStep;
-    const a=rx*z*ratio/fieldStep,b=ry*z*ratio/fieldStep;
-    const x0=Math.max(0,Math.floor(sx-a)), x1=Math.min(nx,Math.ceil(sx+a));
-    const y0=Math.max(0,Math.floor(sy-b)), y1=Math.min(ny,Math.ceil(sy+b));
-    for(let j=y0;j<y1;j++){
-      const dy=((j-sy)/b)**2;
-      for(let i=x0;i<x1;i++) {
-        const val=power*(1-dy-((i-sx)/a)**2);
-        if(m[j*nx+i]<val)m[j*nx+i]=val;
-      }
-    }
+  const c=setup($('veil'),ratio),{x,y,z,width,height}=area,p=location();
+  c.save();
+  c.translate(seed%512,seed%512);
+  c.fillStyle=c.createPattern(mist.tile,'repeat');
+  c.fillRect(-x/z-seed%512-2,-y/z-seed%512-2,width/z+4,height/z+4);
+  c.restore();
+
+  // Le voile est entièrement opaque au loin. Les réserves sont composées
+  // en coordonnées du monde, sans calcul par pixel au déplacement.
+  c.globalCompositeOperation='destination-out';
+  function spot(u,v,rx,ry,power,key=0) {
+    if(x+(u+rx)*z<0||y+(v+ry)*z<0||x+(u-rx)*z>width||y+(v-ry)*z>height)return;
+    c.save();
+    c.globalAlpha=power;
+    c.translate(u,v);
+    c.scale(rx/256,ry/256);
+    c.rotate(((key+seed)%29)*.89);
+    c.drawImage(mist.brush,-256,-256);
+    c.restore();
   }
-  const buried=inFog();
-  const reach=1+game.light*.29;
-  spot(p.x,p.y,325*reach,215*reach,buried?.37:1);
+  const buried=inFog(),reach=1+game.light*.29;
   const {shown,memory}=scene;
+  spot(p.x,p.y,325*reach,215*reach,buried?.18:1,p.id+7);
   for(const id of shown){
-    const n=worldNodes[id], safe=sheltered(n), now=n===p;
+    const n=worldNodes[id],safe=sheltered(n),now=n===p;
     const r=now?360:n.w*.67+84;
-    const strength=safe||now&&!buried?1.12:buried?.32:!reachable.has(id)?.43:game.light===1?.61:1;
-    spot(n.x,n.y,r,r*.84,strength);
+    const strength=safe||now&&!buried?1:buried?.32:!reachable.has(id)?.65:game.light===1?.83:1;
+    spot(n.x,n.y,r,r*.84,strength,id);
   }
   for(const t of trails){
     if(!shown.has(t.a.id)||!shown.has(t.b.id))continue;
     const safe=litBeacon(t.a)||litBeacon(t.b);
     if(!safe && (!reachable.has(t.a.id)||!reachable.has(t.b.id)))continue;
-    for(let i=2;i<t.points.length;i+=2){
+    for(let i=3;i<t.points.length-1;i+=3){
       const q=t.points[i];
-      spot(q.x,q.y,170,134,safe?1:buried?.265:.83);
+      spot(q.x,q.y,158,123,safe?1:buried?.058:.84,t.a.id+i);
     }
   }
-  for(const id of memory){const n=worldNodes[id];spot(n.x,n.y,292,236,.31)}
-  const layer=c.createImageData(w,h),a=layer.data;
-  const edge=hctx.createImageData(w,h),b=edge.data;
-  const freq=1/(z*ratio),seedOffset=seed%8192;
-  const soft=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-  for(let j=0,k=0;j<h;j++){
-    const v=j/fieldStep, base=(v|0)*nx, t=v%1;
-    const Y=j*freq-y/z+seedOffset;
-    for(let i=0;i<w;i++,k+=4) {
-      const u=i/fieldStep,f=u%1,idx=base+(u|0);
-      const light=(m[idx]*(1-f)+m[idx+1]*f)*(1-t)+(m[idx+nx]*(1-f)+m[idx+nx+1]*f)*t;
-      if(light>.83)continue;
-      const X=i*freq-x/z+seedOffset;
-      const n=grain(X,Y),s=grain(Y*2.7+32,X*2.7),g=grain(X*11+59,Y*11+151);
-      const fleck=grain(Y*41,X*41);
-      const wet=light+(.37*n+.205*s+.085*g+.038*fleck)*Math.min(1,light*6,(.83-light)*3.6);
-      const salt=(n*12+s*9+g*7+fleck*10)*(.62+1.4*light);
-      const body=soft((.43-wet)*3.65),wash=soft((.55-wet)*7.4);
-      const rim=soft(1-Math.abs(wet-.51)*51)+.65*soft(1-Math.abs(wet-.36)*42);
-      const gray=12+salt+light*45+19*(1-body);
-      a[k]=gray+2; a[k+1]=gray*.96; a[k+2]=gray+8-16*light;
-      a[k+3]=255*Math.min(1,body*.66+wash*.34+rim*.34);
-      b[k]=111;b[k+1]=93;b[k+2]=94;
-      b[k+3]=Math.min(112,Math.max(0,s*79+g*57+10))*wash*(.16+2*light);
-    }
-  }
-  c.putImageData(layer,0,0);hctx.putImageData(edge,0,0);
-  c.save();
-  c.scale(ratio,ratio);c.translate(x,y);c.scale(z,z);c.lineCap='round';
+  for(const id of memory){const n=worldNodes[id];spot(n.x,n.y,292,236,.31,id)}
+  c.globalCompositeOperation='source-over';
+
+  // La découpe donne directement sur le vent. Le motif d'encre fixe reste
+  // superposé à mi-opacité, les souvenirs n'ouvrent aucun passage cliquable.
+  const paperLayer=$('ground'),paperContext=paperLayer.getContext('2d');
+  paperContext.save();
+  paperContext.resetTransform();
+  paperContext.globalCompositeOperation='destination-out';
+  paperContext.drawImage(c.canvas,0,0,paperLayer.width,paperLayer.height);
+  paperContext.restore();
+  c.lineCap='round';
   for(const t of trails){
     if(!t.a.cleared||!t.b.cleared||!memory.has(t.a.id)&&!memory.has(t.b.id))continue;
     if([t.a,t.b].every(n=>memory.has(n.id)||shown.has(n.id)))stroke(c,t.path,'#f8e9c374',3.3,[5,10]);
   }
   for(const id of memory){
     const n=worldNodes[id];
-    c.save();c.globalAlpha=.46;
-    stamp(c,n.art,n.x,n.y,n.w,n.w*.93,.42);
+    stamp(c,n.art,n.x,n.y,n.w,n.w*.93,.54);
+    c.save();
+    c.globalAlpha=.72;
     c.font='italic 19px Georgia';c.fillStyle='#feecd4';c.textAlign='center';c.fillText(n.name,n.x,n.y+n.w*.5);
     c.restore();
   }
-  c.restore();
 }
 // Les repères interactifs sont indépendants du dessin et de son opacité.
 function targets(){
-  const target=document.createDocumentFragment(),{x,y,z}=camera;
-  map.classList.toggle('compact',z<(overview?.45:.31));
+  const target=document.createDocumentFragment();
   for(const id of scene.shown){
     const n=worldNodes[id],a=document.createElement('button');
     const active=n===location(), safe=sheltered(n), remote=!visible.has(id),locked=!reachable.has(id);
@@ -1446,8 +1470,6 @@ function targets(){
     a.dataset.reachable=String(!locked);a.dataset.cleared=String(n.cleared);
     a.setAttribute('aria-label',n.name+(n.kind==='beacon'?' · Balise':''));
     if(active)a.setAttribute('aria-current','location');
-    const width=n.w*z;
-    a.style.cssText='left:'+(x+n.x*z)+'px;top:'+(y+n.y*z)+'px;width:'+width+'px;height:'+width*.77+'px';
     if(active)a.innerHTML='<svg class="standard" viewBox="0 0 94 118" aria-hidden="true"><use href="#pennon"/></svg>';
     if(litBeacon(n))a.insertAdjacentHTML('beforeend','<span class="fire"></span>');
     const tag=document.createElement('span');tag.className='caption';
@@ -1495,19 +1517,59 @@ function focus(){
   const near=[p,...Array.from(p.links,id=>worldNodes[id])];
   Object.assign(camera,frame(overview?worldNodes:near,Math.min(W,H)*(overview?.046:.055)));
 }
-let redraw=0, baseline={...camera};
+// Un déplacement ne change que la projection. Garder les boutons en place
+// entre l'appui et le relâchement, même quand la molette vient de tourner.
+function positionTargets(panOnly=false){
+  const {x,y,z}=camera;
+  const layer=$('targets');
+  layer.style.transform='translate('+x+'px,'+y+'px)';
+  if(panOnly)return;
+  map.classList.toggle('compact',z<(overview?.45:.31));
+  for(const a of layer.children){
+    const n=worldNodes[a.dataset.id],width=n.w*z;
+    a.style.cssText='left:'+(n.x*z)+'px;top:'+(n.y*z)+'px;width:'+width+'px;height:'+width*.77+'px';
+  }
+  projectedZoom=z;
+  $('scale').textContent=Math.round(z*100)+' %';
+}
+let redraw=0,refine=0,projectedZoom;
+function drawSheet(aheadX=0,aheadY=0){
+  const padX=clamp(Math.floor(W*.22),160,320),padY=clamp(Math.floor(H*.22),160,320);
+  const dx=Math.round(padX*(1+aheadX*.8)),dy=Math.round(padY*(1+aheadY*.8));
+  area={width:W+padX*2,height:H+padY*2,x:camera.x+dx,y:camera.y+dy,z:camera.z};
+  sheet.style.width=area.width+'px';
+  sheet.style.height=area.height+'px';
+  sheet.style.transform='translate('+(-dx)+'px,'+(-dy)+'px)';
+  ground();ink();
+}
+// La feuille est invalidée par un changement de carte, de visibilité, de
+// format ou de zoom. Pendant le geste, déplacer le dessin déjà composé.
 function paint(){
-  clearTimeout(redraw);
-  $('scene').style.transform='none';
-  ground();ink();targets();
-  baseline={...camera};
-  $('scale').textContent=Math.round(camera.z*100)+' %';
+  if(redraw)cancelAnimationFrame(redraw);
+  if(refine)cancelAnimationFrame(refine);
+  redraw=refine=0;
+  drawSheet();positionTargets();
+}
+function panFrame(){
+  redraw=0;
+  const scale=camera.z/area.z,dx=camera.x-area.x*scale,dy=camera.y-area.y*scale;
+  if(dx>0||dy>0||dx+area.width*scale<W||dy+area.height*scale<H||scale>1.45){
+    // Anticiper la suite d'un glissement. Pour un zoom, conserver des
+    // marges symétriques autour du point choisi.
+    if(scale===1)drawSheet(dx>0?1:dx+area.width<W?-1:0,dy>0?1:dy+area.height<H?-1:0);
+    else drawSheet();
+  } else {
+    sheet.style.transform='translate('+dx+'px,'+dy+'px) scale('+scale+')';
+    // Restituer la finesse des traits dès la première image sans mouvement.
+    if(scale!==1)refine=requestAnimationFrame(()=>{refine=0;drawSheet()});
+  }
+  positionTargets(projectedZoom===camera.z);
 }
 function render(center=false,quiet=false){
   if(center)overview=false;
   scene=sceneState();
   if(center)focus();
-  hud();paint();
+  hud();targets();paint();
   if(!quiet){
     const e=game.events[0];message(e.title+' · '+e.text);
   }
@@ -1594,15 +1656,15 @@ $('overview').onclick=()=>{
   } else {
     savedView={...camera};overview=true;focus();
   }
-  scene=sceneState();hud();paint();message('');
+  scene=sceneState();hud();targets();paint();message('');
 };
-$('center').onclick=()=>{overview=false;scene=sceneState();focus();hud();paint()};
+$('center').onclick=()=>{
+  if(overview){overview=false;scene=sceneState();hud();targets()}
+  focus();paint();
+};
 function move() {
-  const scale=camera.z/baseline.z;
-  $('scene').style.transform='translate('+(camera.x-baseline.x*scale)+'px,'+(camera.y-baseline.y*scale)+'px) scale('+scale+')';
-  $('scale').textContent=Math.round(camera.z*100)+' %';
-  clearTimeout(redraw);
-  redraw=setTimeout(paint,125);
+  if(refine){cancelAnimationFrame(refine);refine=0}
+  if(!redraw)redraw=requestAnimationFrame(panFrame);
 }
 function zoom(f,x=W/2,y=H/2){
   const z=clamp(camera.z*f,.065,2.4);
