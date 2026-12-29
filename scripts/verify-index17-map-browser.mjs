@@ -105,6 +105,7 @@ try {
     assert.equal(await read('#day'), 'Jour 1');
   };
   assert.equal(await current(), 'Homecamp');
+  assert.ok(await page.isHidden('#returns'));
   assert.equal(await hp(), 100);
   assert.equal(await light(), 4);
   assert.equal(await page.locator('.outcomes button').count(), 6);
@@ -297,7 +298,9 @@ try {
   assert.equal(await read('#count'), '2');
   await actAt('.visited.camp', 'travel');
   await actAt('.visited.beacon', 'travel');
-  assert.equal(await read('#day'), 'Jour 2');
+  assert.equal(await read('#day'), 'Jour 4');
+  assert.match(await read('#message'), /1 jour de marche/);
+  assert.equal(await hp(), 100);
   assert.equal(await read('#count'), '2');
   await actAt('.visited.camp', 'travel');
   for (let i = 0; i < 6; i++) await page.click('#night');
@@ -306,8 +309,9 @@ try {
   await play('lose');
   await choose('close');
   assert.match(await read('#message'), /\+6 PV/);
+  const wounded = await hp();
   await page.click('#night');
-  assert.equal(await hp(), 100);
+  assert.equal(await hp(), Math.min(100, wounded + 30));
   await play('win');
   await page.click('#anima');
   assert.equal(await page.locator('[data-choice="restore"]').count(), 0);
@@ -430,7 +434,7 @@ try {
     assert.equal(await current(), 'Lande I');
   }
 
-  // Une balise reste visible hors de portée, sans permettre de franchir la brume.
+  // Les lieux conquis restent accessibles, mais les combats lointains restent bloqués.
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload();
@@ -445,8 +449,8 @@ try {
   assert.equal(await read('#weather'), 'Brouillard épais');
   assert.equal(await read('#regen'), '0 PV/j');
   assert.deepEqual(await protectedIds(), refuge);
-  assert.ok(await page.isDisabled('.remote.beacon [data-act="travel"]'));
-  assert.match(await page.locator('.remote.beacon .details').textContent(), /Hors de portée/);
+  assert.ok(await page.isEnabled('.remote.beacon [data-act="travel"]'));
+  assert.match(await page.locator('.remote.beacon .details').textContent(), /Rejoindre · 2 jours/);
   assert.equal(await page.locator('.remote .outcomes').count(), 0);
   assert.ok(await page.isEnabled('.visited.camp [data-act="travel"]'));
   for (let i = 0; i < 3; i++) await page.click('#out');
@@ -471,6 +475,17 @@ try {
   assert.equal(await hasFog('.remote.beacon', 47), false);
   assert.equal(await hasFog('.visited.camp'), false);
   assert.equal(await current(), 'Lande I');
+  assert.equal(await read('#count'), '2');
+  // Dans la brume, le camp voisin de la balise soigne, la Lande I non.
+  await actAt('.exit', 'flee');
+  const beforeRefuge = await hp();
+  await actAt('.remote.beacon', 'travel');
+  assert.equal(await hp(), Math.min(100, beforeRefuge + 12));
+  await page.click('#returns');
+  await page.click('#modal [data-return="1"]');
+  assert.equal(await current(), 'Lande I');
+  assert.equal(await hp(), Math.min(100, beforeRefuge + 18));
+  assert.equal(await light(), 0);
   assert.equal(await read('#count'), '2');
   await actAt('.exit', 'win');
   await actAt('.beacon', 'win');
@@ -566,14 +581,44 @@ try {
   await page.waitForSelector('#map:not(.portrait)');
   assert.deepEqual(await terrain(), { ...landscape, renders: landscape.renders + 2 });
   await page.click('#center');
-  const lastDay = await read('#day');
+  const lastDay = Number((await read('#day')).split(' ')[1]);
+  const lastStage = await page.getAttribute('.site.current', 'data-id');
+  const returnScale = await scale(), returnHP = await hp();
   await actAt('.site.visited', 'travel');
   assert.equal(await camp.count(), 0);
   await actAt('.site.visited[aria-label="Village I"]', 'travel');
   assert.equal(await camp.count(), 0);
   await actAt('.site.visited[aria-label="Lande III"]', 'travel');
   assert.equal(await camp.count(), 1);
-  assert.equal(await read('#day'), lastDay);
+  assert.equal(await read('#day'), 'Jour ' + (lastDay + 3));
+  assert.equal(await light(), 0);
+
+  // Le choix ne montre que les conquêtes. Trois jours d'un coup, puis
+  // retour direct au camp, même masqué par le brouillard lointain.
+  await page.click('#returns');
+  assert.equal(await page.locator('#modal [data-return]').count(), 5);
+  assert.match(await read('#modal [data-return="0"]'), /Homecamp · 2 jours/);
+  const remoteStage = page.locator('#modal [data-return="' + lastStage + '"]');
+  assert.match(await remoteStage.innerText(), /3 jours/);
+  await choose('close');
+  assert.equal(await read('#day'), 'Jour ' + (lastDay + 3));
+  await page.click('#returns');
+  await remoteStage.click();
+  assert.equal(await page.getAttribute('.site.current', 'data-id'), lastStage);
+  assert.equal(await read('#day'), 'Jour ' + (lastDay + 6));
+  assert.match(await read('#message'), /3 jours de marche · \+0 PV · Ennemis \+75 XP/);
+  assert.equal(await page.locator('[data-id="0"], [data-memory="0"]').count(), 0);
+  await page.click('#overview');
+  assert.match(await page.locator('.visited.camp .details').textContent(), /Rejoindre · 5 jours/);
+  await actAt('.visited.camp', 'travel');
+  await page.click('#overview');
+  assert.equal(await current(), 'Homecamp');
+  const end = lastDay + 11;
+  assert.equal(await read('#day'), 'Jour ' + end);
+  assert.equal(await read('#enemy'), 'Ennemis niv. ' + (1 + Math.floor((end - 1) / 4)));
+  assert.equal(await read('#enemyXP'), ((end - 1) * 25 % 100) + ' / 100 XP · +25 par jour');
+  assert.equal(await hp(), returnHP);
+  assert.equal(await scale(), returnScale);
   assert.equal(await light(), 0);
   await restart();
   assert.equal(await page.locator('[data-memory]').count(), 0);
@@ -639,14 +684,17 @@ try {
   assert.ok(await page.isVisible('#mist'));
   assert.equal(await page.locator('.site').count(), known);
   await page.click('#overview');
-  for (let i = 0; i < 2; i++) {
+  const cycle = new Set([await read('#landscape')]);
+  for (let i = 0; i < 6; i++) {
     const previous = await read('#landscape');
     await page.click('#restart');
     assert.notEqual(await read('#landscape'), previous);
+    cycle.add(await read('#landscape'));
     assert.ok(await page.isHidden('#modal'));
     assert.equal((await terrain()).renders, 2 + i);
     await checkOverview();
   }
+  assert.equal(cycle.size, 7, 'Modèle répété avant la fin du cycle');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForSelector('#map.portrait');
   await checkOverview();

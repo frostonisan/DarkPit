@@ -50,6 +50,23 @@ assert.ok(regions[7].points.some(p => p.key === 'cabane-sorciere'));
   assert.ok(bank[42 + 17 * cols] > 0 && bank[42 + 29 * cols] > 0, 'Berges absentes');
 }
 let previous, bridges = 0, rivers = 0, stages = 0, trails = 0;
+let previousHeight, overlap = 0, archipelagos = 0;
+function countIslands({ h, links }) {
+  const visited = new Uint8Array(h.length);
+  let islands = 0;
+  for (let i = 0; i < h.length; i++) {
+    if (visited[i] || h[i] < 20) continue;
+    const queue = [i];
+    visited[i] = 1;
+    for (const cell of queue) for (const neighbor of links[cell]) {
+      if (visited[neighbor] || h[neighbor] < 20) continue;
+      visited[neighbor] = 1;
+      queue.push(neighbor);
+    }
+    if (queue.length > 100) islands++;
+  }
+  return islands;
+}
 const seen = new Set(), styles = new Set();
 const formations = { ranges: 0, rifts: 0, craters: 0, islands: 0, whirlpool: 0 };
 let longRanges = 0, tallRanges = 0;
@@ -80,6 +97,18 @@ for (let run = 0; run < total; run++) {
   previous = world.template;
   const { h, biome, down, flow, cols, rows } = world;
   assert.equal(h.length, cols * rows);
+  // Mesurer le recouvrement des terres avant les îlots décoratifs, sur la
+  // même grille. Changer les biomes ou le nom du modèle ne suffit pas.
+  if (previousHeight) {
+    let common = 0, union = 0;
+    for (let i = 0; i < h.length; i++) {
+      if (h[i] >= 20 && previousHeight[i] >= 20) common++;
+      if (h[i] >= 20 || previousHeight[i] >= 20) union++;
+    }
+    overlap += common / union;
+  }
+  previousHeight = h;
+  if (world.template === 'shattered' && countIslands(world) >= 3) archipelagos++;
   assert.ok(h.some(z => z < 20) && h.some(z => z > 30), label);
   assert.ok(new Set(biome).size >= 4, label);
   for (let i = 0; i < h.length; i++) {
@@ -299,6 +328,9 @@ for (let run = 0; run < total; run++) {
   trails += terrain.trails.length;
 }
 assert.equal(seen.size, Object.keys(landscapes).length);
+const meanOverlap = overlap / (total - 1);
+assert.ok(meanOverlap < .52, 'Silhouettes trop semblables, recouvrement moyen ' + meanOverlap);
+assert.ok(archipelagos, 'Les Terres brisées ne forment plus de grandes îles distinctes');
 assert.ok(bridges && rivers && styles.size > 1);
 for (const key of ['ranges', 'rifts', 'craters', 'islands']) assert.ok(formations[key] >= total * .75, key);
 assert.ok(formations.whirlpool > 0 && formations.whirlpool < total);
@@ -308,5 +340,5 @@ assert.equal(scenery.size, 11, 'Motifs naturels manquants');
 assert.equal(districtArt.size, 43, 'Motifs de biome manquants');
 assert.ok(decorated > .95 * localTrails, 'Trop de chemins sans décor entre deux cases du même biome');
 assert.ok(crossings > .8 * woodlandTrails, 'Trop de chemins forestiers sans arbres des deux côtés');
-console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations, longRanges, tallRanges,
+console.log({ maps: total, styles: seen.size, meanOverlap, archipelagos, stages, trails, bridges, rivers, formations, longRanges, tallRanges,
   scenery: scenery.size, glades, woodlandTrails, crossings, districtArt: districtArt.size, localTrails, decorated, enclosedSites });

@@ -240,7 +240,7 @@ nav { gap:8px }
 #map.lost #weather,#map.lost #sight { color:var(--red) }
 #neighbors { pointer-events:auto; margin-right:auto; border-color:#c3b38a; color:var(--gold);
   font-size:13px; font-weight:600; background:#141f24 }
-#neighbors[hidden],#neighbors:not([hidden]) + .hint { display:none }
+#returns[hidden],#neighbors[hidden],#neighbors:not([hidden]) + .hint { display:none }
 #neighbors[aria-pressed="true"] { background:#433725 }
 @media(max-width:390px) {
   #neighbors { padding:5px 8px; max-width:calc(100% - 174px); white-space:normal; font-size:12px }
@@ -305,8 +305,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   #forecast i { width:6px }
   #forecast { margin-left:0 }
   #message { font-size:12px }
-  #history { padding:9px }
-  #history span { display:none }
+  #returns,#history { padding:9px }
+  #returns span,#history span { display:none }
 }
 @media(max-width:540px) {
   nav { width:100% }
@@ -362,8 +362,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   .readout .row { margin:0 }
   footer { min-height:42px; padding:5px 12px; gap:8px }
   #message { font-size:11px }
-  #history { padding:5px 9px }
-  #history span { display:none }
+  #returns,#history { padding:5px 9px }
+  #returns span,#history span { display:none }
   #controls { bottom:5px; right:8px }
 }
 </style>
@@ -397,6 +397,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
     <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2c-1.6 1-2 1.6-2 3m0 3h.01"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
     <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></symbol>
+    <symbol id="backtrack" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h13a5 5 0 0 1 0 10h-3"/></symbol>
     <symbol id="book" viewBox="0 0 24 24"><path d="M5 19c0-1.5 1-2 3-2h12V3H8C6 3 5 4 5 6v13c0 1 1 2 3 2h12v-4M10 8h6m-6 4h4"/></symbol>
     <symbol id="focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
@@ -466,6 +467,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <footer>
   <div id="summary" aria-live="polite"><div id="event" class="label"></div><p id="message"></p></div>
   <span id="progress"></span>
+  <button id="returns" aria-label="Retour vers un lieu conquis" hidden><svg class="icon"><use href="#backtrack"/></svg><span>Retour</span></button>
   <button id="history" aria-label="Journal de campagne"><svg class="icon"><use href="#book"/></svg><span>Journal</span></button>
 </footer>
 <dialog id="modal" aria-labelledby="modalHeading"></dialog>
@@ -685,6 +687,47 @@ const landscapes={highIsland,lowIsland,volcano,isthmus,shattered,pangea,peninsul
 const landscapeNames={highIsland:'Île haute',lowIsland:'Île basse',volcano:'Volcan',isthmus:'Isthme',
   shattered:'Terres brisées',pangea:'Pangée',peninsula:'Péninsule'};
 
+// Grandes masses à l'échelle du monde, avant le calcul des bassins versants.
+// Les distances signées s'ajoutent au relief d'Azgaar, qui découpe les côtes.
+function continentalShape(template,dice) {
+  const phase=dice()*Math.PI*2, drift=dice()*Math.PI*2;
+  const flipX=dice()<.5 ? -1:1,flipY=dice()<.5 ? -1:1;
+  const tilt=dice()*Math.PI,c=Math.cos(tilt),s=Math.sin(tilt);
+  const reach=.79+dice()*.33,offset=dice()*.34-.17,size=dice();
+  const shift=dice()*.31-.155;
+  const capes=3+Math.floor(dice()*4);
+  return (x,y)=>{
+    const a=flipX*(x*c+y*s)+offset,b=flipY*(y*c-x*s)+shift;
+    const u=a/reach+.078*Math.sin(6*b+phase)+.045*Math.sin(14*b-5*a+drift);
+    const v=b+.094*Math.cos(5*a+drift)+.034*Math.cos(13*a+7*b+phase);
+    const mass=(cx,cy,w,h)=>Math.min(w,h)*(1-Math.hypot((u-cx)/w,(v-cy)/h));
+    switch (template) {
+      case 'highIsland': {
+        const angle=Math.atan2(v,u);
+        return .53+size*.16+.22*Math.cos(capes*angle+phase)+.08*Math.sin(7*angle+drift)-Math.hypot(u,v);
+      }
+      case 'lowIsland': {
+        // Golfe en eau peu profonde, découpé par de longues avancées de mer.
+        const inlet=.19+.36*Math.cos(7*u+phase)+.15*Math.sin(15*u+drift);
+        return Math.min(mass(0,-.08,1.02,.76),inlet+size*.35-v);
+      }
+      case 'volcano':
+        return Math.min(mass(0,0,.78+size*.15,.83),-mass(.22+offset,.12,.43,.34+size*.14));
+      case 'isthmus':
+        return Math.max(mass(-.58,-.24,.405,.42+size*.21),mass(.59,.19,.39,.45),
+          .11+size*.065-Math.abs(v-.27*Math.sin(4*u))-.8*Math.max(0,Math.abs(u)-.56));
+      case 'peninsula':
+        return Math.max(mass(-.5,-.03,.4,.71),mass(.04,.37,.87,.18+size*.12),
+          mass(.69,.06,.2,.52),mass(.5,-.39,.35,.15));
+      case 'shattered': {
+        const fault=u+.15*v;
+        return Math.min(mass(0,0,1.03,.86),Math.abs(fault+.38+offset)-.073,
+          Math.abs(fault-.28-size*.18)-.067,Math.abs(v+.1*Math.sin(7*u)-offset)-.063);
+      }
+    }
+  };
+}
+
 // Grille d'Azgaar réduite au graphe nécessaire à la campagne. Une cellule par
 // emplacement, avec les diagonales les plus courtes du maillage perturbé.
 function reliefGraph(dice,template) {
@@ -810,23 +853,23 @@ function reliefGraph(dice,template) {
       }
     }
   }
-  // Régler le niveau marin de chaque monde en conservant les reliefs et les
-  // eaux intérieures. Ménager une marge pour le dessin des falaises.
-  const sea=h.slice().sort()[Math.floor(size*((template==='shattered' ? .22:.39)+dice()*.13))]+(template==='peninsula' ? 1:0);
-  // Le modèle Péninsule a un large palier à 18. Briser ce palier par
-  // une dorsale qui descend vers la pointe, avant le découpage des baies.
-  const phase=x[0]*9;
+  const sea=h.slice().sort()[Math.floor(size*(.39+dice()*.13))];
+  const shape=template==='pangea' ? null:continentalShape(template,dice);
   for (let i=0;i<size;i++) {
     const u=i%cols,v=Math.floor(i/cols);
-    if (template==='peninsula') {
-      const t=y[i]/rows;
-      const axis=cols*(.5+.18*Math.sin(t*5+phase));
-      h[i]+=Math.max(0,13-5*t-((u-axis)/(12-4*t))**2);
-    }
     const edge=Math.min(u,cols-1-u,v,rows-1-v);
-    const coast=12+3*Math.sin(u*.32+v*.17)+2*Math.cos(v*.42-u*.13);
-    const corner=((2*u/cols-1)*(2*v/rows-1))**2;
-    h[i]=lim((20+h[i]-sea)*Math.min(1,edge/coast)*(1-corner*.68));
+    if (shape) {
+      const depth=shape(2*x[i]/cols-1,2*y[i]/rows-1);
+      const relief=clamp((h[i]-sea)*.7,-10,20);
+      const detail=2.8*Math.sin(x[i]*.61+y[i]*.32)+1.9*Math.cos(y[i]*.73-x[i]*.28);
+      const height=20+depth*94+relief*clamp(depth*4,.08,1)+detail;
+      const coast=6+1.6*Math.sin(x[i]*.31+y[i]*.29)+1.2*Math.cos(y[i]*.49-x[i]*.17);
+      h[i]=lim(Math.min(height,20+(edge-coast)*4+detail));
+    } else {
+      const coast=12+3*Math.sin(u*.32+v*.17)+2*Math.cos(v*.42-u*.13);
+      const corner=((2*u/cols-1)*(2*v/rows-1))**2;
+      h[i]=lim((20+h[i]-sea)*Math.min(1,edge/coast)*(1-corner*.68));
+    }
   }
   return {cols,rows,h,links,x,y,template};
 }
@@ -900,22 +943,31 @@ function waterAndClimate(world,dice) {
 
 // Chercher des traversées sur le relief déjà formé. À chaque étape on mesure
 // l'espace en terre ferme de part et d'autre du passage et l'altitude locale.
-function planRoute(world,dice,attempt) {
+function planRoute(world,dice,attempt,preferStraits) {
   const {cols,rows,shore,h}=world;
   const inland=[];
   for (let i=0;i<shore.length;i++) if (shore[i]>5) inland.push(i);
   if (!inland.length) return null;
+  const continent=world.template==='pangea';
+  const divided=preferStraits && (world.template==='isthmus' || world.template==='shattered');
+  const curve=continent ? 0:(dice()-.5)*12;
+  const centerWeight=continent ? .49:divided ? .7:0;
+  const baseScale=(continent ? 4.1:divided ? 4.55:3.55)-attempt*(divided ? .47:.34);
   const corridors=[];
   for (let trial=0;trial<750;trial++) {
-    const mid=inland[Math.floor(dice()*inland.length)];
+    // L'axe d'un pont peut tomber dans le détroit. Garder des essais
+    // centrés sur le passage, même quand aucune berge n'y est assez large.
+    const mid=divided && trial%2 ? Math.floor(cols*(.33+.34*dice()))+cols*Math.floor(rows*(.33+.34*dice())):
+      inland[Math.floor(dice()*inland.length)];
     const angle=dice()*Math.PI*2,ux=Math.cos(angle),uy=Math.sin(angle);
-    const scale=4.1+dice()*2.75-attempt*.34;
-    const turn=(dice()-.5)*9,wave=(dice()-.5)*3.9;
+    const scale=baseScale+dice()*2.75;
+    const turn=(dice()-.5)*9+curve,wave=(dice()-.5)*(continent ? 3.9:5.4);
     const path=[];
-    let cost=-scale*(14-attempt*2.7)+Math.hypot(mid%cols-cols/2,Math.floor(mid/cols)-rows/2)*.49;
+    let cost=-scale*(14-attempt*2.7+(divided ? 3:0));
+    if (centerWeight) cost+=Math.hypot(mid%cols-cols/2,Math.floor(mid/cols)-rows/2)*centerWeight;
     for (let step=0;step<=13;step++) {
       const t=(step-1)/12;
-      const along=(t-.5)*15.9+(step===0 ? 1:0);
+      const along=(t-.5)*(15.9-Math.abs(curve)*.65)+(step===0 ? 1:0);
       const bend=turn*(Math.sin(t*Math.PI)-1)+wave*Math.sin(t*2*Math.PI);
       const u=mid%cols/scale+along*ux-bend*uy;
       const v=Math.floor(mid/cols)/scale+along*uy+bend*ux;
@@ -926,7 +978,8 @@ function planRoute(world,dice,attempt) {
         const margin=x>0 && x<cols-1 && y>0 && y<rows-1 ? shore[i]/scale:-3;
         const weight=lane===0 ? 2 : Math.abs(lane)===1 ? 1 : Math.abs(lane)===2 ? .33:.09;
         const penalty=margin<.62 ? Math.min(4,.62-margin):Math.max(0,h[i]-55)/100;
-        cost+=penalty*weight*(step<=1 || step>=12 ? .55:1);
+        const channel=divided && step>1 && step<12 && margin>-.95;
+        cost+=penalty*weight*(step<=1 || step>=12 ? .55:channel ? .57:1);
         room+=clamp(margin+.2,0,1)*(h[i]>64 ? .6:1);
       }
       path.push({u,v,room});
@@ -1163,15 +1216,17 @@ function placeSites(nodes,lastStep,plan) {
   }
 }
 
-function expedition(seed,previous) {
+function expedition(seed,previous,deck=Object.keys(landscapes)) {
   const dice=inkRandom(seed);
-  const choices=Object.keys(landscapes).filter(t=>t!==previous);
+  const choices=deck.filter(t=>t!==previous);
   const template=choices[Math.floor(dice()*choices.length)];
   let best;
   for (let attempt=0;attempt<5;attempt++) {
     const world=reliefGraph(dice,template);
     waterAndClimate(world,dice);
-    const plan=planRoute(world,dice,attempt);
+    // Si même le meilleur tracé impose un croisement (100 × 50) ou une
+    // case en mer, privilégier la terre ferme au dernier essai.
+    const plan=planRoute(world,dice,attempt,attempt<4 || best?.world.score<5000);
     if (!plan) continue;
     const nodes=makeRoute(plan,seed);
     if (!best || world.score<best.world.score) best={world,nodes};
@@ -1805,6 +1860,13 @@ function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,crater
           const u=p.u+(q.u-p.u)*j/steps,v=p.v+(q.v-p.v)*j/steps;
           const gap=Math.sqrt(trailGap(u,v));
           path.push({u,v,open:gap<(rank===4 ? .175:.13) || coast(u,v)<.012 || mountainGap(u,v)<.095});
+        }
+      }
+      // Sur les côtes resserrées, des passages voisins peuvent se confondre.
+      // Resserrer alors les portes sans empiéter sur le sentier ou les sommets.
+      if (path.filter(p=>p.open).length>=path.length*.45) {
+        for (const p of path) {
+          if (p.open && trailGap(p.u,p.v)>.11**2 && coast(p.u,p.v)>=.012 && mountainGap(p.u,p.v)>=.095) p.open=false;
         }
       }
       rings.push({rank,path});
@@ -2813,15 +2875,16 @@ function inFog() { return game.light===0 && !sheltered(location()); }
 function vision() { return Math.max(1,Math.ceil(game.light/2)); }
 function enemyLevel() { return 1+Math.floor(game.xp/100); }
 
-// Distance de visibilité par chemin. Seules les cases déjà conquises
-// peuvent servir d'intermédiaires pour un déplacement ou une attaque.
-function explore(allowed) {
-  const queue = [game.here], distance = new Map([[game.here,0]]);
+// La vue suit toutes les liaisons jusqu'à l'horizon. L'armée ne traverse
+// que les lieux conquis, sans limite de portée pour les retours.
+function explore(movement=false) {
+  const queue=[game.here],distance=new Map([[game.here,0]]);
+  const range=vision();
   for (const id of queue) {
-    const n = game.nodes[id], d = distance.get(id);
-    if (d>=vision() || (allowed && !n.cleared)) continue;
+    const n=game.nodes[id],d=distance.get(id);
+    if (movement ? !n.cleared:d>=range) continue;
     for (const next of n.links) {
-      if (distance.has(next) || (allowed && !allowed.has(next))) continue;
+      if (distance.has(next) || (movement && d>=range && !game.nodes[next].cleared)) continue;
       queue.push(next);
       distance.set(next,d+1);
     }
@@ -2834,8 +2897,10 @@ function record(title,text) {
 }
 function start() {
   const seed=Math.floor(Math.random()*4294967296);
-  const {world,nodes}=expedition(seed,game?.form);
-  game={form:world.template,nodes,here:0,day:1,hp:100,anima:1,light:4,xp:0,
+  // Épuiser les sept familles avant de remélanger, sans doubler à la jonction.
+  const deck=game?.remaining.length ? game.remaining:Object.keys(landscapes);
+  const {world,nodes}=expedition(seed,game?.form,deck);
+  game={form:world.template,remaining:deck.filter(t=>t!==world.template),nodes,here:0,day:1,hp:100,anima:1,light:4,xp:0,
     restore:null,ended:false,events:[],terrain:makeTerrain(nodes,world,seed)};
   map.dataset.landscape=world.template;
   $('landscape').textContent=landscapeNames[world.template];
@@ -2871,11 +2936,24 @@ function passNight() {
   record('Nuit à '+location().name,heal+(approach?' Le brouillard se rapproche.':'')+' Ennemis +'+settings.dailyXP+' XP.');
   render();
 }
+function duration(days) { return days+(days===1?' jour':' jours'); }
 function travel(n) {
-  if (game.ended || !n.cleared || n===location() || !reachable.has(n.id)) return;
-  game.here=n.id;
-  record('Retour à '+n.name,'Déplacement sur un chemin conquis. Aucun jour écoulé.'+
-    (sheltered(n) ? ' Sous la protection d’une balise.':''));
+  if (game.ended || !n?.cleared || n===location() || !reachable.has(n.id)) return;
+  // Remonter les distances minimales, puis passer chaque nuit à son étape
+  // réelle pour tenir compte des refuges traversés dans le brouillard.
+  const path=[];
+  let stop=n;
+  while (stop!==location()) {
+    path.push(stop.id);
+    const previous=[...stop.links].find(id=>game.nodes[id].cleared && reachable.get(id)===reachable.get(stop.id)-1);
+    stop=game.nodes[previous];
+  }
+  const hp=game.hp,xp=game.xp;
+  for (const id of path.reverse()) {
+    game.here=id;
+    endDay(0);
+  }
+  record('Retour à '+n.name,duration(path.length)+' de marche · +'+(game.hp-hp)+' PV · Ennemis +'+(game.xp-xp)+' XP.');
   render(true);
 }
 function battle(n,act) {
@@ -2960,10 +3038,12 @@ function showHelp() {
     <p>Glissez la carte. Zoomez à la molette, avec deux doigts ou avec + et −.
     Les déplacements conservent le zoom. Le viseur recentre la vue à cette échelle.
     Cliquez sur le nom d’un lieu pour consulter sa fiche.
-    Sur un lieu conquis, « Rejoindre » permet d’y retourner sans passer de jour.
+    « Rejoindre » emprunte le plus court chemin conquis. Chaque liaison prend un jour.
+    Le bouton « Retour » donne accès à tous les lieux conquis, même cachés par la brume.
+    Chaque étape applique les soins du lieu d’arrivée et la progression des ennemis, sans modifier la lumière.
     Un cadenas indique qu’un combat bloque la route.</p>
     <p><b>Vue complète</b> affiche tous les chemins et toutes les cases sans brouillard.
-    Cliquez sur un symbole pour lire sa fiche. La portée de l’armée reste inchangée.
+    Cliquez sur un symbole pour lire sa fiche. La portée des attaques reste inchangée.
     Avant la première action, « Générer » permet d’enchaîner les cartes en un clic.</p>
     <h3>Simuler un combat</h3>
     <p>Choisissez l’issue. Les boutons affichent les pertes avant récupération.
@@ -2992,17 +3072,18 @@ function showHelp() {
     <h3>Balises et Anima</h3>
     <p>Une balise libérée garde son stage et ses voisins directs dégagés,
     même loin de votre armée. Vous pouvez repérer ces refuges dans la brume.
-    S’ils sont hors de portée, rapprochez-vous pour les rejoindre.</p>
+    Vous pouvez rejoindre une balise conquise même au-delà de votre horizon.</p>
     <p>Chaque balise donne 1 Anima une seule fois. Cliquez sur le compteur pour soigner 50 PV ou restaurer
     votre état avant la dernière défaite. Les deux fonctionnent dans le brouillard.</p>
     <p>Cette simulation est indépendante de la sauvegarde du jeu. Recharger
     la page crée une nouvelle expédition.</p>`,closeButton);
 }
 modal.addEventListener('click',e=>{
-  const choice=e.target.closest('button')?.dataset.choice;
+  const button=e.target.closest('button'),choice=button?.dataset.choice;
   if (!choice) return;
   modal.close();
   if (choice==='start') start();
+  if (choice==='travel') travel(game.nodes[Number(button.dataset.return)]);
   if (choice==='heal'||choice==='restore') spend(choice);
   if (choice==='giveUp') { game.ended='defeat'; render(); showEnd(); }
 });
@@ -3012,6 +3093,14 @@ $('help').onclick=showHelp;
 $('restart').onclick=()=>game.ended || (overview && game.day===1) ? start() : dialog('Nouvelle expédition',
   '<p>Remplacer cette partie par une nouvelle carte et repartir avec 100 PV ?</p>',
   '<button data-choice="close">Annuler</button>'+startButton);
+$('returns').onclick=()=>{
+  const destinations=game.nodes.filter(n=>n.cleared && n!==location() && reachable.has(n.id))
+    .sort((a,b)=>reachable.get(a.id)-reachable.get(b.id));
+  dialog('Retour vers un lieu conquis',
+    '<p>Choisissez une destination. Chaque liaison prend un jour et donne '+settings.dailyXP+' XP aux ennemis.</p>'+
+    destinations.map(n=>'<button class="choice" data-choice="travel" data-return="'+n.id+'"><b>'+n.name+
+      ' · '+duration(reachable.get(n.id))+'</b><small>'+n.place.title+'</small></button>').join(''),closeButton);
+};
 $('history').onclick=()=>dialog('Journal de campagne','<ol class="records">'+game.events.map(e=>
   '<li><strong>Jour '+e.day+' · '+e.title+'</strong>'+e.text+'</li>').join('')+'</ol>',closeButton);
 
@@ -3064,7 +3153,7 @@ function drawSite(n) {
     ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross'})[n.kind];
   const id='place-'+n.id, title=n.place.title;
   const status=active ? (sheltered(n)?'Ici · Refuge':'Vous êtes ici') :
-    remote ? 'Hors de portée':locked ? 'Chemin bloqué':n.cleared ? 'Déjà visité':
+    n.cleared && !locked ? 'Déjà visité':remote ? 'Hors de portée':locked ? 'Chemin bloqué':
     n.enemyHP<100 ? 'Ennemi '+n.enemyHP+' PV' : ['Facile','Normal','Difficile','Décisif'][n.threat];
   const kind={camp:'Camp',fight:'Combat',beacon:'Balise · +1 Anima',exit:'Sortie',boss:'Boss final'}[n.kind];
   if (active) el.setAttribute('aria-current','location');
@@ -3083,10 +3172,11 @@ function drawSite(n) {
   </div>`;
   const panel=el.querySelector('.details');
   if (n.cleared && !active) {
-    panel.insertAdjacentHTML('beforeend','<button data-act="travel">Rejoindre</button>');
+    const cost=locked ? '':' · '+duration(reachable.get(n.id));
+    panel.insertAdjacentHTML('beforeend','<button data-act="travel">Rejoindre'+cost+'</button>');
     const travel=panel.lastElementChild;
     travel.disabled=locked||!!game.ended;
-    travel.setAttribute('aria-label','Rejoindre '+n.name);
+    travel.setAttribute('aria-label','Rejoindre '+n.name+cost);
   } else if (!n.cleared && !locked && !game.ended) {
     const actions=document.createElement('div');
     actions.className='outcomes';
@@ -3201,7 +3291,9 @@ function drawRoutes() {
 }
 function render(focus=false) {
   visible=explore();
-  reachable=explore(visible);
+  reachable=explore(true);
+  const completed=conquests();
+  $('returns').hidden=!!game.ended || !completed;
   $('day').textContent='Jour '+game.day;
   $('hp').textContent=game.hp+' / 100 PV';
   $('life').style.width=game.hp+'%';
@@ -3220,7 +3312,7 @@ function render(focus=false) {
     (inFog()?' · Aucun soin passif':sheltered(location())?' · À l’abri':'');
   $('enemy').textContent='Ennemis niv. '+enemyLevel();
   $('enemyXP').textContent=(game.xp%100)+' / 100 XP · +25 par jour';
-  $('progress').textContent=conquests()+' / '+(game.nodes.length-1)+' conquis';
+  $('progress').textContent=completed+' / '+(game.nodes.length-1)+' conquis';
   const event=game.events[0];
   $('event').textContent=game.ended ? game.ended==='victory'?'Trône conquis':'Expédition terminée' : event.title;
   $('message').textContent=event.text;
