@@ -477,6 +477,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="reliefArt" alt="">
 <img hidden id="soilArt" alt="">
 <img hidden id="trackArt" alt="">
+<img hidden id="stoneTracks" alt="">
+<img hidden id="earthTracks" alt="">
 <img hidden id="bridgeArt" alt="">
 <img hidden id="northBridgeArt" alt="">
 <img hidden id="footbridgeArt" alt="">
@@ -560,6 +562,8 @@ $('scenery').src=new URL('./media/gravures-paysage.png',pageUrl).href;
 $('reliefArt').src=new URL('./media/gravures-terroirs.png',pageUrl).href;
 $('soilArt').src=new URL('./media/gravures-sol.png',pageUrl).href;
 $('trackArt').src=new URL('./media/gravures-chemins.png',pageUrl).href;
+$('stoneTracks').src=new URL('./media/gravures-pistes.png',pageUrl).href;
+$('earthTracks').src=new URL('./media/gravures-sentiers.png',pageUrl).href;
 $('bridgeArt').src=new URL('./media/gravures-ponts.png',pageUrl).href;
 $('northBridgeArt').src=new URL('./media/gravures-ponts-nord.png',pageUrl).href;
 $('footbridgeArt').src=new URL('./media/gravures-passerelles.png',pageUrl).href;
@@ -2580,12 +2584,13 @@ function bridgeSpans(trails,{cols,res,u0,v0,distance},bank,floor) {
   return bridges;
 }
 
-function drawWaters(decor,terrain,project) {
+function drawWaters(decor,terrain,project,grid) {
   // Un ruban orienté par liaison, en dessous des arbres et des portes.
   // La surface totale est bornée, même pour les continents très étirés.
   const layer=document.createElement('div');
   layer.id='tracks';
-  const tracks=terrain.trails.map(trail=>projectTrack(trail,terrain,project));
+  const inverse=grid.inverse(),materials=trailMaterials();
+  const tracks=terrain.trails.map(trail=>projectTrack(trail,terrain,project,inverse));
   const area=tracks.reduce((sum,t)=>sum+t.w*t.h,0);
   const density=Math.min(2,Math.sqrt(12e6/area));
   for (const track of tracks) {
@@ -2607,7 +2612,7 @@ function drawWaters(decor,terrain,project) {
     ctx.translate(-trail.a.x,-trail.a.y);
     ctx.lineJoin='round';ctx.lineCap='round';
     const random=inkRandom(terrain.seed^Math.imul(trail.a.id+1,331)^Math.imul(trail.b.id+1,7567));
-    paintFootpath(ctx,points,spans,$('trackArt'),random);
+    paintFootpath(ctx,points,spans,materials,random);
     for (const span of spans) paintBridge(ctx,span,project);
     trail.ink.canvas=canvas;
     canvas.hidden=trail.ink.state==null;
@@ -2619,7 +2624,7 @@ function drawWaters(decor,terrain,project) {
 
 // Décaler un peu la terre dans la trouée laissée par les arbres. À la
 // rencontre des berges, le tracé rejoint exactement l'axe du pont.
-function projectTrack(trail,{cols,res,u0,v0,bank,distance,biome,factor,floor},project) {
+function projectTrack(trail,{cols,res,u0,v0,bank,distance,surface,factor,floor,soil},project,inverse) {
   const {a,b}=trail,dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
   const cos=dx/length,sin=dy/length,count=Math.ceil(length/4);
   const points=[],phase=motifVariant(a)*41+b.id*1.53;
@@ -2627,80 +2632,149 @@ function projectTrack(trail,{cols,res,u0,v0,bank,distance,biome,factor,floor},pr
   for (let k=0;k<=count;k++) {
     const t=k/count,{u,v}=pointOnTrail(trail,t);
     const col=(u-u0)*res,row=(v-v0)*res,i=Math.round(col)+cols*Math.round(row);
-    const rank=biome[Math.round(col/factor)+Math.round(row/factor)*cols/factor];
     const p=project(u,v),d=t*length;
     const free=floor[i]>floorType.rock ? 0:clamp((Math.min(bank[i],distance[i])-1)/5,0,1);
     const sway=free*Math.min(1,d/65,(length-d)/65)*
-      (5*Math.sin(d*(.017+.007*Math.cos(phase))+phase)+2.5*Math.sin(d*.062+phase*.6)+.6*Math.sin(d*.135));
+      (4*Math.sin(d*(.016+.005*Math.cos(phase))+phase)+1.2*Math.sin(d*.044+phase*.6)+.32*Math.sin(d*.097));
     const x=p.x-sin*sway,y=p.y+cos*sway;
     const offset=(y-a.y)*cos-(x-a.x)*sin;
     low=Math.min(low,offset);high=Math.max(high,offset);
-    // Rangées de la planche : terre, cendres, sable et tourbe.
-    const texture=rank===3 || rank===4 || rank===9 || rank===10 ? 1:
-      rank===1 || rank===8 ? 2:rank===6 || rank===7 ? 3:0;
-    const width=(28+2.5*Math.sin(d*.039+phase)+1.2*Math.sin(d*.099+phase))*(.8+.2*Math.abs(sin));
-    points.push({x,y,width,texture,rank});
+    // Sonder la piste après son décalage. Le sol visible distingue le camp,
+    // le Trône et la Citadelle et conserve le biome hôte des solitaires.
+    const uCell=inverse.a*x+inverse.c*y+inverse.e,vCell=inverse.b*x+inverse.d*y+inverse.f;
+    const cell=Math.round(uCell/factor)+Math.round(vCell/factor)*(cols/factor);
+    const index=Math.round(uCell)+Math.round(vCell)*cols;
+    const rank=floor[index]===floorType.rock ? 10:surface[cell];
+    const width=(28+1.6*Math.sin(d*.034+phase)+.68*Math.sin(d*.068+phase))*(.8+.2*Math.abs(sin));
+    // Dans les deux marais, les planches franchissent les creux. Les
+    // portions de sol ferme restent des sentiers de tourbe entre les bois.
+    const peat=(rank===6 || rank===7) && (soil[index]||0)+16*Math.cos(d*.029+phase)>9;
+    points.push({x,y,width,peat,rank:regions[rank] ? rank:points.at(-1)?.rank ?? a.rank});
   }
   return {trail,cos,sin,points,w:Math.ceil(length+72),top:low-36,h:Math.ceil(high-low+72)};
 }
 
-function paintFootpath(ctx,points,spans,art,random) {
-  // Couper la piste sous le bois, sans laisser de terre sur l'eau.
+// Une seule préparation pour toutes les liaisons de la projection. Chaque
+// bande est réduite à trois fois sa taille de jeu, puis libérée après le
+// dessin des pistes. Aucun travail au changement de zoom ou de visibilité.
+function trailMaterials() {
+  const stone=$('stoneTracks'),earth=$('earthTracks'),base=$('trackArt');
+  // Image, rectangle source (x, y, largeur, hauteur), longueur du motif
+  // sur le chemin, largeur relative, teinte du sol, rangée de secours.
+  const paths={
+    homecamp: [base,  0, 38,1536,219,228,1,   .12,0],
+    lande:    [earth, 0, 12,1536,170,210,1,   .10,2],
+    village:  [earth, 0,187,1536,166,235,1.08,.07,0],
+    prison:   [stone,76,193,1425,171,174,.91, .16,1],
+    grotte:   [stone, 0,366,1536,163,188,.91, .15,1],
+    forest:   [earth, 0,356,1536,165,204,1,   .22,0],
+    marecage: [earth,147,526,1246,162,210,.88,.18,3],
+    zelen:    [earth,99,697,1312,160,192,.89, .22,3],
+    desert:   [earth, 0,867,1536,153,242,1.03,.10,2],
+    glacier:  [stone, 0,  6,1536,185,145,1,   .04,1],
+    magma:    [stone, 0,530,1536,166,180,.94, .08,1],
+    citadelle:[stone, 0,699,1536,155,180,.94, .12,0],
+    throne:   [stone, 0,859,1536,160,218,1,   .13,0]
+  };
+  function prepare({classe,wash},peat=false) {
+    const [art,x,y,w,h,length,size,tint,row]=peat ? [base,0,779,1536,219,196,1,.29,3]:paths[classe] || paths.homecamp;
+    const track={length,size,color:['#b5976a','#968372','#d5aa74','#917053'][row]};
+    if (!art.naturalWidth && !base.naturalWidth) return track;
+    if (!peat && (classe==='marecage' || classe==='zelen') && base.naturalWidth) {
+      track.peat=prepare({classe,wash},true);
+    }
+    const tile=document.createElement('canvas'),ctx=tile.getContext('2d');
+    const width=length*3,height=84;
+    tile.width=width+72;tile.height=height;
+    ctx.imageSmoothingQuality='high';
+    if (art.naturalWidth) ctx.drawImage(art,x,y,w,h,36,0,width,height);
+    else ctx.drawImage(base,0,38+row*247,1536,219,36,0,width,height);
+    ctx.globalCompositeOperation='source-atop';
+    ctx.globalAlpha=tint;ctx.fillStyle=wash;ctx.fillRect(36,0,width,height);
+    // Garder les traces et les joints bien nets au centre. Les deux
+    // accotements s'effacent plus loin dans la neige et dans le sable.
+    const soft=classe==='glacier' || classe==='desert';
+    const fade=ctx.createLinearGradient(0,0,0,height);
+    const edge=soft ? .34:.19;
+    fade.addColorStop(0,'#0000');fade.addColorStop(edge,'#000');
+    fade.addColorStop(1-edge,'#000');fade.addColorStop(1,'#0000');
+    ctx.globalCompositeOperation='destination-in';ctx.globalAlpha=1;
+    ctx.fillStyle=fade;ctx.fillRect(0,0,tile.width,height);
+    if (classe==='prison' || classe==='grotte') {
+      // L'usure laisse apparaître le pavage de la cour ou le schiste
+      // au bord de quelques pierres, sans effacer le milieu de la voie.
+      ctx.globalCompositeOperation='destination-out';
+      for (let x=36;x<width+36;x+=47) {
+        const y=Math.sin(x*.47)>0 ? 0:height;
+        const stain=ctx.createRadialGradient(x,y,0,x,y,23+13*Math.cos(x));
+        stain.addColorStop(0,'#000b');stain.addColorStop(1,'#0000');
+        ctx.fillStyle=stain;ctx.fillRect(x-36,0,72,height);
+      }
+    }
+    // Une marge de chaque côté permet de franchir le raccord au milieu
+    // d'un pas sans le tronquer ni décaler les traces suivantes.
+    ctx.globalCompositeOperation='source-over';
+    ctx.drawImage(tile,width,0,36,height,0,0,36,height);
+    ctx.drawImage(tile,36,0,36,height,width+36,0,36,height);
+    track.tile=tile;
+    return track;
+  }
+  return regions.map(region=>prepare(region));
+}
+
+function paintFootpath(ctx,points,spans,materials,random) {
+  // La distance parcourue détermine l'espacement des pas et des dalles,
+  // même dans les virages. Le pont recouvre les deux extrémités de piste.
   const line=new Path2D();
-  for (let i=0;i<points.length;i++) {
-    const p=points[i],t=i/(points.length-1);
+  let distance=random()*200;
+  for (const [i,p] of points.entries()) {
+    const t=i/(points.length-1);
     p.covered=spans.some(s=>t>s.from && t<s.to);
+    const path=materials[p.rank];
+    p.material=p.peat && path.peat ? path.peat:path;
+    if (i) distance+=Math.hypot(p.x-points[i-1].x,p.y-points[i-1].y);
+    p.distance=distance;
     if (p.covered) line.moveTo(p.x,p.y);
     else line.lineTo(p.x,p.y);
   }
   ctx.lineCap='butt';
-  for (const [width,color] of [[30,'#25160e0d'],[23,'#2c1e1a20'],[13,'#74553957']]) {
+  for (const [width,color] of [[27,'#1816190a'],[21,'#19141918'],[16,'#18172024']]) {
     ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(line);
   }
   ctx.lineCap='round';
-  // Avancer dans la planche au rythme du terrain et fondre les changements
-  // de matière sur quelques pas, sans raccorder deux rectangles opaques.
-  const ratio=art.naturalHeight/1024;
-  let source=random()*.85,material=points[0].texture,blend=0;
-  const speed=.0035+random()*.0012;
+  // Centrer le fondu sur le changement de sol. Ne pas emprunter la
+  // matière sur l'autre rive, même pour une passerelle très courte.
+  const weights=new Map();
   for (let i=1;i<points.length;i++) {
     const a=points[i-1],b=points[i];
-    const dx=b.x-a.x,dy=b.y-a.y,step=Math.hypot(dx,dy);
-    if (a.covered && b.covered) { material=b.texture;blend=0;continue; }
-    ctx.save();ctx.translate(a.x,a.y);ctx.rotate(Math.atan2(dy,dx));
-    if (ratio) {
-      const strip=step*speed;
-      if (source+strip>1) source=0;
-      const paint=row=>ctx.drawImage(art,source*art.naturalWidth,(38+row*247)*ratio,
-        strip*art.naturalWidth,219*ratio,-1,-a.width/2,step+2,a.width);
-      paint(material);
-      if (material!==b.texture) {
-        blend=Math.min(1,blend+step/42);
-        ctx.globalAlpha=blend;
-        paint(b.texture);
-        if (blend===1) material=b.texture;
-      } else blend=0;
-      source+=strip;
-    } else {
-      ctx.fillStyle=['#b5976a','#968372','#d5aa74','#917053'][a.texture];
-      ctx.fillRect(-1,-a.width*.32,step+2,a.width*(.6+random()*.12));
+    if (a.covered && b.covered) continue;
+    const step=b.distance-a.distance;
+    if (!step) continue;
+    const center=(a.distance+b.distance)/2;
+    weights.clear();
+    let first=i;
+    while (first>0 && !points[first-1].covered && center-points[first-1].distance<26) first--;
+    for (let j=first;j<points.length;j++) {
+      const p=points[j],weight=26-Math.abs(center-p.distance);
+      if (p.covered || weight<=0) break;
+      weights.set(p.material,(weights.get(p.material)||0)+weight);
+    }
+    ctx.save();ctx.translate(a.x,a.y);ctx.rotate(Math.atan2(b.y-a.y,b.x-a.x));
+    let total=0;
+    for (const [{tile,length,size,color},weight] of weights) {
+      const width=a.width*size;
+      total+=weight;
+      ctx.globalAlpha=weight/total;
+      if (tile) {
+        const from=(a.distance%length)*3+36;
+        ctx.drawImage(tile,from-2,0,step*3+4,tile.height,-2/3,-width/2,step+4/3,width);
+      } else {
+        ctx.fillStyle=color;
+        ctx.fillRect(-1,-width*.32,step+2,width*.64);
+      }
     }
     ctx.restore();
   }
-
-  // Un lavis local, plus chargé sous les conifères, plus froid sur la glace.
-  const start=points[0],end=points.at(-1);
-  const wash=ctx.createLinearGradient(start.x,start.y,end.x,end.y);
-  for (let i=0;i<points.length;i++) {
-    const {rank}=points[i];
-    if (rank===points[i-1]?.rank && rank===points[i+1]?.rank) continue;
-    const opacity=rank===5 ? '62':rank===9 ? '4b':rank===7 ? '45':'24';
-    wash.addColorStop(i/(points.length-1),(regions[rank]?.wash||'#6e4c28')+opacity);
-  }
-  ctx.save();
-  ctx.globalCompositeOperation='source-atop';
-  ctx.strokeStyle=wash;ctx.lineWidth=44;ctx.stroke(line);
-  ctx.restore();
 }
 
 // Coordonnées dans les trois planches. L'axe est le milieu de la
@@ -3608,7 +3682,7 @@ function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,sc
   drawZelen(ctx,decor,svg,terrain,bank,trace,shore,width,grid);
   drawFractures(decor,svg,defs,terrain,grid,trace(cuts,0),cuts);
   drawRiverbanks(decor,terrain,grid,banks,cuts);
-  drawWaters(decor,terrain,project);
+  drawWaters(decor,terrain,project,grid);
   return new Path2D(rim);
 }
 
@@ -4455,7 +4529,8 @@ function drawTerrain(terrain,project,width,height) {
   // du prototype. Le même mécanisme d'attente sert aussi en ouverture locale.
   const peakArt=$('peakArt'),willows=$('zelenArt'),calcite=$('calciteArt');
   const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows,
-    $('trackArt'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt'),$('riverArt'),$('coastArt'),$('seaArt'),
+    $('trackArt'),$('stoneTracks'),$('earthTracks'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt'),
+    $('riverArt'),$('coastArt'),$('seaArt'),
     $('fractureArt'),$('impactArt'),$('wallArt'),$('pavingArt'),calcite,...groundArt.filter(Boolean)];
   if ([reliefArt,scenery,districtArt].some(img=>img.complete && !img.naturalWidth)) {
     for (const [img,file] of [[sheet,'./media/gravures-campagne.png'],[groves,'./media/gravures-forets.png'],

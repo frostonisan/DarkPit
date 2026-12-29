@@ -28,7 +28,14 @@ try {
     };
     CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
       drawImage.call(this, source, ...args);
-      if (source.id === 'trackArt') this.canvas.textured = true;
+      // Suivre le découpage de la planche jusque sur la liaison. Les
+      // copies des marges de la bande sont internes à la même image.
+      if (['trackArt','stoneTracks','earthTracks'].includes(source.id)) {
+        this.canvas.strip = source.id + '/' + args[1];
+      }
+      if (source.strip && this.canvas !== source) {
+        (this.canvas.materials ??= new Set()).add(source.strip);
+      }
       if (source.id === 'wallArt') this.canvas.masonry = true;
       if (source.id === 'pavingArt') this.canvas.flagstones = true;
       if (source.masonry) {
@@ -181,7 +188,7 @@ try {
     const tracks = await page.locator('#tracks canvas').evaluateAll(nodes => nodes.map(n => ({
       hidden: n.hidden, link: n.dataset.link, bridges: n.dataset.bridges,
       decks: [...(n.decks || [])],
-      w: n.width, h: n.height, textured: !!n.textured, pointer: getComputedStyle(n).pointerEvents
+      w: n.width, h: n.height, textured: !!n.materials?.size, pointer: getComputedStyle(n).pointerEvents
     })));
     assert.ok(tracks.length && tracks.every(t => t.pointer === 'none' && t.w > 0 && t.h > 0 &&
       t.w <= 4000 && t.h <= 4000 && t.textured === textured));
@@ -194,6 +201,19 @@ try {
     return new Set(tracks.flatMap(t => t.decks));
   }
   assert.deepEqual(await checkTracks(false), new Set(['bridgeArt','northBridgeArt','footbridgeArt']));
+  async function checkMaterials() {
+    const links = await page.locator('#tracks canvas').evaluateAll(nodes =>
+      Object.fromEntries(nodes.map(el => [el.dataset.link, [...el.materials]])));
+    const used = new Set(Object.values(links).flat());
+    for (const [sheet, rows] of [['stoneTracks',[6,193,366,530,699,859]],['earthTracks',[12,187,356,526,697,867]]]) {
+      for (const row of rows) assert.ok(used.has(sheet+'/'+row), 'Matière de chemin absente ' + sheet + '/' + row);
+    }
+    assert.deepEqual(links['10-12'], ['stoneTracks/193'], 'Dalles usées entre les deux prisons');
+    assert.deepEqual(links['32-34'], ['stoneTracks/6'], 'Empreintes du glacier');
+    assert.ok(links['0-1'].includes('trackArt/38') && links['0-1'].includes('earthTracks/12'),
+      'Le chemin du camp doit se fondre dans la lande');
+  }
+  await checkMaterials();
   assert.ok(await page.locator('#tracks canvas[data-bridges~="river"]').count(), 'Aucun pont sur la rivière');
   async function checkDecor() {
     const floors = await page.locator('#engraving #materials').evaluate(el => {
@@ -852,6 +872,7 @@ try {
   await checkCoast();
   await checkFractures();
   await checkEnclosures();
+  await checkMaterials();
   await checkDecor();
   assert.deepEqual(await memories(), ['Lande V']);
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -1038,10 +1059,16 @@ try {
   await page.route('**/gravures-sommets.png', route => route.abort());
   await page.route('**/gravures-remparts.png', route => route.abort());
   await page.route('**/gravures-dallage.png', route => route.abort());
+  await page.route('**/gravures-pistes.png', route => route.abort());
+  await page.route('**/gravures-sentiers.png', route => route.abort());
   await page.route('**/decors/glacier/ground.jpg', route => route.abort());
   await page.route('**/gravures-stalagmites.png', route => route.abort());
   await page.reload();
   await checkEnclosures(false);
+  await checkTracks(false);
+  assert.ok(await page.locator('#tracks canvas').evaluateAll(nodes =>
+    nodes.every(el => [...el.materials].every(id => id.startsWith('trackArt/')))),
+    'Les pistes de secours doivent rester texturées avec la planche de terre');
   assert.equal(await page.locator('#ground-glacier').count(),0);
   assert.equal(await page.locator('#materials rect').count(),11);
   assert.deepEqual(await terrain(),initialTerrain, 'Les montagnes doivent garder leur emplacement');
