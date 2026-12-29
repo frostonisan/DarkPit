@@ -44,15 +44,29 @@ try {
       canvas.nextElementSibling.nextElementSibling.id === 'roads' && getComputedStyle(canvas).pointerEvents === 'none'
   }));
   const initialTerrain = await terrain();
+  const originalInk = await page.locator('#engraving').elementHandle();
   async function checkDecor() {
     const layers = await page.evaluate(() => {
       const blocks = [...document.querySelectorAll('#decor .building')];
       const relief = [...document.querySelectorAll('#decor .landform')];
       const art = document.querySelector('#reliefArt');
+      const ink = document.querySelector('#decor > #engraving:first-child');
+      const bog = [...document.querySelectorAll('#decor .zelen[data-stamp]')];
       const walls = [...document.querySelectorAll('#decor canvas')];
       const lava = [...document.querySelectorAll('#lava > *')];
       return {
         blocks: blocks.map(el => Number(el.dataset.stamp)),
+        wetland: bog.length && ink?.querySelector('#backwaters path') && bog.every(el =>
+          getComputedStyle(el).backgroundImage.includes('gravures-zelen.png') &&
+          getComputedStyle(el).pointerEvents === 'none' && el.style.getPropertyValue('--waterline')),
+        engraving: ink && getComputedStyle(ink).pointerEvents === 'none' &&
+          ['hatching', 'banks', 'soundings', 'escarpments'].every(id =>
+            ink.querySelector('#'+id+' path[d]')?.getTotalLength() > 0) &&
+          ['grain','strata'].every((id,i) => {
+            const file = 'gravures-'+(i ? 'falaise' : 'sol')+'.png';
+            return ink.querySelector('#'+id+' image')?.href.baseVal.endsWith(file) &&
+              ink.querySelector('path[fill="url(#'+id+')"]');
+          }),
         relief: relief.map(el => Number(el.dataset.stamp)),
         size: [art.naturalWidth, art.naturalHeight],
         sharp: relief.every(el => {
@@ -71,6 +85,8 @@ try {
       };
     });
     const district = id => (id >= 64 && id <= 72) || id === 74 || id === 75 || (id >= 96 && id <= 99);
+    assert.ok(layers.engraving, 'Gravure du terrain absente ou interactive');
+    assert.ok(layers.wetland, 'Sol ou silhouettes de Zelen absents');
     assert.ok(layers.passive && layers.native && layers.lava, 'Décor interactif ou texture absente');
     assert.deepEqual(layers.size,[2688,2688]);
     assert.ok(layers.sharp && !layers.fallback, 'Planche manquante ou ancien décor chargé en double');
@@ -232,6 +248,8 @@ try {
   assert.equal(await hp(), 100);
   assert.equal(await light(), 2);
   assert.deepEqual(await terrain(), initialTerrain, 'Caméra, combat et nuit doivent conserver la gravure');
+  assert.ok(await originalInk.evaluate(el => el.isConnected), 'La caméra a reconstruit les tracés du terrain');
+  await originalInk.dispose();
   assert.equal(await scale(), chosenScale);
 
   // Le voile passe devant les cartes, sans capter les clics, même à zéro.
@@ -864,8 +882,16 @@ try {
   await page.route('**/gravures-paysage.png', route => route.abort());
   await page.route('**/gravures-campagne.png', route => route.abort());
   await page.route('**/gravures-sites.png', route => route.abort());
+  await page.route('**/gravures-sol.png', route => route.abort());
+  await page.route('**/gravures-falaise.png', route => route.abort());
+  await page.route('**/gravures-zelen.png', route => route.abort());
   await page.reload();
   const standalone = await terrain();
+  assert.equal(await page.locator('#engraving pattern').count(), 0);
+  assert.equal(await page.locator('#decor .zelen').count(), 0);
+  for (const id of ['banks', 'hatching', 'escarpments', 'soundings']) {
+    assert.ok(await page.locator('#engraving #'+id+' path').count(), 'Repli sans tracé de terrain ' + id);
+  }
   assert.equal(standalone.stamps.length, initialTerrain.stamps.length);
   assert.ok(standalone.stamps.every(id => id >= 16 && id < 32));
   assert.ok(standalone.stamps.includes(16), 'Pins de repli absents');
