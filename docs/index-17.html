@@ -170,20 +170,17 @@ nav { gap:8px }
 #landmarks .site { opacity:.9 }
 #map:not(.locating) #landmarks .site:not(:hover,:focus-within) { opacity:.38 }
 #roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
-#roads .bed { stroke:#ede6d7; stroke-width:6; opacity:.64 }
-#roads .trail { stroke:#40372f; stroke-width:3; stroke-dasharray:6 8 }
-#roads .bed.active { stroke:#352d28; opacity:.94; stroke-width:6 }
-#roads .open { stroke:#f5f1e7; stroke-dasharray:8 7 }
-#roads .taken { stroke:#91dbbe; stroke-dasharray:none }
-#roads .refuge { stroke:#b6dfcf; stroke-dasharray:none; stroke-width:20; opacity:.1 }
+#roads .refuge { stroke:#b6dfcf; stroke-width:34; opacity:.09 }
 #roads .halo { fill:url(#beaconGlow) }
 #map.overview #mist,#map.overview .overlay,#map.overview #landmarks { display:none }
-#map.overview #roads .bed { stroke-width:var(--road-width) }
-#map.overview #roads .trail {
-  stroke-width:calc(var(--road-width) * .45);
-  stroke-dasharray:calc(var(--road-width) * .78) calc(var(--road-width) * .86)
-}
-#map.overview #roads .taken { stroke-dasharray:none }
+#tracks { inset:0; clip-path:url(#tunnels) }
+#tracks canvas { position:absolute; transform-origin:0 0; pointer-events:none; opacity:.9 }
+#tracks .open { opacity:1; filter:brightness(1.11) }
+#tracks .taken { opacity:1; filter:saturate(.77) brightness(1.04) }
+/* À l'échelle du continent seulement, rehausser la piste sous les repères. */
+#map.compact #roads .trail { stroke:#ffdfaa; stroke-width:var(--road-width); opacity:.37 }
+#map.compact #roads .open { stroke:#ffedc8; opacity:.64 }
+#map.compact #roads .taken { stroke:#a1e2c7; opacity:.58 }
 .site {
   position:absolute; transform:translate(-50%,-50%); pointer-events:none;
   width:178px; height:174px; --ink:#f1dfb8; --plaque:#29231d;
@@ -468,6 +465,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="districtArt" alt="">
 <img hidden id="reliefArt" alt="">
 <img hidden id="soilArt" alt="">
+<img hidden id="trackArt" alt="">
 <img hidden id="cliffArt" alt="">
 <img hidden id="zelenArt" alt="">
 <img hidden id="peakArt" alt="">
@@ -542,6 +540,7 @@ if (typeof locationNest!=='function' || typeof mapSettings!=='function')
 $('scenery').src=new URL('./media/gravures-paysage.png',pageUrl).href;
 $('reliefArt').src=new URL('./media/gravures-terroirs.png',pageUrl).href;
 $('soilArt').src=new URL('./media/gravures-sol.png',pageUrl).href;
+$('trackArt').src=new URL('./media/gravures-chemins.png',pageUrl).href;
 $('cliffArt').src=new URL('./media/gravures-falaise.png',pageUrl).href;
 $('zelenArt').src=new URL('./media/gravures-zelen.png',pageUrl).href;
 $('peakArt').src=new URL('./media/gravures-sommets.png',pageUrl).href;
@@ -2242,19 +2241,8 @@ function makeTerrain(nodes,world,seed) {
     }
     rivers.push({line});
   }
-  const corridor=[],bridges=[];
-  for (const trail of trails) {
-    let entry;
-    for (let k=0;k<=40;k++) {
-      const p=pointOnTrail(trail,k/40);
-      if (!(k%2)) corridor.push(p);
-      if (distance[at(p.u,p.v)]<1) entry??=Math.max(0,k-2);
-      else if (entry!==undefined) {
-        bridges.push({trail,from:entry/40,to:Math.min(1,(k+1)/40)});
-        entry=undefined;
-      }
-    }
-  }
+  const corridor=[];
+  for (const trail of trails) for (let k=0;k<=20;k++) corridor.push(pointOnTrail(trail,k/20));
   function trailGap(u,v) {
     let gap=Infinity;
     for (const p of corridor) gap=Math.min(gap,(p.u-u)**2+(p.v-v)**2);
@@ -2455,11 +2443,14 @@ function makeTerrain(nodes,world,seed) {
       placed++;
     }
   }
-  return {...grid,marks:scenery,trails,bridges,rivers,tint,factor,islands,ranges,rifts,craters,whirlpool,forest,floor,abords,
+  // Ce masque sert aussi aux décors riverains à chaque projection.
+  const bank=riverBanks({...grid,rivers});
+  const bridges=bridgeSpans(trails,grid,bank,floor);
+  return {...grid,marks:scenery,trails,bank,bridges,rivers,tint,factor,islands,ranges,rifts,craters,whirlpool,forest,floor,abords,
     soil,biome,influence,seed,scenes,enclosures:makeEnclosures(world,habitat,seed,marks,craters,scenes,trails,nodes)};
 }
 
-// Même grille que le rivage, uniquement le temps de graver la carte.
+// Même grille que le rivage, conservée avec la carte courante.
 // Une distance négative indique de l'eau. L'union des lits évite qu'un
 // trait de rive traverse le confluent ou qu'un affluent reste détaché.
 function riverBanks({rivers,cols,rows,res,u0,v0,distance}) {
@@ -2506,28 +2497,250 @@ function riverBanks({rivers,cols,rows,res,u0,v0,distance}) {
   return bank;
 }
 
-function drawWaters(layer,terrain,project) {
-  // Les ponts recouvrent le nouveau filet de rive, sous les chemins jouables.
-  const bridges=etch(layer,'g',{'stroke-linecap':'butt'});
-  for (const {trail,from,to} of terrain.bridges) {
-    const point=t=>{
-      const p=pointOnTrail(trail,t);
-      return project(p.u,p.v);
-    };
-    let left='',right='',deck='',piers='';
-    for (let k=0;k<=24;k++) {
-      const t=from+(to-from)*k/24,p=point(t),q=point(t+.001);
-      const angle=Math.atan2(q.y-p.y,q.x-p.x);
-      const x=Math.sin(angle)*9,y=-Math.cos(angle)*9;
-      const cmd=k ? 'L':'M';
-      left+=cmd+xy(p.x+x,p.y+y);right+=cmd+xy(p.x-x,p.y-y);deck+=cmd+xy(p.x,p.y);
-      if (k%6===0) piers+='M'+xy(p.x+x-2,p.y+y-2)+'h4v5h-4Z M'+xy(p.x-x-2,p.y-y-2)+'h4v5h-4Z';
+// Interroger le lit et la côte dans le même repère que le fond. Garder
+// les paramètres de la courbe (et non des pixels) pour la rotation mobile.
+function bridgeSpans(trails,{cols,res,u0,v0,distance},bank,floor) {
+  const bridges=[];
+  for (const trail of trails) {
+    const length=Math.hypot(trail.b.u-trail.a.u,trail.b.v-trail.a.v);
+    // Inclure les jalons du couloir et échantillonner même les petits affluents.
+    const steps=40*Math.max(1,Math.ceil(length*res/16));
+    const landing=.055/length;
+    let span;
+    for (let k=0;k<=steps;k++) {
+      const t=k/steps,{u,v}=pointOnTrail(trail,t);
+      const x=(u-u0)*res,y=(v-v0)*res;
+      const i=Math.floor(x)+Math.floor(y)*cols,s=x%1,q=y%1;
+      const bed=(1-q)*((1-s)*bank[i]+s*bank[i+1])+q*((1-s)*bank[i+cols]+s*bank[i+cols+1]);
+      const cell=Math.round(x)+Math.round(y)*cols;
+      const kind=floor[cell]===floorType.lava ? 'basalt':distance[cell]<=0 ? 'coast':
+        floor[cell]===floorType.lake ? 'lake':bed<=.08 ? 'river':null;
+      if (!kind) continue;
+      // Réunir deux bras dont les culées se toucheraient sur un îlot.
+      if (!span || span.to<t-landing) {
+        span={trail,from:Math.max(0,t-landing),kind};
+        bridges.push(span);
+      } else if (kind==='basalt') span.kind=kind;
+      span.to=Math.min(1,t+landing);
     }
-    pen(bridges,deck,'#342d29',19);
-    pen(bridges,deck,'#968575',17,{'stroke-dasharray':'5 2.5'});
-    pen(bridges,left+right,'#332923',4);
-    pen(bridges,left+right,'#c2b9a2',1.6);
-    pen(bridges,piers,'#322b29',1.8,{fill:'#b8ad99'});
+  }
+  return bridges;
+}
+
+function drawWaters(decor,terrain,project) {
+  // Un ruban orienté par liaison, en dessous des arbres et des portes.
+  // La surface totale est bornée, même pour les continents très étirés.
+  const layer=document.createElement('div');
+  layer.id='tracks';
+  const tracks=terrain.trails.map(trail=>projectTrack(trail,terrain,project));
+  const area=tracks.reduce((sum,t)=>sum+t.w*t.h,0);
+  const density=Math.min(2,Math.sqrt(12e6/area));
+  for (const track of tracks) {
+    const {trail,w,h,top,cos,sin,points}=track;
+    const spans=terrain.bridges.filter(b=>b.trail===trail);
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(density,4000/Math.max(w,h));
+    canvas.width=Math.floor(w*scale);canvas.height=Math.floor(h*scale);
+    canvas.dataset.link=trail.a.id+'-'+trail.b.id;
+    canvas.dataset.bridges=spans.map(s=>s.kind).join(' ');
+    const x=trail.a.x-36*cos-top*sin,y=trail.a.y-36*sin+top*cos;
+    Object.assign(canvas.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',
+      transform:'matrix('+[cos,sin,-sin,cos,0,0]+')'});
+    const ctx=canvas.getContext('2d');
+    ctx.scale(canvas.width/w,canvas.height/h);
+    // Dessiner dans le repère de la carte. Les poteaux restent verticaux
+    // quelle que soit l'orientation de la travée dans le ruban.
+    ctx.transform(cos,-sin,sin,cos,36,-top);
+    ctx.translate(-trail.a.x,-trail.a.y);
+    ctx.lineJoin='round';ctx.lineCap='round';
+    const random=inkRandom(terrain.seed^Math.imul(trail.a.id+1,331)^Math.imul(trail.b.id+1,7567));
+    paintFootpath(ctx,points,spans,$('trackArt'),random);
+    for (const span of spans) paintBridge(ctx,span,project,random);
+    trail.ink.canvas=canvas;
+    canvas.hidden=trail.ink.state==null;
+    canvas.className=trail.ink.state||'';
+    layer.append(canvas);
+  }
+  decor.append(layer);
+}
+
+// Décaler un peu la terre dans la trouée laissée par les arbres. À la
+// rencontre des berges, le tracé rejoint exactement l'axe du pont.
+function projectTrack(trail,{cols,res,u0,v0,bank,distance,biome,factor,floor},project) {
+  const {a,b}=trail,dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
+  const cos=dx/length,sin=dy/length,count=Math.ceil(length/4);
+  const points=[],phase=motifVariant(a)*41+b.id*1.53;
+  let low=0,high=0;
+  for (let k=0;k<=count;k++) {
+    const t=k/count,{u,v}=pointOnTrail(trail,t);
+    const col=(u-u0)*res,row=(v-v0)*res,i=Math.round(col)+cols*Math.round(row);
+    const rank=biome[Math.round(col/factor)+Math.round(row/factor)*cols/factor];
+    const p=project(u,v),d=t*length;
+    const free=floor[i]>floorType.rock ? 0:clamp((Math.min(bank[i],distance[i])-1)/5,0,1);
+    const sway=free*Math.min(1,d/65,(length-d)/65)*
+      (5*Math.sin(d*(.017+.007*Math.cos(phase))+phase)+2.5*Math.sin(d*.062+phase*.6)+.6*Math.sin(d*.135));
+    const x=p.x-sin*sway,y=p.y+cos*sway;
+    const offset=(y-a.y)*cos-(x-a.x)*sin;
+    low=Math.min(low,offset);high=Math.max(high,offset);
+    // Rangées de la planche : terre, cendres, sable et tourbe.
+    const texture=rank===3 || rank===4 || rank===9 || rank===10 ? 1:
+      rank===1 || rank===8 ? 2:rank===6 || rank===7 ? 3:0;
+    const width=(28+2.5*Math.sin(d*.039+phase)+1.2*Math.sin(d*.099+phase))*(.8+.2*Math.abs(sin));
+    points.push({x,y,width,texture,rank});
+  }
+  return {trail,cos,sin,points,w:Math.ceil(length+72),top:low-36,h:Math.ceil(high-low+72)};
+}
+
+function paintFootpath(ctx,points,spans,art,random) {
+  // Couper la piste sous le bois, sans laisser de terre sur l'eau.
+  const line=new Path2D();
+  for (let i=0;i<points.length;i++) {
+    const p=points[i],t=i/(points.length-1);
+    p.covered=spans.some(s=>t>s.from && t<s.to);
+    if (p.covered) line.moveTo(p.x,p.y);
+    else line.lineTo(p.x,p.y);
+  }
+  ctx.lineCap='butt';
+  for (const [width,color] of [[30,'#25160e0d'],[23,'#2c1e1a20'],[13,'#74553957']]) {
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(line);
+  }
+  ctx.lineCap='round';
+  // Avancer dans la planche au rythme du terrain et fondre les changements
+  // de matière sur quelques pas, sans raccorder deux rectangles opaques.
+  const ratio=art.naturalHeight/1024;
+  let source=random()*.85,material=points[0].texture,blend=0;
+  const speed=.0035+random()*.0012;
+  for (let i=1;i<points.length;i++) {
+    const a=points[i-1],b=points[i];
+    const dx=b.x-a.x,dy=b.y-a.y,step=Math.hypot(dx,dy);
+    if (a.covered && b.covered) { material=b.texture;blend=0;continue; }
+    ctx.save();ctx.translate(a.x,a.y);ctx.rotate(Math.atan2(dy,dx));
+    if (ratio) {
+      const strip=step*speed;
+      if (source+strip>1) source=0;
+      const paint=row=>ctx.drawImage(art,source*art.naturalWidth,(38+row*247)*ratio,
+        strip*art.naturalWidth,219*ratio,-1,-a.width/2,step+2,a.width);
+      paint(material);
+      if (material!==b.texture) {
+        blend=Math.min(1,blend+step/42);
+        ctx.globalAlpha=blend;
+        paint(b.texture);
+        if (blend===1) material=b.texture;
+      } else blend=0;
+      source+=strip;
+    } else {
+      ctx.fillStyle=['#b5976a','#968372','#d5aa74','#917053'][a.texture];
+      ctx.fillRect(-1,-a.width*.32,step+2,a.width*(.6+random()*.12));
+    }
+    ctx.restore();
+  }
+
+  // Un lavis local, plus chargé sous les conifères, plus froid sur la glace.
+  const start=points[0],end=points.at(-1);
+  const wash=ctx.createLinearGradient(start.x,start.y,end.x,end.y);
+  for (let i=0;i<points.length;i++) {
+    const {rank}=points[i];
+    if (rank===points[i-1]?.rank && rank===points[i+1]?.rank) continue;
+    const opacity=rank===5 ? '62':rank===9 ? '4b':rank===7 ? '45':'24';
+    wash.addColorStop(i/(points.length-1),(regions[rank]?.wash||'#6e4c28')+opacity);
+  }
+  ctx.save();
+  ctx.globalCompositeOperation='source-atop';
+  ctx.strokeStyle=wash;ctx.lineWidth=44;ctx.stroke(line);
+  ctx.restore();
+}
+
+// Planches de bois sur l'eau, dalles de basalte sur les coulées. Les
+// deux culées s'appuient sur la terre, y compris si le chemin est courbe.
+function paintBridge(ctx,{trail,from,to,kind},project,random) {
+  function at(t) {
+    const p=pointOnTrail(trail,from+(to-from)*t);
+    return project(p.u,p.v);
+  }
+  const a=at(0),b=at(1),length=Math.hypot(b.x-a.x,b.y-a.y);
+  if (length<1) return;
+  const rock=kind==='basalt',height=Math.min(8,length*.106);
+  const half=14-3*Math.abs((b.x-a.x)/length);
+  // L'axe transversal va de l'arrière vers l'avant du tablier.
+  const side=b.x<a.x ? -1:1;
+  function point(t,lateral,drop=0) {
+    const p=at(t),q=at(t+.001);
+    const angle=Math.atan2(q.y-p.y,q.x-p.x);
+    return [p.x-side*lateral*Math.sin(angle),
+      p.y+side*lateral*Math.cos(angle)+drop-4*t*(1-t)*height];
+  }
+  function ink(points,color,width,fill) {
+    ctx.beginPath();
+    for (const [x,y] of points) ctx.lineTo(x,y);
+    if (fill) { ctx.closePath();ctx.fillStyle=fill;ctx.fill(); }
+    ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
+  }
+  const steps=Math.max(4,Math.ceil(length/(rock ? 10:6)));
+  const row=Array.from({length:steps+1},(_,i)=>i/steps);
+  const spans=Math.max(2,Math.round(length/33));
+  const posts=Array.from({length:spans+1},(_,i)=>i/spans);
+  const dark='#271d18';
+  function beam(offset,drop,color,width) {
+    ink(row.map(t=>point(t,offset,drop)),color,width);
+  }
+  ctx.lineCap='butt';
+  beam(0,height+3,'#120f0c55',half*2+5);
+  beam(0,3,dark,half*2+1);
+  beam(half,3,rock ? '#594e46':'#684b34',3);
+  ctx.lineCap='round';
+  // Petits massifs de pierres qui retiennent la terre à chaque culée.
+  for (const t of [0,1]) for (const edge of [-half,half]) {
+    for (let k=0;k<8;k++) {
+      const [x,y]=point(t+(t ? 1:-1)*random()*10/length,edge+(random()-.5)*8,random()*4);
+      const r=1.2+random()*3.8;
+      ink([[x-r,y],[x-r*.36,y-r*.73],[x+r*.62,y-r*.54],[x+r,y+.5],
+        [x,y+r*.48]],'#382e2599',.83,random()<.58 ? '#776352':'#564736');
+      ink([[x-r*.8,y-.5],[x-r*.36,y-r*.73],[x+r*.53,y-r*.54]],'#ebd4a9b5',.81);
+    }
+  }
+  for (const t of posts) {
+    for (const edge of [-half,half]) {
+      const [x,y]=point(t,edge);
+      const base=height*4*t*(1-t)+7;
+      ink([[x,y],[x,y+base]],dark,5.4);
+      ink([[x-1,y],[x-1,y+base-1]],rock ? '#80736b':'#785535',2);
+      if (!rock && t>0 && t<1) ink([[x-4,y+base],[x+5,y+base]],'#e4dab499',1);
+    }
+  }
+  const palette=rock ? ['#897b6c','#74655b','#928274','#817267']:
+    ['#ac8051','#93704d','#a67445','#bc9567','#9a704a'];
+  for (let k=0;k<steps;k++) {
+    const s=row[k],t=row[k+1],w=half+.3+random()*1.5;
+    const c=palette[Math.floor(random()*palette.length)];
+    ink([point(s,-w),point(s,w),point(t,w),point(t,-w)],dark,1.15,c);
+    const edge=s+.22/steps;
+    ink([point(edge,-w+1),point(edge,w-1)],rock ? '#d4c6ae9c':'#f3d9a593',.96);
+    for (let n=0;n<3;n++) {
+      const pos=s+(.28+random()*.55)/steps,y=(random()-.5)*w*1.35;
+      ink([point(pos,y-3),point(pos+.05/steps,y+random()*6)],'#402a207d',.72);
+    }
+  }
+  for (const edge of [-half,half]) {
+    beam(edge,0,dark,3.8);
+    beam(edge,-.8,rock ? '#b7a89b':'#c09965',1.45);
+    if (!rock) {
+      // La main courante s'affaisse légèrement entre deux poteaux.
+      const rope=[];
+      for (let k=1;k<posts.length;k++) {
+        const a=posts[k-1],b=posts[k];
+        rope.push(point(a,edge,-9),point((a+b)*.5,edge,-6),point(b,edge,-9));
+      }
+      ink(rope,dark,2.4);
+      ink(rope.map(([x,y])=>[x,y-.45]),'#d5bc8d',1);
+    }
+    for (const t of posts) {
+      const [x,y]=point(t,edge),top=y-(rock ? 5:11);
+      const w=rock ? 3.4:2.55;
+      ink([[x-w,top],[x+w,top],[x+w,y+1],[x-w,y+1]],dark,1.25,rock ? '#61564c':'#624127');
+      ink([[x-w+1,top],[x-w+1,y]],'#d4ae7b',1.05);
+      ink([[x-w,top],[x,top-1.6],[x+w,top],[x,top+1.6]],dark,1,'#d7bd93');
+      if (!rock) ink([[x-w,top+4],[x+w,top+3]],'#c8ac75',1);
+    }
   }
 }
 
@@ -2825,7 +3038,7 @@ function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,sc
     pen(lip,d,'#ffecbf99',1.38,{transform:'translate(0 -1.55)'});
     pen(lip,d,'#241f1a',1.85);
   }
-  drawWaters(svg,terrain,project);
+  drawWaters(decor,terrain,project);
 }
 
 // Filets de repli quand la planche de lave manque à la copie locale.
@@ -3549,7 +3762,7 @@ function drawTerrain(terrain,project,width,height) {
   // Ne télécharger les six anciennes planches que pour une copie incomplète
   // du prototype. Le même mécanisme d'attente sert aussi en ouverture locale.
   const peakArt=$('peakArt'),willows=$('zelenArt');
-  const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows];
+  const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows,$('trackArt')];
   if ([reliefArt,scenery,districtArt].some(img=>img.complete && !img.naturalWidth)) {
     for (const [img,file] of [[sheet,'./media/gravures-campagne.png'],[groves,'./media/gravures-forets.png'],
       [towns,'./media/gravures-bourgs.png'],[caverns,'./media/gravures-cavernes.png'],
@@ -3572,7 +3785,7 @@ function drawTerrain(terrain,project,width,height) {
   Object.assign(canvas.style,{left:x0+'px',top:y0+'px',width:w+'px',height:h+'px'});
   const ctx=canvas.getContext('2d');
   ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x0,-y0);
-  const bank=riverBanks(terrain);
+  const {bank}=terrain;
   const bankAt=(u,v)=>{
     const gap=bank[Math.round((u-u0)*res)+cols*Math.round((v-v0)*res)];
     return gap<6 ? gap/res:Infinity;
@@ -3700,11 +3913,10 @@ function projectSites() {
     const p=project(n.u,n.v);
     n.x=Math.round(p.x);
     n.y=Math.round(p.y);
-    n.paths=new Map();
   }
-  for (const {a,b,c,d} of game.terrain.trails) {
-    const p=project(c.u,c.v),q=project(d.u,d.v);
-    a.paths.set(b.id,`M${a.x} ${a.y} C${p.x} ${p.y} ${q.x} ${q.y} ${b.x} ${b.y}`);
+  for (const trail of game.terrain.trails) {
+    const {a,b,c,d}=trail,p=project(c.u,c.v),q=project(d.u,d.v);
+    trail.ink={state:trail.ink?.state,d:`M${a.x} ${a.y} C${p.x} ${p.y} ${q.x} ${q.y} ${b.x} ${b.y}`};
   }
   drawTerrain(game.terrain,project,width,height);
   // Interrompre seulement l'encre du chemin dans le noir de la bouche.
@@ -4134,24 +4346,6 @@ function drawRoutes() {
       clearings.push(`<circle cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
       if (litBeacon(n)) lights.push(`<circle class="halo" cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
     }
-    for (const j of n.links) {
-      if (j<id || !shown.has(j)) continue;
-      const other=game.nodes[j];
-      const beacon=litBeacon(n)||litBeacon(other);
-      if (!overview && !beacon && (!visible.has(id)||!visible.has(j))) continue;
-      const path=n.paths.get(j);
-      const through = n.cleared && other.cleared;
-      const open = n.cleared && reachable.has(j) || other.cleared && reachable.has(id);
-      if (!overview && beacon) {
-        lights.push('<path class="refuge" d="'+path+'"/>');
-        const dx=other.x-n.x, dy=other.y-n.y;
-        const angle=Math.atan2(dy,dx)*180/Math.PI;
-        const middle=`translate(${n.x+dx/2} ${n.y+dy/2}) rotate(${angle})`;
-        clearings.push(`<ellipse transform="${middle}" rx="${Math.hypot(dx,dy)/2+100}" ry="175"/>`);
-      }
-      paths.push(`<path class="bed${through || open ? ' active':''}" d="${path}"/>`,
-        `<path class="trail ${through?'taken':open?'open':''}" d="${path}"/>`);
-    }
     const card=drawSite(n);
     if (overview) {
       const mark=n===location() ? 'compass' : n.cleared ? 'check' :
@@ -4161,6 +4355,32 @@ function drawRoutes() {
     } else if (!game.light && !sheltered(n) && location().links.has(id) && !game.ended) {
       nearby.append(card);
     } else cards.append(card);
+  }
+  // Les mêmes règles gouvernent la piste au sol, les ponts et la vue
+  // d'ensemble. Conserver les rubans lors d'un changement de portée.
+  for (const {a,b,ink} of game.terrain.trails) {
+    const beacon=litBeacon(a)||litBeacon(b);
+    const show=shown.has(a.id) && shown.has(b.id) &&
+      (overview || beacon || visible.has(a.id) && visible.has(b.id));
+    const taken=a.cleared && b.cleared;
+    const open=a.cleared && reachable.has(b.id) || b.cleared && reachable.has(a.id);
+    const state=!show ? null:taken ? 'taken':open ? 'open':'';
+    if (ink.state!==state) {
+      ink.state=state;
+      if (ink.canvas) {
+        ink.canvas.hidden=!show;
+        ink.canvas.className=state||'';
+      }
+    }
+    if (!show) continue;
+    if (!overview && beacon) {
+      lights.push('<path class="refuge" d="'+ink.d+'"/>');
+      const dx=b.x-a.x,dy=b.y-a.y;
+      const angle=Math.atan2(dy,dx)*180/Math.PI;
+      const middle=`translate(${a.x+dx/2} ${a.y+dy/2}) rotate(${angle})`;
+      clearings.push(`<ellipse transform="${middle}" rx="${Math.hypot(dx,dy)/2+100}" ry="175"/>`);
+    }
+    paths.push(`<path class="trail ${state}" d="${ink.d}"/>`);
   }
   $('neighbors').hidden=!nearby.childElementCount;
   $('landmarks').replaceChildren($('memory'),nearby);

@@ -183,7 +183,7 @@ for (let run = 0; run < total; run++) {
   const terrain = makeTerrain(nodes, world, seed);
   if (!run) {
     const copy = makeTerrain(nodes, world, seed);
-    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'tint', 'rivers', 'scenes', 'enclosures', 'floor']) {
+    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'tint', 'rivers', 'scenes', 'enclosures', 'floor', 'bridges']) {
       assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
     }
   }
@@ -192,6 +192,7 @@ for (let run = 0; run < total; run++) {
   const shore = ({ u, v }) => terrain.distance[Math.round((u - terrain.u0) * terrain.res)
     + terrain.cols * Math.round((v - terrain.v0) * terrain.res)];
   const banks = riverBanks(terrain);
+  assert.deepEqual(terrain.bank, banks, label + ' lit des ponts différent du lit gravé');
   for (const { line } of terrain.rivers) {
     for (const p of line.slice(1)) {
       if (p.outlet) continue; // La côte affinée peut décaler l'embouchure.
@@ -263,6 +264,20 @@ for (let run = 0; run < total; run++) {
   const corridor = [];
   for (const trail of terrain.trails) {
     corridor.push(trail.a, trail.b);
+    const spans = terrain.bridges.filter(b => b.trail === trail);
+    for (const [i, span] of spans.entries()) {
+      assert.ok(span.from >= 0 && span.to <= 1 && span.from < span.to, label + ' pont hors du chemin');
+      if (i) assert.ok(spans[i-1].to < span.from, label + ' tabliers superposés');
+    }
+    // Sonder également les affluents étroits entre les anciens jalons côtiers.
+    for (let k = 1; k < 160; k++) {
+      const t = k/160, { u, v } = pointOnTrail(trail, t);
+      const x = (u - terrain.u0)*terrain.res, y = (v - terrain.v0)*terrain.res;
+      const i = Math.floor(y)*terrain.cols + Math.floor(x);
+      if ([i, i+1, i+terrain.cols, i+terrain.cols+1].every(j => banks[j] < 0)) {
+        assert.ok(spans.some(span => span.from <= t && t <= span.to), label + ' rivière sans pont');
+      }
+    }
     for (let k = 1; k < 40; k++) {
       const t = k / 40;
       const p = pointOnTrail(trail, t);

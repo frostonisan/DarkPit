@@ -23,6 +23,7 @@ try {
     };
     CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
       drawImage.call(this, source, ...args);
+      if (source.id === 'trackArt') this.canvas.textured = true;
       if (this.canvas.id === 'terrain') {
         const [x, y, w, h] = args;
         const offset = { engravings: 0, canopy: 32, nightCanopy: 32, scenery: 48, towns: 64, caverns: 80, ramparts: 96,
@@ -45,6 +46,21 @@ try {
   }));
   const initialTerrain = await terrain();
   const originalInk = await page.locator('#engraving').elementHandle();
+  const originalTracks = await page.locator('#tracks').elementHandle();
+  async function checkTracks(overview, textured = true) {
+    const tracks = await page.locator('#tracks canvas').evaluateAll(nodes => nodes.map(n => ({
+      hidden: n.hidden, link: n.dataset.link, bridges: n.dataset.bridges,
+      w: n.width, h: n.height, textured: !!n.textured, pointer: getComputedStyle(n).pointerEvents
+    })));
+    assert.ok(tracks.length && tracks.every(t => t.pointer === 'none' && t.w > 0 && t.h > 0 &&
+      t.w <= 4000 && t.h <= 4000 && t.textured === textured));
+    assert.ok(tracks.reduce((area,t) => area+t.w*t.h,0) <= 12e6);
+    assert.equal(new Set(tracks.map(t => t.link)).size, tracks.length);
+    assert.equal(tracks.filter(t => !t.hidden).length, await page.locator('#roads .trail').count());
+    assert.equal(tracks.every(t => !t.hidden), overview);
+  }
+  await checkTracks(false);
+  assert.ok(await page.locator('#tracks canvas[data-bridges~="river"]').count(), 'Aucun pont sur la rivière');
   async function checkDecor() {
     const layers = await page.evaluate(() => {
       const blocks = [...document.querySelectorAll('#decor .building')];
@@ -52,7 +68,7 @@ try {
       const art = document.querySelector('#reliefArt');
       const ink = document.querySelector('#decor > #engraving:first-child');
       const bog = [...document.querySelectorAll('#decor .zelen[data-stamp]')];
-      const walls = [...document.querySelectorAll('#decor canvas')];
+      const walls = [...document.querySelectorAll('#decor > canvas')];
       const lava = [...document.querySelectorAll('#lava > *')];
       return {
         blocks: blocks.map(el => Number(el.dataset.stamp)),
@@ -250,6 +266,8 @@ try {
   assert.deepEqual(await terrain(), initialTerrain, 'Caméra, combat et nuit doivent conserver la gravure');
   assert.ok(await originalInk.evaluate(el => el.isConnected), 'La caméra a reconstruit les tracés du terrain');
   await originalInk.dispose();
+  assert.ok(await originalTracks.evaluate(el => el.isConnected), 'Les pistes ont été repeintes en voyageant');
+  await originalTracks.dispose();
   assert.equal(await scale(), chosenScale);
 
   // Le voile passe devant les cartes, sans capter les clics, même à zéro.
@@ -448,6 +466,7 @@ try {
     layouts.add(await read('#progress'));
     await page.click('#overview');
     const graph = await inspectRoutes();
+    await checkTracks(true);
     const pockets = await page.locator('.site[data-extent="enclave"]').evaluateAll(sites => {
       const byRank = {};
       for (const {dataset:{rank, bonus, id}} of sites) {
@@ -665,6 +684,7 @@ try {
   const portrait = await terrain();
   assert.equal(portrait.renders, landscape.renders + 1);
   assert.deepEqual(portrait.stamps, landscape.stamps);
+  await checkTracks(false);
   await checkDecor();
   assert.deepEqual(await memories(), ['Lande V']);
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -885,8 +905,10 @@ try {
   await page.route('**/gravures-sol.png', route => route.abort());
   await page.route('**/gravures-falaise.png', route => route.abort());
   await page.route('**/gravures-zelen.png', route => route.abort());
+  await page.route('**/gravures-chemins.png', route => route.abort());
   await page.reload();
   const standalone = await terrain();
+  await checkTracks(false, false);
   assert.equal(await page.locator('#engraving pattern').count(), 0);
   assert.equal(await page.locator('#decor .zelen').count(), 0);
   for (const id of ['banks', 'hatching', 'escarpments', 'soundings']) {
