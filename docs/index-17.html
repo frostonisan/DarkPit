@@ -172,13 +172,6 @@ nav { gap:8px }
 .site .art {
   position:absolute; inset:0; pointer-events:none;
 }
-.site[data-rank="1"] { --pigment:saturate(.74) brightness(.93) blur(.55px) }
-.site[data-rank="2"] { --pigment:saturate(.69) brightness(.85) }
-.site[data-rank="3"] { --pigment:saturate(.7) }
-.site[data-rank="4"] { --pigment:saturate(.7) hue-rotate(-12deg) }
-.site[data-rank="5"] { --pigment:grayscale(1) sepia(.7) hue-rotate(182deg) saturate(2.1) brightness(.83) blur(.55px) }
-.site[data-rank="7"] { --pigment:saturate(.55) brightness(.86) }
-.site[data-rank="11"] { --pigment:sepia(.3) hue-rotate(100deg) saturate(.52) brightness(.79) }
 .site .art,#map.compact .details::before {
   background:var(--sheet) var(--tile) no-repeat;
   filter:var(--pigment,saturate(.77)) drop-shadow(1px 3px 2px #27180488);
@@ -491,6 +484,22 @@ const map = $('map'), modal = $('modal');
 // Accepter aussi les serveurs qui ajoutent un « / » à la page sans extension.
 const pageUrl=new URL(document.URL);
 pageUrl.pathname=pageUrl.pathname.replace(/\/index-17(?:\.html)?\/$/,'/index-17');
+function reportSettingsError(error) {
+  $('event').textContent='Réglages de la carte';
+  $('message').textContent=error.message;
+  throw error;
+}
+// Les scripts de données classiques fonctionnent aussi en file:// (les imports
+// de modules externes y sont bloqués). Rien n'est ajouté à window.
+await Promise.all(['./js/data/locationNest.js','./js/data/mapSettings.js'].map(src=>new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src=new URL(src,pageUrl).href;
+  script.onload=resolve;
+  script.onerror=()=>reject(Error('Catalogue de carte introuvable : '+src));
+  document.head.append(script);
+}))).catch(reportSettingsError);
+if (typeof locationNest!=='function' || typeof mapSettings!=='function')
+  reportSettingsError(Error('Vérifiez la syntaxe de locationNest.js et mapSettings.js.'));
 $('engravings').src=new URL('./media/gravures-campagne.png',pageUrl).href;
 $('groves').src=new URL('./media/gravures-forets.png',pageUrl).href;
 $('scenery').src=new URL('./media/gravures-paysage.png',pageUrl).href;
@@ -501,110 +510,47 @@ $('climates').src=new URL('./media/gravures-climats.png',pageUrl).href;
 map.style.setProperty('--atlas','url("'+new URL('./media/worldmap.jpg',pageUrl).href+'")');
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
-// Le lieu est choisi une fois avec la route. Sa clé identifie le point
-// d'intérêt indépendamment de sa gravure et du numéro de l'étape.
-const point=(key,title,sheet,tile)=>({key,title,sheet,tile});
-// Nuances relevées dans les fonds, sols et premiers plans de media/decors.
-// On éclaircit les sols avant le passage du papier et des ombres du relief.
-const regions=[
-  {name:'Homecamp',ground:0xedb068,wash:'#c7803f',points:[
-    point('campement','Campement de départ','lieux',0)
-  ]},
-  {name:'Lande',ground:0xc9a781,wash:'#866b3c',points:[
-    point('bosquet-des-pins','Bosquet des pins','sylves',0),
-    point('pin-du-vent','Pin du vent','sylves',1),
-    point('clairiere-des-sables','Clairière des sables','sylves',2),
-    point('roches-aux-bruyeres','Roches aux bruyères','sylves',3),
-    point('pineraie','Pineraie des vents','forets',0),
-    point('hautes-aiguilles','Hautes aiguilles','forets',3),
-    point('clair-bois','Bois des sables','forets',5),
-    point('pins-du-cap','Pins du cap','forets',7)
-  ]},
-  {name:'Village',ground:0x96735b,wash:'#523d2b',points:[
-    point('auberge-du-renard','Auberge du Renard','lieux',5),
-    point('moulin','Moulin du bourg','lieux',6),
-    point('place-du-clocher','Place du clocher','lieux',7),
-    point('porte-des-tuiles','Porte des Tuiles','lieux',8),
-    point('chaumiere','Chaumière des bois','lieux',1),
-    point('vigie','Vigie du bourg','lieux',2),
-    point('chapelle','Chapelle de la colline','lieux',3),
-    point('palissade','Enclos des pionniers','lieux',4)
-  ]},
-  {name:'Prison',ground:0x747f93,wash:'#624a3b',points:[
-    point('tour-de-garde','Tour de garde','lieux',9),
-    point('cachot','Cachot de fer','lieux',10),
-    point('forteresse','Forteresse de la Herse','lieux',11),
-    point('donjon','Donjon des chaînes','lieux',12),
-    point('bastion','Bastion de guet','enceintes',5)
-  ]},
-  {name:'Grotte',ground:0x446e7b,wash:'#5eaeb8',points:[
-    point('autel-amethyste','Autel d’améthyste','lieux',13),
-    point('treuil','Treuil de la mine','lieux',14),
-    point('vasque','Vasque des profondeurs','lieux',15),
-    point('pont-des-spores','Pont des spores','lieux',16),
-    point('grotte-isolee','Grotte de la source','cavernes',4)
-  ]},
-  {name:'Forêt sombre',ground:0x2a3967,wash:'#1a1e35',points:[
-    point('chene-noir','Chêne noir','sylves',4),
-    point('sapiniere','Sapinière obscure','sylves',5),
-    point('arche-des-racines','Arche des racines','sylves',6),
-    point('etang-de-minuit','Étang de minuit','sylves',7),
-    point('chenes-anciens','Chênaie ancienne','forets',8),
-    point('bois-muet','Bois muet','forets',11),
-    point('sous-bois','Sous-bois des ombres','forets',13),
-    point('futaie','Futaie de la nuit','forets',15)
-  ]},
-  {name:'Marécage',ground:0x96a681,wash:'#6e7b59',points:[
-    point('pilotis','Maison sur pilotis','lieux',21),
-    point('temple-des-lianes','Temple des lianes','lieux',22),
-    point('idole','Idole des fougères','lieux',23),
-    point('pont-suspendu','Pont suspendu','lieux',24),
-    point('observatoire','Observatoire des lianes','lieux',20)
-  ]},
-  {name:'Zelen',ground:0x70827a,wash:'#515a52',points:[
-    point('cabane-sorciere','Cabane de sorcière','confins',0),
-    point('arbre-aux-lanternes','Arbre aux lanternes','confins',1),
-    point('beffroi','Beffroi englouti','confins',2),
-    point('arche-du-marais','Arche du marais','confins',3),
-    point('cabane-aux-brumes','Chaumière des brumes','climats',14)
-  ]},
-  {name:'Désert',ground:0xffdb9c,wash:'#deb67e',points:[
-    point('oasis','Oasis du voyageur','confins',4),
-    point('tour-de-turquoise','Tour de turquoise','confins',5),
-    point('temple-du-sphinx','Temple du Sphinx','confins',6),
-    point('cite-des-dunes','Cité des dunes','confins',7)
-  ]},
-  {name:'Glacier',ground:0xaccfe9,wash:'#527795',points:[
-    point('refuge-des-cimes','Refuge des cimes','confins',8),
-    point('vigie-des-neiges','Vigie des neiges','confins',9),
-    point('sanctuaire-de-glace','Sanctuaire de glace','confins',10),
-    point('monastere','Monastère du col','confins',11)
-  ]},
-  {name:'Magma',ground:0x965349,wash:'#8f260f',points:[
-    point('forge','Forge du brasier','confins',12),
-    point('autel-des-braises','Autel des braises','confins',13),
-    point('pont-de-basalte','Pont de basalte','confins',14),
-    point('porte-du-volcan','Porte du volcan','confins',15)
-  ]},
-  {name:'Citadelle',ground:0x355949,wash:'#187058',points:[
-    point('caserne','Caserne du rempart','confins',16),
-    point('cathedrale','Cathédrale royale','confins',17),
-    point('porte-des-lions','Porte des lions','confins',18),
-    point('citadelle','Citadelle d’émeraude','confins',19)
-  ]},
-  {name:'Trône',ground:0x84323e,wash:'#431419',points:[
-    point('trone-du-lion','Trône du Lion','confins',20),
-    point('tour-du-souverain','Tour du souverain','confins',21),
-    point('palais-obsidienne','Palais d’obsidienne','confins',22),
-    point('trone-de-fer','Trône de fer','confins',23),
-    point('palais-vermeil','Palais vermeil','confins',24)
-  ]}
-];
+// Les deux catalogues renvoient des données privées à cette carte.
+const settings=mapSettings();
+const regions=locationNest().sort((a,b)=>a.serial-b.serial);
+const families=regions.filter(r=>!r.fixe && r.active);
 const numerals=['','I','II','III','IV','V','VI','VII','VIII'];
-const siteName=(rank,index)=>regions[rank].name+(index ? ' '+numerals[index]:'');
+const siteName=(rank,index)=>regions[rank].name+(index ? ' '+(numerals[index] ?? index):'');
 const regionalInks=regions.map(({ground})=>[16,8,0].map(shift=>255-((ground>>shift)&255)));
+const districts=Object.fromEntries(regions.filter(r=>r.district).map(r=>[r.serial,r.district]));
 const outcomes = {win:'Victoire', lose:'Défaite', flee:'Fuite'};
-const settings = {regen:6, nightRegen:30, enemyRegen:10, dailyXP:25, maxLight:6, fogBand:2.25};
+
+// Une permission de famille et une permission de gravure sont toutes deux
+// nécessaires. Un dessin non annoté ne produit jamais de solitaire.
+function eligible(region,mode) {
+  if (!region.fixe && (!region.active || !region.poids[mode])) return [];
+  return region.points.filter(p=>(p.poids ?? 1)>0 && (p[mode] ?? mode!=='lieu'));
+}
+function validateLocations() {
+  const keys=new Set(),classes=new Set(regions.map(r=>r.classe));
+  if (regions.length!==13 || classes.size!==13) throw Error('Il faut les 13 familles de la carte.');
+  for (const [rank,r] of regions.entries()) {
+    if (r.serial!==rank || !r.points.length || (r.fixe && !eligible(r,'biome').length))
+      throw Error('Rang ou liste de points invalide pour '+r.name);
+    if (!r.fixe && (!r.hotes || !r.poids || ['lieu','zone','biome'].some(k=>!(r.poids[k]>=0))))
+      throw Error('Vérifiez les hôtes et les poids de '+r.name);
+    for (const [host,code] of Object.entries(r.hotes ?? {})) {
+      if (!classes.has(host) || !settings.hotes[code]) throw Error('Hôte inconnu pour '+r.name+' : '+host+' / '+code);
+    }
+    for (const p of r.points) {
+      if (!p.key || keys.has(p.key)) throw Error('Clé de lieu absente ou répétée : '+p.key);
+      if (!p.title || !p.sheet || !Number.isInteger(p.tile) || p.tile<0 || (p.poids ?? 1)<0)
+        throw Error('Fiche de lieu incorrecte : '+p.key);
+      keys.add(p.key);
+    }
+    if (r.district && (!(r.district.pitch>0) || !r.district.ids.length)) throw Error('Décor invalide pour '+r.name);
+  }
+  const {biome,zone,lieu,repartition}=settings;
+  if (![3,4].includes(biome.min) || biome.max<biome.min || settings.maxCases<2+11*biome.min ||
+      zone.min<1 || zone.min>zone.max || zone.max>3 || !(zone.diffusion>0) ||
+      repartition.biome<=0 || repartition.zone<0 || repartition.lieu<0) throw Error('Tailles ou répartition invalides dans mapSettings.');
+  for (const {bonus:[min,max]} of [zone,lieu]) if (min<0 || max<min) throw Error('Bonus invalide dans mapSettings.');
+}
 let game, visible, reachable;
 
 /* Azgaar's Fantasy Map Generator 1.164.0
@@ -1024,7 +970,7 @@ function planRoute(world,dice,attempt,preferStraits) {
   const necks=spans.slice(1,4).sort((a,b)=>a.space-b.space);
   const wide=spans.sort((a,b)=>b.space-a.space);
   // Les grands plateaux peuvent garder deux routes distinctes jusqu'au Trône.
-  const independent=necks[0].space>9 && dice()<.32;
+  const independent=settings.maxCases>=46 && settings.biome.max>=4 && necks[0].space>9 && dice()<.32;
   if (!independent) {
     const neck=necks[0].i;
     widths[neck]=1;
@@ -1041,10 +987,8 @@ function planRoute(world,dice,attempt,preferStraits) {
 function makeRoute(plan,seed) {
   const nodes = [];
   function node(rank,number,step,offset,kind,threat) {
-    const {points}=regions[rank];
     const n = {id:nodes.length, rank, kind, threat, cleared:rank===0, enemyHP:100,
       name:siteName(rank,number),
-      place:points[number ? number-1:(seed>>>0)%points.length],
       step,offset,links:new Set()};
     nodes.push(n);
     return n;
@@ -1067,8 +1011,11 @@ function makeRoute(plan,seed) {
       const beacon=rank===1 ? 1 : separated ? fork.beacon : random(0,1);
       const start=[0,1].map(j=>node(rank,j+1,step,(j ? 1:-1)*(rank===1?1.12:.64),
         beacon===j ? 'beacon':'fight',beacon===j ? random(1,2):0));
-      const split=separated || (width===1 && widths[i+1]===3) ||
-        (pass ? i===5 : width<3 && random(0,1));
+      // Garder de quoi finir les onze secteurs et placer le Trône,
+      // même si le plafond de la carte est réglé à 35 cases.
+      const room=nodes.length+2+(11-rank)*settings.biome.min+1<=settings.maxCases;
+      const split=room && settings.biome.max>=4 && (settings.biome.min===4 || separated ||
+        (width===1 && widths[i+1]===3) || (pass ? i===5 : width<3 && random(0,1)));
       const ends=split ? [node(rank,3,step+1,-.64,'exit',random(0,1)),
         node(rank,4,step+1,.64,'exit',2)] : [node(rank,3,step+1,0,'exit',random(1,2))];
       for (const n of [...start,...ends]) {
@@ -1267,93 +1214,149 @@ function expedition(seed,previous,deck=Object.keys(landscapes)) {
   return best;
 }
 
-// Une région conserve son sol et son niveau. Une enclave peint un quartier
-// dans sa région d'accueil. Un solitaire ne change que le lieu de combat.
+// Les autorisations sont lues dans le sens invité → terrain d'accueil.
+// Vérifier le relief à l'emplacement réel, avant tout changement de sol.
+function localTerrain(world,p) {
+  const {ox,oy,scale,cols,h,flow,shore}=world;
+  const i=Math.round(ox+p.u*scale)+cols*Math.round(oy+p.v*scale);
+  const t=settings.terrain;
+  return {eau:flow[i]>t.debit || shore[i]<scale*t.cote, hauteur:h[i]>=t.hauteur,
+    roche:h[i]>=t.roche, elevation:clamp((h[i]-30)/32,0,1), coast:shore[i]<scale*t.cote};
+}
+function permission(region,host,mode,sites,world) {
+  const rule=settings.hotes[region.hotes[regions[host].classe]];
+  if (!rule || (mode==='lieu' && !rule.lieu) || (rule.moyenne && sites.length<settings.zone.moyenne)) return 0;
+  if (rule.condition && !sites.some(p=>localTerrain(world,p)[rule.condition])) return 0;
+  return rule.poids;
+}
+function drawBonus(random,{bonus:[min,max]}) {
+  return min+Math.floor(random()*(max-min+1));
+}
+function choosePlace(random,points) {
+  let draw=random()*points.reduce((sum,p)=>sum+(p.poids ?? 1),0);
+  return points.find(p=>(draw-=p.poids ?? 1)<0);
+}
+
+// La route reste praticable sans détour. On répartit d'abord ses secteurs,
+// puis on choisit les illustrations sans remise une fois les tailles connues.
 function populateRegions(nodes,world,seed) {
-  const random=inkRandom(seed^0x8f17a),groups=new Map();
+  const random=inkRandom(seed^0x8f17a),art=inkRandom(seed^0xa7c3),groups=new Map();
+  const {zone,biome,repartition}=settings;
   for (const n of nodes) {
     n.extent='region';
-    n.host=n.rank;
-    n.environment=n.rank;
+    n.host=n.environment=n.level=n.rank;
     n.bonus=0;
-    n.level=n.rank;
-    if (n.rank===0 || n.rank===12) continue;
+    const r=regions[n.rank];
+    if (r.fixe) {
+      n.place=choosePlace(art,eligible(r,'biome'));
+      continue;
+    }
     if (!groups.has(n.rank)) groups.set(n.rank,[]);
     groups.get(n.rank).push(n);
   }
   const adjacent=n=>[...n.links].map(id=>nodes[id]);
-  const hosts=new Set(),omitted=new Set();
-  const candidates=[];
-  // Un même secteur a deux entrées et une ou deux sorties. Examiner ses
-  // sous-ensembles connexes avant de répartir les cases entre deux biomes.
-  const connected=sites=>{
-    const found=new Set([sites[0]]);
-    for (const n of found) for (const other of adjacent(n)) if (sites.includes(other)) found.add(other);
-    return found.size===sites.length;
+  const capacity=regions.map(r=>Math.min(biome.max,eligible(r,'biome').length));
+  const quota=(nodes.length-2)/(repartition.biome+repartition.zone);
+  const hosts=new Set(),enclaves=new Set(),candidates=[];
+  const connected=(from,extra)=>{
+    const reached=new Set(from);
+    for (const n of reached) for (const other of adjacent(n)) if (extra.includes(other)) reached.add(other);
+    return extra.every(n=>reached.has(n));
   };
-  const weights=[0,0,4,6,6,0,1,3,1,1,2,4];
+  // Un secteur contient au plus quatre cases. Tester ses groupes connexes
+  // et vérifier que les cases cédées rejoignent vraiment le biome voisin.
   for (const [rank,sites] of groups) {
-    if (!weights[rank]) continue;
+    const r=regions[rank],limit=Math.min(zone.max,eligible(r,'zone').length);
     const contacts=new Set(sites.flatMap(adjacent).map(n=>n.rank));
     for (const host of contacts) {
-      if (host===rank || ![1,2,5,6,7,8,9,10].includes(host)) continue;
+      if (host===rank || !groups.has(host) || capacity[host]<groups.get(host).length) continue;
       for (let mask=0;mask<2**sites.length;mask++) {
         const keep=sites.filter((_,i)=>mask & (1<<i));
-        if (keep.length && (keep.length<2 || keep.length>3 || !connected(keep))) continue;
+        if (keep.length) {
+          if (!repartition.zone || keep.length<zone.min || keep.length>limit || !connected([keep[0]],keep)) continue;
+        } else if (r.fusion===false) continue;
         const extra=sites.filter(n=>!keep.includes(n));
-        if (groups.get(host).length+extra.length>regions[host].points.length) continue;
-        const reach=new Set(groups.get(host));
-        for (const n of reach) for (const other of adjacent(n)) if (extra.includes(other)) reach.add(other);
-        if (extra.some(n=>!reach.has(n))) continue;
-        const score=random()*weights[rank]+keep.length*.75-Math.abs(rank-host)*.22;
+        if (groups.get(host).length+extra.length>capacity[host] || !connected(groups.get(host),extra)) continue;
+        const weight=keep.length ? r.poids.zone*permission(r,host,'zone',keep,world):1;
+        if (!weight) continue;
+        // Tirage pondéré sans remise. Une zone rare reste possible mais
+        // n'évince pas systématiquement les zones ordinaires.
+        const score=-Math.log(1-random())*(r.poids?.biome || 1)/(weight*(keep.length || 1));
         candidates.push({rank,host,keep,extra,score});
       }
     }
   }
-  function extend({rank,host,extra,keep}) {
-    const land=groups.get(host);
+  function extend(host,extra) {
+    hosts.add(host);
     for (const n of extra) {
       n.rank=n.host=n.environment=n.level=host;
-      n.place=regions[host].points[land.length];
-      land.push(n);
-      n.name=siteName(host,land.length);
+      groups.get(host).push(n);
     }
+  }
+  function apply({rank,host,keep,extra}) {
+    extend(host,extra);
     groups.set(rank,keep);
-    hosts.add(host);
-  }
-  // Certaines campagnes laissent toute la place à un grand territoire.
-  candidates.sort((a,b)=>b.score-a.score);
-  const merge=candidates.find(c=>!c.keep.length);
-  if (merge && random()<.58) {
-    extend(merge);
-    omitted.add(merge.rank);
-  }
-  const enclaves=new Set();
-  const target=2+Math.floor(random()*3);
-  for (const c of candidates) {
-    if (enclaves.size>=target) break;
-    const {rank,host,keep,extra}=c;
-    if (!keep.length || hosts.has(rank) || omitted.has(rank) || omitted.has(host) ||
-        enclaves.has(rank) || enclaves.has(host) || groups.get(host).length+extra.length>regions[host].points.length) continue;
-    extend(c);
+    if (!keep.length) return;
     enclaves.add(rank);
-    const bonus=10+Math.floor(random()*21);
-    for (const [index,n] of keep.entries()) {
-      n.name=siteName(rank,index+1);
+    const bonus=drawBonus(random,zone);
+    for (const n of keep) {
       n.host=host;
       n.extent='enclave';
       n.bonus=bonus;
       n.level=host*(100+bonus)/100;
     }
   }
-  addExcursions(nodes,world,random,omitted);
+  const possible=c=>!hosts.has(c.rank) && !enclaves.has(c.rank) && groups.get(c.rank).length &&
+    !enclaves.has(c.host) && groups.get(c.host).length && groups.get(c.host).length+c.extra.length<=capacity[c.host];
+  candidates.sort((a,b)=>a.score-b.score);
+  // Une famille désactivée ou réservée aux petits formats ne doit jamais
+  // réapparaître en grand biome par défaut. Répartir son éventuel surplus
+  // en privilégiant les voisins immédiats, sans supprimer de connexion.
+  for (const [rank,sites] of groups) if (capacity[rank]<sites.length) {
+    const zoneOnly=candidates.find(c=>c.rank===rank && c.keep.length && possible(c));
+    if (zoneOnly && enclaves.size<zone.maxParCarte) { apply(zoneOnly); continue; }
+    const pending=new Set(sites);
+    groups.set(rank,[]);
+    while (pending.size) {
+      const room=[...groups.keys()].filter(h=>groups.get(h).length && !enclaves.has(h) && groups.get(h).length<capacity[h]);
+      if (!room.length) throw Error('Pas assez de lieux actifs pour remplir les chemins. Ajoutez des gravures de biome.');
+      const next=[...pending].find(n=>adjacent(n).some(p=>room.includes(p.rank))) ?? pending.values().next().value;
+      const host=adjacent(next).find(p=>room.includes(p.rank))?.rank ?? room.sort((a,b)=>Math.abs(a-rank)-Math.abs(b-rank))[0];
+      extend(host,[next]);
+      pending.delete(next);
+    }
+  }
+  const merge=candidates.find(c=>!c.keep.length && possible(c));
+  if (merge && random()<biome.fusion) apply(merge);
+  let remaining=Math.round(quota*repartition.zone);
+  for (const rank of enclaves) remaining-=groups.get(rank).length;
+  for (const c of candidates) {
+    if (enclaves.size>=zone.maxParCarte || remaining<=0) break;
+    if (!c.keep.length || !possible(c) || c.keep.length>remaining+1) continue;
+    apply(c);
+    remaining-=c.keep.length;
+  }
+  const pools=new Map();
+  for (const [rank,sites] of groups) {
+    const points=eligible(regions[rank],enclaves.has(rank) ? 'zone':'biome');
+    pools.set(rank,{points,sites});
+    sites.forEach((n,j)=>n.name=siteName(rank,j+1));
+  }
+  // Réserver d'abord les dessins éligibles aux solitaires. Les places
+  // nécessaires au parcours principal ne sont jamais consommées ici.
+  const goal=Math.round(quota*repartition.lieu*(.65+random()*.7));
+  addExcursions(nodes,world,random,art,pools,goal);
+  for (const {points,sites} of pools.values()) for (const n of sites) {
+    n.place=choosePlace(art,points);
+    points.splice(points.indexOf(n.place),1);
+  }
+  for (const n of nodes) n.combat=n.place.combat ?? regions[n.environment].classe;
 }
 
-// Réserver des embranchements après le placement du parcours principal.
-// Même sans aucune excursion, le chemin du camp au Trône est intact.
-function addExcursions(nodes,world,random,omitted) {
-  const {scale,ox,oy,cols,rows,shore,h,flow}=world;
-  const core=nodes.slice(),used=new Set(core.map(n=>n.place.key));
+// Une excursion garde le sol et le niveau de base du territoire traversé.
+function addExcursions(nodes,world,random,art,pools,goal) {
+  const {scale,ox,oy,cols,rows,shore}=world;
+  const core=nodes.slice(),used=new Set();
   const edges=core.flatMap(a=>[...a.links].filter(id=>id>a.id).map(id=>[a,core[id]]));
   const distance=(a,b)=>Math.hypot(a.u-b.u,a.v-b.v);
   const side=(a,b,p)=>(b.u-a.u)*(p.v-a.v)-(b.v-a.v)*(p.u-a.u);
@@ -1366,49 +1369,53 @@ function addExcursions(nodes,world,random,omitted) {
     if (nodes.some(n=>n!==a && near(n,a,p,.72))) return false;
     return !edges.some(([c,d])=>side(a,p,c)*side(a,p,d)<0 && side(c,d,a)*side(c,d,p)<0);
   }
-  const origins=core.filter(n=>n.extent==='region' && n.step>=2 && [1,5,6,7,8,9,10].includes(n.rank));
-  const count=3+Math.floor(random()*3)+(random()<.12 ? 2:0);
+  const rule=settings.lieu;
+  const origins=core.filter(n=>!regions[n.rank].fixe && n.extent==='region' && n.step>=rule.premierPas);
+  const count=Math.min(goal,rule.maxParCarte,settings.maxCases-core.length);
   const solos=[];
   for (let index=0;index<count;index++) {
-    // Une gravure ne sert qu'une fois. Favoriser les grottes, bourgs et
-    // prisons, tout en laissant certaines familles absentes de la carte.
-    const options=[4,2,3,7,9,10,11].filter(rank=>!omitted.has(rank)).map(rank=>{
-      const places=regions[rank].points.filter(p=>!used.has(p.key));
-      const place=places.find(p=>p.key==='grotte-isolee' || p.key==='cabane-aux-brumes') ?? places[Math.floor(random()*places.length)];
-      return {rank,place,weight:random()*2+([2,3,4].includes(rank) ? 2:0)-(solos.some(n=>n.environment===rank) ? 2:0)};
-    }).filter(o=>o.place);
-    const shortcut=index===0 && random()<.8;
-    const deep=index===2 && random()<.55;
+    const options=[];
+    for (const r of families) {
+      const previous=solos.filter(n=>n.environment===r.serial).length;
+      if (!r.poids.lieu || previous>=r.maxLieux) continue;
+      const {points,sites}=pools.get(r.serial);
+      const places=eligible(r,'lieu').filter(p=>!used.has(p.key) && (points.length>sites.length || !points.includes(p)));
+      if (places.length) options.push({r,places,weight:r.poids.lieu/(1+previous*2)});
+    }
+    if (!options.length) break;
+    const shortcut=index===0 && random()<rule.raccourci;
+    const deep=index>=2 && rule.profondeur>1 && random()<rule.decouverte;
+    const stops=deep ? solos.filter(n=>n.depth<rule.profondeur && n.trip!=='Raccourci'):[];
     let best;
-    for (const a of deep ? origins.concat(solos):origins) {
+    for (const a of origins.concat(stops)) {
       const exits=shortcut ? core.filter(b=>b.step>=a.step+3 && b.step<=a.step+4 && b.rank!==12 && distance(a,b)<4.4):[];
       for (let k=0;k<24;k++) {
         const angle=(k+random())*Math.PI/12,r=1.18+random()*.78;
         const u=a.u+r*Math.cos(angle),v=a.v+r*Math.sin(angle),p={u,v};
         const x=Math.round(ox+u*scale),y=Math.round(oy+v*scale),cell=x+y*cols;
-        if (x<2 || x>=cols-2 || y<2 || y>=rows-2 || shore[cell]<Math.max(1.5,scale*.42)) continue;
-        if (nodes.some(n=>distance(n,p)<(n.extent==='solo' && a!==n ? 2.45:1.14)) ||
+        if (x<2 || x>=cols-2 || y<2 || y>=rows-2 || shore[cell]<Math.max(1.5,scale*rule.margeCote)) continue;
+        if (nodes.some(n=>distance(n,p)<(n.extent==='solo' && a!==n ? rule.espacement:1.14)) ||
             edges.some(([c,d])=>near(p,c,d,.8)) || !clear(a,p)) continue;
         const exit=exits.find(b=>distance(b,p)<2.45 && clear(b,p));
-        const high=clamp((h[cell]-30)/32,0,1);
-        const wet=flow[cell]>4 || shore[cell]<scale;
-        for (const {rank,place,weight} of options) {
-          if (rank===a.rank || (a.extent==='solo' && rank===a.environment)) continue;
-          if (rank===2 && (a.rank===9 || a.rank===10)) continue;
-          if (rank===7 && ![5,6].includes(a.rank)) continue;
-          if (rank===9 && high<.55 || rank===10 && high<.42) continue;
-          const affinity=rank===4 ? high*2 : rank===2 ? Number(wet)+1-high :
-            rank===3 ? Number(shore[cell]<scale)+high : rank===7 ? Number(wet):high;
-          const score=weight+affinity+random()+(exit ? 6:0)+(a.extent==='solo' ? 6:0);
-          if (!best || score>best.score) best={a,exit,u,v,rank,place,score};
+        const {eau,elevation,coast}=localTerrain(world,p);
+        for (const {r,places,weight} of options) {
+          if (a.environment===r.serial) continue;
+          const allowed=permission(r,a.rank,'lieu',[p],world);
+          if (!allowed) continue;
+          const affinity=r.preference==='relief' ? elevation*2:r.preference==='plaine' ? Number(eau)+1-elevation:
+            r.preference==='promontoire' ? Number(coast)+elevation:0;
+          const score=random()*weight*allowed*(1+affinity)+(exit || a.extent==='solo' ? 100:0);
+          if (!best || score>best.score) best={a,exit,u,v,rank:r.serial,places,score};
         }
       }
     }
     if (!best) break;
-    const {a,exit,u,v,rank,place}=best;
-    const bonus=20+Math.floor(random()*31);
+    const {a,exit,u,v,rank,places}=best;
+    const place=choosePlace(art,places),{points}=pools.get(rank);
+    if (points.includes(place)) points.splice(points.indexOf(place),1);
+    const bonus=drawBonus(random,rule);
     const n={id:nodes.length,u,v,step:a.step+1,kind:'excursion',threat:1,cleared:false,enemyHP:100,
-      extent:'solo',rank:a.rank,host:a.rank,environment:rank,place,bonus,level:a.rank*(100+bonus)/100,
+      extent:'solo',depth:(a.depth ?? 0)+1,rank:a.rank,host:a.rank,environment:rank,place,bonus,level:a.rank*(100+bonus)/100,
       name:siteName(rank,nodes.filter(p=>p.environment===rank).length+1),links:new Set(),
       trip:exit ? 'Raccourci':a.extent==='solo' ? 'Découverte':'Détour'};
     for (const other of exit ? [a,exit]:[a]) {
@@ -1583,18 +1590,6 @@ function makeWhirlpool(grid,trailGap,seed) {
   return center;
 }
 
-// Pas entre les motifs, largeur moyenne et proportions des gravures.
-// Les rangées sont disposées en quinconce et décalées indépendamment.
-const districts={
-  2:{pitch:.244,ids:[64,65,66,67,68,69,70,71],size:.325,aspect:.84},
-  3:{pitch:.4,ids:[72,72,74,75,82,83,83],size:.39,aspect:.79},
-  4:{pitch:.29,ids:[80,81,80,81,82,83,85,86,87],size:.43,aspect:.86},
-  6:{pitch:.302,ids:[88,89,90,91,94,95,120,121,122,123,120,121,122,123],size:.47,aspect:.61},
-  7:{pitch:.35,ids:[88,89,90,91,92,93,94,95],size:.43,aspect:.61},
-  8:{pitch:.415,ids:[76,77,78,79],size:.72,aspect:.5},
-  9:{pitch:.38,ids:[116,117,118,119],size:.79,aspect:.88},
-  10:{pitch:.42,ids:[112,113,114,115,58],size:.41,aspect:.97}
-};
 
 function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap,enclaves},field) {
   const {w,h,s,u0,v0,free,used}=field;
@@ -1606,13 +1601,23 @@ function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap,enclaves
     if (free[i]) zones[i]=biome[k];
     free[i]=0;
   }
+  // Sur une côte étroite ou au carrefour de plusieurs pistes il ne reste
+  // parfois que quelques interstices. Essayer une seule fois un motif plus fin.
   for (const rank of Object.keys(districts).map(Number)) {
+    const start=scenes.length;
+    fillDistrict(rank,1);
+    if (scenes.length-start>=5 || !zones.includes(rank)) continue;
+    const sparse=scenes.splice(start);
+    fillDistrict(rank,.7);
+    if (scenes.length-start<sparse.length) scenes.splice(start,scenes.length-start,...sparse);
+  }
+  function fillDistrict(rank,factor) {
     const random=inkRandom(seed^Math.imul(rank,0x3371));
     // Un quartier court garde une lisière lisible, même à deux cases.
     const {ids,aspect}=districts[rank];
-    const compact=enclaves.has(rank);
-    const size=districts[rank].size*(compact ? .82:1);
-    const pitch=districts[rank].pitch*(compact ? .67:1),step=pitch*s;
+    const compact=enclaves.has(rank),single=enclaves.get(rank)===1;
+    const size=districts[rank].size*factor*(single ? .68:compact ? .82:1);
+    const pitch=districts[rank].pitch*factor*(single ? .48:compact ? .67:1),step=pitch*s;
     const wind=random()<.5;
     for (let row=1;row<h/step-1;row++) for (let col=1;col<w/step-1;col++) {
       const drift=rank===2 ? .4:.7;
@@ -2205,7 +2210,10 @@ function makeTerrain(nodes,world,seed) {
   // interrompt la propagation et les crêtes freinent la forêt et les marais.
   const biome=world.biome.slice(),influence=new Float32Array(biome.length);
   const wild=[1,5,7,9,10];
-  function spread(n,power,rank=n.rank,rate=n.extent==='enclave' ? 1.48:1) {
+  const enclaves=new Map();
+  for (const n of nodes) if (n.extent==='enclave') enclaves.set(n.rank,(enclaves.get(n.rank) ?? 0)+1);
+  // Une zone d'une case doit laisser une couronne de sol visible autour du bouton.
+  function spread(n,power,rank=n.rank,rate=n.extent==='enclave' ? settings.zone.diffusion*(enclaves.get(rank)===1 ? .79:1):1) {
     const protectVillage=wild.includes(rank);
     const start=Math.round(ox+n.u*scale)+Math.round(oy+n.v*scale)*w;
     const queue=[start],strength=[power];
@@ -2224,7 +2232,7 @@ function makeTerrain(nodes,world,seed) {
   // Le terrain d'accueil continue sous les lieux solitaires et ceinture
   // les enclaves. Seul leur noyau reçoit les décors du biome invité.
   for (const n of nodes) if (n.extent==='enclave') spread(n,.72,n.host,.46);
-  for (const n of nodes) if (n.rank===1 || (n.rank>=4 && n.rank<=10)) spread(n,n.extent==='solo' ? 1.27:1);
+  for (const n of nodes) if (n.rank===1 || (n.rank>=4 && n.rank<=11)) spread(n,n.extent==='solo' ? 1.27:1);
   const marks=[];
   // Délimiter les quartiers bâtis avant de prolonger les forêts et les
   // reliefs le long des pistes. Un nouveau versant ne déplace pas les maisons.
@@ -2238,7 +2246,6 @@ function makeTerrain(nodes,world,seed) {
   }
   const grid={distance,cols,rows,res,u0,v0};
   const whirlpool=makeWhirlpool(grid,trailGap,seed);
-  const enclaves=new Set(nodes.filter(n=>n.extent==='enclave').map(n=>n.rank));
   const habitat={biome,influence,grain,trailGap,enclaves,coast:(u,v)=>distance[at(u,v)]/res};
   const {ranges,craters,rifts,forest,scenes,occupied}=makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat);
   for (const group of islands) {
@@ -2269,6 +2276,7 @@ function makeTerrain(nodes,world,seed) {
     const patch=grain(x[i]*.32,y[i]*.32);
     if (patch<(rank===5 || rank===4 ? -.26:.035)) continue;
     const list=flow[i]>=5 && [1,5,7].includes(rank) ? decor[6]:decor[rank];
+    if (!list) continue; // Sol de la Citadelle, sans motif sauvage.
     const id=world.h[i]>56 && (rank===4 || rank===10) ? 14:list[Math.floor(random()*list.length)];
     const peak=id===14 || id===9;
     if (peak && random()<.47) continue;
@@ -3094,14 +3102,17 @@ function start() {
   const seed=Math.floor(Math.random()*4294967296);
   // Épuiser les sept familles avant de remélanger, sans doubler à la jonction.
   const deck=game?.remaining.length ? game.remaining:Object.keys(landscapes);
-  const {world,nodes}=expedition(seed,game?.form,deck);
-  game={form:world.template,remaining:deck.filter(t=>t!==world.template),nodes,here:0,day:1,hp:100,anima:1,light:4,xp:0,
+  let campaign;
+  try { campaign=expedition(seed,game?.form,deck); }
+  catch (error) { reportSettingsError(error); }
+  const {world,nodes}=campaign;
+  game={form:world.template,remaining:deck.filter(t=>t!==world.template),nodes,here:0,day:1,hp:100,anima:1,light:Math.min(settings.initialLight,settings.maxLight),xp:0,
     restore:null,ended:false,events:[],terrain:makeTerrain(nodes,world,seed)};
   map.dataset.landscape=world.template;
   $('landscape').textContent=landscapeNames[world.template];
   if (overview) overview.fit=0;
   projectSites();
-  record('Départ du Homecamp','Cliquez sur le nom d’un lieu de la Lande pour consulter sa fiche et choisir une issue.');
+  record('Départ du '+nodes[0].name,'Cliquez sur le nom d’un lieu voisin pour consulter sa fiche et choisir une issue.');
   render(true);
 }
 function damage(n,act) {
@@ -3152,8 +3163,9 @@ function travel(n) {
   render(true);
 }
 function reward(n) {
-  if (!n.bonus) return 0;
-  return n.bonus>=(n.extent==='solo' ? 40:25) ? 2:1;
+  if (n.extent==='region') return 0;
+  const rule=n.extent==='solo' ? settings.lieu:settings.zone;
+  return n.bonus>=rule.seuil ? rule.animaForte:rule.anima;
 }
 function battle(n,act) {
   if (game.ended || n.cleared || !reachable.has(n.id) || !Object.hasOwn(outcomes,act)) return;
@@ -3236,6 +3248,7 @@ function showEnd() {
     '<button data-choice="close">Voir la carte</button>'+startButton);
 }
 function showHelp() {
+  const {zone,lieu}=settings;
   dialog('Carte de campagne',`
     <p>Rejoignez le Trône et battez le boss. La carte change à chaque expédition.
     Ce prototype utilise une entité de 100 PV et commence avec 1 Anima.</p>
@@ -3251,10 +3264,10 @@ function showHelp() {
     Cliquez sur un symbole pour lire sa fiche. La portée des attaques reste inchangée.
     Avant la première action, « Générer » permet d’enchaîner les cartes en un clic.</p>
     <h3>Enclaves et lieux solitaires</h3>
-    <p>Les enclaves turquoise comptent deux ou trois étapes, de 10 à 30 % au-dessus du niveau local.
-    Conquérez-les toutes pour gagner 1 Anima, ou 2 à partir de +25 %.</p>
-    <p>Les losanges dorés signalent des lieux solitaires facultatifs, de 20 à 50 % au-dessus du niveau local.
-    Ils rapportent 1 Anima, ou 2 à partir de +40 %. Un raccourci rejoint la route plus loin.
+    <p>Les enclaves turquoise comptent de ${zone.min} à ${zone.max} étapes, de ${zone.bonus[0]} à ${zone.bonus[1]} % au-dessus du niveau local.
+    Conquérez-les toutes pour gagner ${zone.anima} Anima, ou ${zone.animaForte} à partir de +${zone.seuil} %.</p>
+    <p>Les losanges dorés signalent des lieux solitaires facultatifs, de ${lieu.bonus[0]} à ${lieu.bonus[1]} % au-dessus du niveau local.
+    Ils rapportent ${lieu.anima} Anima, ou ${lieu.animaForte} à partir de +${lieu.seuil} %. Un raccourci rejoint la route plus loin.
     Un détour peut conduire à une découverte. Le retour consomme un jour par liaison.</p>
     <h3>Simuler un combat</h3>
     <p>Choisissez l’issue. Les boutons affichent les pertes avant récupération.
@@ -3276,9 +3289,9 @@ function showHelp() {
     ou que la brume recule. Les refuges des balises restent toujours dégagés.</p>
     <p>À zéro lumière hors refuge, la régénération s’arrête. Une victoire
     vous dégage avant le soin du jour.</p>
-    <p>Chaque bataille prend un jour et rend jusqu’à 6 PV. Une nuit au repos
-    coûte 1 cran avant de rendre jusqu’à 30 PV. Les ennemis récupèrent 10 PV
-    et gagnent 25 XP par jour, soit 1 niveau tous les 4 jours. Leurs blessures
+    <p>Chaque bataille prend un jour et rend jusqu’à ${settings.regen} PV. Une nuit au repos
+    coûte 1 cran avant de rendre jusqu’à ${settings.nightRegen} PV. Les ennemis récupèrent ${settings.enemyRegen} PV
+    et gagnent ${settings.dailyXP} XP par jour, à raison de 100 XP par niveau. Leurs blessures
     réduisent les pertes prévues, leur niveau les augmente.</p>
     <h3>Balises et Anima</h3>
     <p>Une balise libérée garde son stage et ses voisins directs dégagés,
@@ -3330,6 +3343,14 @@ const sheets={
   sylves:{src:'./media/gravures-sylves.png',width:1774,height:887,rows:[0,431,877],
     columns:[[0,442,886,1330,1774]]}
 };
+try {
+  validateLocations();
+  for (const region of regions) for (const {key,sheet,tile} of region.points) {
+    const plan=sheets[sheet];
+    if (!plan || tile>=(plan.rows.length-1)*(plan.columns[0].length-1))
+      throw Error('Gravure introuvable pour '+key+' : '+sheet+' / '+tile);
+  }
+} catch (error) { reportSettingsError(error); }
 for (const [file,{src,image}] of Object.entries(sheets)) {
   const img=image ?? new Image();
   img.onerror=()=>map.classList.add(file+'-missing');
@@ -3350,7 +3371,7 @@ function placeArt(el,{sheet,tile,key}) {
 
 const displayLevel=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
 function localInfo(n) {
-  if (!n.bonus) return '';
+  if (n.extent==='region') return '';
   const solo=n.extent==='solo';
   const type=solo ? 'Solitaire · '+n.trip:'Enclave';
   const prize=solo ? (n.cleared ? 'Lieu exploré':'Victoire'):'Toute l’enclave';
@@ -3383,7 +3404,11 @@ function drawSite(n) {
   if (active) el.setAttribute('aria-current','location');
   el.dataset.name=n.name+' · '+title;
   placeArt(el,n.place);
+  const family=regions[n.environment];
+  if (family.pigment) el.style.setProperty('--pigment',family.pigment);
   el.dataset.rank=n.environment;
+  el.dataset.classe=family.classe;
+  el.dataset.combat=n.combat;
   el.dataset.extent=n.extent;
   el.dataset.step=n.step;
   el.dataset.host=n.host;
@@ -3533,14 +3558,14 @@ function render(focus=false) {
   const safeNight=game.light>1 || sheltered(location());
   const nightGain=safeNight ? Math.min(100-game.hp,settings.nightRegen):0;
   $('rest').textContent=game.ended?'':(!safeNight?'Aucun soin':nightGain?'+'+nightGain+' PV':'');
-  $('night').title=(game.light?'−1 cran de lumière · ':'')+'+'+nightGain+' PV · +25 XP ennemie';
+  $('night').title=(game.light?'−1 cran de lumière · ':'')+'+'+nightGain+' PV · +'+settings.dailyXP+' XP ennemie';
   $('weather').textContent=sheltered(location())?'Refuge de balise':
-    inFog()?'Brouillard épais':['','Brouillard proche','Ciel clair','Horizon dégagé'][vision()];
+    inFog()?'Brouillard épais':['','Brouillard proche','Ciel clair','Horizon dégagé'][Math.min(3,vision())];
   $('forecast').innerHTML=Array.from({length:settings.maxLight},(_,i)=>'<i class="'+(i<game.light?'on':'')+'"></i>').join('');
   $('sight').textContent=(vision()===1?'Stages adjacents':'Vision à '+vision()+' connexions')+
     (inFog()?' · Aucun soin passif':sheltered(location())?' · À l’abri':'');
   $('enemy').textContent='Ennemis niv. '+enemyLevel();
-  $('enemyXP').textContent=(game.xp%100)+' / 100 XP · +25 par jour';
+  $('enemyXP').textContent=(game.xp%100)+' / 100 XP · +'+settings.dailyXP+' par jour';
   $('progress').textContent=completed+' / '+(game.nodes.length-1)+' conquis';
   const event=game.events[0];
   $('event').textContent=game.ended ? game.ended==='victory'?'Trône conquis':'Expédition terminée' : event.title;

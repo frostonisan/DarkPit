@@ -38,8 +38,8 @@ try {
     behind: canvas.nextElementSibling.id === 'roads' && getComputedStyle(canvas).pointerEvents === 'none'
   }));
   const initialTerrain = await terrain();
-  // Cette Pangée a absorbé la prison dans la Forêt sombre.
-  assert.ok(!initialTerrain.stamps.some(id => id >= 96 && id < 100), 'Tours sans prison');
+  // La prison de cette Pangée forme une enclave fortifiée dans la forêt.
+  assert.ok(initialTerrain.stamps.filter(id => id >= 96 && id < 100).length >= 5, 'Tours de la prison absentes');
   assert.ok(initialTerrain.stamps.filter(id => id === 80 || id === 81).length >= 20, 'Enceinte de stalagmites absente');
   assert.ok(!initialTerrain.stamps.some(id => id >= 104 && id < 112), 'Ancienne corniche suspendue');
   assert.ok(initialTerrain.behind);
@@ -64,10 +64,6 @@ try {
     [80, 88, 'grotte'], [88, 96, 'marécage'], [112, 116, 'magma'], [116, 120, 'glacier'],
     [120, 124, 'jungle'], [92, 96, 'Zelen']]) {
     const motifs = initialTerrain.stamps.filter(id => id >= low && id < high);
-    if (name === 'prison') {
-      assert.equal(motifs.length, 0);
-      continue;
-    }
     assert.ok(new Set(motifs).size >= 3 && motifs.length >= 5, 'Décor insuffisant dans le biome ' + name);
   }
   const scale = () => page.locator('#world').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
@@ -589,11 +585,11 @@ try {
   assert.deepEqual(await memories(), ['Lande III']);
   assert.equal(await page.locator('#memory path').count(), 1);
   await page.click('#night');
-  assert.deepEqual(await memories(), ['Village I']);
+  assert.deepEqual(await memories(), ['Lande V']);
   assert.equal(await page.locator('#memory path').count(), 1);
   for (let i = 0; i < 2; i++) await page.click('#night');
   assert.equal(await light(), 0);
-  assert.deepEqual(await memories(), ['Village I']);
+  assert.deepEqual(await memories(), ['Lande V']);
   assert.equal(await page.locator('#memory path').count(), 1);
   assert.equal(await page.locator('[data-id="0"]').count(), 0);
   const landscape = await terrain();
@@ -603,7 +599,7 @@ try {
   const portrait = await terrain();
   assert.equal(portrait.renders, landscape.renders + 1);
   assert.deepEqual(portrait.stamps, landscape.stamps);
-  assert.deepEqual(await memories(), ['Village I']);
+  assert.deepEqual(await memories(), ['Lande V']);
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.waitForSelector('#map:not(.portrait)');
   assert.deepEqual(await terrain(), { ...landscape, renders: landscape.renders + 2 });
@@ -613,7 +609,7 @@ try {
   const returnScale = await scale(), returnHP = await hp();
   await actAt('.site.visited', 'travel');
   assert.equal(await camp.count(), 0);
-  await actAt('.site.visited[aria-label="Village I"]', 'travel');
+  await actAt('.site.visited[aria-label="Lande V"]', 'travel');
   assert.equal(await camp.count(), 0);
   await actAt('.site.visited[aria-label="Lande III"]', 'travel');
   assert.equal(await camp.count(), 1);
@@ -660,9 +656,9 @@ try {
     const total = Number((await page.textContent('#progress')).match(/\/ (\d+)/)[1]) + 1;
     assert.equal(await page.locator('#sites .pin:visible').count(), total);
     const locations = await page.locator('#sites .place').evaluateAll(buttons => buttons.map(button => {
-      const { poi, rank, extent, host, bonus } = button.parentElement.dataset;
+      const { poi, rank, extent, host, bonus, classe, combat } = button.parentElement.dataset;
       const art = getComputedStyle(button.previousElementSibling);
-      return { poi, rank, extent, host, bonus, title: button.popoverTargetElement.querySelector('.title').textContent,
+      return { poi, rank, extent, host, bonus, classe, combat, title: button.popoverTargetElement.querySelector('.title').textContent,
         sheet: art.backgroundImage, position: art.backgroundPosition };
     }));
     assert.equal(new Set(locations.map(p => p.title)).size, total);
@@ -672,6 +668,8 @@ try {
     assert.ok(locations.some(p => p.extent === 'enclave'));
     for (const p of locations) {
       if (p.rank === '3') prisonPlaces.add(p.title);
+      assert.ok(p.classe && p.combat === p.classe);
+      if (p.extent === 'solo') assert.ok(['village','prison','grotte'].includes(p.classe));
       assert.ok(p.rank === '1' || p.rank === '5'
         ? /gravures-(sylves|forets)\.png/.test(p.sheet)
         : /gravures-(lieux|confins|cavernes|enceintes|climats)\.png/.test(p.sheet));
@@ -704,8 +702,8 @@ try {
   assert.equal(await cave.locator('.title').innerText(), 'Grotte de la source');
   assert.ok(await cave.evaluate(el => getComputedStyle(el, '::before').backgroundImage.includes('gravures-cavernes.png')));
   assert.match(await cave.innerText(), /Hors de portée/);
-  assert.match(await cave.innerText(), /Solitaire · Raccourci · \+42 %/);
-  assert.match(await cave.innerText(), /Niv. 9,94/);
+  assert.match(await cave.innerText(), /Solitaire · Détour · \+35 %/);
+  assert.match(await cave.innerText(), /Niv. 1,35/);
   assert.equal(await cave.locator('[data-act]').count(), 0);
   assert.equal(await scale(), overviewScale);
   await page.click('#in');
@@ -752,33 +750,35 @@ try {
   assert.equal(await page.locator('.site').count(), 3);
   assert.equal(await page.locator('#landmarks .outcomes').count(), 2);
 
-  // Sur la Pangée témoin, un détour solitaire depuis la Lande rapporte
-  // deux Anima. Les deux étapes de la grotte du village forment une enclave.
+  // Sur la Pangée témoin, une prison s'étend sur deux étapes en forêt.
+  // Une chaumière isolée est accessible ensuite depuis la balise.
   await page.reload();
   await page.click('#overview');
-  for (const id of [1,3]) await play('win',id);
-  const mine = page.locator('.excursion[data-poi="treuil"]');
-  const panel = await inspect(mine);
-  assert.match(await panel.innerText(), /Niv. 1,48/);
-  assert.match(await panel.innerText(), /Solitaire · Détour · \+48 %/);
-  assert.match(await panel.innerText(), /Lande niv. 1 · Victoire \+2 Anima/);
-  await panel.locator('[data-act="win"]').click();
-  assert.equal(await read('#count'), '3');
-  assert.equal(await read('#day'), 'Jour 4');
-  await play('travel',3);
-  assert.equal(await read('#count'), '3');
-  assert.equal(await mine.locator('.outcomes').count(), 0);
-  for (const id of [5,7,13]) await play('win',id);
-  assert.equal(await read('#count'), '4', 'Seule la balise est libérée');
-  const second = await inspect(page.locator('.site[data-id="15"]'));
-  assert.match(await second.innerText(), /Enclave · \+15 %/);
-  assert.match(await second.innerText(), /Village niv. 2/);
-  assert.match(await second.innerText(), /Niv. 2,3/);
+  for (const id of [1,4,10]) await play('win',id);
+  assert.equal(await read('#count'), '1', 'Enclave incomplète');
+  const second = await inspect(page.locator('.site[data-id="12"]'));
+  assert.match(await second.innerText(), /Enclave · \+19 %/);
+  assert.match(await second.innerText(), /Forêt sombre niv. 5/);
+  assert.match(await second.innerText(), /Niv. 5,95/);
   await second.locator('[data-act="win"]').click();
-  assert.equal(await read('#count'), '5');
+  assert.equal(await read('#count'), '2');
   assert.match(await read('#message'), /Enclave conquise/);
-  await play('travel',13);
+  await play('travel',10);
+  await play('travel',12);
+  assert.equal(await read('#count'), '2');
+  await play('win',17);
+  assert.equal(await read('#count'), '3', 'Balise libérée');
+  const cottage = page.locator('.excursion[data-poi="chaumiere"]');
+  const panel = await inspect(cottage);
+  assert.match(await panel.innerText(), /Niv. 7,15/);
+  assert.match(await panel.innerText(), /Solitaire · Détour · \+43 %/);
+  assert.match(await panel.innerText(), /Forêt sombre niv. 5 · Victoire \+2 Anima/);
+  await panel.locator('[data-act="win"]').click();
   assert.equal(await read('#count'), '5');
+  assert.equal(await read('#day'), 'Jour 9');
+  await play('travel',17);
+  assert.equal(await read('#count'), '5');
+  assert.equal(await cottage.locator('.outcomes').count(), 0);
   assert.deepEqual(await terrain(),initialTerrain);
 
   // Chaque planche dispose d’un repli. Conserver les emplacements et

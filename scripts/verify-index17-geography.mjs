@@ -5,10 +5,18 @@ import { runInThisContext } from 'node:vm';
 // Le laboratoire doit aussi fonctionner en file://. Exécuter le même modèle
 // autonome que le navigateur sans charger son interface ni les images.
 const html = readFileSync(new URL('../docs/index-17.html', import.meta.url), 'utf8');
+const data = readFileSync(new URL('../docs/js/data/locationNest.js', import.meta.url), 'utf8') +
+  readFileSync(new URL('../docs/js/data/mapSettings.js', import.meta.url), 'utf8');
 const model = html.slice(html.indexOf('const clamp ='), html.indexOf('function drawWaters('));
-const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions } = runInThisContext(
-  '(() => { "use strict";' + model + '\nreturn {expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions}; })()'
-);
+const catalogs = runInThisContext('(() => {' + data + '\nreturn {locationNest, mapSettings}; })()');
+const createMap = runInThisContext('((locationNest, mapSettings) => { "use strict";' + model +
+  '\nvalidateLocations(); return {expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions, settings, permission}; })');
+function loadModel(configure) {
+  const regions = catalogs.locationNest(), settings = catalogs.mapSettings();
+  configure?.(regions, settings);
+  return createMap(() => regions, () => settings);
+}
+const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions, settings, permission } = loadModel();
 
 const places = regions.flatMap(biome => biome.points);
 assert.ok(places.length > 50);
@@ -35,6 +43,50 @@ for (const [rank, { points }] of regions.entries()) {
   }
 }
 assert.ok(regions[7].points.some(p => p.key === 'cabane-sorciere'));
+assert.deepEqual(regions.filter(r => r.poids?.lieu).map(r => r.classe), ['village', 'prison', 'grotte']);
+assert.equal(regions[7].hotes.forest, 'zone');
+assert.equal(regions[7].hotes.marecage, 'zone');
+assert.equal(regions[7].hotes.desert, undefined);
+assert.equal(regions[8].hotes.lande, 'moyenne');
+
+// Changer seulement les fiches et les paramètres, à graine et territoire fixes.
+// Ces essais utilisent les mêmes fabriques de données que la page.
+{
+  const seed = 2068714938;
+  const {nodes} = expedition(seed);
+  assert.deepEqual(expedition(seed).nodes, nodes, 'Tirage de lieux non reproductible');
+  const simple = loadModel((catalog, options) => {
+    options.repartition.lieu = options.repartition.zone = 0;
+    options.maxCases = 35;
+    catalog.find(r => r.classe === 'prison').active = false;
+    catalog[0].points[0].combat = 'village';
+    catalog[0].points[0].title = 'Repos des voyageurs';
+  });
+  const small = simple.expedition(seed).nodes;
+  assert.equal(small.length, 35);
+  assert.ok(small.every(n => n.extent === 'region' && n.environment !== 3 && n.host !== 3));
+  assert.equal(small[0].combat, 'village');
+  assert.equal(small[0].place.title, 'Repos des voyageurs');
+  assert.equal(nodes[0].place.title, 'Campement de départ');
+  const custom = loadModel((catalog, options) => {
+    options.lieu.bonus = [37, 37];
+    options.lieu.maxParCarte = 1;
+    options.zone.bonus = [13, 13];
+    options.zone.min = 2;
+    options.biome.min = 4;
+    for (const r of catalog) if (!r.fixe) r.poids.lieu = r.classe === 'grotte' ? 1 : 0;
+    catalog[4].points.find(p => p.key === 'treuil').lieu = false;
+  });
+  const customNodes = custom.expedition(seed).nodes;
+  const solos = customNodes.filter(n => n.extent === 'solo');
+  assert.equal(solos.length, 1);
+  assert.equal(solos[0].place.key, 'grotte-isolee');
+  assert.equal(solos[0].bonus, 37);
+  const zones = customNodes.filter(n => n.extent === 'enclave');
+  assert.ok(zones.length && zones.every(n => n.bonus === 13 && zones.some(m => m !== n && m.rank === n.rank)));
+  assert.throws(() => loadModel(catalog => { catalog[7].hotes.foretInconnue = 'libre'; }), /Hôte inconnu/);
+  assert.throws(() => loadModel(catalog => { catalog[1].points[0].key = 'campement'; }), /répétée/);
+}
 
 // Un confluent en T, avec un exutoire décalé de quatre points par
 // l'affinage du littoral. Le masque doit rejoindre la mer sans barrage.
@@ -94,6 +146,7 @@ function encloses(path, site) {
   return inside;
 }
 const variants = new Set(), trips = new Set();
+const zoneSizes = new Set(), soloTypes = new Set();
 const counts = {region:0,enclave:0,solo:0};
 let absent = 0, expanded = 0;
 const total = Number(process.env.INDEX17_MAPS || 12);
@@ -101,6 +154,9 @@ for (let run = 0; run < total; run++) {
   const seed = (1207 + Math.imul(run, 1244778)) >>> 0;
   const { world, nodes } = expedition(seed, previous);
   const label = world.template + ' / ' + seed;
+  assert.ok(nodes.length >= 35 && nodes.length <= settings.maxCases);
+  assert.ok(nodes.filter(n => n.extent === 'solo').length <= settings.lieu.maxParCarte);
+  assert.ok(new Set(nodes.filter(n => n.extent === 'enclave').map(n => n.rank)).size <= settings.zone.maxParCarte);
   assert.notEqual(world.template, previous);
   seen.add(world.template);
   previous = world.template;
@@ -161,7 +217,11 @@ for (let run = 0; run < total; run++) {
     const cell = Math.round(n.u * world.scale + world.ox) + cols * Math.round(n.v * world.scale + world.oy);
     if (n.extent === 'solo') {
       trips.add(n.trip);
-      assert.ok([2,3,4,7,9,10,11].includes(n.environment));
+      soloTypes.add(n.environment);
+      assert.ok([2,3,4].includes(n.environment), label + ' famille interdite en solitaire');
+      assert.equal(n.place.lieu, true, label + ' gravure interdite en solitaire');
+      assert.ok(permission(regions[n.environment],n.host,'lieu',[n],world));
+      assert.ok(n.depth<=settings.lieu.profondeur);
       assert.equal(n.rank, n.host);
       assert.notEqual(n.environment, n.host);
       assert.equal(terrain.biome[cell], n.host, label + ' le solitaire a changé le sol');
@@ -173,10 +233,13 @@ for (let run = 0; run < total; run++) {
       continue;
     }
     assert.equal(n.environment, n.rank);
+    assert.notEqual(n.place.key, 'grotte-isolee', label + ' entrée isolée au milieu de la grotte');
     if (!ranks.has(n.rank)) ranks.set(n.rank, []);
     ranks.get(n.rank).push(n);
     if (n.extent === 'enclave') {
       assert.notEqual(n.host, n.rank);
+      assert.equal(terrain.biome[cell], n.rank, label + ' enclave sans son propre sol');
+      assert.ok(terrain.influence[cell] > 0, label + ' enclave sans texture');
       assert.ok(n.bonus >= 10 && n.bonus <= 30);
       assert.ok(main.some(a => a.rank === n.host && a.extent === 'region'));
     } else {
@@ -190,7 +253,9 @@ for (let run = 0; run < total; run++) {
     const first = sites[0];
     assert.ok(sites.every(n => n.extent === first.extent && n.level === first.level));
     if (first.extent === 'enclave') {
-      assert.ok(sites.length === 2 || sites.length === 3);
+      zoneSizes.add(sites.length);
+      assert.ok(sites.length >= settings.zone.min && sites.length <= settings.zone.max);
+      assert.ok(permission(regions[first.rank],first.host,'zone',sites,world));
       const adjacent = new Set([first]);
       for (const a of adjacent) for (const id of a.links) if (sites.includes(nodes[id])) adjacent.add(nodes[id]);
       assert.equal(adjacent.size, sites.length, label + ' enclave dispersée');
@@ -241,7 +306,8 @@ for (let run = 0; run < total; run++) {
   assert.ok(!terrain.marks.some(m => m.layer || [0, 1, 2, 3, 4, 10, 11, 12].includes(m.id)),
     label + ' lieu de campagne ou bouche isolée');
   assert.equal(new Set(nodes.map(n => n.place.key)).size, nodes.length, label + ' lieu en double');
-  for (const { environment: rank, place } of nodes) {
+  for (const { environment: rank, place, combat } of nodes) {
+    assert.equal(combat, place.combat ?? regions[rank].classe);
     assert.ok(regions[rank].points.includes(place), label + ' lieu hors biome');
   }
   for (const p of entrances) {
@@ -395,6 +461,8 @@ assert.equal(scenery.size, 11, 'Motifs naturels manquants');
 assert.equal(districtArt.size, 42, 'Motifs de biome manquants');
 assert.ok(!districtArt.has(84), 'Grotte de la source réutilisée comme décor');
 assert.equal(trips.size, 3);
+assert.deepEqual([...soloTypes].sort(), [2,3,4]);
+assert.deepEqual([...zoneSizes].sort(), [1,2,3]);
 assert.ok(absent && expanded);
 const playable = counts.region + counts.enclave + counts.solo;
 assert.ok(counts.region / playable > .58 && counts.region / playable < .82);
