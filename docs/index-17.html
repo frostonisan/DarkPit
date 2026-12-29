@@ -83,7 +83,7 @@ nav { gap:8px }
 }
 #mist,#world,#roads,#sites { position:absolute; inset:0; pointer-events:none }
 #terrain { position:absolute; pointer-events:none }
-/* Les petits bâtiments gardent leur définition native au zoom. Cette couche
+/* Les gravures gardent leur définition native au zoom. Cette couche
    appartient au terrain et ne reçoit ni les clics ni le survol des boutons. */
 #decor,#lava { position:absolute; inset:0; pointer-events:none }
 #decor > *,#lava > * { position:absolute; pointer-events:none }
@@ -94,6 +94,19 @@ nav { gap:8px }
 #decor .masonry {
   filter:saturate(.58) brightness(.8) drop-shadow(1px 2px 1px #1c18208c);
 }
+/* L'ombre de contact est commune. Les teintes de nuit sont déjà peintes
+   sur la planche, sans filtre CSS individuel sur les milliers de houppiers. */
+#decor .landform {
+  background:var(--features) var(--cut) / 800% 800% no-repeat,
+    radial-gradient(ellipse 49% 16% at 51% 79%,#21160f88,transparent);
+}
+#decor .underbrush { --features:var(--plants); background-size:400% 400%,auto }
+#decor .summit { --features:var(--peaks); background-size:200% 200%,auto }
+#decor .sand { background-image:var(--features); opacity:.91 }
+#decor .cavern { filter:brightness(.76) saturate(.72) }
+#decor .bog { filter:brightness(.81) saturate(.63) }
+#decor .jungle { filter:brightness(.85) saturate(.78) }
+#decor .court { filter:brightness(.83) saturate(.8) }
 #lava > * {
   width:1002px; height:1002px; transform-origin:0 0;
   background:linear-gradient(#39170e23,#39170e23),var(--magma) center / 100% 100% no-repeat;
@@ -444,6 +457,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="ramparts" alt="">
 <img hidden id="climates" alt="">
 <img hidden id="districtArt" alt="">
+<img hidden id="reliefArt" alt="">
+<img hidden id="peakArt" alt="">
 <img hidden id="flowArt" alt="">
 <main id="map" aria-label="Carte de campagne" tabindex="0">
   <div id="world">
@@ -512,15 +527,14 @@ await Promise.all(['./js/data/locationNest.js','./js/data/mapSettings.js'].map(s
 }))).catch(reportSettingsError);
 if (typeof locationNest!=='function' || typeof mapSettings!=='function')
   reportSettingsError(Error('Vérifiez la syntaxe de locationNest.js et mapSettings.js.'));
-$('engravings').src=new URL('./media/gravures-campagne.png',pageUrl).href;
-$('groves').src=new URL('./media/gravures-forets.png',pageUrl).href;
 $('scenery').src=new URL('./media/gravures-paysage.png',pageUrl).href;
-$('towns').src=new URL('./media/gravures-bourgs.png',pageUrl).href;
-$('caverns').src=new URL('./media/gravures-cavernes.png',pageUrl).href;
-$('ramparts').src=new URL('./media/gravures-enceintes.png',pageUrl).href;
-$('climates').src=new URL('./media/gravures-climats.png',pageUrl).href;
+$('reliefArt').src=new URL('./media/gravures-terroirs.png',pageUrl).href;
+$('peakArt').src=new URL('./media/gravures-sommets.png',pageUrl).href;
 $('districtArt').src=new URL('./media/gravures-quartiers.png',pageUrl).href;
 $('flowArt').src=new URL('./media/coulees.png',pageUrl).href;
+$('decor').style.setProperty('--features','url("'+$('reliefArt').src+'")');
+$('decor').style.setProperty('--peaks','url("'+$('peakArt').src+'")');
+$('decor').style.setProperty('--plants','url("'+$('scenery').src+'")');
 $('decor').style.setProperty('--districts','url("'+$('districtArt').src+'")');
 $('lava').style.setProperty('--magma','url("'+$('flowArt').src+'")');
 map.style.setProperty('--atlas','url("'+new URL('./media/worldmap.jpg',pageUrl).href+'")');
@@ -565,6 +579,10 @@ function validateLocations() {
       keys.add(p.key);
     }
     if (r.district && (!(r.district.pitch>0) || !r.district.ids.length)) throw Error('Décor invalide pour '+r.name);
+    const edge=r.abords;
+    if (edge && (!Number.isInteger(edge.count) || edge.count<0 || !(edge.size>0) || !edge.ids?.length ||
+        !edge.ids.every(id=>Number.isInteger(id) && id>=128 && id<=135)))
+      throw Error('Décor des abords invalide pour '+r.name);
   }
   const {biome,zone,lieu,repartition}=settings;
   if (![3,4].includes(biome.min) || biome.max<biome.min || settings.maxCases<2+11*biome.min ||
@@ -2387,8 +2405,41 @@ function makeTerrain(nodes,world,seed) {
     const flecks=grain(u*13+patches,v*21+folds);
     soil[i]=Math.round(26*folds+28*patches+26*flecks+15*grain(u*32,v*32));
   }
-  return {...grid,marks,trails,bridges,rivers,tint,factor,islands,ranges,rifts,craters,whirlpool,forest,
-    floor:carveRelief(grid,habitat,factor,nodes,scenes,craters,rifts),
+  const floor=carveRelief(grid,habitat,factor,nodes,scenes,craters,rifts);
+  // Accessoires autour du camp et des cours royales. Le relief et les
+  // chemins sont définitifs à ce stade. Ne déplacer ni lieu ni arbre.
+  const abords=[],yards=nodes.filter(n=>regions[n.rank].abords?.count && n.extent!=='solo');
+  // Ne pas faire traverser la cour du palais par une dune ou un roseau
+  // du climat voisin. Garder les chaînes montagneuses et le relief naturel.
+  const scenery=marks.filter(m=>![6,8,25,52,53,56,57].includes(m.id) ||
+    !yards.some(n=>(n.u-m.u)**2+(n.v-m.v)**2<1.04**2));
+  for (const n of yards) {
+    const config=regions[n.rank].abords;
+    const rng=inkRandom(seed^Math.imul(n.id+1,0x5721));
+    const {size,ids,count}=config;
+    let placed=0;
+    const offset=Math.floor(rng()*ids.length);
+    for (let k=0;k<48 && placed<count;k++) {
+      const angle=Math.PI*2*rng(),width=size*(.81+.34*rng());
+      const radius=.37+rng()*(n.extent==='enclave' || !n.rank ? .28:.65);
+      const u=n.u+Math.cos(angle)*radius,v=n.v+Math.sin(angle)*radius;
+      const i=at(u,v);
+      if (!(distance[i]>width*.75*res) || floor[i]!==floorType.ground ||
+          trailGap(u,v)<(.075+width*.5)**2) continue;
+      const close=p=>(p.u-u)**2+(p.v-v)**2<((width+p.width)*.46)**2;
+      // Garder de la place pour la largeur du lit et les courbes entre
+      // deux points du cours d'eau avant de compter un objet posé.
+      if (rivers.some(r=>r.line.some(p=>(p.u-u)**2+(p.v-v)**2<(width*.6+.15)**2))) continue;
+      // Le bois coupé et les tonneaux bas peuvent tenir sous la ramure.
+      const clearance=n.rank===0 ? .26:.46;
+      if (nodes.some(p=>(p.u-u)**2+(p.v-v)**2<(.29+.45*width)**2) ||
+          abords.some(close) || scenery.some(close) || scenes.some(close) ||
+          forest.trees.some(p=>(p.u-u)**2+(p.v-v)**2<((width+p.width)*clearance)**2)) continue;
+      abords.push({u,v,width,id:ids[(offset+placed)%ids.length],rank:n.rank,flip:rng()<.5});
+      placed++;
+    }
+  }
+  return {...grid,marks:scenery,trails,bridges,rivers,tint,factor,islands,ranges,rifts,craters,whirlpool,forest,floor,abords,
     soil,biome,influence,seed,scenes,enclosures:makeEnclosures(world,habitat,seed,marks,craters,scenes,trails,nodes)};
 }
 
@@ -2816,10 +2867,26 @@ function rampartLayers(rings,project,decor) {
 
 // Le choix de variante dépend de la position sur la carte, jamais du sens
 // de projection, du zoom ou du nombre de fois où le joueur passe devant.
+function motifVariant(m) {
+  return inkRandom((Math.round(m.u*32768)^Math.imul(Math.round(m.v*32768),7919))>>>0)();
+}
+
+// Les planches sont partagées. Seuls le cadrage et la position appartiennent
+// à chaque motif. Toute la couche est remplacée avec la projection de la carte.
+function placeEngraving(decor,m,style,tile,cols,rows,w,h,anchor) {
+  const el=document.createElement('span');
+  el.className=style;
+  el.dataset.stamp=m.id;
+  el.style.setProperty('--cut',(tile%cols)*100/(cols-1)+'% '+Math.floor(tile/cols)*100/(rows-1)+'%');
+  Object.assign(el.style,{left:(m.x-w/2)+'px',top:(m.y-h*anchor)+'px',width:w+'px',height:h+'px'});
+  if (m.flip) el.style.scale='-1 1';
+  decor.append(el);
+}
+
 const ruinTiles={72:[12,13,19],74:[14],75:[15,18],82:[16,17],83:[16,17,18]};
 function addBuilding(decor,m,unit) {
   const turret=m.id>=96 && m.id<=99;
-  const variant=inkRandom((Math.round(m.u*32768)^Math.imul(Math.round(m.v*32768),7919))>>>0)();
+  const variant=motifVariant(m);
   let tile;
   if (turret) tile=20+m.id-96;
   else if (m.rank===2) {
@@ -2831,14 +2898,53 @@ function addBuilding(decor,m,unit) {
     tile=choices[Math.floor(variant*choices.length)];
   }
   const size=unit*m.width*(turret ? .91:m.rank===2 ? .98:.9);
-  const el=document.createElement('span');
-  el.className=m.rank===2 ? 'building':'building masonry';
-  el.dataset.stamp=m.id;
-  el.style.setProperty('--cut',(tile%4)*100/3+'% '+Math.floor(tile/4)*20+'%');
-  Object.assign(el.style,{left:(m.x-size/2)+'px',top:(m.y-size*(turret ? .72:.55))+'px',
-    width:size+'px',height:size+'px'});
-  if (m.flip) el.style.scale='-1 1';
-  decor.append(el);
+  placeEngraving(decor,m,m.rank===2 ? 'building':'building masonry',tile,4,6,size,size,turret ? .72:.55);
+}
+
+// Les identifiants du générateur restent stables. Sur la planche de huit
+// colonnes, quatre groupes de seize dessins se suivent : bois, zones humides
+// et sable, cavernes et climats extrêmes, puis montagnes et abords royaux.
+const wildTiles={5:13,6:21,7:10,8:28,13:54,15:6,16:5,17:6,22:54,25:30,58:55,
+  82:36,83:54,85:37,86:38,87:39};
+function addLandform(decor,m,unit,plants,peaks) {
+  const {id,rank}=m;
+  const w=m.width*unit;
+  let tile=wildTiles[id],style='landform',cols=8;
+  let aspect=m.summitAspect ?? m.aspect ?? .92,anchor=.55;
+  if (id>=32 && id<48) {
+    // Bois côtiers, pinèdes de sable, feuillus et conifères de nuit.
+    tile=rank===5 ? 12+id%4:rank===1 ? id%4:id<40 ? id-32:8+id%4;
+    aspect=id<40 ? .84:.8;
+  } else if (id>=48 && id<=57 && plants) {
+    // La petite flore, les souches et les blocs ont déjà une planche
+    // transparente. La cadrer directement, sans passer par le fond réduit.
+    cols=4;tile=id-48;style+=' underbrush';aspect=.82;
+  } else if (id===4) {
+    tile=motifVariant(m)<.5 ? 52:53;
+    // Aligner le noir de la bouche avec la découpe du chemin dans le SVG.
+    anchor=tile===52 ? .6:.67;
+    style+=' cavern';
+  } else if (id===9 || id===14) {
+    tile=(id===9 ? 48:50)+Number(motifVariant(m)<.5);
+    // Un grand massif atteint plus de 900 px. Garder la même silhouette
+    // au zoom ou à la rotation en se basant sur sa largeur dans le monde.
+    if (peaks && m.width>=.96) { cols=2;tile-=48;style+=' summit'; }
+  } else if (id===80 || id===81) {
+    tile=32+id-80+(motifVariant(m)<.5 ? 0:2);
+    if (m.layer===.5) anchor=.75;
+  } else if (id>=88 && id<=95) {
+    tile=16+id-88;aspect=id===92 || id===93 ? 1:.86;
+  } else if (id>=120 && id<=123) tile=24+id-120;
+  else if (id>=76 && id<=79) { tile=28+id-76;aspect=.97; }
+  else if (id>=112 && id<=119) tile=40+id-112;
+  else if (id>=128 && id<=135) { tile=56+id-128;style+=' court'; }
+  if (tile===undefined) return false;
+  if (id>=76 && id<=79 || id===8 || id===25) style+=' sand';
+  if (id>=80 && id<=87) style+=' cavern';
+  if (rank===7 && id>=88) style+=' bog';
+  if (rank===6 && id>=88) style+=' jungle';
+  placeEngraving(decor,m,style,tile,cols,cols,w,w*aspect,anchor);
+  return true;
 }
 
 // Grain imprimé à l'échelle de la pierre et limité à la surface du mur.
@@ -3102,14 +3208,25 @@ function drawTerrain(terrain,project,width,height) {
   const x0=Math.min(...xs),y0=Math.min(...ys);
   const w=Math.ceil(Math.max(...xs)-x0),h=Math.ceil(Math.max(...ys)-y0);
   terrain.bounds={x0,y0,w,h};
-  const districtArt=$('districtArt'),flowArt=$('flowArt');
-  const pending=[sheet,groves,scenery,towns,caverns,ramparts,climates,districtArt,flowArt].find(image=>!image.complete);
+  const districtArt=$('districtArt'),flowArt=$('flowArt'),reliefArt=$('reliefArt');
+  // Ne télécharger les six anciennes planches que pour une copie incomplète
+  // du prototype. Le même mécanisme d'attente sert aussi en ouverture locale.
+  const peakArt=$('peakArt'),art=[reliefArt,peakArt,scenery,districtArt,flowArt];
+  if ([reliefArt,scenery,districtArt].some(img=>img.complete && !img.naturalWidth)) {
+    for (const [img,file] of [[sheet,'./media/gravures-campagne.png'],[groves,'./media/gravures-forets.png'],
+      [towns,'./media/gravures-bourgs.png'],[caverns,'./media/gravures-cavernes.png'],
+      [ramparts,'./media/gravures-enceintes.png'],[climates,'./media/gravures-climats.png']]) {
+      if (!img.src) img.src=new URL(file,pageUrl).href;
+      art.push(img);
+    }
+  }
+  const pending=art.find(image=>!image.complete);
   if (pending) {
     pending.addEventListener('load',projectSites,{once:true});
     pending.addEventListener('error',projectSites,{once:true});
     return;
   }
-  if (groves.naturalWidth) canopy??=tintGroves(groves);
+  if (!reliefArt.naturalWidth && groves.naturalWidth) canopy??=tintGroves(groves);
   // Une seule surface bornée, remplacée à la création ou au changement
   // d'orientation. Panoramique, zoom, lumière et combats ne la redessinent pas.
   const scale=Math.min(1,4000/w,4000/h,Math.sqrt(9e6/(w*h)));
@@ -3157,7 +3274,8 @@ function drawTerrain(terrain,project,width,height) {
     24,14,54,22,54,50,48,54,52,54,52,52,20,20,21,51];
   const {details,entrances}=terrain.enclosures;
   const decor=document.createDocumentFragment();
-  const marks=terrain.marks.concat(terrain.forest.trees,scenes,details,entrances)
+  const marks=terrain.marks.concat(terrain.forest.trees,scenes,details,entrances,
+    reliefArt.naturalWidth ? terrain.abords:[])
     .map(m=>({layer:0,...m,...project(m.u,m.v)}));
   let enclosed=false;
   // Les lieux de campagne restent lisibles au pied des grands massifs.
@@ -3169,11 +3287,14 @@ function drawTerrain(terrain,project,width,height) {
     if (m.id>=48 && m.id<=58 && bankAt(m.u,m.v)<m.width*.18) continue;
     const marsh=m.rank===6 || m.rank===7;
     if (m.rank && m.id>=64 && m.id<96 && bankAt(m.u,m.v)<m.width*(marsh ? -.05:.36)) continue;
+    if (m.id>=128 && (bankAt(m.u,m.v)<m.width*.6 ||
+        cuts[Math.round((m.u-u0)*res)+cols*Math.round((m.v-v0)*res)]<m.width*res*.78)) continue;
     if (districtArt.naturalWidth && ((m.rank===2 && m.id>=64 && m.id<=71) ||
         (m.rank===3 && ruinTiles[m.id]) || (m.id>=96 && m.id<=99))) {
       addBuilding(decor,m,width);
       continue;
     }
+    if (reliefArt.naturalWidth && addLandform(decor,m,width,scenery.naturalWidth,peakArt.naturalWidth)) continue;
     // Dans une copie sans les planches PNG, garder la plantation à la
     // plume, les mêmes clairières et les mêmes ouvertures sur les chemins.
     let id=m.id;

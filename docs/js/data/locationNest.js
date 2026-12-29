@@ -22,6 +22,11 @@
 // ground : teinte du sol en 0xRRGGBB. wash : lavis en '#rrggbb'. pigment :
 // filtre CSS appliqué à la gravure. district : motifs du décor (ids), pas entre
 // les motifs (pitch), largeur (size) et rapport hauteur/largeur (aspect).
+// abords ajoute quelques accessoires près des lieux sans couvrir tout le sol.
+// count est le nombre maximal par lieu, size la largeur en unités de carte.
+// Les numéros de 128 à 135 désignent les huit dernières cases de
+// gravures-terroirs.png, des cyprès aux vestiges rouges, dans l'ordre.
+// Enlevez la ligne abords ou mettez count à zéro pour les retirer.
 //
 // Dans points, tile est la case de media/gravures-sites.png, de gauche à
 // droite puis de haut en bas. La première ligne va de 0 à 8, la deuxième
@@ -46,6 +51,7 @@ const locationNest = () => [
     {
       serial: 0, classe: 'homecamp', name: 'Homecamp', fixe: true,
       ground: 0xedb068, wash: '#c7803f',
+      abords: {ids: [132,133], size: 0.19, count: 2},
       points: [
         { key: 'campement', title: 'Campement de départ', tile: 0 }
       ]
@@ -221,6 +227,7 @@ const locationNest = () => [
       poids: { biome: 3, zone: 4, lieu: 0 },
       hotes: { lande: 'zone', forest: 'zone', marecage: 'eau', zelen: 'eau', desert: 'zone', glacier: 'hauteur', magma: 'roche' },
       ground: 0x355949, wash: '#187058',
+      abords: {ids: [128,129,130,131,128], size: 0.3, count: 7},
       pigment: 'saturate(.85) brightness(.92)',
       points: [
         { key: 'caserne', title: 'Caserne du rempart', tile: 57 },
@@ -233,6 +240,7 @@ const locationNest = () => [
     {
       serial: 12, classe: 'throne', name: 'Trône', fixe: true,
       ground: 0x84323e, wash: '#431419',
+      abords: {ids: [134,135], size: 0.28, count: 4},
       points: [
         { key: 'trone-du-lion', title: 'Trône du Lion', tile: 61 },
         { key: 'tour-du-souverain', title: 'Tour du souverain', tile: 62 },

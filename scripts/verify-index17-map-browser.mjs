@@ -36,8 +36,9 @@ try {
     renders: canvas.renders,
     // Compter les gravures dans leurs deux supports sans perdre le contrôle
     // des motifs, des rechargements et des replis de l'ancien terrain.
-    stamps: canvas.stamps.concat(Array.from(document.querySelectorAll('#decor .building'),
-      el => Number(el.dataset.stamp))).sort((a,b) => a-b),
+    stamps: canvas.stamps.concat(Array.from(document.querySelectorAll('#decor [data-stamp]'),
+      el => Number(el.dataset.stamp)).filter(id => id < 128)).sort((a,b) => a-b),
+    abords: Array.from(document.querySelectorAll('#decor .court'), el => Number(el.dataset.stamp)).sort(),
     width: canvas.width, height: canvas.height,
     behind: canvas.previousElementSibling.id === 'lava' && canvas.nextElementSibling.id === 'decor' &&
       canvas.nextElementSibling.nextElementSibling.id === 'roads' && getComputedStyle(canvas).pointerEvents === 'none'
@@ -46,19 +47,35 @@ try {
   async function checkDecor() {
     const layers = await page.evaluate(() => {
       const blocks = [...document.querySelectorAll('#decor .building')];
+      const relief = [...document.querySelectorAll('#decor .landform')];
+      const art = document.querySelector('#reliefArt');
       const walls = [...document.querySelectorAll('#decor canvas')];
       const lava = [...document.querySelectorAll('#lava > *')];
       return {
         blocks: blocks.map(el => Number(el.dataset.stamp)),
+        relief: relief.map(el => Number(el.dataset.stamp)),
+        size: [art.naturalWidth, art.naturalHeight],
+        sharp: relief.every(el => {
+          const ink = getComputedStyle(el);
+          const file = el.classList.contains('underbrush') ? 'paysage' :
+            el.classList.contains('summit') ? 'sommets' : 'terroirs';
+          return ink.backgroundImage.includes('gravures-'+file+'.png') &&
+            !ink.backgroundPosition.includes('NaN') && el.offsetWidth > 0 && el.offsetHeight > 0;
+        }),
+        fallback: ['groves','engravings','towns','caverns','ramparts','climates'].some(id => document.getElementById(id).src),
         native: blocks.every(el => getComputedStyle(el).backgroundImage.includes('gravures-quartiers.png')),
         original: document.querySelector('#terrain').stamps,
         walls: walls.map(el => [el.width,el.height,el.offsetWidth,el.offsetHeight]),
         lava: lava.length && lava.every(el => getComputedStyle(el).backgroundImage.includes('coulees.png')),
-        passive: [...blocks,...walls,...lava].every(el => getComputedStyle(el).pointerEvents === 'none')
+        passive: [...blocks,...walls,...lava,...relief].every(el => getComputedStyle(el).pointerEvents === 'none')
       };
     });
     const district = id => (id >= 64 && id <= 72) || id === 74 || id === 75 || (id >= 96 && id <= 99);
     assert.ok(layers.passive && layers.native && layers.lava, 'Décor interactif ou texture absente');
+    assert.deepEqual(layers.size,[2688,2688]);
+    assert.ok(layers.sharp && !layers.fallback, 'Planche manquante ou ancien décor chargé en double');
+    assert.ok(layers.relief.length>100 && layers.original.every(id=>id===30),
+      'Seules les hachures de la mer doivent rester sur le fond réduit');
     assert.ok(layers.blocks.every(id => district(id) || id === 82 || id === 83));
     assert.ok(layers.blocks.some(id => id >= 64 && id < 72), 'Village sans maisons');
     assert.ok(layers.blocks.some(id => id >= 96 && id <= 99), 'Prison sans tours');
@@ -67,6 +84,8 @@ try {
     assert.ok(layers.walls.reduce((sum,[w,h]) => sum+w*h,0) <= 6e6);
   }
   await checkDecor();
+  assert.ok(await page.locator('#decor .summit').count(), 'Grands sommets absents');
+  for (const id of [128,132,134]) assert.ok(initialTerrain.abords.includes(id), 'Abords du lieu absents '+id);
   // La prison de cette Pangée forme une enclave fortifiée dans la forêt.
   assert.ok(initialTerrain.stamps.filter(id => id >= 96 && id < 100).length >= 5, 'Tours de la prison absentes');
   assert.ok(initialTerrain.stamps.filter(id => id === 80 || id === 81).length >= 20, 'Enceinte de stalagmites absente');
@@ -811,6 +830,16 @@ try {
 
   // Chaque planche dispose d’un repli. Conserver les emplacements et
   // vérifier aussi le cas du fichier HTML copié sans le dossier media.
+  await page.route('**/gravures-sommets.png', route => route.abort());
+  await page.reload();
+  assert.deepEqual(await terrain(),initialTerrain, 'Les montagnes doivent garder leur emplacement');
+  assert.equal(await page.locator('#decor .summit').count(),0);
+  await page.route('**/gravures-terroirs.png', route => route.abort());
+  await page.reload();
+  const legacy = await terrain();
+  assert.deepEqual(legacy.stamps,initialTerrain.stamps, 'Le repli a perdu des motifs');
+  assert.deepEqual(legacy.abords,[]);
+  assert.equal(await page.locator('#decor .landform').count(),0);
   await page.route('**/gravures-forets.png', route => route.abort());
   await page.reload();
   const noForest = await terrain();
