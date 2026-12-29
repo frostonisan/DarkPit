@@ -105,6 +105,11 @@ nav { gap:8px }
 #decor .summit { --features:var(--peaks); background-size:200% 200%,auto }
 #decor .sand { background-image:var(--features); opacity:.91 }
 #decor .cavern { filter:brightness(.76) saturate(.72) }
+#decor .stalagmite {
+  --features:var(--calcite);
+  background-size:400% 400%,auto;
+  filter:brightness(.85) saturate(.76);
+}
 #decor .bog { filter:brightness(.81) saturate(.63) }
 #decor .zelen {
   background:var(--willows) var(--cut) / 300% 300% no-repeat;
@@ -464,6 +469,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="towns" alt="">
 <img hidden id="caverns" alt="">
 <img hidden id="ramparts" alt="">
+<img hidden id="wallArt" alt="">
+<img hidden id="calciteArt" alt="">
 <img hidden id="climates" alt="">
 <img hidden id="districtArt" alt="">
 <img hidden id="reliefArt" alt="">
@@ -564,12 +571,15 @@ $('cliffArt').src=new URL('./media/gravures-falaise.png',pageUrl).href;
 $('zelenArt').src=new URL('./media/gravures-zelen.png',pageUrl).href;
 $('peakArt').src=new URL('./media/gravures-sommets.png',pageUrl).href;
 $('districtArt').src=new URL('./media/gravures-quartiers.png',pageUrl).href;
+$('wallArt').src=new URL('./media/gravures-remparts.png',pageUrl).href;
+$('calciteArt').src=new URL('./media/gravures-stalagmites.png',pageUrl).href;
 $('flowArt').src=new URL('./media/coulees.png',pageUrl).href;
 $('decor').style.setProperty('--features','url("'+$('reliefArt').src+'")');
 $('decor').style.setProperty('--peaks','url("'+$('peakArt').src+'")');
 $('decor').style.setProperty('--plants','url("'+$('scenery').src+'")');
 $('decor').style.setProperty('--willows','url("'+$('zelenArt').src+'")');
 $('decor').style.setProperty('--districts','url("'+$('districtArt').src+'")');
+$('decor').style.setProperty('--calcite','url("'+$('calciteArt').src+'")');
 $('lava').style.setProperty('--magma','url("'+$('flowArt').src+'")');
 map.style.setProperty('--atlas','url("'+new URL('./media/worldmap.jpg',pageUrl).href+'")');
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
@@ -2063,6 +2073,12 @@ function caveEntrances(rings,trails,coast) {
   return doors;
 }
 
+// Le choix de variante dépend de la position sur la carte, jamais du sens
+// de projection, du zoom ou du nombre de fois où le joueur passe devant.
+function motifVariant(m) {
+  return inkRandom((Math.round(m.u*32768)^Math.imul(Math.round(m.v*32768),7919))>>>0)();
+}
+
 // Suivre les côtés exposés des cellules du biome, dans le sens horaire.
 // Les boucles intérieures et les petits fragments isolés restent ouverts.
 function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,craters,scenes,trails,nodes) {
@@ -2139,7 +2155,7 @@ function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,crater
         }
       }
       rings.push({rank,path});
-      let spacing=0;
+      let spacing=0,previous,penultimate;
       for (const [i,p] of path.entries()) {
         const prev=path.at(i-1),next=path[(i+1)%path.length];
         spacing-=Math.hypot(p.u-prev.u,p.v-prev.v);
@@ -2153,8 +2169,18 @@ function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,crater
         if (sites.some(n=>Math.hypot(p.u-n.u,p.v-n.v)<.31+width*.4)) continue;
         if (!cave && details.some(q=>Math.hypot(p.u-q.u,p.v-q.v)<.28)) continue;
         const id=cave ? (random()<.54 ? 80:81):96+Math.floor(random()*4);
-        details.push({u:p.u,v:p.v,id,width,aspect:cave ? .74+random()*.67:1,
-          flip:random()<.5,alpha:1,layer:.5});
+        const detail={u:p.u,v:p.v,id,width,aspect:cave ? .74+random()*.67:1,
+          flip:random()<.5,alpha:1,layer:.5};
+        if (cave) {
+          // Choisir le motif dans l'ordre de la crête, avant le tri par
+          // profondeur. Garder les quatre formations basses pour les seuils.
+          const count=gate ? 4:12,first=gate ? 12:0;
+          let k=Math.floor(motifVariant(p)*count);
+          while (first+k===previous || first+k===penultimate) k=(k+1)%count;
+          detail.calcite=first+k;
+          penultimate=previous;previous=detail.calcite;
+        }
+        details.push(detail);
         spacing=cave ? width*.42:.78+random()*.42;
       }
     }
@@ -3893,12 +3919,6 @@ function rampartLayers(rings,project,decor) {
   return layers;
 }
 
-// Le choix de variante dépend de la position sur la carte, jamais du sens
-// de projection, du zoom ou du nombre de fois où le joueur passe devant.
-function motifVariant(m) {
-  return inkRandom((Math.round(m.u*32768)^Math.imul(Math.round(m.v*32768),7919))>>>0)();
-}
-
 // Les planches sont partagées. Seuls le cadrage et la position appartiennent
 // à chaque motif. Toute la couche est remplacée avec la projection de la carte.
 function placeEngraving(decor,m,style,tile,cols,rows,w,h,anchor) {
@@ -3935,7 +3955,7 @@ function addBuilding(decor,m,unit) {
 // et sable, cavernes et climats extrêmes, puis montagnes et abords royaux.
 const wildTiles={5:13,6:21,7:10,8:28,13:54,15:6,16:5,17:6,22:54,25:30,58:55,
   82:36,83:54,85:37,86:38,87:39};
-function addLandform(decor,m,unit,plants,peaks,willows) {
+function addLandform(decor,m,unit,plants,peaks,willows,calcite) {
   const {id,rank}=m;
   const w=m.width*unit;
   let tile=wildTiles[id],style='landform',cols=8;
@@ -3964,6 +3984,15 @@ function addLandform(decor,m,unit,plants,peaks,willows) {
     // au zoom ou à la rotation en se basant sur sa largeur dans le monde.
     if (peaks && m.width>=.96) { cols=2;tile-=48;style+=' summit'; }
   } else if (id===80 || id===81) {
+    if (calcite) {
+      // Garder les proportions du calcaire. Les bouquets les plus bas
+      // dégagent le passage des portes, les grands piliers forment la crête.
+      const rim=m.calcite!==undefined;
+      const variant=m.calcite??Math.floor(motifVariant(m)*16);
+      const size=w*(rim ? 1:.87);
+      placeEngraving(decor,m,'landform stalagmite',variant,4,4,size,size,rim ? .81:.63);
+      return true;
+    }
     tile=32+id-80+(motifVariant(m)<.5 ? 0:2);
     if (m.layer===.5) anchor=.75;
   } else if (id>=88 && id<=95) {
@@ -3981,90 +4010,133 @@ function addLandform(decor,m,unit,plants,peaks,willows) {
   return true;
 }
 
-// Grain imprimé à l'échelle de la pierre et limité à la surface du mur.
-// Une seule petite trame immuable pour les enceintes de toutes les cartes.
-function makeStoneGrain() {
-  const tile=document.createElement('canvas'),random=inkRandom(438);
-  tile.width=tile.height=128;
-  const ctx=tile.getContext('2d');
-  for (let i=0;i<12000;i++) {
-    ctx.fillStyle=random()<.6 ? '#1c1b203d':'#ebd7b839';
-    ctx.fillRect(random()*128,random()*128,.5+random()*1.7,.45+random());
+// La planche aligne quatorze créneaux entre x=85 et x=1441. Les deux
+// façades alternent, la dernière bande est le chemin de ronde vu du dessus.
+// Les copies latérales permettent de lire à cheval sur le raccord du motif.
+function wallStrips(art) {
+  if (!art.naturalWidth) return null;
+  const strip=document.createElement('canvas');
+  strip.width=4*224*3;strip.height=76*3;
+  const ctx=strip.getContext('2d');
+  ctx.imageSmoothingQuality='high';
+  ctx.filter='saturate(.52) brightness(.98)';
+  for (let j=0;j<4;j++) {
+    const x=j*224*3;
+    ctx.drawImage(art,85,j%2 ? 427:52,1356,298,x,0,224*3,53*3);
+    ctx.drawImage(art,85,818,1356,164,x,54*3,224*3,22*3);
   }
-  for (let i=0;i<88;i++) {
-    const x=random()*128,y=random()*128;
-    ctx.fillStyle=random()<.5 ? '#120e1744':'#c6b88a25';
-    for (let j=0;j<20;j++) ctx.fillRect(x+random()*8,y+random()*4,1+random()*2,.75);
-  }
-  return tile;
+  return strip;
 }
 
-function drawEnclosures(ground,{enclosures,seed},project,decor) {
+// Sur une pente, les assises suivent le mur et les contreforts restent
+// verticaux. Le chemin de ronde suit les deux bords taillés en biseau.
+function drawCurtain(ctx,segments,strip,stones,random,buildings) {
+  const height=35,half=10;
+  function face(p,q,length,offset) {
+    if (Math.abs(q.x-p.x)<.01) return;
+    ctx.save();
+    ctx.transform((q.x-p.x)/length,(q.y-p.y)/length,0,1,p.x,p.y-height);
+    ctx.drawImage(strip,(offset-1)*3,16*3,(length+2)*3,37*3,-1,-1,length+2,height+2);
+    ctx.restore();
+  }
+  // Les deux arêtes du mur partagent le même sommet à chaque virage.
+  for (const {p,q,tx,ty} of segments) {
+    p.out=q.into={x:-ty,y:tx};
+  }
+  function join(p) {
+    if (p.left) return;
+    const a=p.into||p.out,b=p.out||p.into;
+    const k=half/Math.max(.92,1+a.x*b.x+a.y*b.y);
+    p.nx=(a.x+b.x)*k;p.ny=(a.y+b.y)*k;
+    p.left={x:p.x-p.nx,y:p.y-p.ny};
+    p.right={x:p.x+p.nx,y:p.y+p.ny};
+  }
+  for (const {p,q,tx,ty,length,offset} of segments) {
+    join(p);join(q);
+    if (!p.into && ty<0) face(p.left,p.right,2*half,offset);
+    if (!q.out && ty>0) face(q.left,q.right,2*half,offset+length);
+    const edge=tx<0 ? 'left':'right';
+    face(p[edge],q[edge],length,offset);
+  }
+  for (const {p,q,tx,ty,length,offset} of segments) {
+    const dir=tx<0 ? -1:1;
+    const a=(p.nx*tx+p.ny*ty)*dir,b=(q.nx*tx+q.ny*ty)*dir;
+    const side=Math.abs(tx)<.62;
+    ctx.save();
+    ctx.transform(tx,ty,-ty*dir,tx*dir,p.x,p.y-height);
+    ctx.beginPath();
+    ctx.moveTo(-a-.6,-half-1);ctx.lineTo(length-b+.6,-half-1);
+    ctx.lineTo(length+b+.6,half+1);ctx.lineTo(a-.6,half+1);
+    ctx.closePath();ctx.clip();
+    const l=Math.abs(a)+1,w=length+l+Math.abs(b)+1;
+    ctx.drawImage(strip,(offset-l)*3,side ? 54*3:0,w*3,(side ? 22:19)*3,-l,-half-1,w,2*half+2);
+    ctx.restore();
+  }
+  // Quelques blocs tombés et chaînes contre les assises. Ne rien déposer
+  // aux extrémités, là où le rempart laisse passer la piste.
+  if (!stones.naturalWidth) return;
+  const sw=stones.naturalWidth/4,sh=stones.naturalHeight/6;
+  let gap=0;
+  ctx.globalAlpha=.78;
+  ctx.imageSmoothingQuality='medium';
+  for (const {p,q,tx,length} of segments) {
+    gap-=length;
+    if (gap>0 || !p.into || !q.out || Math.abs(tx)<.68) continue;
+    const foot=tx<0 ? p.left:p.right;
+    // Garder les escaliers, les grilles et le seuil des tours dégagés.
+    if (buildings.some(m=>Math.abs(m.x-foot.x)<m.radius+12 && Math.abs(m.y-foot.y)<m.radius)) continue;
+    const tile=random()<.62 ? 16:random()<.55 ? 14:17;
+    const w=24+random()*19;
+    ctx.drawImage(stones,tile%4*sw,Math.floor(tile/4)*sh,sw,sh,foot.x-w*.5,foot.y-w*.52,w,w);
+    gap=70+random()*105;
+  }
+}
+
+function drawEnclosures(ground,{enclosures,seed},project,decor,marks,width) {
   const random=inkRandom(seed^0xb436);
   const ramparts=rampartLayers(enclosures.rings,project,decor);
+  const strip=ramparts.size && wallStrips($('wallArt'));
+  const buildings=marks.filter(m=>m.rank===3 || (m.id>=96 && m.id<=99))
+    .map(m=>({x:m.x,y:m.y,radius:m.width*width*.4}));
   ground.save();
   for (const ring of enclosures.rings) {
     const {rank,path}=ring,ctx=ramparts.get(ring) ?? ground;
     ctx.globalCompositeOperation='source-over';ctx.lineJoin='round';ctx.lineCap='round';
     const points=path.map(p=>({...project(p.u,p.v),open:p.open}));
     const rim=new Path2D(),segments=[];
-    for (const [i,p] of points.entries()) {
-      const q=points.at(i-1);
+    let run=random()*448;
+    for (const [i,q] of points.entries()) {
+      const p=points.at(i-1);
       if (p.open || q.open) continue;
-      rim.moveTo(q.x,q.y);rim.lineTo(p.x,p.y);
-      segments.push([p,q]);
+      const dx=q.x-p.x,dy=q.y-p.y,length=Math.hypot(dx,dy);
+      if (!length) continue;
+      rim.moveTo(p.x,p.y);rim.lineTo(q.x,q.y);
+      if (rank===3) {
+        segments.push({p,q,length,tx:dx/length,ty:dy/length,offset:224+run%448});
+        run+=length;
+      }
     }
     function stroke(dy,color,width) {
       ctx.save();ctx.translate(0,dy);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(rim);ctx.restore();
     }
     if (rank===4) {
-      stroke(5,'#18161e63',32);stroke(0,'#332e37ac',20);
+      for (let j=5;j>=1;j--) stroke(3,'#15141c22',13+6*j);
       continue;
     }
-    // Les joints suivent la pente de la courtine. Assombrir les assises
-    // du pied et ménager une ombre sous le chemin de ronde.
-    for (let k=5;k>=1;k--) stroke(5,'#19141914',27+4*k);
-    stroke(0,'#262327',23);
-    for (let j=1;j<=6;j++) {
-      const y=-j*5;
-      stroke(y,'#373032',22);
-      stroke(y-.75,['','#645b50','#70665b','#796f63','#817769','#756b61','#5f564d'][j],20);
-      for (const [p,q] of segments) {
-        const t=(j%2 ? .11:.53)+random()*.22;
-        const x=p.x+(q.x-p.x)*t,b=p.y+(q.y-p.y)*t+y+10;
-        ctx.fillStyle='#272126ab';ctx.fillRect(x,b-4.1,.85+random()*.85,4);
-        ctx.save();ctx.translate(x,b-3.85);ctx.rotate(Math.atan((q.y-p.y)/(q.x-p.x || .01)));
-        ctx.fillStyle=random()<.5 ? '#19171b30':'#fbe1b722';
-        const length=4+random()*7;
-        ctx.fillRect(1,0,length,3.8);
-        ctx.fillStyle='#ffedcd65';ctx.fillRect(1,0,length,.75);
-        ctx.restore();
+    // Ombre projetée au sol, puis pénombre sous les pierres du parapet.
+    for (let k=5;k>=1;k--) stroke(5,'#19141914',23+4*k);
+    ctx.lineCap='butt';
+    stroke(-35,'#302b2a',16);
+    if (strip) drawCurtain(ctx,segments,strip,$('districtArt'),random,buildings);
+    else {
+      // Copie locale sans la planche de maçonnerie.
+      for (let j=0;j<7;j++) {
+        stroke(-j*5,'#373032',22);stroke(-j*5-1,j<2 ? '#645b50':'#796f63',20);
       }
+      stroke(-34,'#a59886',19);stroke(-35,'#665c52',13);
+      ctx.fillStyle='#93897e';
+      for (const {p} of segments) ctx.fillRect(p.x-4,p.y-45,8,8);
     }
-    stroke(-32,'#252128',23);stroke(-34,'#a59886',19);stroke(-35,'#665c52',13);
-    for (const [p,q] of segments) {
-      const angle=Math.atan2(q.y-p.y,q.x-p.x);
-      ctx.save();ctx.translate(q.x,q.y-34);ctx.rotate(angle);
-      ctx.fillStyle='#221d2277';ctx.fillRect(0,-9,1.3,18);
-      ctx.fillStyle='#d5c9b443';ctx.fillRect(1.3,-9,1,18);
-      ctx.restore();
-      const x=(p.x+q.x)/2-Math.sin(angle)*6,y=(p.y+q.y)/2+Math.cos(angle)*6-34;
-      ctx.save();ctx.translate(x,y);
-      const rise=6+random()*3,r=4.5+random()*1.3;
-      for (let j=0;j<=rise;j+=2) {
-        ctx.save();ctx.translate(0,-j);ctx.rotate(angle);
-        ctx.fillStyle=j<2 ? '#372f2f':j<5 ? '#594f45':'#74665c';ctx.fillRect(-r,-4.5,r*2,9);
-        ctx.restore();
-      }
-      ctx.translate(0,-rise);ctx.rotate(angle);
-      ctx.fillStyle='#312924';ctx.fillRect(-r,-4.5,2*r,9);
-      ctx.fillStyle=random()<.5 ? '#afa491':'#93897e';ctx.fillRect(1-r,-4,2*r-2,7);
-      ctx.fillStyle='#d2c4ac';ctx.fillRect(1-r,-4,2*r-2,1.15);
-      ctx.restore();
-    }
-    ctx.resetTransform();ctx.globalCompositeOperation='source-atop';
-    ctx.fillStyle=ctx.createPattern(stoneGrain,'repeat');
-    ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
   }
   ground.restore();
 }
@@ -4272,10 +4344,10 @@ function drawTerrain(terrain,project,width,height) {
   const districtArt=$('districtArt'),flowArt=$('flowArt'),reliefArt=$('reliefArt');
   // Ne télécharger les six anciennes planches que pour une copie incomplète
   // du prototype. Le même mécanisme d'attente sert aussi en ouverture locale.
-  const peakArt=$('peakArt'),willows=$('zelenArt');
+  const peakArt=$('peakArt'),willows=$('zelenArt'),calcite=$('calciteArt');
   const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows,
     $('trackArt'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt'),$('riverArt'),$('coastArt'),$('seaArt'),
-    $('fractureArt'),$('impactArt')];
+    $('fractureArt'),$('impactArt'),$('wallArt'),calcite];
   if ([reliefArt,scenery,districtArt].some(img=>img.complete && !img.naturalWidth)) {
     for (const [img,file] of [[sheet,'./media/gravures-campagne.png'],[groves,'./media/gravures-forets.png'],
       [towns,'./media/gravures-bourgs.png'],[caverns,'./media/gravures-cavernes.png'],
@@ -4350,7 +4422,7 @@ function drawTerrain(terrain,project,width,height) {
   // Les lieux de campagne restent lisibles au pied des grands massifs.
   for (const m of marks.sort((a,b)=>a.layer-b.layer || a.y-b.y)) {
     if (!enclosed && m.layer>0) {
-      drawEnclosures(ctx,terrain,project,decor);
+      drawEnclosures(ctx,terrain,project,decor,marks,width);
       enclosed=true;
     }
     if (m.id>=48 && m.id<=58 && bankAt(m.u,m.v)<m.width*.18) continue;
@@ -4363,7 +4435,7 @@ function drawTerrain(terrain,project,width,height) {
       addBuilding(decor,m,width);
       continue;
     }
-    if (reliefArt.naturalWidth && addLandform(decor,m,width,scenery.naturalWidth,peakArt.naturalWidth,willows.naturalWidth)) continue;
+    if (reliefArt.naturalWidth && addLandform(decor,m,width,scenery.naturalWidth,peakArt.naturalWidth,willows.naturalWidth,calcite.naturalWidth)) continue;
     // Dans une copie sans les planches PNG, garder la plantation à la
     // plume, les mêmes clairières et les mêmes ouvertures sur les chemins.
     let id=m.id;
@@ -4413,7 +4485,7 @@ function drawTerrain(terrain,project,width,height) {
     ctx.drawImage(source,(id%4)*sw,Math.floor(id%16/4)*sh,sw,sh,-w/2,-h/2,w,h);
     ctx.restore();
   }
-  if (!enclosed) drawEnclosures(ctx,terrain,project,decor);
+  if (!enclosed) drawEnclosures(ctx,terrain,project,decor,marks,width);
   $('decor').replaceChildren(decor);
 }
 
@@ -5170,7 +5242,7 @@ map.addEventListener('click',e=>{
   if (button.dataset.act==='travel') travel(n);
   else battle(n,button.dataset.act);
 });
-const paper=makePaper(),sketches=makeSketches(),stoneGrain=makeStoneGrain(),bog=bogWater();
+const paper=makePaper(),sketches=makeSketches(),bog=bogWater();
 makeMist();
 start();
 window.addEventListener('resize',()=>{

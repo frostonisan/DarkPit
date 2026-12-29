@@ -25,6 +25,11 @@ try {
     CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
       drawImage.call(this, source, ...args);
       if (source.id === 'trackArt') this.canvas.textured = true;
+      if (source.id === 'wallArt') this.canvas.masonry = true;
+      if (source.masonry) {
+        const [,sy] = args;
+        (this.canvas.stoneBands ??= new Set()).add(sy);
+      }
       if (source.id === 'coastArt') this.canvas.coastal = true;
       if (source.id === 'fractureArt') this.canvas.fractured = true;
       if (source.fractured) {
@@ -68,6 +73,28 @@ try {
   const originalStreams = await page.locator('#streams').elementHandle();
   const originalCoast = await page.locator('#littoral').elementHandle();
   const originalFractures = await page.locator('#fractures').elementHandle();
+  const originalWall = await page.locator('#decor > canvas').first().elementHandle();
+  const originalSpire = await page.locator('#decor .stalagmite').first().elementHandle();
+  async function checkEnclosures(textured = true) {
+    const details = await page.locator('#decor').evaluate(decor => {
+      const stones = [...decor.querySelectorAll('[data-stamp="80"],[data-stamp="81"]')];
+      const walls = [...decor.querySelectorAll(':scope > canvas')];
+      return {
+        bands: [...new Set(walls.flatMap(el => [...(el.stoneBands || [])]))],
+        variants: new Set(stones.map(el => el.style.getPropertyValue('--cut'))).size,
+        spires: stones.filter(el => el.classList.contains('stalagmite')).length,
+        square: stones.every(el => el.offsetHeight === el.offsetWidth),
+        count: stones.length
+      };
+    });
+    assert.ok(details.count >= 20, 'La bordure de la grotte a disparu');
+    assert.equal(details.spires, textured ? details.count : 0);
+    if (textured) {
+      assert.ok(details.bands.length >= 2, 'Façade ou chemin de ronde absent');
+      assert.ok(details.square && details.variants >= 8, 'Stalagmites étirées ou trop semblables');
+    } else assert.deepEqual(details.bands, []);
+  }
+  await checkEnclosures();
   async function checkFractures(textured = true) {
     const info = await page.locator('#decor > #fractures').evaluate(layer => {
       const tiles = [...layer.querySelectorAll('canvas')];
@@ -180,7 +207,8 @@ try {
         size: [art.naturalWidth, art.naturalHeight],
         sharp: relief.every(el => {
           const ink = getComputedStyle(el);
-          const file = el.classList.contains('underbrush') ? 'paysage' :
+          const file = el.classList.contains('stalagmite') ? 'stalagmites' :
+            el.classList.contains('underbrush') ? 'paysage' :
             el.classList.contains('summit') ? 'sommets' : 'terroirs';
           return ink.backgroundImage.includes('gravures-'+file+'.png') &&
             !ink.backgroundPosition.includes('NaN') && el.offsetWidth > 0 && el.offsetHeight > 0;
@@ -365,6 +393,10 @@ try {
   await originalCoast.dispose();
   assert.ok(await originalFractures.evaluate(el => el.isConnected), 'Le voyage a reconstruit les failles');
   await originalFractures.dispose();
+  for (const el of [originalWall, originalSpire]) {
+    assert.ok(await el.evaluate(node => node.isConnected), 'Le voyage a reconstruit les enceintes');
+    await el.dispose();
+  }
   assert.ok(await originalTracks.evaluate(el => el.isConnected), 'Les pistes ont été repeintes en voyageant');
   await originalTracks.dispose();
   assert.equal(await scale(), chosenScale);
@@ -791,6 +823,7 @@ try {
   await checkStreams();
   await checkCoast();
   await checkFractures();
+  await checkEnclosures();
   await checkDecor();
   assert.deepEqual(await memories(), ['Lande V']);
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -975,7 +1008,10 @@ try {
   // Chaque planche dispose d’un repli. Conserver les emplacements et
   // vérifier aussi le cas du fichier HTML copié sans le dossier media.
   await page.route('**/gravures-sommets.png', route => route.abort());
+  await page.route('**/gravures-remparts.png', route => route.abort());
+  await page.route('**/gravures-stalagmites.png', route => route.abort());
   await page.reload();
+  await checkEnclosures(false);
   assert.deepEqual(await terrain(),initialTerrain, 'Les montagnes doivent garder leur emplacement');
   assert.equal(await page.locator('#decor .summit').count(),0);
   await page.route('**/gravures-terroirs.png', route => route.abort());
