@@ -24,6 +24,9 @@ try {
     CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
       drawImage.call(this, source, ...args);
       if (source.id === 'trackArt') this.canvas.textured = true;
+      if (['bridgeArt','northBridgeArt','footbridgeArt'].includes(source.id)) {
+        (this.canvas.decks ??= new Set()).add(source.id);
+      }
       if (this.canvas.id === 'terrain') {
         const [x, y, w, h] = args;
         const offset = { engravings: 0, canopy: 32, nightCanopy: 32, scenery: 48, towns: 64, caverns: 80, ramparts: 96,
@@ -50,16 +53,20 @@ try {
   async function checkTracks(overview, textured = true) {
     const tracks = await page.locator('#tracks canvas').evaluateAll(nodes => nodes.map(n => ({
       hidden: n.hidden, link: n.dataset.link, bridges: n.dataset.bridges,
+      decks: [...(n.decks || [])],
       w: n.width, h: n.height, textured: !!n.textured, pointer: getComputedStyle(n).pointerEvents
     })));
     assert.ok(tracks.length && tracks.every(t => t.pointer === 'none' && t.w > 0 && t.h > 0 &&
       t.w <= 4000 && t.h <= 4000 && t.textured === textured));
     assert.ok(tracks.reduce((area,t) => area+t.w*t.h,0) <= 12e6);
+    assert.ok(tracks.every(t => !!t.decks.length === (textured && !!t.bridges)),
+      'Une gravure de pont doit apparaître uniquement sur les chemins franchissant un obstacle');
     assert.equal(new Set(tracks.map(t => t.link)).size, tracks.length);
     assert.equal(tracks.filter(t => !t.hidden).length, await page.locator('#roads .trail').count());
     assert.equal(tracks.every(t => !t.hidden), overview);
+    return new Set(tracks.flatMap(t => t.decks));
   }
-  await checkTracks(false);
+  assert.deepEqual(await checkTracks(false), new Set(['bridgeArt','northBridgeArt','footbridgeArt']));
   assert.ok(await page.locator('#tracks canvas[data-bridges~="river"]').count(), 'Aucun pont sur la rivière');
   async function checkDecor() {
     const layers = await page.evaluate(() => {
@@ -905,7 +912,9 @@ try {
   await page.route('**/gravures-sol.png', route => route.abort());
   await page.route('**/gravures-falaise.png', route => route.abort());
   await page.route('**/gravures-zelen.png', route => route.abort());
-  await page.route('**/gravures-chemins.png', route => route.abort());
+  for (const name of ['chemins','ponts','ponts-nord','passerelles']) {
+    await page.route('**/gravures-'+name+'.png', route => route.abort());
+  }
   await page.reload();
   const standalone = await terrain();
   await checkTracks(false, false);

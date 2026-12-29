@@ -466,6 +466,9 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="reliefArt" alt="">
 <img hidden id="soilArt" alt="">
 <img hidden id="trackArt" alt="">
+<img hidden id="bridgeArt" alt="">
+<img hidden id="northBridgeArt" alt="">
+<img hidden id="footbridgeArt" alt="">
 <img hidden id="cliffArt" alt="">
 <img hidden id="zelenArt" alt="">
 <img hidden id="peakArt" alt="">
@@ -541,6 +544,9 @@ $('scenery').src=new URL('./media/gravures-paysage.png',pageUrl).href;
 $('reliefArt').src=new URL('./media/gravures-terroirs.png',pageUrl).href;
 $('soilArt').src=new URL('./media/gravures-sol.png',pageUrl).href;
 $('trackArt').src=new URL('./media/gravures-chemins.png',pageUrl).href;
+$('bridgeArt').src=new URL('./media/gravures-ponts.png',pageUrl).href;
+$('northBridgeArt').src=new URL('./media/gravures-ponts-nord.png',pageUrl).href;
+$('footbridgeArt').src=new URL('./media/gravures-passerelles.png',pageUrl).href;
 $('cliffArt').src=new URL('./media/gravures-falaise.png',pageUrl).href;
 $('zelenArt').src=new URL('./media/gravures-zelen.png',pageUrl).href;
 $('peakArt').src=new URL('./media/gravures-sommets.png',pageUrl).href;
@@ -2548,14 +2554,14 @@ function drawWaters(decor,terrain,project) {
       transform:'matrix('+[cos,sin,-sin,cos,0,0]+')'});
     const ctx=canvas.getContext('2d');
     ctx.scale(canvas.width/w,canvas.height/h);
-    // Dessiner dans le repère de la carte. Les poteaux restent verticaux
-    // quelle que soit l'orientation de la travée dans le ruban.
+    // Revenir au repère de la carte pour choisir la vue du pont d'après
+    // sa pente à l'écran, indépendamment de la rotation du ruban.
     ctx.transform(cos,-sin,sin,cos,36,-top);
     ctx.translate(-trail.a.x,-trail.a.y);
     ctx.lineJoin='round';ctx.lineCap='round';
     const random=inkRandom(terrain.seed^Math.imul(trail.a.id+1,331)^Math.imul(trail.b.id+1,7567));
     paintFootpath(ctx,points,spans,$('trackArt'),random);
-    for (const span of spans) paintBridge(ctx,span,project,random);
+    for (const span of spans) paintBridge(ctx,span,project);
     trail.ink.canvas=canvas;
     canvas.hidden=trail.ink.state==null;
     canvas.className=trail.ink.state||'';
@@ -2650,98 +2656,86 @@ function paintFootpath(ctx,points,spans,art,random) {
   ctx.restore();
 }
 
-// Planches de bois sur l'eau, dalles de basalte sur les coulées. Les
-// deux culées s'appuient sur la terre, y compris si le chemin est courbe.
-function paintBridge(ctx,{trail,from,to,kind},project,random) {
+// Coordonnées dans les trois planches. L'axe est le milieu de la
+// chaussée aux culées, pas le milieu de l'image avec les piles.
+// Les rangées suivent le même ordre : chêne, bois humide, calcaire, basalte.
+const bridgeCrops=[
+  {side:[5,312,166],north:[13,307,172],short:[0,80,282]},
+  {side:[336,302,485],north:[325,298,471],short:[768,80,277]},
+  {side:[639,309,776],north:[628,303,779],short:[0,550,721]},
+  {side:[957,290,1046],north:[935,310,1080],short:[768,550,725]}
+];
+
+function paintBridge(ctx,{trail,from,to,kind},project) {
   function at(t) {
     const p=pointOnTrail(trail,from+(to-from)*t);
     return project(p.u,p.v);
   }
-  const a=at(0),b=at(1),length=Math.hypot(b.x-a.x,b.y-a.y);
+  const a=at(0),b=at(1),dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
   if (length<1) return;
-  const rock=kind==='basalt',height=Math.min(8,length*.106);
-  const half=14-3*Math.abs((b.x-a.x)/length);
-  // L'axe transversal va de l'arrière vers l'avant du tablier.
-  const side=b.x<a.x ? -1:1;
-  function point(t,lateral,drop=0) {
-    const p=at(t),q=at(t+.001);
-    const angle=Math.atan2(q.y-p.y,q.x-p.x);
-    return [p.x-side*lateral*Math.sin(angle),
-      p.y+side*lateral*Math.cos(angle)+drop-4*t*(1-t)*height];
-  }
-  function ink(points,color,width,fill) {
-    ctx.beginPath();
-    for (const [x,y] of points) ctx.lineTo(x,y);
-    if (fill) { ctx.closePath();ctx.fillStyle=fill;ctx.fill(); }
-    ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
-  }
-  const steps=Math.max(4,Math.ceil(length/(rock ? 10:6)));
-  const row=Array.from({length:steps+1},(_,i)=>i/steps);
-  const spans=Math.max(2,Math.round(length/33));
-  const posts=Array.from({length:spans+1},(_,i)=>i/spans);
-  const dark='#271d18';
-  function beam(offset,drop,color,width) {
-    ink(row.map(t=>point(t,offset,drop)),color,width);
-  }
-  ctx.lineCap='butt';
-  beam(0,height+3,'#120f0c55',half*2+5);
-  beam(0,3,dark,half*2+1);
-  beam(half,3,rock ? '#594e46':'#684b34',3);
+  const ranks=[trail.a.rank,trail.b.rank];
+  const type=kind==='basalt' ? 3:kind==='coast' || ranks.some(r=>r===3 || r>=11) ? 2:
+    ranks.some(r=>r===6 || r===7) ? 1:0;
+  const north=Math.abs(dy)>Math.abs(dx);
+  const short=length<112;
+  const art=north ? $('northBridgeArt'):short ? $('footbridgeArt'):$('bridgeArt');
+  const {side,north:column,short:cell}=bridgeCrops[type];
+  const reverse=(north ? dy:dx)<0;
+  const count=short ? 2:Math.ceil(length/32);
+
+  // L'ombre s'arrête aux berges. Les talus dessinés sur la planche
+  // dépassent un peu sur la terre pour que le raccord reste naturel.
+  ctx.save();
   ctx.lineCap='round';
-  // Petits massifs de pierres qui retiennent la terre à chaque culée.
-  for (const t of [0,1]) for (const edge of [-half,half]) {
-    for (let k=0;k<8;k++) {
-      const [x,y]=point(t+(t ? 1:-1)*random()*10/length,edge+(random()-.5)*8,random()*4);
-      const r=1.2+random()*3.8;
-      ink([[x-r,y],[x-r*.36,y-r*.73],[x+r*.62,y-r*.54],[x+r,y+.5],
-        [x,y+r*.48]],'#382e2599',.83,random()<.58 ? '#776352':'#564736');
-      ink([[x-r*.8,y-.5],[x-r*.36,y-r*.73],[x+r*.53,y-r*.54]],'#ebd4a9b5',.81);
+  for (const [width,drop] of [[24,7],[19,6],[14,5]]) {
+    ctx.beginPath();
+    for (let k=0;k<=count;k++) {
+      const p=at(.08+.84*k/count);
+      ctx.lineTo(p.x+1,p.y+drop);
     }
+    ctx.strokeStyle='#19171332';ctx.lineWidth=width;ctx.stroke();
   }
-  for (const t of posts) {
-    for (const edge of [-half,half]) {
-      const [x,y]=point(t,edge);
-      const base=height*4*t*(1-t)+7;
-      ink([[x,y],[x,y+base]],dark,5.4);
-      ink([[x-1,y],[x-1,y+base-1]],rock ? '#80736b':'#785535',2);
-      if (!rock && t>0 && t<1) ink([[x-4,y+base],[x+5,y+base]],'#e4dab499',1);
+  if (!art.naturalWidth) {
+    // Conserver la traversée dans une copie locale sans la planche.
+    ctx.beginPath();
+    for (let k=0;k<=count;k++) {
+      const p=at(k/count);
+      ctx.lineTo(p.x,p.y);
     }
+    ctx.strokeStyle='#382f27';ctx.lineWidth=21;ctx.stroke();
+    ctx.strokeStyle=type<2 ? '#87735c':'#766f66';
+    ctx.lineWidth=17;ctx.setLineDash([5,1]);ctx.stroke();
+    ctx.restore();
+    return;
   }
-  const palette=rock ? ['#897b6c','#74655b','#928274','#817267']:
-    ['#ac8051','#93704d','#a67445','#bc9567','#9a704a'];
-  for (let k=0;k<steps;k++) {
-    const s=row[k],t=row[k+1],w=half+.3+random()*1.5;
-    const c=palette[Math.floor(random()*palette.length)];
-    ink([point(s,-w),point(s,w),point(t,w),point(t,-w)],dark,1.15,c);
-    const edge=s+.22/steps;
-    ink([point(edge,-w+1),point(edge,w-1)],rock ? '#d4c6ae9c':'#f3d9a593',.96);
-    for (let n=0;n<3;n++) {
-      const pos=s+(.28+random()*.55)/steps,y=(random()-.5)*w*1.35;
-      ink([point(pos,y-3),point(pos+.05/steps,y+random()*6)],'#402a207d',.72);
+
+  // Orienter les gravures sur la courbe. De profil, garder les piles
+  // presque d'aplomb. Sur les fortes pentes, utiliser la vue plongeante.
+  const reach=Math.max(47,length*(short && !north ? 1.24:1.13)+11);
+  const point=k=>{
+    const t=.5+(k/count-.5)*reach/length;
+    return at(reverse ? 1-t:t);
+  };
+  const scale=north ? .146:short ? clamp(.083+length*.00049,.104,.131):.182;
+  for (let k=0;k<count;k++) {
+    const p=point(k),q=point(k+1),x=q.x-p.x,y=q.y-p.y;
+    const span=Math.hypot(x,y),u=x/span,v=y/span;
+    ctx.save();
+    if (north) {
+      // Pour les petits ponts, raccorder les deux culées sans tasser le pavage.
+      const [left,w,axis]=column;
+      const h=short ? 332:1254/count,top=short ? k*(1254-h):k*h;
+      ctx.transform(v,-u,u,v,p.x,p.y);
+      ctx.drawImage(art,left,top,w,h,(left-axis)*scale,-.45,w*scale,span+.9);
+    } else {
+      const [left,top,h,axis]=short ? [cell[0],cell[1],420,cell[2]]:[0,...side];
+      const width=(short ? 768:1254)/count;
+      ctx.transform(u,v,-v*.37,1,p.x,p.y);
+      ctx.drawImage(art,left+k*width,top,width,h,-.45,(top-axis)*scale,span+.9,h*scale);
     }
+    ctx.restore();
   }
-  for (const edge of [-half,half]) {
-    beam(edge,0,dark,3.8);
-    beam(edge,-.8,rock ? '#b7a89b':'#c09965',1.45);
-    if (!rock) {
-      // La main courante s'affaisse légèrement entre deux poteaux.
-      const rope=[];
-      for (let k=1;k<posts.length;k++) {
-        const a=posts[k-1],b=posts[k];
-        rope.push(point(a,edge,-9),point((a+b)*.5,edge,-6),point(b,edge,-9));
-      }
-      ink(rope,dark,2.4);
-      ink(rope.map(([x,y])=>[x,y-.45]),'#d5bc8d',1);
-    }
-    for (const t of posts) {
-      const [x,y]=point(t,edge),top=y-(rock ? 5:11);
-      const w=rock ? 3.4:2.55;
-      ink([[x-w,top],[x+w,top],[x+w,y+1],[x-w,y+1]],dark,1.25,rock ? '#61564c':'#624127');
-      ink([[x-w+1,top],[x-w+1,y]],'#d4ae7b',1.05);
-      ink([[x-w,top],[x,top-1.6],[x+w,top],[x,top+1.6]],dark,1,'#d7bd93');
-      if (!rock) ink([[x-w,top+4],[x+w,top+3]],'#c8ac75',1);
-    }
-  }
+  ctx.restore();
 }
 
 function etch(parent,tag,attributes) {
@@ -3762,7 +3756,8 @@ function drawTerrain(terrain,project,width,height) {
   // Ne télécharger les six anciennes planches que pour une copie incomplète
   // du prototype. Le même mécanisme d'attente sert aussi en ouverture locale.
   const peakArt=$('peakArt'),willows=$('zelenArt');
-  const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows,$('trackArt')];
+  const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows,
+    $('trackArt'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt')];
   if ([reliefArt,scenery,districtArt].some(img=>img.complete && !img.naturalWidth)) {
     for (const [img,file] of [[sheet,'./media/gravures-campagne.png'],[groves,'./media/gravures-forets.png'],
       [towns,'./media/gravures-bourgs.png'],[caverns,'./media/gravures-cavernes.png'],
