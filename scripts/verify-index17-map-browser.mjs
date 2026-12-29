@@ -26,6 +26,11 @@ try {
       drawImage.call(this, source, ...args);
       if (source.id === 'trackArt') this.canvas.textured = true;
       if (source.id === 'coastArt') this.canvas.coastal = true;
+      if (source.id === 'fractureArt') this.canvas.fractured = true;
+      if (source.fractured) {
+        const [x,y,w,h] = args;
+        (this.canvas.rocks ??= new Set()).add(x/w+4*y/h);
+      }
       if (source.coastal) {
         const [x,y,w,h] = args;
         (this.canvas.reefs ??= new Set()).add(x/w+4*y/h);
@@ -62,6 +67,32 @@ try {
   const originalTracks = await page.locator('#tracks').elementHandle();
   const originalStreams = await page.locator('#streams').elementHandle();
   const originalCoast = await page.locator('#littoral').elementHandle();
+  const originalFractures = await page.locator('#fractures').elementHandle();
+  async function checkFractures(textured = true) {
+    const info = await page.locator('#decor > #fractures').evaluate(layer => {
+      const tiles = [...layer.querySelectorAll('canvas')];
+      return {
+        order: !!layer.parentNode.querySelector('#littoral ~ #fractures ~ #streams ~ #tracks'),
+        painted: tiles.every(t => t.hasWash && getComputedStyle(t).pointerEvents === 'none'),
+        area: tiles.reduce((sum,t) => sum+t.width*t.height,0),
+        motifs: [...new Set(tiles.flatMap(t => [...(t.rocks || [])]))],
+        rims: document.querySelectorAll('#banks path[stroke],#escarpments path:not([fill])').length,
+        beds: [...document.querySelectorAll('#banks path')].map(p => p.getAttribute('fill')),
+        impacts: document.querySelectorAll('#engraving pattern image[href$="gravures-impact.png"]').length
+      };
+    });
+    assert.ok(info.order && info.painted && info.area > 0 && info.area <= 5e6);
+    assert.equal(info.rims, 0, 'Retour des anciennes stries sur les parois');
+    assert.equal(info.beds.length, 3, 'La graine 1207 comporte trois impacts secs');
+    assert.equal(info.impacts, textured ? info.beds.length : 0);
+    if (textured) {
+      assert.ok(info.beds.every(fill => fill.startsWith('url(#basin')));
+      for (const [min,max] of [[0,3],[4,6],[8,11],[12,15]]) {
+        assert.ok(info.motifs.some(id => id>=min && id<=max), 'Roches absentes de la série '+min);
+      }
+    } else assert.deepEqual(info.motifs, []);
+  }
+  await checkFractures();
   async function checkCoast(textured = true) {
     const info = await page.locator('#decor > #littoral').evaluate(layer => {
       const tiles = [...layer.querySelectorAll('canvas')];
@@ -332,6 +363,8 @@ try {
   await originalStreams.dispose();
   assert.ok(await originalCoast.evaluate(el => el.isConnected), 'Le voyage a reconstruit le littoral');
   await originalCoast.dispose();
+  assert.ok(await originalFractures.evaluate(el => el.isConnected), 'Le voyage a reconstruit les failles');
+  await originalFractures.dispose();
   assert.ok(await originalTracks.evaluate(el => el.isConnected), 'Les pistes ont été repeintes en voyageant');
   await originalTracks.dispose();
   assert.equal(await scale(), chosenScale);
@@ -757,6 +790,7 @@ try {
   await checkTracks(false);
   await checkStreams();
   await checkCoast();
+  await checkFractures();
   await checkDecor();
   assert.deepEqual(await memories(), ['Lande V']);
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -983,6 +1017,7 @@ try {
   await checkTracks(false, false);
   await checkStreams(false);
   await checkCoast(false);
+  await checkFractures(false);
   assert.equal(await page.locator('#engraving pattern').count(), 0);
   assert.equal(await page.locator('#decor .zelen').count(), 0);
   for (const id of ['banks', 'hatching', 'escarpments', 'soundings']) {

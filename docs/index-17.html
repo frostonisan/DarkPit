@@ -173,8 +173,8 @@ nav { gap:8px }
 #roads .refuge { stroke:#b6dfcf; stroke-width:34; opacity:.09 }
 #roads .halo { fill:url(#beaconGlow) }
 #map.overview #mist,#map.overview .overlay,#map.overview #landmarks { display:none }
-#streams,#littoral { inset:0 }
-#streams canvas,#littoral canvas { position:absolute; pointer-events:none }
+#streams,#littoral,#fractures { inset:0 }
+#streams canvas,#littoral canvas,#fractures canvas { position:absolute; pointer-events:none }
 #lava { clip-path:url(#magmaClip) }
 #tracks { inset:0; clip-path:url(#tunnels) }
 #tracks canvas { position:absolute; transform-origin:0 0; pointer-events:none; opacity:.9 }
@@ -474,6 +474,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="footbridgeArt" alt="">
 <img hidden id="riverArt" alt="">
 <img hidden id="coastArt" alt="">
+<img hidden id="fractureArt" alt="">
+<img hidden id="impactArt" alt="">
 <img hidden id="seaArt" alt="">
 <img hidden id="cliffArt" alt="">
 <img hidden id="zelenArt" alt="">
@@ -555,6 +557,8 @@ $('northBridgeArt').src=new URL('./media/gravures-ponts-nord.png',pageUrl).href;
 $('footbridgeArt').src=new URL('./media/gravures-passerelles.png',pageUrl).href;
 $('riverArt').src=new URL('./media/gravures-berges.png',pageUrl).href;
 $('coastArt').src=new URL('./media/gravures-littoral.png',pageUrl).href;
+$('fractureArt').src=new URL('./media/gravures-fractures.png',pageUrl).href;
+$('impactArt').src=new URL('./media/gravures-impact.png',pageUrl).href;
 $('seaArt').src=new URL('./media/gravures-mer.png',pageUrl).href;
 $('cliffArt').src=new URL('./media/gravures-falaise.png',pageUrl).href;
 $('zelenArt').src=new URL('./media/gravures-zelen.png',pageUrl).href;
@@ -2857,16 +2861,12 @@ function engravedPattern(defs,id,img,width,height) {
   return 'url(#'+id+')';
 }
 
-// Extruder uniquement les pans tournés vers le lecteur. Une gorge étroite
-// peut masquer le pied de la paroi derrière la rive opposée.
-function drawCliffs(layer,rings,bank,height,texture,seed,coast) {
-  const random=inkRandom(seed^0xbed);
+// Seul le littoral conserve une tranche sous les rochers. Les dépressions
+// intérieures ont leurs propres parois et ne reçoivent aucun filet d'écume.
+function drawCliffs(layer,rings,texture,coast) {
   const tiles=new Map();
   for (const ring of rings) {
-    for (const p of ring) {
-      const depth=.097+.022*Math.sin(p.x*.031)+.014*Math.sin(p.x*.124+p.y*.037);
-      p.drop=coast.heightAt(p.i)??height*(depth+.023*random())*clamp((bank[p.i]-.2)*.55,0,1);
-    }
+    for (const p of ring) p.drop=coast.heightAt(p.i);
     // Commencer au bord droit pour ne pas couper une face au milieu.
     const n=ring.length,start=ring.reduce((a,p,i)=>p.x>ring[a].x ? i:a,0);
     let first=null,top='',toe=[];
@@ -2876,32 +2876,16 @@ function drawCliffs(layer,rings,bank,height,texture,seed,coast) {
         if (!first) { first=a;top='M'+xy(a.x,a.y);toe.push(xy(a.x,a.y+a.drop)); }
         top+=' '+xy(b.x,b.y);
         toe.push(xy(b.x,b.y+b.drop));
-        const dx=a.x-b.x;
-        if (dx>3 && a.drop>4 && coast.heightAt(a.i)==null) {
-          const foot=a.y+a.drop;
-          const tile=at(a);
-          const s='M'+xy(a.x,a.y)+'l'+xy(-dx*.32,a.drop*.43)+'L'+xy(a.x,foot);
-          if (random()<.58) tile.fissures+=s;
-          else tile.edges+=s;
-          if (random()<.48) tile.foam+='M'+xy(a.x,foot+2.6)+'l'+xy(-dx,b.y+b.drop-foot);
-        }
       } else if (first) {
-        if (first.x-a.x>2) at(first).faces+=top+' '+toe.reverse().join(' ')+'Z';
+        if (first.x-a.x>2) {
+          const key=sector(first);
+          tiles.set(key,(tiles.get(key)||'')+top+' '+toe.reverse().join(' ')+'Z');
+        }
         first=null;toe=[];
       }
     }
   }
-  function at(p) {
-    const key=sector(p);
-    if (!tiles.has(key)) tiles.set(key,{faces:'',edges:'',fissures:'',foam:''});
-    return tiles.get(key);
-  }
-  for (const {faces,edges,fissures,foam} of tiles.values()) {
-    pen(layer,faces,'#2724219c',.68,{fill:texture||'#615448'});
-    pen(layer,fissures,'#211b18a8',1.15);
-    pen(layer,edges,'#f2d59a70',.95);
-    pen(layer,foam,'#fff6d7ab',1.25);
-  }
+  for (const faces of tiles.values()) pen(layer,faces,'#2724219c',.68,{fill:texture||'#615448'});
 }
 
 // Une seule texture de brume fixe, distincte du brouillard de jeu.
@@ -3108,7 +3092,7 @@ function riverWash(ctx,{bank,cols,distance,soil,factor,biome},cuts,inv,grain) {
 function drawRiverbanks(decor,terrain,grid,rings,cuts) {
   const {bank,cols,distance,seed}=terrain,art=$('riverArt');
   const grain=terrainGrain(inkRandom(seed^0x9dda));
-  drawWaterTiles(decor,grid,'streams',8e6,art,cover=>{
+  drawReliefTiles(decor,grid,'streams',8e6,art,cover=>{
     const pad=3*Math.max(grid.a,grid.b,grid.d,Math.abs(grid.c));
     for (let i=0;i<bank.length;i++) if (bank[i]<.6 && distance[i]>-2 && cuts[i]>0) {
       const u=i%cols,v=Math.floor(i/cols);
@@ -3120,9 +3104,9 @@ function drawRiverbanks(decor,terrain,grid,rings,cuts) {
   },(ctx,inv)=>riverWash(ctx,terrain,cuts,inv,grain));
 }
 
-function drawWaterTiles(decor,grid,id,budget,art,collect,wash) {
-  // Ne réserver que les secteurs mouillés. Un pixel commun raccorde les
-  // lits opaques. Le ressac translucide s'arrête au bord exact de la tuile.
+function drawReliefTiles(decor,grid,id,budget,art,collect,wash) {
+  // Ne réserver que les secteurs touchés. Un pixel commun raccorde les
+  // lits opaques. Les lavis translucides s'arrêtent au bord des tuiles.
   const tiles=new Map(),side=id==='streams' ? 144:108;
   function cover(x,y,r,mark) {
     for (let a=Math.floor((x-r)/side);a*side<=x+r;a++) {
@@ -3166,6 +3150,8 @@ function drawWaterTiles(decor,grid,id,budget,art,collect,wash) {
       const {tile,w}=m;
       ctx.save();
       ctx.translate(m.x,m.y);
+      if (m.slope) ctx.transform(1,m.slope,0,1,0,0);
+      if (m.opacity) ctx.globalAlpha=m.opacity;
       if (m.flip) ctx.scale(-1,1);
       if (m.reef) {
         ctx.save();
@@ -3182,7 +3168,8 @@ function drawWaterTiles(decor,grid,id,budget,art,collect,wash) {
         ctx.ellipse(.03*w,-w*.025,w*.4,w*.11,0,0,Math.PI*2);
         ctx.fillStyle='#1a130e4f';ctx.fill();
       }
-      ctx.drawImage(art,tile%4*sw,Math.floor(tile/4)*sh,sw,sh,-w*.5,-w*.51,w,w*sh/sw);
+      const sheet=m.sheet||art;
+      ctx.drawImage(sheet,tile%4*sw,Math.floor(tile/4)*sh,sw,sh,-w*.5,-w*.51,w,w*sh/sw);
       ctx.restore();
     }
     layer.append(canvas);
@@ -3302,12 +3289,8 @@ function surfWash(ctx,{cols,distance,bank,factor},profile,inv) {
   ctx.putImageData(image,0,0);
 }
 
-function drawLittoral(decor,terrain,grid,rings,profile) {
-  const {cols,seed,distance,factor,bank}=terrain;
-  const {steep,types,heightAt}=profile;
-  const random=inkRandom(seed^0xc1ff),art=$('coastArt'),marks=[],inv=grid.inverse();
-  const stride=cols/factor;
-  // Réduire la planche une fois avant le dessin des petits écueils.
+// Réduire chaque planche une seule fois par projection avant les petites poses.
+function rockSheet(art) {
   const sheet=document.createElement('canvas');
   if (art.naturalWidth) {
     sheet.width=624;sheet.height=416;
@@ -3315,10 +3298,19 @@ function drawLittoral(decor,terrain,grid,rings,profile) {
     ctx.imageSmoothingQuality='high';
     ctx.drawImage(art,0,0,sheet.width,sheet.height);
   }
-  drawWaterTiles(decor,grid,'littoral',14e6,sheet,cover=>{
+  return sheet;
+}
+
+function drawLittoral(decor,terrain,grid,rings,profile) {
+  const {cols,seed,distance,factor,bank,floor}=terrain;
+  const {steep,types,heightAt}=profile;
+  const random=inkRandom(seed^0xc1ff),art=$('coastArt'),marks=[],inv=grid.inverse();
+  const basalt=inkRandom(seed^0xba5a),up=grid.d>1 ? cols:1;
+  const stride=cols/factor;
+  drawReliefTiles(decor,grid,'littoral',14e6,rockSheet(art),cover=>{
     const pad=Math.max(grid.a,grid.b,grid.d,Math.abs(grid.c))*5.8;
     for (const ring of rings) {
-      let spacing=0,last;
+      let spacing=0,last,ledge=0;
       for (let k=0;k<ring.length;k++) {
         const p=ring[k],q=ring[(k+1)%ring.length],i=p.i;
         if (distance[i]>1) continue;
@@ -3326,6 +3318,14 @@ function drawLittoral(decor,terrain,grid,rings,profile) {
         const drop=heightAt(i);
         cover(p.x,p.y+drop*.5,pad+drop*.5);
         if (!art.naturalWidth || bank[i]<1.4 || !ds) continue;
+        // À la jonction mer/lave, prolonger le basalte de la corniche
+        // jusqu'au ressac, y compris entre deux écueils très espacés.
+        ledge-=ds;
+        if (ledge<=0 && dx<0 && drop>8 && floor[i-3*up]===floorType.lava) {
+          const w=drop*1.6+20+basalt()*16;
+          marks.push({x:p.x,y:p.y+drop*.98,w,tile:5,flip:basalt()<.5});
+          ledge=w*(.47+basalt()*.2);
+        }
         const rank=types[Math.round((i%cols)/factor)+Math.round(Math.floor(i/cols)/factor)*stride];
         const nx=dy/ds,ny=-dx/ds,cliff=steep[i];
         const bog=rank===6 || rank===7,sand=rank===8 || rank===1;
@@ -3359,6 +3359,177 @@ function drawLittoral(decor,terrain,grid,rings,profile) {
   },(ctx,inv)=>surfWash(ctx,terrain,profile,inv));
 }
 
+// Les anneaux viennent du masque des dépressions et entourent aussi les
+// îlots de roche. Prendre le matériau du côté creux, jamais celui de l'îlot.
+function fractureKind(floor,cols,i) {
+  if (floor[i]>floorType.rock) return floor[i];
+  return Math.max(floor[i-1],floor[i+1],floor[i-cols],floor[i+cols]);
+}
+
+// Chaque fond épouse exactement son propre contour, même dans une grappe
+// de petits impacts. La texture reste nette au zoom sans agrandir le canevas.
+function drawCraterBeds(svg,defs,rings,terrain) {
+  const beds=etch(svg,'g',{id:'banks'});
+  const random=inkRandom(terrain.seed^0x21c3);
+  const {cols,res,u0,v0,craters}=terrain,groups=new Map();
+  for (const ring of rings) {
+    const i=ring[0].i,kind=fractureKind(terrain.floor,cols,i);
+    if (kind!==floorType.crater && kind!==floorType.lake) continue;
+    // L'érosion détache parfois des éclats du bord. Associer chaque
+    // fragment au cratère d'origine pour n'avoir qu'un seul centre d'impact.
+    const u=u0+(i%cols)/res,v=v0+Math.floor(i/cols)/res;
+    let crater,best=Infinity;
+    for (const p of craters) {
+      if (p.wet!==(kind===floorType.lake)) continue;
+      const gap=((p.u-u)**2+(p.v-v)**2)/(p.r*p.r);
+      if (gap<best) { best=gap;crater=p; }
+    }
+    if (!crater) continue;
+    if (!groups.has(crater)) groups.set(crater,[]);
+    groups.get(crater).push(ring);
+  }
+  for (const [{wet},group] of groups) {
+    const art=$(wet ? 'seaArt':'impactArt');
+    const id='basin'+beds.childElementCount;
+    const attrs={d:outlines(group),'fill-rule':'evenodd',fill:wet ? '#316d70':'#99795b','fill-opacity':.23};
+    if (art.naturalWidth) {
+      const pattern=etch(defs,'pattern',{id,width:1,height:1,viewBox:'0 0 1 1',preserveAspectRatio:'none'});
+      const turn=wet ? 0:Math.round((random()-.5)*36);
+      const size=wet ? 1:1.04+random()*.15;
+      etch(pattern,'image',{href:art.src,x:-size/2,y:-size/2,width:size,height:size,
+        preserveAspectRatio:'none',transform:'translate(.5 .5) rotate('+turn+')'});
+      attrs.fill='url(#'+id+')';
+      attrs['fill-opacity']=wet ? .56:.9;
+    }
+    etch(beds,'path',attrs);
+  }
+}
+
+// Talus effrités, ombre de la lèvre et lumière réfléchie. La distance est
+// signée : positive sur la terre, négative dans le creux. Le bruit est
+// échantillonné dans le monde, indépendamment du découpage en tuiles.
+function fractureWash(ctx,{cols,floor,distance},cuts,inv,grain) {
+  const {width,height}=ctx.canvas,{a,b,c,d,e,f}=inv,step=Math.abs(b)>Math.abs(a) ? 1:cols;
+  const image=ctx.createImageData(width,height),px=image.data;
+  for (let y=0;y<height;y++) {
+    let u=e+c*y,v=f+d*y;
+    for (let x=0;x<width;x++,u+=a,v+=b) {
+      const col=Math.floor(u),row=Math.floor(v),i=col+row*cols;
+      if (cuts[i]>4 || cuts[i]<-8 || distance[i]<0 || i<cols || i>=cuts.length-cols-1) continue;
+      const s=u-col,t=v-row,z=sampleCell(cuts,i,cols,s,t);
+      if (z>3 || z< -7) continue;
+      const rock=grain(u*.57,v*.57),chip=grain(u*2.7,v*2.7),dust=grain(u*7,v*7);
+      const depth=-z+rock*1.35+chip*.65+dust*.42;
+      const n=(x+y*width)*4;
+      const grit=rock*41+chip*55+dust*59;
+      if (depth<0) {
+        const l=95+grit+depth*7;
+        px[n]=l;px[n+1]=l-13;px[n+2]=l-22;
+        px[n+3]=clamp(1+depth*.46,0,1)*(202+grit);
+        continue;
+      }
+      const kind=Math.max(floor[i],floor[i+1],floor[i+cols],floor[i+cols+1]);
+      // La paroi la plus haute est celle que l'on voit de face.
+      const face=clamp((sampleCell(cuts,i-step,cols,s,t)-sampleCell(cuts,i+step,cols,s,t))*.5,0,1);
+      const toe=depth/(1.3+2.6*face+.83*rock);
+      let l=54+grit*.76;
+      if (kind===floorType.lava) {
+        const heat=clamp(toe-.38+chip*.62,0,1);
+        px[n]=l+heat*185;px[n+1]=l-6+heat*46;px[n+2]=l-5-heat*37;
+        px[n+3]=255*clamp(1.74-toe,0,1);
+      } else if (kind===floorType.chasm) {
+        const ledge=(step===1 ? grain(u*.19,v*1.7):grain(u*1.7,v*.19))*63;
+        l=(l+ledge+29)*clamp(1.2-toe*.38,0,1);
+        px[n]=l+12;px[n+1]=l+14;px[n+2]=l+21;
+        px[n+3]=245*clamp(1.4+z*.2,0,1);
+      } else if (kind===floorType.lake) {
+        const foam=clamp(1.32-toe+chip*.64,0,1);
+        l=79+grit*.45+foam*48-face*71;
+        px[n]=l-17;px[n+1]=l+44;px[n+2]=l+35;
+        px[n+3]=214*clamp(1.3-toe*.51,0,1);
+      } else {
+        l+=54-42*face;
+        px[n]=l;px[n+1]=l-21;px[n+2]=l-37;
+        px[n+3]=203*clamp(1.25-toe*.54,0,1);
+      }
+      if (kind!==floorType.chasm && z< -3) px[n+3]*=clamp((5+z)*.5,0,1);
+    }
+  }
+  ctx.putImageData(image,0,0);
+}
+
+function drawFractures(decor,svg,defs,terrain,grid,rings,cuts) {
+  const {seed,cols,factor,floor,biome}=terrain,art=$('fractureArt');
+  const random=inkRandom(seed^0x1af4),grain=terrainGrain(inkRandom(seed^0x479c));
+  const inv=grid.inverse(),marks=[];
+  drawCraterBeds(svg,defs,rings,terrain);
+  const sheet=rockSheet(art),riverArt=$('riverArt');
+  const banks=riverArt.naturalWidth && terrain.craters.some(p=>p.wet) ? rockSheet(riverArt):null;
+  drawReliefTiles(decor,grid,'fractures',5e6,sheet,cover=>{
+    const step=Math.max(grid.a,grid.b,grid.d,Math.abs(grid.c));
+    for (const ring of rings) {
+      let spacing=0,last;
+      const n=ring.length;
+      const kind=fractureKind(floor,cols,ring[0].i);
+      const hot=kind===floorType.lava,dry=kind===floorType.crater;
+      const deep=kind===floorType.chasm,lake=kind===floorType.lake;
+      const pad=step*(deep ? 7.5:5.5);
+      for (let k=0;k<n;k++) {
+        const p=ring[k],q=ring[(k+1)%n],i=p.i;
+        cover(p.x,p.y,pad);
+        spacing-=Math.hypot(q.x-p.x,q.y-p.y);
+        if (!art.naturalWidth || n<=6 || spacing>0) continue;
+        // Lisser la normale sur trois segments, puis sonder le bord opposé
+        // pour ne pas fermer les ramifications fines d'une faille.
+        const prev=ring[(k+n-1)%n],next=ring[(k+2)%n];
+        const dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy);
+        if (!len) continue;
+        const nx=dy/len,ny=-dx/len;
+        const rank=biome[Math.round((i%cols)/factor)+Math.round(Math.floor(i/cols)/factor)*cols/factor];
+        let gap=5;
+        for (;gap<52;gap+=8) {
+          const x=p.x+nx*gap,y=p.y+ny*gap;
+          const j=Math.round(inv.a*x+inv.c*y+inv.e)+cols*Math.round(inv.b*x+inv.d*y+inv.f);
+          if (cuts[j]>0) break;
+        }
+        const face=ny>.21 && gap>13;
+        const rubble=hot ? 14+Number(random()<.5):dry ? 13:12;
+        const pool=hot ? [8,9,10,11]:rank===9 ? [7,7,1]:dry ? [4,5,6]:deep ? [0,1,3]:[0,1,2,3];
+        let tile=pool[Math.floor(random()*pool.length)];
+        if (tile===last) tile=pool[(pool.indexOf(tile)+1)%pool.length];
+        if (!face && random()<(deep ? .31:.64)) tile=rubble;
+        const w=Math.min(10+gap*1.27,(face ? 43:19)+random()*(face ? 35:29));
+        const slope=-nx*(ny<0 ? -1:1)*.31;
+        const x=p.x+nx*2,y=p.y+w*(face ? .245:.15);
+        // Une seconde corniche en contrebas se perd dans l'ombre du gouffre.
+        if (deep && gap>29) {
+          marks.push({x:x+nx*12,y:y+ny*9+9,tile:random()<.5 ? 0:1,slope,
+            w:w*1.13,flip:random()<.5,opacity:.32,back:true});
+        }
+        marks.push({x,y,w,tile,slope,flip:random()<.5});
+        last=tile;
+        spacing=w*(.35+random()*.36);
+        if (lake && banks && random()<.58) {
+          const plants=bankPlants[rank]||bankPlants[0];
+          marks.push({x:p.x-nx*7,y:p.y-ny*7+6,w:19+random()*23,sheet:banks,
+            tile:plants[Math.floor(random()*plants.length)],flip:random()<.5});
+        }
+        if (gap>21 && random()<.49) {
+          // Les pierres détachées restent sur la terre ferme au bord du vide.
+          const d=deep || lake || random()<.7 ? -4-random()**2*20:Math.min(gap*.48,10+random()*15);
+          const x=p.x+d*nx,y=p.y+d*ny;
+          const j=Math.round(inv.a*x+inv.c*y+inv.e)+cols*Math.round(inv.b*x+inv.d*y+inv.f);
+          if (cuts[j]>0 || (d>0 && floor[j]===kind)) {
+            marks.push({x,y,w:8+random()*16,tile:rubble,flip:random()<.5});
+          }
+        }
+      }
+    }
+    marks.sort((a,b)=>Number(!!b.back)-Number(!!a.back)||a.y-b.y);
+    for (const m of marks) cover(m.x,m.y,m.w*.72,m);
+  },(ctx,inv)=>fractureWash(ctx,terrain,cuts,inv,grain));
+}
+
 // Les détails partagent la projection des lieux. Ni recalcul en déplaçant
 // la caméra, ni canevas géant au zoom maximal.
 function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt}) {
@@ -3370,7 +3541,7 @@ function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,sc
   const trace=contoursOf(cols,rows,grid);
   const shore=new Float32Array(distance.length);
   for (let i=0;i<shore.length;i++) shore[i]=Math.min(distance[i],cuts[i]);
-  const coast=trace(shore,0),rim=outlines(coast);
+  const coast=trace(distance,0),rim=outlines(trace(shore,0));
   const seaClip=etch(defs,'clipPath',{id:'seaClip'});
   etch(seaClip,'path',{d:'M'+xy(x0,y0)+'h'+w+'v'+h+'h-'+w+'Z'+rim,'clip-rule':'evenodd'});
   // La pleine mer est transparente sur le fond de carte. Limiter les
@@ -3401,33 +3572,22 @@ function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,sc
     }
   }
   const walls=etch(svg,'g',{id:'escarpments','clip-path':'url(#seaClip)'});
-  drawCliffs(walls,coast,bank,height,rock,terrain.seed,profile);
-  drawLittoral(decor,terrain,grid,trace(distance,0),profile);
+  drawCliffs(walls,coast,rock,profile);
+  drawLittoral(decor,terrain,grid,coast,profile);
   drawZelen(ctx,decor,svg,terrain,bank,trace,shore,width,grid);
-  const lip=etch(svg,'g',{id:'banks'});
-  for (const d of strokesBySector(banks,i=>cuts[i]<1 && distance[i]>1)) {
-    pen(lip,d,'#ffecbf99',1.38,{transform:'translate(0 -1.55)'});
-    pen(lip,d,'#241f1a',1.85);
-  }
+  drawFractures(decor,svg,defs,terrain,grid,trace(cuts,0),cuts);
   drawRiverbanks(decor,terrain,grid,banks,cuts);
   drawWaters(decor,terrain,project);
   return new Path2D(rim);
 }
 
-// Filets de repli quand la planche de lave manque à la copie locale.
-function coastLines(z) {
-  const wave=Math.abs(((-z*.72+.5)%1)-.5);
-  return Math.max(0,1+z/32)**2*(46+Math.max(0,1-wave*4.8)*127);
-}
 // Une découpe en coordonnées du canevas suit le niveau réel de la lave.
 // La planche derrière conserve sa pleine résolution sans agrandir le continent.
-function magmaLayer(ctx,grid,{cols,res,seed}) {
-  const mask=new Path2D(),tiles=new Set(),cinders=[];
+function magmaLayer(ctx,grid,{cols,res}) {
+  const mask=new Path2D(),tiles=new Set();
   const span=res*3.2,stride=Math.ceil(cols/span);
-  const random=inkRandom(seed^0xb45a);
-  function collect(x,y,u,v,edge) {
+  function collect(u,v) {
     tiles.add(Math.floor(u/span)+Math.floor(v/span)*stride);
-    if (edge<res*.075 && random()<.12*(1-edge/(res*.075))) cinders.push([x,y]);
   }
   function paint() {
     const layer=document.createDocumentFragment();
@@ -3446,22 +3606,6 @@ function magmaLayer(ctx,grid,{cols,res,seed}) {
     ctx.save();ctx.resetTransform();
     ctx.globalCompositeOperation='destination-out';
     ctx.fillStyle='#000';ctx.fill(mask);
-    // Éclats de basalte à la jonction du liquide et de la falaise.
-    ctx.globalCompositeOperation='source-over';
-    const scale=ctx.canvas.width/parseFloat(ctx.canvas.style.width);
-    for (const [x,y] of cinders) {
-      const size=(2.6+random()*5)*scale;
-      ctx.save();ctx.translate(x,y);ctx.scale(size,size*.6);
-      ctx.beginPath();
-      for (let i=0;i<6;i++) {
-        const a=i*Math.PI/3,r=.64+random()*.5;
-        ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);
-      }
-      ctx.closePath();ctx.fillStyle=random()<.6 ? '#461d11':'#73240c';ctx.fill();
-      ctx.strokeStyle='#200d08';ctx.lineWidth=.32;ctx.stroke();
-      ctx.fillStyle='#e8721b';ctx.fillRect(-.42,-.57,.79,.19);
-      ctx.restore();
-    }
     ctx.restore();
     // Les anciennes gravures sur papier blanc se mélangent par multiplication.
     // Les limiter à la partie opaque du terrain pour éviter un carré blanc.
@@ -3490,8 +3634,7 @@ function drawCoasts(ctx,terrain,project,bank,flowArt) {
   const lava=magmaLayer(ctx,grid,terrain);
   const textured=flowArt.naturalWidth>0;
   const {a,b,c,d,e,f}=transform.multiply(grid).inverse();
-  const random=inkRandom(179);
-  const rock=Float32Array.from({length:w},()=>random());
+  const mist=terrainGrain(inkRandom(terrain.seed^0x7421));
   for (let y=0;y<h;y++) {
     let u=e+y*c,v=f+y*d,run=-1;
     for (let x=0;x<w;x++,u+=a,v+=b) {
@@ -3531,36 +3674,25 @@ function drawCoasts(ctx,terrain,project,bank,flowArt) {
           }
         } else if (z>-32 || hollow<=0) {
           alpha=255;
-          const stripe=rock[x];
           const inner=hollow<=0 && sea>0;
           const kind=inner ? Math.max(floor[i],floor[i+1],floor[i+cols],floor[i+cols+1]):0;
           if (inner) {
             water=0;
-            const rim=1/(1-z*.64),grain=soil[i]*.66;
+            // Sous-couche continue, aussi visible sans les planches PNG.
+            const rim=1/(1-z*.48),grain=soil[i]*.66;
             if (kind===floorType.lava) {
-              // Une lisière irrégulière de scories noircit contre les parois.
-              const edge=-z;
-              const ash=soil[i]*.05+stripe*.86+Math.sin(u*2.7+v*.93)*.4;
-              hot=textured && edge>.88+ash;
-              if (hot) lava.collect(x,y,u,v,edge);
-              l=edge<.36 ? 44:102+grain*1.6+stripe*54;
-              green=l*.70;blue=l*.86;
-              if (!textured) {
-                l=225+grain*.47-coastLines(z)*.63;
-                green=93-14*rim;blue=130-23*rim;
-              }
+              hot=textured && z<-.26;
+              if (hot) lava.collect(u,v);
+              l=232+grain*1.4-rim*146;
+              green=l*.67;blue=l*.88;
+            } else if (kind===floorType.chasm) {
+              const cloud=mist(u*.14+v*.08,v*.28)+.53*mist(u*.44,v*.79);
+              l=19+grain*.32+rim*39+cloud*19;
+              red=4;blue=-8;
+            } else if (kind===floorType.lake) {
+              l=84+grain*.42+rim*72;red=59;green=-4;blue=-3;
             } else {
-              // Les filets d'encre s'espacent autour des ruptures de pente.
-              const contour=(.5+.5*Math.cos(z*3.1))**4*rim;
-              if (kind===floorType.chasm) {
-                l=15+grain*.6+rim*(127+42*stripe)-contour*78;
-                green=5;blue=9;
-              }
-              else if (kind===floorType.lake) {
-                l=171+grain*.55-rim*95-contour*105;red=67;green=17;blue=9;
-              } else {
-                l=178-grain*1.43-rim*80-contour*66;green=17;blue=29;
-              }
+              l=151-grain*1.26-rim*60;green=26;blue=44;
             }
           } else {
             if (river && sea>0) {
@@ -4142,7 +4274,8 @@ function drawTerrain(terrain,project,width,height) {
   // du prototype. Le même mécanisme d'attente sert aussi en ouverture locale.
   const peakArt=$('peakArt'),willows=$('zelenArt');
   const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows,
-    $('trackArt'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt'),$('riverArt'),$('coastArt'),$('seaArt')];
+    $('trackArt'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt'),$('riverArt'),$('coastArt'),$('seaArt'),
+    $('fractureArt'),$('impactArt')];
   if ([reliefArt,scenery,districtArt].some(img=>img.complete && !img.naturalWidth)) {
     for (const [img,file] of [[sheet,'./media/gravures-campagne.png'],[groves,'./media/gravures-forets.png'],
       [towns,'./media/gravures-bourgs.png'],[caverns,'./media/gravures-cavernes.png'],
