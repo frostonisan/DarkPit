@@ -45,21 +45,20 @@ try {
   assert.equal(initialTerrain.renders, 1);
   assert.ok(initialTerrain.width <= 4000 && initialTerrain.height <= 4000
     && initialTerrain.width * initialTerrain.height <= 9e6);
-  for (let rank = 0; rank <= 12; rank++) {
-    assert.ok(initialTerrain.stamps.includes(rank === 7 ? 6 : rank), 'Motif de campagne absent au rang ' + rank);
-  }
+  assert.ok(!initialTerrain.stamps.some(id => [0, 1, 2, 3, 10, 11, 12, 59, 60, 61, 62, 63, 73].includes(id)),
+    'Illustration de lieu isolée dans le décor');
   const entrances = initialTerrain.stamps.filter(id => id === 4).length;
   assert.ok(entrances >= 2, 'Entrées et sorties de grotte absentes');
   const openings = await page.getAttribute('#tunnelOpenings', 'd');
   assert.equal(openings.split('M').length - 2, entrances, 'Découpe des chemins désynchronisée');
   assert.ok(await page.locator('#roads g[clip-path="url(#tunnels)"] .trail').count());
   assert.ok(!initialTerrain.stamps.some(id => id >= 124), 'Ancien décor de sorcière dans Zelen');
-  assert.ok(initialTerrain.stamps.filter(id => id === 6).length >= 2, 'Repère de marais absent de Zelen');
+  assert.ok(initialTerrain.stamps.some(id => id === 6), 'Paysage de marais absent');
   assert.ok(initialTerrain.stamps.some(id => id >= 16 && id <= 20), 'Arbres à la plume absents');
   const groves = initialTerrain.stamps.filter(id => id >= 32 && id < 48);
   assert.equal(new Set(groves).size, 16, 'Planche de forêt incomplète');
   assert.ok(groves.length > 100, 'Forêt clairsemée');
-  assert.ok(new Set(initialTerrain.stamps.filter(id => id >= 48 && id < 64)).size >= 12, 'Décor incomplet');
+  assert.ok(new Set(initialTerrain.stamps.filter(id => id >= 48 && id <= 58)).size >= 9, 'Décor naturel incomplet');
   for (const [low, high, name] of [[64, 72, 'village'], [72, 76, 'prison'], [76, 80, 'désert'],
     [80, 88, 'grotte'], [88, 96, 'marécage'], [112, 116, 'magma'], [116, 120, 'glacier'],
     [120, 124, 'jungle'], [92, 96, 'Zelen']]) {
@@ -71,13 +70,33 @@ try {
   const hp = async () => parseInt(await read('#hp'), 10);
   const light = () => page.locator('#forecast .on').count();
   const current = () => read('.site.current .name');
-  const checkButtons = () => page.locator('.outcomes button').evaluateAll(buttons =>
-    buttons.length > 0 && buttons.every(button => {
-      const { x, y, width, height } = button.getBoundingClientRect();
-      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
-      return x >= 0 && x + width <= innerWidth && button.contains(hit);
-    }));
-  const play = (act, id = 1) => page.locator(`[data-id="${id}"] [data-act="${act}"]`).click();
+  const inspect = async site => {
+    const panel = site.locator('.details');
+    if (!await panel.isVisible()) await site.locator('.place .art').click();
+    assert.ok(await panel.isVisible(), 'Fiche du lieu absente');
+    return panel;
+  };
+  const actAt = async (selector, act) => {
+    const site = page.locator(selector).filter({ has: page.locator(`[data-act="${act}"]`) }).first();
+    const panel = await inspect(site);
+    await panel.locator(`[data-act="${act}"]`).click();
+  };
+  const play = (act, id = 1) => actAt(`.site[data-id="${id}"]`, act);
+  const checkButtons = async () => {
+    const sites = await page.locator('.site:has(.outcomes)').all();
+    for (const site of sites) {
+      const panel = await inspect(site);
+      const accessible = await panel.locator('.outcomes button').evaluateAll(buttons =>
+        buttons.length === 3 && buttons.every(button => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+          return x >= 0 && x + width <= innerWidth && y >= 0 && y + height <= innerHeight && button.contains(hit);
+        }));
+      if (!accessible) return false;
+      await panel.locator('.close').click();
+    }
+    return sites.length > 0;
+  };
   const choose = name => page.locator(`#modal [data-choice="${name}"]`).click();
   const restart = async () => {
     await page.click('#restart');
@@ -90,7 +109,22 @@ try {
   assert.equal(await light(), 4);
   assert.equal(await page.locator('.outcomes button').count(), 6);
   assert.ok(await page.locator('.blocked').count());
-  assert.equal(await page.locator('.blocked button').count(), 0);
+  assert.equal(await page.locator('.blocked [data-act]').count(), 0);
+  assert.equal(await page.locator('.outcomes:visible').count(), 0);
+  const firstSite = page.locator('.site[data-id="1"]');
+  const unaltered = await page.getAttribute('#world', 'style');
+  const firstPanel = await inspect(firstSite);
+  assert.equal(await firstPanel.locator('h3').innerText(), 'Cabane du trappeur');
+  assert.equal(await current(), 'Homecamp');
+  assert.equal(await hp(), 100);
+  assert.equal(await read('#day'), 'Jour 1');
+  assert.equal(await page.getAttribute('#world', 'style'), unaltered);
+  await page.keyboard.press('Escape');
+  assert.ok(await firstPanel.isHidden());
+  await firstSite.locator('.place').press('Enter');
+  assert.ok(await firstPanel.isVisible());
+  await firstPanel.locator('.close').click();
+  assert.ok(await firstPanel.isHidden());
   const wind = () => page.locator('#mist').evaluate(mist =>
     mist.getAnimations({ subtree: true }).filter(a => a.animationName).map(a => a.currentTime));
   const initial = await wind();
@@ -126,7 +160,7 @@ try {
   assert.equal(await current(), 'Homecamp');
   assert.equal(await light(), 3);
   assert.match(await read('#progress'), /^0 /);
-  assert.match(await read('[data-id="1"]'), /Ennemi 92 PV/);
+  assert.match(await firstSite.locator('.details').textContent(), /Ennemi 92 PV/);
   await page.click('#anima');
   assert.equal(await page.locator('[data-choice="restore"]').count(), 0);
   await choose('close');
@@ -151,6 +185,7 @@ try {
     mist.previousElementSibling.id === 'world' && getComputedStyle(mist).pointerEvents === 'none'
       && getComputedStyle(mist).maskImage.includes('radial-gradient')));
   assert.ok(await checkButtons());
+  await inspect(firstSite);
   await page.hover('[data-id="1"] [data-act="flee"]');
   assert.equal(await page.locator('#mist.inspect').count(), 1);
   await play('flee');
@@ -166,7 +201,7 @@ try {
     .getPropertyValue('--clear').trim() === '1');
   assert.equal(await current(), 'Lande I');
   assert.equal(await scale(), chosenScale);
-  await page.click('.visited.camp');
+  await actAt('.visited.camp', 'travel');
   assert.equal(await scale(), chosenScale);
   await play('win', 2);
   assert.equal(await current(), 'Lande II');
@@ -175,7 +210,7 @@ try {
   for (let i = 0; i < 6; i++) await page.click('#night');
   assert.equal(await read('#weather'), 'Brouillard épais');
   assert.equal(await page.locator('[data-id="2"]').count(), 0);
-  await page.click('.visited.camp');
+  await actAt('.visited.camp', 'travel');
   assert.equal(await current(), 'Homecamp');
   assert.equal(await light(), 0);
   await play('win', 2);
@@ -196,14 +231,14 @@ try {
   assert.equal(await read('#regen'), '0 PV/j');
   await page.click('#night');
   assert.equal(await hp(), 40);
-  assert.match(await read('[data-id="1"]'), /Ennemi 60 PV/);
+  assert.match(await firstSite.locator('.details').textContent(), /Ennemi 60 PV/);
   await page.click('#anima');
   await choose('restore');
   assert.equal(await hp(), 71);
   assert.equal(await read('#count'), '0');
   assert.equal(await light(), 0);
   assert.equal(await read('#day'), 'Jour 4');
-  assert.match(await read('[data-id="1"]'), /Ennemi 60 PV/);
+  assert.match(await firstSite.locator('.details').textContent(), /Ennemi 60 PV/);
   await play('win');
   assert.equal(await current(), 'Lande I');
   assert.equal(await light(), 2);
@@ -246,11 +281,11 @@ try {
   await restart();
   await play('win', 2);
   assert.equal(await read('#count'), '2');
-  await page.click('.visited.camp');
-  await page.click('.visited.beacon');
+  await actAt('.visited.camp', 'travel');
+  await actAt('.visited.beacon', 'travel');
   assert.equal(await read('#day'), 'Jour 2');
   assert.equal(await read('#count'), '2');
-  await page.click('.visited.camp');
+  await actAt('.visited.camp', 'travel');
   for (let i = 0; i < 6; i++) await page.click('#night');
   assert.equal(await light(), 0);
   assert.equal(await read('#weather'), 'Refuge de balise');
@@ -373,6 +408,8 @@ try {
     // Même à zéro lumière, un voisin reste visible et directement jouable.
     assert.equal(await page.getAttribute('#neighbors', 'aria-pressed'), 'false');
     assert.ok(await page.locator('[data-id="1"]').evaluate(el => Number(getComputedStyle(el).opacity) > 0));
+    await firstSite.locator('.art').tap();
+    assert.equal(await current(), 'Homecamp');
     await page.tap('[data-id="1"] [data-act="win"]');
     assert.equal(await hp(), 95);
     assert.equal(await light(), 2);
@@ -388,16 +425,16 @@ try {
     sites.map(site => site.dataset.id).sort());
   const refuge = await protectedIds();
   assert.ok(refuge.includes('0') && refuge.includes('2') && refuge.length >= 3);
-  await page.click('.visited.camp');
+  await actAt('.visited.camp', 'travel');
   await play('win');
   for (let i = 0; i < 6; i++) await page.click('#night');
   assert.equal(await read('#weather'), 'Brouillard épais');
   assert.equal(await read('#regen'), '0 PV/j');
   assert.deepEqual(await protectedIds(), refuge);
-  assert.ok(await page.isDisabled('.remote.beacon'));
-  assert.match(await read('.remote.beacon'), /Hors de portée/);
+  assert.ok(await page.isDisabled('.remote.beacon [data-act="travel"]'));
+  assert.match(await page.locator('.remote.beacon .details').textContent(), /Hors de portée/);
   assert.equal(await page.locator('.remote .outcomes').count(), 0);
-  assert.ok(await page.isEnabled('.visited.camp'));
+  assert.ok(await page.isEnabled('.visited.camp [data-act="travel"]'));
   for (let i = 0; i < 3; i++) await page.click('#out');
   await page.mouse.move(160, 310);
   await page.mouse.down();
@@ -421,8 +458,8 @@ try {
   assert.equal(await hasFog('.visited.camp'), false);
   assert.equal(await current(), 'Lande I');
   assert.equal(await read('#count'), '2');
-  await page.locator('.exit [data-act="win"]').first().click();
-  await page.locator('.beacon [data-act="win"]').first().click();
+  await actAt('.exit', 'win');
+  await actAt('.beacon', 'win');
   assert.equal(await read('#count'), '3');
   assert.equal(await page.locator('#roads .halo').count(), 2);
   const both = await protectedIds();
@@ -434,7 +471,7 @@ try {
   // Les lieux conquis restent en mémoire, les lieux seulement aperçus non.
   await page.reload();
   await play('win');
-  await page.locator('.exit [data-act="win"]').first().click();
+  await actAt('.exit', 'win');
   const origin = await current();
   for (let i = 0; i < 4; i++) await page.click('#night');
   assert.equal(await light(), 2);
@@ -443,7 +480,7 @@ try {
   assert.equal(await page.locator('[data-memory]').count(), 1);
   const camp = page.locator('[data-memory="0"]');
   assert.equal((await camp.textContent()).trim(), 'Homecamp');
-  assert.ok(await page.isEnabled('.site.visited[data-id="1"]'));
+  assert.ok(await page.isEnabled('.site.visited[data-id="1"] [data-act="travel"]'));
   assert.ok(await camp.evaluate(el => getComputedStyle(el).pointerEvents === 'none'));
   assert.ok(await page.locator('#memory').evaluate(el => {
     const opacity = Number(getComputedStyle(el).opacity);
@@ -470,7 +507,7 @@ try {
   assert.equal(await camp.count(), 1);
   assert.ok(await page.locator('#landmarks .site').evaluateAll(sites =>
     sites.length && sites.every(site => Number(getComputedStyle(site).opacity) > 0.8)));
-  await page.locator('.fight [data-act="win"]').first().click();
+  await actAt('.fight', 'win');
   assert.equal(await light(), 2);
   assert.equal(await camp.count(), 1);
   assert.equal(await page.locator('[data-memory="1"]').count(), 1);
@@ -478,9 +515,9 @@ try {
 
   // Les deux niveaux existent simultanément. En avançant, le camp passe
   // dans le brouillard lointain, sans effacer les souvenirs plus proches.
-  await page.locator('.exit [data-act="win"]').first().click();
+  await actAt('.exit', 'win');
   assert.equal(await camp.count(), 0);
-  await page.locator('.fight [data-act="win"]').first().click();
+  await actAt('.fight', 'win');
   const memories = () => page.locator('[data-memory]').evaluateAll(nodes =>
     nodes.map(n => n.querySelector('text').textContent));
   assert.equal(await light(), 6);
@@ -516,11 +553,11 @@ try {
   assert.deepEqual(await terrain(), { ...landscape, renders: landscape.renders + 2 });
   await page.click('#center');
   const lastDay = await read('#day');
-  await page.click('.site.visited');
+  await actAt('.site.visited', 'travel');
   assert.equal(await camp.count(), 0);
-  await page.click('.site.visited[aria-label="Rejoindre Village I"]');
+  await actAt('.site.visited[aria-label="Village I"]', 'travel');
   assert.equal(await camp.count(), 0);
-  await page.click('.site.visited[aria-label="Rejoindre Lande III"]');
+  await actAt('.site.visited[aria-label="Lande III"]', 'travel');
   assert.equal(await camp.count(), 1);
   assert.equal(await read('#day'), lastDay);
   assert.equal(await light(), 0);
@@ -535,6 +572,18 @@ try {
     assert.equal(await page.locator('.fringe, [data-memory], .remote .outcomes').count(), 0);
     const total = Number((await page.textContent('#progress')).match(/\/ (\d+)/)[1]) + 1;
     assert.equal(await page.locator('#sites .pin:visible').count(), total);
+    const locations = await page.locator('#sites .place').evaluateAll(buttons => buttons.map(button => {
+      const art = getComputedStyle(button.querySelector('.art'));
+      return { title: button.popoverTargetElement.querySelector('.title').textContent,
+        sheet: art.backgroundImage, position: art.backgroundPosition };
+    }));
+    assert.equal(new Set(locations.map(p => p.title)).size, total);
+    assert.equal(new Set(locations.map(p => p.sheet + p.position)).size, total);
+    assert.ok(locations.every(p => /gravures-(lieux|confins)\.png/.test(p.sheet)));
+    assert.equal(await page.locator('.lieux-missing, .confins-missing').count(), 0);
+    for (const title of ['Tour de garde', 'Cachot de fer', 'Forteresse de la Herse']) {
+      assert.ok(locations.some(p => p.title === title), title + ' absent de la prison');
+    }
     assert.ok(await page.locator('#map').evaluate(map => {
       const bounds = map.getBoundingClientRect();
       return [...map.querySelectorAll('.site')].every(site => {
@@ -553,6 +602,15 @@ try {
   const savedScale = await scale();
   await page.click('#overview');
   assert.equal((await checkOverview()).edges, 53);
+  const overviewScale = await scale();
+  const dungeon = await inspect(page.locator('.site[aria-label="Prison II"]'));
+  assert.equal(await dungeon.locator('.title').innerText(), 'Cachot de fer');
+  assert.ok(await dungeon.evaluate(el => getComputedStyle(el, '::before').backgroundImage.includes('gravures-lieux.png')));
+  assert.match(await dungeon.innerText(), /Hors de portée/);
+  assert.equal(await dungeon.locator('[data-act]').count(), 0);
+  assert.equal(await scale(), overviewScale);
+  await page.click('#in');
+  assert.ok(await dungeon.isHidden());
   assert.equal(await read('#landscape'), 'Pangée');
   for (let i = 0; i < 12 && await scale() < .48; i++) await page.click('#in');
   assert.ok(await page.isVisible('.boss .name'));
@@ -606,11 +664,18 @@ try {
   assert.ok(noDistricts.stamps.every(id => id < 64));
   await page.route('**/gravures-paysage.png', route => route.abort());
   await page.route('**/gravures-campagne.png', route => route.abort());
+  await page.route('**/gravures-lieux.png', route => route.abort());
+  await page.route('**/gravures-confins.png', route => route.abort());
   await page.reload();
   const standalone = await terrain();
   assert.equal(standalone.stamps.length, initialTerrain.stamps.length);
   assert.ok(standalone.stamps.every(id => id >= 16 && id < 32));
-  assert.ok(standalone.stamps.some(id => id === 16) && standalone.stamps.some(id => id === 27));
+  assert.ok(standalone.stamps.includes(16) && standalone.stamps.includes(26), 'Pins ou remparts de repli absents');
+  assert.ok(!standalone.stamps.includes(27), 'Palais de repli hors des cases');
+  await page.waitForSelector('#map.lieux-missing.confins-missing');
+  assert.ok(await firstSite.locator('.art .icon').isVisible());
+  await play('win');
+  assert.equal(await current(), 'Lande I');
   assert.deepEqual(errors, []);
   console.log('index-17 OK – carte, gravures, caméra, brouillard, PV, balises, Anima, fin de partie et mobile');
 } finally {

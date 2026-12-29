@@ -36,7 +36,7 @@ const formations = { ranges: 0, rifts: 0, craters: 0, islands: 0, whirlpool: 0 }
 let longRanges = 0, tallRanges = 0;
 let glades = 0, woodlandTrails = 0, crossings = 0;
 const scenery = new Set();
-const districts = new Map([[2, [64, 71]], [3, [72, 75, 82, 83]], [4, [80, 87]],
+const districts = new Map([[2, [64, 71]], [3, [74, 75, 72, 82, 83]], [4, [80, 87]],
   [6, [88, 95, 120, 121, 122, 123]], [7, [88, 95]], [8, [76, 79]], [9, [116, 119]], [10, [112, 115, 58]]]);
 const districtArt = new Set();
 let localTrails = 0, decorated = 0;
@@ -118,7 +118,7 @@ for (let run = 0; run < total; run++) {
   const onSlope = (p, margin) => peaks.some(m => (p.u - m.u) ** 2 + ((p.v - m.v) / 1.34) ** 2 < (.5 * m.width + margin) ** 2);
   for (const rank of [3, 4]) {
     const loops = rings.filter(r => r.rank === rank);
-    const sites = [...nodes.filter(n => n.rank === rank), ...terrain.marks.filter(m => m.layer && m.id === rank)];
+    const sites = nodes.filter(n => n.rank === rank);
     for (const p of sites) {
       assert.ok(loops.some(r => encloses(r.path, p)), label + ' case ou repère hors enceinte ' + rank);
       enclosedSites++;
@@ -136,7 +136,13 @@ for (let run = 0; run < total; run++) {
   assert.ok(details.some(p => p.id >= 96 && p.id < 100) && details.some(p => p.id === 80 || p.id === 81));
   assert.ok(details.every(p => p.id < 104), label + ' stalactite suspendue');
   assert.ok(details.every(p => !onSlope(p, p.width * .7)), label + ' tour ou stalagmite sur un sommet');
-  assert.ok(!terrain.marks.some(m => (m.art ?? m.id) === 4), label + ' bouche isolée');
+  assert.ok(!terrain.marks.some(m => m.layer || [0, 1, 2, 3, 4, 10, 11, 12].includes(m.id)),
+    label + ' lieu de campagne ou bouche isolée');
+  assert.equal(new Set(nodes.map(n => n.place)).size, nodes.length, label + ' illustration en double');
+  for (const { rank, place } of nodes) {
+    assert.ok(Number.isInteger(place) && (rank === 0 ? place === 0 : rank === 12 ?
+      place >= 45 && place < 50 : place > 4 * (rank - 1) && place <= 4 * rank), label + ' lieu hors biome');
+  }
   for (const p of entrances) {
     assert.ok(p.id === 4 && shore(p) > 0 && !outside(p, .072), label + ' entrée hors piste');
     assert.ok(rings.some(r => r.rank === 4 && r.path.some(q => q.open && Math.hypot(p.u-q.u,p.v-q.v) < .17)),
@@ -185,14 +191,9 @@ for (let run = 0; run < total; run++) {
     if (soil[i] > 7) light++;
   }
   assert.ok(dark && light, label + ' lavis uniforme');
-  const unique = new Set();
   for (const p of terrain.marks.filter(p => p.id >= 48)) {
-    assert.ok(p.id < 64 && shore(p) >= .49 * p.width * terrain.res && outside(p, p.width * .39),
-      label + ' motif hors terrain ou sur la route ' + p.id);
-    if (p.id >= 59) {
-      assert.ok(!unique.has(p.id), label + ' vestige en double ' + p.id);
-      unique.add(p.id);
-    }
+    assert.ok(p.id < 59 && shore(p) >= .49 * p.width * terrain.res && outside(p, p.width * .39),
+      label + ' lieu isolé, motif hors terrain ou sur la route ' + p.id);
     scenery.add(p.id);
   }
   assert.ok(forest.trees.length > 100 && forest.glades.length > 0 && forest.glades.length <= 5, label);
@@ -285,8 +286,8 @@ for (const key of ['ranges', 'rifts', 'craters', 'islands']) assert.ok(formation
 assert.ok(formations.whirlpool > 0 && formations.whirlpool < total);
 assert.ok(longRanges >= total / 2 && tallRanges >= total / 2, 'Les grands massifs sont devenus trop rares');
 assert.equal(variants.size, 5);
-assert.equal(scenery.size, 16, 'Motifs paysage manquants');
-assert.equal(districtArt.size, 44, 'Motifs de biome manquants');
+assert.equal(scenery.size, 11, 'Motifs naturels manquants');
+assert.equal(districtArt.size, 43, 'Motifs de biome manquants');
 assert.ok(decorated > .95 * localTrails, 'Trop de chemins sans décor entre deux cases du même biome');
 assert.ok(crossings > .8 * woodlandTrails, 'Trop de chemins forestiers sans arbres des deux côtés');
 console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations, longRanges, tallRanges,

@@ -149,43 +149,74 @@ nav { gap:8px }
 #map.overview #roads .taken { stroke-dasharray:none }
 .site {
   position:absolute; transform:translate(-50%,-50%); pointer-events:auto;
-  background:#152025; border:1px solid #57676b; border-radius:10px; width:252px;
-  box-shadow:0 4px 16px #0004; padding:12px; cursor:default;
+  width:178px; height:174px; --ink:#f1dfb8; --plaque:#29231d;
 }
-.site .name { font-size:16px; font-weight:680; letter-spacing:-.02em; line-height:1.3 }
 .site.fringe:not(:hover,:focus-within) {
   mask-image:linear-gradient(var(--toward),black 0%,var(--fade) 97%);
 }
-.site .title { gap:8px; margin-bottom:5px }
+.site.blocked { --ink:#c2d0cd; --plaque:#1c2729 }
+.site.boss { --ink:#ffd4b5; --plaque:#48231e }
+.site.visited { --ink:#b6edce; --plaque:#17352f }
+.site.beacon:not(.blocked) { --ink:#ffda8f; --plaque:#382817 }
+.site.current { --ink:#362110; --plaque:#ffda90 }
+.site:hover,.site:focus-within,.site:has(:popover-open) { z-index:1 }
+.site .place {
+  position:relative; width:100%; height:100%; padding:0; border:0; background:none;
+  color:var(--ink); align-items:flex-end; touch-action:none;
+}
+.place::before {
+  content:""; position:absolute; inset:50% -6% 3%;
+  background:radial-gradient(ellipse,#24160cc4,transparent 70%);
+}
+.place .art {
+  position:absolute; width:90%; height:87%; top:0; left:5%;
+  filter:saturate(.77) drop-shadow(1px 3px 2px #27180488);
+}
+.place .art,#map.compact .details::before {
+  background:var(--sheet) var(--tile) no-repeat;
+  mask-image:linear-gradient(90deg,transparent,#000 6% 94%,transparent),
+    linear-gradient(transparent,#000 4% 92%,transparent);
+  mask-composite:intersect;
+}
+.art .icon { display:none }
+.lieux-missing .lieux .art,.confins-missing .confins .art {
+  background:radial-gradient(closest-side,#302b22 55%,transparent 100%);
+  display:grid; place-items:center; color:var(--gold);
+}
+.lieux-missing .lieux .art .icon,.confins-missing .confins .art .icon { display:block; width:50px; height:50px }
+.current .art,.place:is(:hover,:focus-visible) .art,.site:has(:popover-open) .art {
+  filter:drop-shadow(0 0 3px #fff3ca) drop-shadow(0 0 10px #f6be57);
+}
+.place .plate {
+  position:relative; display:flex; align-items:center; gap:5px; background:var(--plaque);
+  border:1.5px solid var(--ink); border-radius:5px; padding:4px 10px;
+  box-shadow:0 3px 7px #2216046b; font:bold 17px/1.2 Georgia,serif;
+}
+.place .icon { width:18px; height:18px }
+.current .plate { box-shadow:0 0 0 2px #ffda90,0 4px 13px #48280699 }
+.site .place:focus-visible { outline:3px solid #fff3cb }
+.details {
+  position:fixed; inset:auto; margin:0; width:min(312px,calc(100vw - 16px));
+  padding:15px; color:var(--paper); background:#142024; border:1px solid #ad9470;
+  border-radius:10px; box-shadow:0 9px 28px #130a0580; pointer-events:auto;
+}
+.details .title { color:var(--gold); font:bold 21px/1.25 Georgia,serif; padding-right:21px }
+.details .close { position:absolute; top:5px; right:5px; background:none; padding:0; width:32px; height:32px;
+  border:none; font-size:21px; color:#d5c9b0 }
+.details .level { color:#eee2cb; font-weight:600; margin-top:4px; gap:6px }
+.details .icon { width:16px; height:16px }
 .rank { margin-left:auto; font-size:12px; white-space:nowrap; color:#bccbce }
-.site.beacon { border-color:#998259 }
-.site.beacon .icon,.site.beacon .kind { color:var(--gold) }
-.site.boss { border-color:#cb8979 }
-.site .desc { display:flex; justify-content:space-between; font-size:12px; color:#c1cdcf; margin:4px 0 11px }
+.site.beacon .kind { color:var(--gold) }
+.details .desc { display:flex; justify-content:space-between; font-size:13px; color:#c1cdcf; margin-top:8px }
 .kind { font-weight:600 }
-.outcomes { display:grid; gap:5px; grid-template-columns:1.12fr 1fr .8fr }
-.outcomes button { padding:6px 1px; flex-direction:column; gap:1px; font-size:13px;
+.outcomes { display:grid; gap:5px; grid-template-columns:1.12fr 1fr .8fr; margin-top:12px }
+.outcomes button { padding:8px 1px; flex-direction:column; gap:1px; font-size:14px;
   line-height:1.3; font-weight:650; border-radius:5px }
-.outcomes button small { font-size:11px; font-weight:500; color:inherit }
+.outcomes button small { font-size:12px; font-weight:500; color:inherit }
+.details [data-act=travel] { width:100%; margin-top:12px; color:var(--green); background:#173930 }
 [data-act=win] { background:#173930; color:var(--green); border-color:#315f51 }
 [data-act=lose] { background:#40272b; color:var(--red); border-color:#714448 }
 [data-act=flee] { background:#263443; color:#c6d9f5; border-color:#485970 }
-.site.blocked { background:#152025de; color:#bac6c8; border-color:#516368; border-style:dashed;
-  box-shadow:none; width:216px; padding:11px 12px }
-.blocked .desc { margin-bottom:0 }
-.site.visited { width:max-content; max-width:252px; text-align:center; padding:10px 18px;
-  border-color:#568773; color:#b6e3cb; cursor:pointer }
-.site.visited .title { margin:0 }
-.site.visited .desc { margin:3px 0 0; display:block }
-.site.sheltered { border-color:#c49c59; box-shadow:0 0 22px #efb75526 }
-.site.sheltered.beacon { background:#272219; color:var(--gold) }
-.site.remote { opacity:1; cursor:grab }
-.site.remote .desc { color:#d5c8ae }
-.site.current { text-align:center; width:186px; background:#201f1b; border:1.5px solid #e6bd77;
-  padding:15px 10px 13px; color:var(--gold); box-shadow:0 0 0 6px #f6cc8020,0 0 38px #f7bc4927 }
-.current .icon { height:29px; width:29px; margin-bottom:5px }
-.current .name { font: bold 20px/1.25 Georgia,serif; color:#ffedc8 }
-.current .label { color:var(--gold); display:block; font-size:10px; margin-top:5px }
 .overlay { position:absolute; left:18px; right:18px; top:16px; pointer-events:none;
   display:flex; justify-content:space-between; align-items:flex-start }
 .readout, .tools { background:#10191ef2; border:1px solid #36434a; border-radius:8px }
@@ -282,35 +313,22 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   .readout { padding-inline:5px }
   .readout .icon { display:none }
 }
-#map.portrait .site { width:192px; padding:10px }
-#map.portrait .site.current { width:156px }
-#map.portrait .site.visited { width:max-content; max-width:192px }
-#map.portrait .site .title { gap:4px }
-#map.portrait .site .title .name { font-size:14px }
-#map.portrait .site .desc { font-size:11px }
-#map.portrait .outcomes { grid-template-columns:1fr }
-#map.portrait .outcomes button {
-  flex-direction:row; justify-content:space-between; padding:8px 10px; font-size:15px;
-}
-#map.portrait .outcomes button small { font-size:13px }
 .pin { display:none }
-/* À l'échelle du continent, un symbole par case. Au zoom, les fiches
-   détaillées reprennent leur place sans changer la portée de l'armée. */
-#map.compact .site {
-  display:grid; place-items:center; box-sizing:border-box; width:32px; height:32px;
-  padding:0; border:2px solid #fff4d8; background:#1b292e; border-radius:50%;
-  color:#fff5da; box-shadow:0 1px 5px #221604aa; opacity:1; cursor:grab;
-  transform:translate(-50%,-50%) scale(var(--pin-scale))
+/* En vue d'ensemble, seule la légende cède la place au symbole. */
+#map.compact .site .name { display:none }
+#map.compact .details::before {
+  content:""; float:left; width:75px; height:72px; margin-right:12px;
 }
-#map.compact .site > :not(.pin) { display:none }
-#map.compact .site .pin { display:block; width:20px; height:20px; margin:0 }
-#map.compact .site.beacon { background:#795122; color:#ffe495 }
-#map.compact .site.visited { background:#1a5442 }
-#map.compact .site.current,#map.compact .site.boss { width:42px; height:42px; border-width:3px }
-#map.compact .site.boss { background:#762e25 }
-#map.compact .site.current { background:#f3cf92; color:#261a0b; border-color:#362618 }
-#map.compact .site:hover { z-index:1 }
-#map.compact .site:hover::after {
+#map.compact .details .title { font-size:18px }
+#map.compact .details .desc { flex-wrap:wrap; gap:3px }
+#map.compact .details .outcomes { clear:both }
+#map.compact .plate {
+  border-radius:50%; padding:0; width:32px; height:32px; justify-content:center;
+  transform:scale(var(--pin-scale)); transform-origin:50% 70%;
+}
+#map.compact .pin { display:block }
+#map.compact .plate > .icon { display:none }
+#map.compact .site:hover:not(:has(:popover-open))::after {
   content:attr(data-name); position:absolute; bottom:110%; white-space:nowrap;
   font:600 17px system-ui; padding:5px 10px; color:var(--paper);
   background:#10191e; border-radius:6px; pointer-events:none
@@ -418,7 +436,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   <div class="margins" aria-hidden="true"></div>
   <div id="controls">
     <button id="neighbors" aria-controls="landmarks" aria-pressed="false" hidden>Repérer les voisins</button>
-    <div class="hint">Glisser pour déplacer · Molette ou pincement pour zoomer</div>
+    <div class="hint">Cliquer sur un lieu pour l’examiner · Glisser pour déplacer · Molette pour zoomer</div>
     <div class="legend">
       <strong id="landscape"></strong>
       <svg class="icon"><use href="#compass"/></svg>Armée
@@ -844,11 +862,12 @@ function planRoute(world,dice,attempt) {
   return {world,widths,independent,corridors:corridors.slice(0,11),random};
 }
 
-function makeRoute(plan) {
+function makeRoute(plan,seed) {
   const nodes = [];
   function node(rank,number,step,offset,kind,threat) {
     const n = {id:nodes.length, rank, kind, threat, cleared:rank===0, enemyHP:100,
       name:ranks[rank]+(number ? ' '+['','I','II','III','IV'][number] : ''),
+      place:rank===0 ? 0:rank===12 ? 45+(seed>>>0)%5:4*(rank-1)+number,
       step,offset,links:new Set()};
     nodes.push(n);
     return n;
@@ -1061,7 +1080,7 @@ function expedition(seed,previous) {
     waterAndClimate(world,dice);
     const plan=planRoute(world,dice,attempt);
     if (!plan) continue;
-    const nodes=makeRoute(plan);
+    const nodes=makeRoute(plan,seed);
     if (!best || world.score<best.world.score) best={world,nodes};
     if (world.score<18) break;
   }
@@ -1233,7 +1252,7 @@ function makeWhirlpool(grid,trailGap,seed) {
 // Les rangées sont disposées en quinconce et décalées indépendamment.
 const districts={
   2:{pitch:.244,ids:[64,65,66,67,68,69,70,71],size:.325,aspect:.84},
-  3:{pitch:.4,ids:[72,72,73,74,75,82,83,83],size:.39,aspect:.79},
+  3:{pitch:.4,ids:[72,72,74,75,82,83,83],size:.39,aspect:.79},
   4:{pitch:.29,ids:[80,81,80,81,82,83,84,85,86,87],size:.43,aspect:.86},
   6:{pitch:.302,ids:[88,89,90,91,94,95,120,121,122,123,120,121,122,123],size:.47,aspect:.61},
   7:{pitch:.35,ids:[88,89,90,91,92,93,94,95],size:.43,aspect:.61},
@@ -1270,7 +1289,7 @@ function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap},field) 
       const start=Math.floor(random()*ids.length);
       let id=ids[start];
       for (let k=1;k<ids.length;k++) {
-        const separation=id===58 ? 1.65:id===73 || id===84 ? 1.15:pitch*1.52;
+        const separation=id===58 ? 1.65:id===84 ? 1.15:pitch*1.52;
         if (!scenes.some(p=>p.id===id && (p.u-u)**2+(p.v-v)**2<separation**2)) break;
         id=ids[(start+k)%ids.length];
       }
@@ -1395,7 +1414,6 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat) {
   }
   for (const p of nodes) reserve(p,.5);
   for (const p of corridor) reserve(p,.21);
-  for (const p of marks) reserve(p,.43*p.width);
   let clearance,sites;
   const space=(u,v)=>u>u0 && v>v0 && u<u0+(w-1)/s && v<v0+(h-1)/s ? clearance[index(u,v)]/s:0;
   // Chercher une grande ligne de partage des eaux à travers le continent.
@@ -1571,8 +1589,7 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat) {
   for (let i=0;i<free.length;i++) {
     free[i]=!used[i] && distance[4*(i%w+Math.floor(i/w)*cols)]>2;
   }
-  for (const p of nodes) reserve(p,.245);
-  for (const p of marks) if (p.layer) reserve(p,(p.id===5 || p.id===7 ? .32:.44)*p.width);
+  for (const p of nodes) reserve(p,.31);
   // Seul le couvert doit s'interrompre le long d'un chemin ou d'un
   // ruisseau. Ils peuvent traverser une clairière de part en part.
   const meadow=free.slice(),field={w,h,s,u0,v0,free,used};
@@ -1649,12 +1666,9 @@ function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,crater
   for (const rank of [3,4]) {
     const edges=new Map();
     const sites=nodes.filter(n=>n.rank===rank);
-    const landmark=marks.find(m=>m.layer && m.id===rank);
-    const radius=landmark ? landmark.width*(rank===4 ? .29:.52):0;
     const inside=i=>{
       if (!biome[i]) return false;
       const u=(i%cols-ox)/scale,v=(Math.floor(i/cols)-oy)/scale;
-      if (landmark && (u-landmark.u)**2+(v-landmark.v)**2<radius**2) return true;
       if (biome[i]!==rank || !influence[i]) return false;
       if (mountainGap(u,v)<.2 && !sites.some(n=>(u-n.u)**2+(v-n.v)**2<.41**2)) return false;
       return !craters.some(c=>(u-c.u)**2+(v-c.v)**2<(c.r*1.14+.09)**2);
@@ -1697,8 +1711,7 @@ function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,crater
         for (let j=0;j<steps;j++) {
           const u=p.u+(q.u-p.u)*j/steps,v=p.v+(q.v-p.v)*j/steps;
           const gap=Math.sqrt(trailGap(u,v));
-          const blocked=landmark && Math.hypot(u-landmark.u,v-landmark.v)<radius*.65;
-          path.push({u,v,open:gap<(rank===4 ? .175:.13) || coast(u,v)<.012 || !!blocked || mountainGap(u,v)<.095});
+          path.push({u,v,open:gap<(rank===4 ? .175:.13) || coast(u,v)<.012 || mountainGap(u,v)<.095});
         }
       }
       rings.push({rank,path});
@@ -1713,7 +1726,7 @@ function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,crater
         const size=cave ? (gate ? .2:.23+random()*.17):gate ? .23:.29+random()*.07;
         const width=Math.min(size,mountainGap(p.u,p.v)*1.27);
         if (width<.16) continue;
-        if (!cave && landmark && Math.hypot(p.u-landmark.u,p.v-landmark.v)<.4*(width+landmark.width)) continue;
+        if (sites.some(n=>Math.hypot(p.u-n.u,p.v-n.v)<.31+width*.4)) continue;
         if (!cave && details.some(q=>Math.hypot(p.u-q.u,p.v-q.v)<.28)) continue;
         const id=cave ? (random()<.54 ? 80:81):96+Math.floor(random()*4);
         details.push({u:p.u,v:p.v,id,width,aspect:cave ? .74+random()*.67:1,
@@ -1728,7 +1741,7 @@ function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,crater
 // Les dépressions n'affectent ni le drainage ni la traversée des cases.
 // Un octet par point pour distinguer chaque matière du fond.
 const floorType={ground:0,rock:1,crater:2,lake:3,chasm:4,lava:5};
-function carveRelief(grid,{biome,influence,grain},factor,nodes,marks,scenes,craters,rifts) {
+function carveRelief(grid,{biome,influence,grain},factor,nodes,scenes,craters,rifts) {
   const {distance,cols,res,u0,v0}=grid;
   const floor=new Uint8Array(distance.length);
   const {ground,rock,crater,lake,chasm,lava}=floorType;
@@ -1773,10 +1786,8 @@ function carveRelief(grid,{biome,influence,grain},factor,nodes,marks,scenes,crat
       }
     }
   }
-  // Des plates-formes au pied des étapes et du volcan, puis de petits
-  // affleurements épars. Les autres aiguilles émergent de la lave vive.
+  // Les lieux du magma reposent sur des îlots de roche.
   for (const p of nodes) if (p.rank===10) cut(p.u,p.v,.48,rock);
-  for (const p of marks) if (p.layer && p.id===10) cut(p.u,p.v,p.width*.55,rock);
   for (const p of scenes) {
     if (p.rank===10 && (p.id===58 || grain(p.u*4,p.v*4)>.15)) cut(p.u,p.v,p.width*.62,rock);
   }
@@ -1866,33 +1877,6 @@ function makeTerrain(nodes,world,seed) {
   }
   for (const n of nodes) if (n.rank===1 || (n.rank>=4 && n.rank<=10)) spread(n,1);
   const marks=[];
-  // Un repère majeur pour chaque destination de campagne. Chercher une
-  // clairière sur le bon versant, loin du chemin et des légendes des cases.
-  for (let rank=0;rank<=12;rank++) {
-    let best=-Infinity,center;
-    for (const n of nodes) {
-      if (n.rank!==rank) continue;
-      for (let trial=0;trial<52;trial++) {
-        const a=random()*Math.PI*2,r=.46+random()*.72;
-        const u=n.u+r*Math.cos(a),v=n.v+r*Math.sin(a);
-        const coast=distance[at(u,v)]/res;
-        if (!(coast>.12)) continue;
-        let gap=trailGap(u,v);
-        for (const p of marks) gap=Math.min(gap,(p.u-u)**2+(p.v-v)**2);
-        const i=Math.round(u*scale+ox)+Math.round(v*scale+oy)*w;
-        const score=Math.min(gap,.84)+Math.min(.62,coast)-r*.36+
-          (biome[i]===rank ? .23:0)-(flow[i]>=18 ? .3:0);
-        if (score>best) { best=score;center={u,v,coast}; }
-      }
-    }
-    if (!center) continue;
-    const width=clamp(center.coast*1.93,.62,rank===12?1.52:1.12);
-    // Au centre de la grotte, une vasque. Les bouches sont réservées
-    // aux franchissements de la paroi. Zelen reprend la gravure du marais.
-    const art=rank===4 ? 84:rank===7 ? 6:rank;
-    marks.push({...center,id:rank,art,width,flip:random()<.5,alpha:1,layer:1});
-  }
-  const major=marks.length;
   // Délimiter les quartiers bâtis avant de prolonger les forêts et les
   // reliefs le long des pistes. Un nouveau versant ne déplace pas les maisons.
   for (const group of [[2,3,4,6,8],wild]) {
@@ -1908,7 +1892,7 @@ function makeTerrain(nodes,world,seed) {
   const habitat={biome,influence,grain,trailGap,coast:(u,v)=>distance[at(u,v)]/res};
   const {ranges,craters,rifts,forest,scenes,occupied}=makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat);
   for (const group of islands) {
-    const motif=[15,14,13,9,7,10][Math.floor(random()*6)];
+    const motif=[15,14,13,9,7][Math.floor(random()*5)];
     for (const {u,v,r} of group) {
       const width=r/scale*(.81+random()*.45);
       if (width<.14) continue;
@@ -1922,9 +1906,8 @@ function makeTerrain(nodes,world,seed) {
       }
     }
   }
-  // Les quatre rangées de la planche paysage commencent à 48 : lisières,
-  // berges et glace, terres sèches, vestiges. Les plantes basses poussent
-  // en bouquets, les grandes silhouettes restent isolées.
+  // Réserver le paysage aux plantes et roches (48 à 58). Les vestiges
+  // isolés de l'ancienne planche ressemblaient à des étapes jouables.
   const decor={1:[13,48,48,49,49,54],4:[14,14,54,54],5:[5,15,50,51,48,54],
     6:[6,52,52,53],7:[7,48,49,50,51],8:[8,8,25,56,57],9:[9,14,17,55,55],10:[14,58,58]};
   const sizes=[.25,.18,.23,.32,.22,.52,.41,.58,.57,.44,.47];
@@ -1945,21 +1928,6 @@ function makeTerrain(nodes,world,seed) {
         craters.some(p=>(p.u-u)**2+(p.v-v)**2<(p.r*1.05+width*.39)**2)) continue;
     sites.push({u,v,id,width,rank,priority:world.h[i]+random()*15});
   }
-  // Un seul exemplaire de chaque curiosité. Rechercher une place près
-  // de l'étape correspondante, sans ajouter de destination jouable.
-  for (const [id,rank,climates] of [[59,8,[8]],[60,7,[1,7]],[61,3,[4,5,7]],[62,2,[1]],[63,11,[1,4,9]]]) {
-    const near=nodes.filter(n=>n.rank===rank);
-    const width=.54+random()*.2;
-    let best,score=Infinity;
-    for (const {u,v,rank:local} of sites) {
-      if (!climates.includes(local) || habitat.coast(u,v)<width*.52) continue;
-      const gap=Math.min(...near.map(n=>(u-n.u)**2+(v-n.v)**2));
-      if (gap>=score || trailGap(u,v)<(.1+.52*width)**2) continue;
-      if (marks.some(m=>(u-m.u)**2+(v-m.v)**2<Math.max(1.05,(m.width+width)*.54)**2)) continue;
-      best={u,v,id,width,alpha:.94,flip:random()<.5};score=gap;
-    }
-    if (best) marks.push(best);
-  }
   // Quelques souches et fleurs aux bords des prés. Le cœur reste dégagé.
   for (const g of forest.glades) {
     const brush=inkRandom(g.seed);
@@ -1977,10 +1945,10 @@ function makeTerrain(nodes,world,seed) {
     const {u,v,id,width}=p;
     // Espacer les silhouettes reconnaissables comme les orgues de basalte.
     // Les petits sommets s'effacent à la lisière des grandes forêts.
-    if (marks.some((m,k)=>{
+    if (marks.some(m=>{
       const gap=(u-m.u)**2+(v-m.v)**2;
       if (id===m.id && (id>=53 || id<16) && gap<1.38**2) return true;
-      return gap<((width+m.width)*(k<major || m.id>=59 ? .47:.33))**2;
+      return gap<((width+m.width)*.33)**2;
     })) continue;
     if ((id===9 || id===14) && forest.trees.some(m=>(u-m.u)**2+(v-m.v)**2<((width+m.width)*.36)**2)) continue;
     if (trailGap(u,v)<(.075+.39*width)**2) continue;
@@ -2026,7 +1994,7 @@ function makeTerrain(nodes,world,seed) {
     soil[i]=Math.round(26*folds+28*patches+26*flecks+15*grain(u*32,v*32));
   }
   return {...grid,marks,trails,bridges,rivers,tint,factor,islands,ranges,rifts,craters,whirlpool,forest,
-    floor:carveRelief(grid,habitat,factor,nodes,marks,scenes,craters,rifts),
+    floor:carveRelief(grid,habitat,factor,nodes,scenes,craters,rifts),
     soil,biome,influence,seed,scenes,enclosures:makeEnclosures(world,habitat,seed,marks,craters,scenes,trails,nodes)};
 }
 
@@ -2623,7 +2591,7 @@ function drawTerrain(terrain,project,width,height) {
     ctx.fillRect(n.x-r,n.y-r,2*r,2*r);
   }
   const substitutes=[28,20,29,26,24,16,20,19,25,24,31,27,27,22,24,17];
-  const landscapeFallback=[18,23,13,13,21,6,13,9,14,20,31,8,22,26,29,27];
+  const landscapeFallback=[18,23,13,13,21,6,13,9,14,20,31];
   const districtFallback=[29,29,2,29,29,2,29,29,54,26,22,54,8,8,25,8,
     24,14,54,22,54,50,48,54,52,54,52,52,20,20,21,51];
   const {details,entrances}=terrain.enclosures;
@@ -2641,7 +2609,7 @@ function drawTerrain(terrain,project,width,height) {
     if (m.rank && m.id>=64 && m.id<96 && bankAt(m.u,m.v)<m.width*(marsh ? -.05:.36)) continue;
     // Dans une copie sans les planches PNG, garder la plantation à la
     // plume, les mêmes clairières et les mêmes ouvertures sur les chemins.
-    let id=m.art ?? m.id;
+    let id=m.id;
     if (id>=112 && !climates.naturalWidth) id=[58,14,58,14,9,9,55,9,41,43,93,45][id-112];
     if (id>=96 && id<112 && !ramparts.naturalWidth) id=26;
     if (id>=64 && id<96 && !(id<80 ? towns:caverns).naturalWidth) id=districtFallback[id-64];
@@ -2652,7 +2620,7 @@ function drawTerrain(terrain,project,width,height) {
     const sw=(source.naturalWidth || source.width)/4,sh=(source.naturalHeight || source.height)/4;
     const ratio=id>=48 ? (id>=61 ? .95:.74)
       : id>=32 ? (id<40 ? .84:.68):id===8 || id===30 ? .54:id===12 || id>=16 ? 1:.8;
-    const w=width*m.width*(m.art===84 ? .62:1),h=w*(m.summitAspect ?? m.aspect ?? ratio);
+    const w=width*m.width,h=w*(m.summitAspect ?? m.aspect ?? ratio);
     ctx.save();ctx.translate(m.x,m.y-h*(m.layer===.5 ? .25:m.layer===.75 ? .135:0));ctx.globalAlpha=m.alpha;
     if (m.flip) ctx.scale(-1,1);
     if (id>=32) ctx.globalCompositeOperation='source-over';
@@ -2756,7 +2724,7 @@ function start() {
   $('landscape').textContent=landscapeNames[world.template];
   if (overview) overview.fit=0;
   projectSites();
-  record('Départ du Homecamp','Choisissez une issue dans la Lande. Les pertes indiquées précèdent la régénération.');
+  record('Départ du Homecamp','Cliquez sur un lieu de la Lande pour consulter sa fiche et choisir une issue.');
   render(true);
 }
 function damage(n,act) {
@@ -2874,10 +2842,11 @@ function showHelp() {
     <h3>Parcourir la carte</h3>
     <p>Glissez la carte. Zoomez à la molette, avec deux doigts ou avec + et −.
     Les déplacements conservent le zoom. Le viseur recentre la vue à cette échelle.
-    Cliquez sur un stage conquis pour y retourner
-    sans passer de jour. Un cadenas indique qu’un combat bloque la route.</p>
+    Cliquez sur l’illustration d’un lieu pour consulter sa fiche.
+    Sur un lieu conquis, « Rejoindre » permet d’y retourner sans passer de jour.
+    Un cadenas indique qu’un combat bloque la route.</p>
     <p><b>Vue complète</b> affiche tous les chemins et toutes les cases sans brouillard.
-    Zoomez pour lire les fiches. La portée de l’armée reste inchangée.
+    Cliquez sur un symbole pour lire sa fiche. La portée de l’armée reste inchangée.
     Avant la première action, « Générer » permet d’enchaîner les cartes en un clic.</p>
     <h3>Simuler un combat</h3>
     <p>Choisissez l’issue. Les boutons affichent les pertes avant récupération.
@@ -2930,9 +2899,50 @@ $('history').onclick=()=>dialog('Journal de campagne','<ol class="records">'+gam
   '<li><strong>Jour '+e.day+' · '+e.title+'</strong>'+e.text+'</li>').join('')+'</ol>',closeButton);
 
 function conquests() { return game.nodes.filter(n=>n.cleared && n.rank).length; }
+// Deux planches de cinq rangées. Le numéro du lieu est fixé avec la route,
+// indépendamment de la caméra, des combats et de l'ordre de découverte.
+const places=[
+  'Campement de départ',
+  'Cabane du trappeur','Guet des pins','Chapelle des sables','Porte de la lande',
+  'Auberge du Renard','Moulin du bourg','Place du clocher','Porte des Tuiles',
+  'Tour de garde','Cachot de fer','Forteresse de la Herse','Donjon des chaînes',
+  'Autel d’améthyste','Treuil de la mine','Vasque des profondeurs','Pont des spores',
+  'Chêne creux','Loge du forestier','Cercle des pierres','Guet des racines',
+  'Maison sur pilotis','Temple des lianes','Idole des fougères','Pont suspendu',
+  'Chaumière de la sorcière','Arbre aux lanternes','Beffroi englouti','Arche du marais',
+  'Oasis du voyageur','Tour de turquoise','Temple du Sphinx','Cité des dunes',
+  'Refuge des cimes','Vigie des neiges','Sanctuaire de glace','Monastère du col',
+  'Forge du brasier','Autel des braises','Pont de basalte','Porte du volcan',
+  'Caserne du rempart','Cathédrale royale','Porte des lions','Citadelle d’azur',
+  'Trône du Lion','Tour du souverain','Palais d’obsidienne','Trône de fer','Palais vermeil'
+];
+// Les gouttières des gravures ne tombent pas toutes sur un multiple de 20 %.
+const sheets=[
+  {file:'lieux',src:'./media/gravures-lieux.png',rows:[5,249,497,737,974,1237],
+    columns:[[6,264,520,745,986,1250],[6,268,485,751,994,1250],[5,254,508,747,997,1250],
+      [4,248,500,745,999,1250],[4,251,500,747,995,1250]]},
+  {file:'confins',src:'./media/gravures-confins.png',rows:[0,248,496,732,979,1233]}
+];
+for (const {file,src} of sheets) {
+  const img=new Image();
+  img.onerror=()=>map.classList.add(file+'-missing');
+  img.src=new URL(src,pageUrl).href;
+  map.style.setProperty('--'+file,'url("'+img.src+'")');
+}
+function placeArt(el,place) {
+  const {file,rows,columns}=sheets[Math.floor(place/25)];
+  const row=Math.floor(place%25/5),col=place%5;
+  const cuts=columns?.[row] ?? [3,251,502,753,1003,1250];
+  const x=cuts[col],y=rows[row],w=cuts[col+1]-x,h=rows[row+1]-y;
+  const size=1254;
+  el.classList.add(file);
+  el.style.setProperty('--sheet','var(--'+file+')');
+  el.style.setProperty('--tile',`${100*x/(size-w)}% ${100*y/(size-h)}% / ${100*size/w}% ${100*size/h}%`);
+}
+
 function drawSite(n) {
   const active=n===location(), locked=!reachable.has(n.id), remote=!visible.has(n.id);
-  const el=document.createElement(n.cleared && !active ? 'button':'article');
+  const el=document.createElement('article');
   el.className='site '+n.kind+(active?' current':n.cleared?' visited':locked?' blocked':'');
   if (sheltered(n)) el.classList.add('sheltered');
   if (remote) el.classList.add('remote');
@@ -2946,46 +2956,51 @@ function drawSite(n) {
     el.style.setProperty('--toward',(Math.atan2(n.y-p.y,n.x-p.x)+Math.PI/2)+'rad');
     el.style.setProperty('--fade',game.light%2?'#0002':'#0008');
   }
-  const name='<span class="name">'+n.name+'</span>';
-  const emblem=n.kind==='beacon'?'flame':n.kind==='boss'?'crown':'cross';
-  if (active) {
-    el.innerHTML=icon('crown')+'<div class="name">'+n.name+'</div><span class="label">'+
-      (sheltered(n)?'Ici · Refuge':'Vous êtes ici')+'</span>';
-    el.setAttribute('aria-current','location');
-  } else if (n.cleared) {
-    el.style.flexDirection='column';
-    el.style.gap='0';
-    el.innerHTML='<span class="title row">'+icon(n.kind==='beacon'?'flame':'check')+name+
-      '</span><span class="desc">'+(remote?'Hors de portée':locked?'Chemin bloqué':'Rejoindre')+'</span>';
-    el.dataset.act='travel';
-    el.disabled=locked||!!game.ended;
-    el.setAttribute('aria-label',remote ? n.name+' · Refuge hors de portée':'Rejoindre '+n.name);
-  } else {
-    const kind={fight:'Combat',beacon:'Balise · +1 Anima',exit:'Sortie',boss:'Boss final'}[n.kind];
-    const detail=n.enemyHP<100 ? 'Ennemi '+n.enemyHP+' PV' : ['Facile','Normal','Difficile','Décisif'][n.threat];
-    el.innerHTML='<div class="title row">'+icon(locked?'lock':emblem)+name+
-      '<span class="rank">Niv. '+n.rank+'</span></div><div class="desc"><span class="kind">'+kind+
-      '</span><span>'+(remote?'Hors de portée':locked?'Bloqué':detail)+'</span></div>';
-    if (!locked && !game.ended) {
-      const actions=document.createElement('div');
-      actions.className='outcomes';
-      for (const [act,label] of Object.entries(outcomes)) {
-        const loss=damage(n,act);
-        const b=document.createElement('button');
-        b.dataset.act=act;
-        b.innerHTML=label+'<small>−'+loss+' PV</small>';
-        b.setAttribute('aria-label',label+' · '+n.name+' · perte de '+loss+' PV');
-        const nextHere=act==='win'?n:location();
-        const lit=act==='win'||sheltered(nextHere)||game.light>(act==='lose'?2:1);
-        const left=game.hp-loss;
-        const end=left&&lit ? Math.min(100,left+settings.regen):left;
-        b.title=label+' · '+(end ? end+' PV après récupération' :
-          game.anima?'Entité perdue, Réminiscence possible':'Fin de la partie')+
-          (game.restore?' · Remplace la Réminiscence précédente':'');
-        actions.append(b);
-      }
-      el.append(actions);
+  const badge=active ? 'crown':locked ? 'lock':n.cleared ? 'check':
+    ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross'})[n.kind];
+  const id='place-'+n.id, title=places[n.place];
+  const status=active ? (sheltered(n)?'Ici · Refuge':'Vous êtes ici') :
+    remote ? 'Hors de portée':locked ? 'Chemin bloqué':n.cleared ? 'Déjà visité':
+    n.enemyHP<100 ? 'Ennemi '+n.enemyHP+' PV' : ['Facile','Normal','Difficile','Décisif'][n.threat];
+  const kind={camp:'Camp',fight:'Combat',beacon:'Balise · +1 Anima',exit:'Sortie',boss:'Boss final'}[n.kind];
+  if (active) el.setAttribute('aria-current','location');
+  el.dataset.name=n.name+' · '+title;
+  placeArt(el,n.place);
+  el.innerHTML=`<button class="place" popovertarget="${id}" aria-label="${el.dataset.name} · ${status}">
+    <span class="art" aria-hidden="true">${icon(badge)}</span>
+    <span class="plate">${icon(badge)}<span class="name">${n.name}</span></span>
+  </button>
+  <div class="details" id="${id}" popover aria-labelledby="${id}-title">
+    <button class="close" popovertarget="${id}" popovertargetaction="hide" aria-label="Fermer">×</button>
+    <h3 class="title" id="${id}-title">${title}</h3>
+    <div class="level row">${icon(badge)}${n.name}<span class="rank">Niv. ${n.rank}</span></div>
+    <div class="desc"><span class="kind">${kind}</span><span>${status}</span></div>
+  </div>`;
+  const panel=el.querySelector('.details');
+  if (n.cleared && !active) {
+    panel.insertAdjacentHTML('beforeend','<button data-act="travel">Rejoindre</button>');
+    const travel=panel.lastElementChild;
+    travel.disabled=locked||!!game.ended;
+    travel.setAttribute('aria-label','Rejoindre '+n.name);
+  } else if (!n.cleared && !locked && !game.ended) {
+    const actions=document.createElement('div');
+    actions.className='outcomes';
+    for (const [act,label] of Object.entries(outcomes)) {
+      const loss=damage(n,act);
+      const b=document.createElement('button');
+      b.dataset.act=act;
+      b.innerHTML=label+'<small>−'+loss+' PV</small>';
+      b.setAttribute('aria-label',label+' · '+n.name+' · perte de '+loss+' PV');
+      const nextHere=act==='win'?n:location();
+      const lit=act==='win'||sheltered(nextHere)||game.light>(act==='lose'?2:1);
+      const left=game.hp-loss;
+      const end=left&&lit ? Math.min(100,left+settings.regen):left;
+      b.title=label+' · '+(end ? end+' PV après récupération' :
+        game.anima?'Entité perdue, Réminiscence possible':'Fin de la partie')+
+        (game.restore?' · Remplace la Réminiscence précédente':'');
+      actions.append(b);
     }
+    panel.append(actions);
   }
   return el;
 }
@@ -3066,8 +3081,7 @@ function drawRoutes() {
     if (overview) {
       const mark=n===location() ? 'compass' : n.cleared ? 'check' :
         ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross'})[n.kind];
-      card.dataset.name=n.name;
-      card.insertAdjacentHTML('beforeend','<span class="pin" aria-hidden="true">'+icon(mark)+'</span>');
+      card.querySelector('.plate').insertAdjacentHTML('beforeend','<span class="pin" aria-hidden="true">'+icon(mark)+'</span>');
       cards.append(card);
     } else if (!game.light && !sheltered(n) && location().links.has(id) && !game.ended) {
       nearby.append(card);
@@ -3181,6 +3195,7 @@ $('overview').onclick=()=>{
   else paintView();
 };
 function paintView() {
+  map.querySelector('.details:popover-open')?.hidePopover();
   const {x,y,z}=view;
   const compact=!!overview && z<.48;
   map.classList.toggle('compact',compact);
@@ -3215,7 +3230,7 @@ function center() {
   }
   const p=location();
   const margin=h<370 ? 32:h<540 ? 54:74;
-  const halfW=portrait.matches ? 98:128, halfH=portrait.matches ? 105:70;
+  const halfW=portrait.matches ? 98:128, halfH=portrait.matches ? 105:90;
   const nearby=[p,...Array.from(p.links,id=>game.nodes[id])];
   const xs=nearby.map(n=>n.x),ys=nearby.map(n=>n.y);
   const x1=Math.min(...xs),x2=Math.max(...xs),y1=Math.min(...ys),y2=Math.max(...ys);
@@ -3296,8 +3311,41 @@ function release(e) {
 }
 window.addEventListener('pointerup',release);
 window.addEventListener('pointercancel',release);
+// La fiche reste à taille d'écran et hors du brouillard, même quand
+// le lieu est au bord de la carte. Ouvrir une fiche ne déplace personne.
+function inspectPlace(button) {
+  const panel=button.popoverTargetElement;
+  if (panel.matches(':popover-open')) return panel.hidePopover();
+  panel.showPopover({source:button});
+  const r=button.getBoundingClientRect();
+  const {width:w,height:h}=panel.getBoundingClientRect();
+  const bounds=map.getBoundingClientRect();
+  const cx=r.left+(r.width-w)/2,cy=r.top+(r.height-h)/2;
+  const top=bounds.height>h+16 ? bounds.top+8:8;
+  const bottom=bounds.height>h+16 ? bounds.bottom-h-8:innerHeight-h-8;
+  const left=8,right=innerWidth-w-8;
+  // Ne mesurer les autres lieux qu'à l'ouverture, jamais pendant le déplacement.
+  const sites=Array.from(map.querySelectorAll('.place'),p=>p.getBoundingClientRect());
+  const candidates=[[cx,r.bottom+9],[cx,r.top-h-9],[r.right+9,cy],[r.left-w-9,cy]];
+  let score=Infinity;
+  for (const [px,py] of candidates) {
+    const x=clamp(px,left,right),y=clamp(py,top,bottom);
+    const overlaps=b=>x<b.right && x+w>b.left && y<b.bottom && y+h>b.top;
+    const cost=(overlaps(r) ? 100:0)+sites.filter(overlaps).length;
+    if (cost>=score) continue;
+    score=cost;
+    panel.style.left=x+'px';
+    panel.style.top=y+'px';
+    if (!score) break;
+  }
+}
 map.addEventListener('click',e=>{
-  if (dragged && e.detail) return;
+  if (dragged && e.detail) return e.preventDefault();
+  const place=e.target.closest('.place');
+  if (place) {
+    e.preventDefault();
+    return inspectPlace(place);
+  }
   const button=e.target.closest('button[data-act]');
   if (!button) return;
   const n=game.nodes[Number(button.closest('.site').dataset.id)];
