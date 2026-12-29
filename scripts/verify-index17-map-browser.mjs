@@ -25,6 +25,11 @@ try {
     CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
       drawImage.call(this, source, ...args);
       if (source.id === 'trackArt') this.canvas.textured = true;
+      if (source.id === 'coastArt') this.canvas.coastal = true;
+      if (source.coastal) {
+        const [x,y,w,h] = args;
+        (this.canvas.reefs ??= new Set()).add(x/w+4*y/h);
+      }
       if (source.id === 'riverArt') {
         const [x,y,w,h] = args;
         (this.canvas.riverside ??= new Set()).add(x/w+4*y/h);
@@ -56,6 +61,33 @@ try {
   const originalInk = await page.locator('#engraving').elementHandle();
   const originalTracks = await page.locator('#tracks').elementHandle();
   const originalStreams = await page.locator('#streams').elementHandle();
+  const originalCoast = await page.locator('#littoral').elementHandle();
+  async function checkCoast(textured = true) {
+    const info = await page.locator('#decor > #littoral').evaluate(layer => {
+      const tiles = [...layer.querySelectorAll('canvas')];
+      return {
+        belowRivers: !!layer.parentNode.querySelector('#littoral ~ #streams'),
+        passive: tiles.every(t => t.hasWash && getComputedStyle(t).pointerEvents === 'none'),
+        area: tiles.reduce((sum,t) => sum+t.width*t.height,0),
+        motifs: [...new Set(tiles.flatMap(t => [...(t.reefs || [])]))],
+        sea: getComputedStyle(document.getElementById('map')).backgroundImage.includes('gravures-mer.png'),
+        clipped: getComputedStyle(document.getElementById('lava')).clipPath.includes('magmaClip')
+          && document.querySelector('#magmaClip path')?.getTotalLength() > 0
+      };
+    });
+    assert.ok(info.belowRivers && info.passive && info.clipped, 'Superposition mer, lave et rivières');
+    assert.ok(info.area > 0 && info.area <= 14e6);
+    assert.equal(info.sea, textured);
+    if (textured) {
+      assert.ok([0,7,8,12,14,15].every(id => info.motifs.includes(id)),
+        'Falaises, récifs ou bois flotté absents du littoral');
+      // Sur la graine 1207, la falaise du glacier fait face au lecteur
+      // uniquement en paysage. Son récif enneigé (14) reste visible en portrait.
+      const {width,height} = page.viewportSize();
+      if (width > height) assert.ok(info.motifs.includes(6), 'Falaise enneigée absente');
+    } else assert.deepEqual(info.motifs, []);
+  }
+  await checkCoast();
   async function checkStreams(textured = true) {
     const info = await page.locator('#decor > #streams').evaluate(layer => {
       const tiles = [...layer.querySelectorAll('canvas')];
@@ -298,6 +330,8 @@ try {
   await originalInk.dispose();
   assert.ok(await originalStreams.evaluate(el => el.isConnected), 'Les rivières ont été repeintes en voyageant');
   await originalStreams.dispose();
+  assert.ok(await originalCoast.evaluate(el => el.isConnected), 'Le voyage a reconstruit le littoral');
+  await originalCoast.dispose();
   assert.ok(await originalTracks.evaluate(el => el.isConnected), 'Les pistes ont été repeintes en voyageant');
   await originalTracks.dispose();
   assert.equal(await scale(), chosenScale);
@@ -556,6 +590,9 @@ try {
   assert.equal(directions.size, 4, 'Les chemins doivent progresser dans toutes les directions');
   for (const [width, height] of [[390, 844], [844, 390], [360, 740]]) {
     await page.setViewportSize({ width, height });
+    // La rotation reprojette le relief. Vérifier cette première carte avant
+    // de tester le rechargement, qui en génère une seconde.
+    await page.waitForSelector(width < height ? '#map.portrait' : '#map:not(.portrait)');
     await page.reload();
     await restart();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -576,6 +613,7 @@ try {
 
   // Les lieux conquis restent accessibles, mais les combats lointains restent bloqués.
   await page.setViewportSize({ width: 1366, height: 768 });
+  await page.waitForSelector('#map:not(.portrait)');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload();
   await play('win', 2);
@@ -718,6 +756,7 @@ try {
   assert.deepEqual(portrait.stamps, landscape.stamps);
   await checkTracks(false);
   await checkStreams();
+  await checkCoast();
   await checkDecor();
   assert.deepEqual(await memories(), ['Lande V']);
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -932,19 +971,18 @@ try {
   const noDistricts = await terrain();
   assert.equal(noDistricts.stamps.length, initialTerrain.stamps.length);
   assert.ok(noDistricts.stamps.every(id => id < 64));
-  await page.route('**/gravures-paysage.png', route => route.abort());
-  await page.route('**/gravures-campagne.png', route => route.abort());
-  await page.route('**/gravures-sites.png', route => route.abort());
-  await page.route('**/gravures-sol.png', route => route.abort());
-  await page.route('**/gravures-falaise.png', route => route.abort());
-  await page.route('**/gravures-zelen.png', route => route.abort());
-  for (const name of ['chemins','ponts','ponts-nord','passerelles','berges']) {
-    await page.route('**/gravures-'+name+'.png', route => route.abort());
-  }
-  await page.reload();
+  // Bloquer toutes les gravures, y compris la mer et le littoral, pour
+  // simuler une copie sans planches, même si d'autres sont ajoutées.
+  await page.route('**/gravures-*.png', route => route.abort());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  // Sans aucune planche, le navigateur redessine aussi les milliers de
+  // motifs de secours sur le fond. Seule cette ouverture a un délai dédié.
+  await page.waitForLoadState('load', { timeout: 15000 });
   const standalone = await terrain();
+  assert.equal(standalone.renders, 1, 'Plusieurs dessins du terrain de secours');
   await checkTracks(false, false);
   await checkStreams(false);
+  await checkCoast(false);
   assert.equal(await page.locator('#engraving pattern').count(), 0);
   assert.equal(await page.locator('#decor .zelen').count(), 0);
   for (const id of ['banks', 'hatching', 'escarpments', 'soundings']) {
