@@ -399,6 +399,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="towns" alt="">
 <img hidden id="caverns" alt="">
 <img hidden id="ramparts" alt="">
+<img hidden id="climates" alt="">
 <main id="map" aria-label="Carte de campagne" tabindex="0">
   <div id="world">
     <canvas id="terrain" aria-hidden="true"></canvas>
@@ -452,6 +453,7 @@ $('scenery').src=new URL('./media/gravures-paysage.png',pageUrl).href;
 $('towns').src=new URL('./media/gravures-bourgs.png',pageUrl).href;
 $('caverns').src=new URL('./media/gravures-cavernes.png',pageUrl).href;
 $('ramparts').src=new URL('./media/gravures-enceintes.png',pageUrl).href;
+$('climates').src=new URL('./media/gravures-climats.png',pageUrl).href;
 map.style.setProperty('--atlas','url("'+new URL('./media/worldmap.jpg',pageUrl).href+'")');
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
@@ -1232,8 +1234,10 @@ const districts={
   2:{pitch:.244,ids:[64,65,66,67,68,69,70,71],size:.325,aspect:.84},
   3:{pitch:.4,ids:[72,72,73,74,75,82,83,83],size:.39,aspect:.79},
   4:{pitch:.29,ids:[80,81,80,81,82,83,84,85,86,87],size:.43,aspect:.86},
-  6:{pitch:.35,ids:[88,89,90,91,92,93,94,95],size:.43,aspect:.61},
-  8:{pitch:.415,ids:[76,77,78,79],size:.72,aspect:.5}
+  6:{pitch:.302,ids:[88,89,90,91,94,95,120,121,122,123,120,121,122,123],size:.47,aspect:.61},
+  8:{pitch:.415,ids:[76,77,78,79],size:.72,aspect:.5},
+  9:{pitch:.38,ids:[116,117,118,119],size:.79,aspect:.88},
+  10:{pitch:.42,ids:[112,113,114,115,58],size:.41,aspect:.97}
 };
 
 function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap},field) {
@@ -1264,14 +1268,14 @@ function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap},field) 
       const start=Math.floor(random()*ids.length);
       let id=ids[start];
       for (let k=1;k<ids.length;k++) {
-        const separation=id===73 || id===84 ? 1.15:pitch*1.52;
+        const separation=id===58 ? 1.65:id===73 || id===84 ? 1.15:pitch*1.52;
         if (!scenes.some(p=>p.id===id && (p.u-u)**2+(p.v-v)**2<separation**2)) break;
         id=ids[(start+k)%ids.length];
       }
       const small=id===74 || id===85 || id===86 || id===87 || id===94;
       const width=Math.min(size*(small ? .47:.82)*(1+random()*.49),coast(u,v)*1.9,(gap-.042)*1.84);
       if (width<size*.4) continue;
-      const tall=id===80 || id===81 || id===92 || id===93;
+      const tall=id===80 || id===81 || id>=120 || id===116;
       scenes.push({u,v,id,rank,width,aspect:tall ? 1:aspect,alpha:.86+random()*.14,
         flip:rank===8 ? wind:random()<.5});
     }
@@ -1279,9 +1283,9 @@ function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap},field) 
   return scenes;
 }
 
-// Les étapes de Forêt sombre et de Zelen entraînent la forêt de part et
-// d'autre des routes. D'autres bois s'étendent autour de prés en pleine terre.
-function makeForests(world,nodes,seed,{biome,grain,trailGap,coast},{w,h,s,u0,v0,free,used,margins}) {
+// Les pinèdes de la Lande, la Forêt sombre et les marais de Zelen
+// s'étendent de part et d'autre des routes.
+function makeForests(world,nodes,seed,{biome,influence,grain,trailGap,coast},{w,h,s,u0,v0,free,used,margins}) {
   const random=inkRandom(seed^0xf17e),trees=[],glades=[];
   const cell=(x,y)=>Math.round(x*world.scale/s)+Math.round(y*world.scale/s)*world.cols;
   const woods=[];
@@ -1329,6 +1333,8 @@ function makeForests(world,nodes,seed,{biome,grain,trailGap,coast},{w,h,s,u0,v0,
       const cover=p.r-Math.sqrt(du*du+dv*dv);
       if (cover>depth) { depth=cover;pine=p.pine; }
     }
+    const heath=rank===1 && influence[cell(x,y)]>0;
+    if (heath) depth=Math.max(depth,.32);
     const climate=rank===5 || rank===7 ? .48:rank===9 || rank===4 ? -.75:0;
     if (depth+edge+climate<0) { free[i]=0;continue; }
     used[i]=1;
@@ -1354,8 +1360,10 @@ function makeForests(world,nodes,seed,{biome,grain,trailGap,coast},{w,h,s,u0,v0,
         coast(u,v)*1.95,(Math.sqrt(trailGap(u,v))-.025)*2.1);
       if (width<.19) continue;
       const pine=(species[i]===1)!==(random()<.085);
-      const id=(pine ? 32:40)+Math.floor(random()*8);
-      trees.push({u,v,id,width,alpha:.82+random()*.18,flip:random()<.5,layer:-1});
+      const k=cell(x,y),local=influence[k] && biome[k],variant=Math.floor(random()*8);
+      const id=local===7 ? [124,125,92,125,124,93,127,127][variant]:(pine || local===1 ? 32:40)+variant;
+      trees.push({u,v,id,width:width*(id===127 ? .56:local===1 ? .8:1),rank:local,
+        alpha:.82+random()*.18,flip:random()<.5,layer:-1});
     }
   }
   return {trees,glades};
@@ -1540,7 +1548,6 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat) {
     for (const p of group) {
       reserve(p,p.r*1.18,true);
       craters.push({...p,wet,seed:random()*2**32});
-      if (!wet && p.r>.34) marks.push({u:p.u,v:p.v+p.r*.09,id:14,width:p.r*.53,alpha:.88,flip:false});
     }
   }
   // Les torrents peuvent prendre leur source dans le massif. Leurs rives
@@ -1566,10 +1573,13 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat) {
   for (const p of marks) if (p.layer) reserve(p,(p.id===5 || p.id===7 ? .32:.44)*p.width);
   // Seul le couvert doit s'interrompre le long d'un chemin ou d'un
   // ruisseau. Ils peuvent traverser une clairière de part en part.
-  const field={w,h,s,u0,v0,free,used,margins:coastDistances(free,w)};
+  const meadow=free.slice(),field={w,h,s,u0,v0,free,used};
   for (const p of corridor) reserve(p,.057);
   for (const river of rivers) for (const p of river.line) reserve(p,.067);
   const scenes=makeDistricts(world,seed,habitat,field);
+  // Les quartiers réservés n'accueillent pas les clairières des bois voisins.
+  for (let i=0;i<meadow.length;i++) if (used[i]) meadow[i]=0;
+  field.margins=coastDistances(meadow,w);
   const forest=makeForests(world,nodes,seed,habitat,field);
   return {ranges,rifts,craters,forest,scenes,occupied:(u,v)=>used[index(u,v)]};
 }
@@ -1640,17 +1650,80 @@ function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,crater
         const gate=prev.open || next.open;
         if (spacing>0 && !gate) continue;
         const cave=rank===4;
-        const width=cave ? (gate ? .22:.27+random()*.15):gate ? .23:.29+random()*.07;
+        const width=cave ? (gate ? .2:.23+random()*.17):gate ? .23:.29+random()*.07;
         if (!cave && landmark && Math.hypot(p.u-landmark.u,p.v-landmark.v)<.4*(width+landmark.width)) continue;
         if (!cave && details.some(q=>Math.hypot(p.u-q.u,p.v-q.v)<.28)) continue;
-        const id=cave ? 104+Math.floor(random()*8):96+Math.floor(random()*4);
-        details.push({u:p.u,v:p.v,id,width,aspect:cave ? .64+random()*.39:1,
+        const id=cave ? (random()<.54 ? 80:81):96+Math.floor(random()*4);
+        details.push({u:p.u,v:p.v,id,width,aspect:cave ? .74+random()*.67:1,
           flip:random()<.5,alpha:1,layer:.5});
-        spacing=cave ? width*.39:.78+random()*.42;
+        spacing=cave ? width*.42:.78+random()*.42;
       }
     }
   }
   return {rings,details};
+}
+
+// Les dépressions n'affectent ni le drainage ni la traversée des cases.
+// Un octet par point suffit, les valeurs à partir de « lave » donnent
+// l'incandescence de la coulée, du basalte refroidi au cœur jaune.
+const floorType={ground:0,rock:1,crater:2,lake:3,chasm:4,lava:5};
+function carveRelief(grid,{biome,influence,grain},factor,nodes,marks,scenes,craters,rifts) {
+  const {distance,cols,res,u0,v0}=grid;
+  const floor=new Uint8Array(distance.length);
+  const {ground,rock,crater,lake,chasm,lava}=floorType;
+  const stride=cols/factor;
+  // Mettre le bassin à la même résolution que le trait de côte.
+  // Les cellules de magma adjacentes se rejoignent sous les routes.
+  for (let i=0;i<biome.length;i++) if (biome[i]===10 && influence[i]) {
+    const x=i%stride*factor,y=Math.floor(i/stride)*factor;
+    for (let j=-factor;j<=factor;j++) for (let k=-factor;k<=factor;k++) {
+      const index=x+k+(y+j)*cols;
+      if (distance[index]>1 && k*k+j*j<(factor*(.87+.34*grain((x+k)*.22,(y+j)*.22)))**2) floor[index]=lava;
+    }
+  }
+  function cut(u,v,r,type) {
+    const cx=(u-u0)*res,cy=(v-v0)*res,radius=r*res,span=radius*1.28;
+    for (let y=Math.ceil(cy-span);y<=cy+span;y++) for (let x=Math.ceil(cx-span);x<=cx+span;x++) {
+      const i=x+y*cols;
+      if (distance[i]<=0 || (type<=rock && floor[i]!==lava)) continue;
+      const lip=.29*grain(x*.14,y*.14)+.13*grain(x*.56,y*.56);
+      if ((cx-x)**2+(cy-y)**2<radius**2*(1+lip)**2) floor[i]=type;
+    }
+  }
+  // La citadelle et le trône n'imposent pas de climat à leurs cellules.
+  for (const p of nodes) if (p.rank!==10) cut(p.u,p.v,.6,ground);
+  for (const p of craters) cut(p.u,p.v,p.r*.91,p.wet ? lake:crater);
+  for (const {path,arms,fire} of rifts) {
+    for (const line of [path,...arms]) {
+      for (let j=1;j<line.length;j++) {
+        const a=line[j-1],b=line[j],steps=Math.ceil(Math.hypot(b.u-a.u,b.v-a.v)*res);
+        for (let k=0;k<=steps;k++) {
+          const t=k/steps,f=(j-1+t)/(line.length-1);
+          const x=a.u+(b.u-a.u)*t,y=a.v+(b.v-a.v)*t;
+          const radius=line===path ? Math.min(.236,a.gap*.55)*Math.sin(f*Math.PI)**.62:.088*(1-f);
+          const bend=radius*grain(x*7,y*7)*1.3;
+          cut(x+bend,y-bend,radius,fire ? lava:chasm);
+        }
+      }
+    }
+  }
+  // Des plates-formes au pied des étapes et du volcan, puis de petits
+  // affleurements épars. Les autres aiguilles émergent de la lave vive.
+  for (const p of nodes) if (p.rank===10) cut(p.u,p.v,.48,rock);
+  for (const p of marks) if (p.layer && p.id===10) cut(p.u,p.v,p.width*.55,rock);
+  for (const p of scenes) {
+    if (p.rank===10 && (p.id===58 || grain(p.u*4,p.v*4)>.15)) cut(p.u,p.v,p.width*.62,rock);
+  }
+  // Déformer deux réseaux de veines pour dessiner des plaques sombres
+  // bordées de filaments chauds et des tourbillons plus fins entre elles.
+  for (let i=0;i<floor.length;i++) if (floor[i]===lava) {
+    const u=i%cols/res,v=Math.floor(i/cols)/res;
+    const flow=grain(u*2.7,v*4.6),fissure=grain(u*7+flow*2,v*11+flow);
+    const crust=grain(u*3.2+fissure,v*6+flow*2);
+    const vein=Math.min(Math.abs(crust),Math.abs(fissure)*1.75);
+    floor[i]+=clamp(Math.round(164+flow*130-650*vein+grain(u*28,v*32)*61),0,250);
+  }
+  return floor;
 }
 
 // Grille physique commune au relief, aux rivières, aux ponts et aux décors.
@@ -1717,11 +1790,14 @@ function makeTerrain(nodes,world,seed) {
   // voisinage, le climat reste seul maître du paysage. Un bras de mer
   // interrompt la propagation et les crêtes freinent la forêt et les marais.
   const biome=world.biome.slice(),influence=new Float32Array(biome.length);
+  const wild=[1,5,7,9,10];
   function spread(n,power) {
+    const protectVillage=wild.includes(n.rank);
     const start=Math.round(ox+n.u*scale)+Math.round(oy+n.v*scale)*w;
     const queue=[start],strength=[power];
     for (let k=0;k<queue.length;k++) {
       const i=queue[k],power=strength[k];
+      if (protectVillage && biome[i]===2) continue;
       if (!biome[i] || power<=influence[i]+.01) continue;
       influence[i]=power;biome[i]=n.rank;
       for (const j of world.links[i]) {
@@ -1757,13 +1833,15 @@ function makeTerrain(nodes,world,seed) {
     marks.push({...center,id:rank,width,flip:random()<.5,alpha:1,layer:1});
   }
   const major=marks.length;
-  // Après le choix des grands repères, étendre les quartiers autour
-  // des cases et tout au long des tronçons qui restent dans le même biome.
-  for (const n of nodes) if (districts[n.rank]) spread(n,1.27);
-  for (const trail of trails) {
-    const rank=trail.a.rank;
-    if (!districts[rank] || rank!==trail.b.rank) continue;
-    for (let k=1;k<10;k++) spread({...pointOnTrail(trail,k/10),rank},1.04);
+  // Délimiter les quartiers bâtis avant de prolonger les forêts et les
+  // reliefs le long des pistes. Un nouveau versant ne déplace pas les maisons.
+  for (const group of [[2,3,4,6,8],wild]) {
+    for (const n of nodes) if (districts[n.rank] && group.includes(n.rank)) spread(n,1.27);
+    for (const trail of trails) {
+      const rank=trail.a.rank;
+      if (rank!==trail.b.rank || !group.includes(rank)) continue;
+      for (let k=1;k<10;k++) spread({...pointOnTrail(trail,k/10),rank},1.04);
+    }
   }
   const grid={distance,cols,rows,res,u0,v0};
   const whirlpool=makeWhirlpool(grid,trailGap,seed);
@@ -1862,7 +1940,8 @@ function makeTerrain(nodes,world,seed) {
   // Trois encres par cellule, mélangées avec les voisines de même rive.
   const inks={1:[8,7,23],2:[4,16,34],3:[81,74,65],4:[19,19,10],5:[53,26,43],6:[46,28,22],
     7:[35,17,51],8:[0,28,57],9:[41,15,0],10:[22,53,56]};
-  const localInks={4:[94,91,79],6:[91,48,48],8:[0,38,86]};
+  const localInks={1:[0,31,77],4:[94,91,79],5:[198,169,159],6:[135,70,100],7:[147,136,111],
+    8:[0,38,86],9:[37,9,0],10:[125,161,167]};
   const inkAt=i=>influence[i] && localInks[biome[i]] || inks[biome[i]];
   const tint=new Uint8ClampedArray(w*h*3);
   for (let i=0;i<biome.length;i++) if (biome[i]) {
@@ -1887,7 +1966,8 @@ function makeTerrain(nodes,world,seed) {
     soil[i]=Math.round(26*folds+28*patches+26*flecks+15*grain(u*32,v*32));
   }
   return {...grid,marks,trails,bridges,rivers,tint,factor,islands,ranges,rifts,craters,whirlpool,forest,
-    soil,biome,seed,scenes,enclosures:makeEnclosures(world,habitat,seed,marks,craters)};
+    floor:carveRelief(grid,habitat,factor,nodes,marks,scenes,craters,rifts),
+    soil,biome,influence,seed,scenes,enclosures:makeEnclosures(world,habitat,seed,marks,craters)};
 }
 
 // Même grille que le rivage, uniquement le temps de graver la carte.
@@ -1973,7 +2053,10 @@ function drawWaters(ctx,terrain,project) {
 // Une encre sur papier opaque permet aux cimes de dépasser de la côte
 // sans laisser le blanc rectangulaire des vignettes dans la mer.
 function drawCoasts(ctx,terrain,project,height,bank) {
-  const {distance,cols,res,u0,v0,tint,factor,soil}=terrain;
+  const {distance,cols,res,u0,v0,tint,factor,soil,floor}=terrain;
+  // Même champ de distance et même balayage vertical pour les falaises
+  // continentales et intérieures. La carte physique reste indépendante.
+  const cuts=coastDistances(floor.map(value=>value<=floorType.rock),cols);
   const {width:w,height:h}=ctx.canvas;
   // Réutiliser une bande de pixels, sans doubler la surface de la carte.
   const image=ctx.createImageData(w,128),pixels=image.data;
@@ -1999,8 +2082,10 @@ function drawCoasts(ctx,terrain,project,height,bank) {
         // relais au large sans fermer l'embouchure d'un trait noir.
         const bed=bank[i]<6 ? (bank[i]*(1-t)+bank[i+1]*t)*(1-s)
           +(bank[i+cols]*(1-t)+bank[i+cols+1]*t)*s:6;
-        const river=bed<4 && bed*1.38<sea;
-        let z=river ? bed*1.38:sea;
+        const hollow=cuts[i]<10 ? (cuts[i]*(1-t)+cuts[i+1]*t)*(1-s)
+          +(cuts[i+cols]*(1-t)+cuts[i+cols+1]*t)*s:10;
+        const river=bed<4 && bed*1.38<sea && hollow>1 && floor[i]!==floorType.rock;
+        let z=river ? bed*1.38:Math.min(sea,hollow);
         // Arrondir les pointes des deux rives là où les filets se rejoignent.
         if (bed<3 && sea<3) z-=Math.max(0,2-Math.abs(sea-bed*1.38))**2/8;
         if (z>0) {
@@ -2009,6 +2094,7 @@ function drawCoasts(ctx,terrain,project,height,bank) {
           l=255-84/(1+sea*.35);
           if (river) l-=66*(1-bed*.25)**2+104*clamp(1.53-bed*3,0,1);
           else if (z<.5) l-=106;
+          else if (hollow<5) l-=45*(1-hollow/5);
           const shade=(soil[i]*(1-t)+soil[i+1]*t)*(1-s)+(soil[i+cols]*(1-t)+soil[i+cols+1]*t)*s;
           l-=shade;
           const gx=u/factor,gy=v/factor,ix=Math.floor(gx),iy=Math.floor(gy);
@@ -2017,12 +2103,46 @@ function drawCoasts(ctx,terrain,project,height,bank) {
           red=tint[k]*nw+tint[k+3]*ne+tint[k+stride]*sw+tint[k+stride+3]*se;
           green=tint[k+1]*nw+tint[k+4]*ne+tint[k+stride+1]*sw+tint[k+stride+4]*se;
           blue=tint[k+2]*nw+tint[k+5]*ne+tint[k+stride+2]*sw+tint[k+stride+5]*se+shade*.34;
-        } else if (z>-32) {
+          if (floor[i]===floorType.rock) {
+            const seam=Math.abs(shade+Math.sin(v*.35)*7);
+            l=134-shade*1.82-(z<.65 ? 58:0)-(seam<1.6 ? 26:0);
+            red=0;green=9;blue=10;
+          }
+        } else if (z>-32 || hollow<=0) {
           const wall=y-lastLand[x],stripe=rock[x];
           const depth=cliffHeight*(.68+.26*stripe+.33*Math.sin(x*.035));
+          const inner=hollow<=0 && sea>0;
+          const kind=inner ? Math.max(floor[i],floor[i+1],floor[i+cols],floor[i+cols+1]):0;
           if (!river && wall<depth) {
             water=0;
             l=24+stripe**3*105+wall*2;
+            if (kind>=floorType.lava) { red=-76*(wall/depth)**2;blue=13; }
+            else if (inner) { l+=19;green=7;blue=11; }
+          } else if (inner) {
+            water=0;
+            const rim=1/(1-z*.64),grain=soil[i]*.66;
+            if (kind>=floorType.lava) {
+              const glow=(floor[i]*(1-t)+floor[i+1]*t)*(1-s)
+                +(floor[i+cols]*(1-t)+floor[i+cols+1]*t)*s+rim*72;
+              // Le bord des plaques refroidies accroche la lumière.
+              const edge=Math.max(0,1-Math.abs(glow-85)/14);
+              l=grain*.85-26*edge+(random()-.5)*27;
+              red=-clamp(51+glow*1.27,0,246);
+              green=-clamp(32+glow*.21+Math.max(0,glow-107)*1.17,0,232);
+              blue=-clamp(33-glow*.05+Math.max(0,glow-148)*.89,0,150);
+            } else {
+              // Les filets d'encre s'espacent autour des ruptures de pente.
+              const contour=(.5+.5*Math.cos(z*3.1))**4*rim;
+              if (kind===floorType.chasm) {
+                l=15+grain*.6+rim*(127+42*stripe)-contour*78;
+                green=5;blue=9;
+              }
+              else if (kind===floorType.lake) {
+                l=171+grain*.55-rim*95-contour*105;red=67;green=17;blue=9;
+              } else {
+                l=178-grain*1.43-rim*80-contour*66;green=17;blue=29;
+              }
+            }
           } else {
             water=river ? .7-.26*z/8:.38-.62*z/32;
             const wave=Math.abs(((-z*.72+.5)%1)-.5);
@@ -2039,6 +2159,7 @@ function drawCoasts(ctx,terrain,project,height,bank) {
     }
     if ((y+1)%image.height===0 || y===h-1) ctx.putImageData(image,0,y-y%image.height);
   }
+  return cuts;
 }
 
 // Petits traits à la plume, calculés une fois pour toute la page. Ces seize
@@ -2143,7 +2264,7 @@ function makeSketches() {
 
 // Schiste usé, éclats de pierre et fines cassures sur le lavis de la prison.
 // Les plaques affleurent par endroits sans quadrillage ni joints continus.
-function drawStoneFloor(ctx,{cols,biome,factor,distance,res,u0,v0,seed,soil},project,bank) {
+function drawStoneFloor(ctx,{cols,biome,factor,distance,res,u0,v0,seed,soil,floor},project,bank) {
   const random=inkRandom(seed^0x136),x=project(1,0),y=project(0,1);
   ctx.save();ctx.transform(x.x,x.y,y.x,y.y,0,0);
   ctx.lineJoin='round';
@@ -2152,7 +2273,7 @@ function drawStoneFloor(ctx,{cols,biome,factor,distance,res,u0,v0,seed,soil},pro
     for (let j=0;j<8;j++) {
       const col=(i%stride+random()-.5)*factor,row=(Math.floor(i/stride)+random()-.5)*factor;
       const k=Math.round(col)+cols*Math.round(row);
-      if (distance[k]<3 || bank[k]<3 || soil[k]<-8) continue;
+      if (distance[k]<3 || bank[k]<3 || soil[k]<-8 || floor[k]!==floorType.ground) continue;
       const u=u0+col/res,v=v0+row/res,r=.015+random()**3*.114;
       ctx.beginPath();
       for (let n=0;n<6;n++) {
@@ -2191,7 +2312,7 @@ function drawEnclosures(ctx,{enclosures,seed},project) {
       ctx.save();ctx.translate(0,dy);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(rim);ctx.restore();
     }
     if (rank===4) {
-      stroke(0,'#1e181a65',35);stroke(-14,'#322826f0',28);stroke(-21,'#69554b',18);
+      stroke(5,'#18161e63',32);stroke(0,'#332e37ac',20);
       continue;
     }
     stroke(7,'#19141936',49);stroke(4,'#1c181b62',36);
@@ -2230,7 +2351,7 @@ function drawEnclosures(ctx,{enclosures,seed},project) {
 
 // Petits traits par nappes sur le lavis. Les brins restent verticaux
 // en portrait, les rides du sable et du givre suivent le même vent local.
-function drawGround(ctx,{biome,soil,distance,cols,res,factor,u0,v0,seed},project,width,height,bank) {
+function drawGround(ctx,{biome,influence,soil,distance,cols,res,factor,u0,v0,seed,floor},project,width,height,bank) {
   const random=inkRandom(seed^0x5ca1),stride=cols/factor;
   ctx.save();
   ctx.scale(width,height);
@@ -2240,9 +2361,10 @@ function drawGround(ctx,{biome,soil,distance,cols,res,factor,u0,v0,seed},project
     if (!rank || rank===3 || random()>.72) continue;
     const x=Math.round((i%stride+random()-.5)*factor),y=Math.round((Math.floor(i/stride)+random()-.5)*factor);
     const k=x+y*cols;
-    if (distance[k]<.17*res || soil[k]<-5) continue;
+    if (distance[k]<.17*res || soil[k]<-5 || floor[k]>floorType.rock) continue;
     const p=project(u0+x/res,v0+y/res),u=p.x/width,v=p.y/height;
-    const stone=rank===4 || rank===10,sand=rank===8,ice=rank===9,marsh=rank===6;
+    const stone=rank===4 || rank===10,sand=rank===8 || (rank===1 && influence[i]);
+    const ice=rank===9,marsh=rank===6;
     const slope=soil[k+1]*.012;
     const lines=new Path2D();
     const count=3+Math.floor(random()*7);
@@ -2279,9 +2401,8 @@ function drawGround(ctx,{biome,soil,distance,cols,res,factor,u0,v0,seed},project
   ctx.restore();
 }
 
-// Dessin à la plume dans les coordonnées de la carte. Les mêmes cassures,
-// éboulis et couches de roche réapparaissent lors d'une rotation de l'écran.
-function drawGeology(ctx,terrain,project,bankAt) {
+// Lavis et détails à la plume dans les coordonnées de la carte.
+function drawGeology(ctx,terrain,project,bankAt,scenes) {
   const x=project(1,0),y=project(0,1);
   ctx.save();
   ctx.transform(x.x,x.y,y.x,y.y,0,0);
@@ -2299,23 +2420,6 @@ function drawGeology(ctx,terrain,project,bankAt) {
     const fill=ctx.createRadialGradient(u,v,0,u,v,r);
     fill.addColorStop(0,color);fill.addColorStop(1,color.slice(0,7)+'00');
     ctx.fillStyle=fill;ctx.fillRect(u-r,v-r,r*2,r*2);
-  }
-  // Les grands décrochements se prolongent sur plusieurs traits. Ajouter
-  // de petites cassures à chaque subdivision sans répéter la silhouette.
-  function fracture(random,n) {
-    const values=new Float32Array(n+1);
-    function divide(i,j,amount) {
-      if (j-i<2) return;
-      const m=(i+j)>>1;
-      values[m]=(values[i]+values[j])*.5+(random()-.5)*amount;
-      divide(i,m,amount*.69);divide(m,j,amount*.69);
-    }
-    divide(0,n,1);
-    return values;
-  }
-  function scree(x,y,size) {
-    ink([[x-size,y],[x-size*.36,y-size],[x+size*.7,y-size*.67],[x+size,y],[x,y+size*.26]],'#30231bc9');
-    ink([[x-size,y],[x-size*.36,y-size],[x+size*.45,y-size*.65],[x-size*.21,y-size*.45]],'#f7e6bdce');
   }
   if (terrain.whirlpool) {
     const {u,v,r,seed}=terrain.whirlpool,random=inkRandom(seed);
@@ -2343,10 +2447,12 @@ function drawGeology(ctx,terrain,project,bankAt) {
   }
   // Les lavis se superposent sous les groupes de rochers et les hauts-fonds.
   // L'eau du marais reste décorative et ne coupe pas les déplacements.
-  for (const p of terrain.scenes) {
+  for (const p of scenes) {
     if (p.rank===4) wash(p.u,p.v,p.width*.85,'#302d3978');
+    if (p.rank===9) wash(p.u,p.v,p.width*.82,'#e3faffeb');
     if (p.rank===6) {
-      wash(p.u,p.v,p.width*1.35,'#527978aa');
+      wash(p.u,p.v,p.width*1.35,p.id>=120 ? '#24543edb':'#397273b7');
+      if (p.id>=120 && p.id!==122) continue;
       ctx.save();ctx.translate(p.u,p.v+p.width*.16);ctx.scale(p.width,p.width*.49);
       for (let k=0;k<3;k++) {
         ctx.beginPath();ctx.ellipse(0,0,.51+k*.085,.44+k*.1,0,k*.46,2.95-k*.25);
@@ -2359,11 +2465,14 @@ function drawGeology(ctx,terrain,project,bankAt) {
   // Un lavis continu sous les houppiers et quelques brins d'herbe à la
   // plume dans les trouées, avant le grain du papier et les cours d'eau.
   for (const p of terrain.forest.trees) {
-    wash(p.u+.025,p.v+.046,p.width*.79,p.id<40 ? '#31534374':'#6a793c77');
+    const marsh=p.id>=92;
+    const color=marsh ? '#262334bd':p.rank===5 ? '#07151cd9':p.rank===1 ? '#78612b53':p.id<40 ? '#31534374':'#6a793c77';
+    wash(p.u+.025,p.v+.046,p.width*.79,color);
+    if (p.id===127 || p.id===125) wash(p.u,p.v+.18*p.width,p.width*.49,'#87d998af');
   }
-  for (const {u,v,r,seed} of terrain.forest.glades) {
+  for (const {u,v,r,seed,pine} of terrain.forest.glades) {
     const random=inkRandom(seed);
-    wash(u,v,r*1.12,'#fcf2aeaa');
+    wash(u,v,r*1.12,pine ? '#a4b59966':'#fcf2aeaa');
     for (let k=0;k<76*r;k++) {
       const a=random()*Math.PI*2,d=Math.sqrt(random())*r*.88;
       const x=u+Math.cos(a)*d,y=v+Math.sin(a)*d*.84;
@@ -2373,114 +2482,6 @@ function drawGeology(ctx,terrain,project,bankAt) {
         ink([[x,y],[x+.013*j,y-random()*.05-.016]],'#3c482998',.006);
       }
     }
-  }
-  // Bord surélevé, paroi intérieure hachurée et roches éjectées à l'impact.
-  for (const {u,v,r,seed,wet} of terrain.craters) {
-    const random=inkRandom(seed),count=r>.42 ? 232:78;
-    ctx.save();ctx.translate(u,v);ctx.scale(r,r);
-    const phase=random()*Math.PI*2,edge=fracture(random,count);
-    const rim=Array.from({length:count},(_,i)=>{
-      const a=i*Math.PI*2/count;
-      const length=1+Math.sin(4*a+phase)*.035+edge[i]*.19+Math.cos(23*a+phase)*.013+random()*.027;
-      return {x:Math.cos(a)*length,y:Math.sin(a)*length,z:random()};
-    });
-    const ring=(radius,offset=0,jitter=0)=>rim.map(({x,y,z})=>
-      [x*(radius+jitter*z),y*(radius+jitter*z)+offset]);
-    wash(.07,.1,1.53,'#43281cce');
-    const outer=ring(.82),lip=ring(.83,0,.056),base=ring(.59,.105,.025);
-    ink(ring(.93,0,.06),'#71462e68');
-    ink(lip,'#fff0c3');
-    ink(outer,'#44332c');
-    ink(ring(.76,.025,.02),'#967860');
-    ink(ring(.67,.07,.06),'#c4ab86');
-    for (let i=0;i<count;i++) {
-      const {x,y,z}=rim[i],j=(i+1)%count;
-      const dx=x*(.94+random()**2*.27),dy=y*(.94+random()**2*.26);
-      ink([lip[i],lip[j],[dx,dy]],x+y>.4?'#36231cb5':'#6848327d');
-      ink([outer[i],outer[j],base[i]],x+y>.3?'#ffe9b58f':'#150f0ec9');
-      if (z<.4) {
-        ink([[dx,dy],[dx+x*.09,dy+y*.09]],'#423024aa',.009);
-        ink([base[i],[x*.65,y*.65+.09],outer[j]],'#281811a3',.012);
-      }
-      if (z<.09) ink([lip[i],[dx*.98,dy*.97],[dx*1.04+.04,dy*1.04],[dx*1.12,dy*1.12]],'#39281ea8',.009);
-      for (let k=0;k<4;k++) {
-        const d=.83+random()**2*.39;
-        scree(x*d+random()*.04,y*d,.006+random()**3*.032);
-      }
-    }
-    const pit=ctx.createLinearGradient(0,-.55,0,.67);
-    pit.addColorStop(0,wet?'#324d53':'#553828');
-    pit.addColorStop(.42,wet?'#72a2a3':'#bd9069');
-    pit.addColorStop(1,wet?'#d2e6d3':'#ffe3ad');
-    ink(base,pit);
-    for (const curve of [outer,base,ring(.71,.055,.025),ring(.93,0,.04)]) {
-      ink([...curve,curve[0]],'#2a1c1799',.009);
-    }
-    for (let i=0;i<count;i++) {
-      const a=random()*Math.PI*2,d=Math.sqrt(random())*.52;
-      const x=Math.cos(a)*d,y=.1+Math.sin(a)*d;
-      if (wet) ink([[x,y],[x+random()*.107,y]],i%3?'#2a181544':'#fff4bfa3',.005+random()*.009);
-      else scree(x,y,.005+random()**4*.027);
-    }
-    if (!wet) wash(.04,.17,.4,'#573822a8');
-    ctx.restore();
-  }
-  for (const {path,arms,seed,fire} of terrain.rifts) {
-    const random=inkRandom(seed);
-    for (const p of path) wash(p.u,p.v,Math.min(p.gap,.78),fire?'#9b462651':'#41373446');
-    // Deux lèvres irrégulières de part et d'autre d'une cassure effilée.
-    // Les ramifications entrent sous la fracture principale.
-    function crack(line,main) {
-      const left=[],right=[],floor=[],vein=[],ledge=[],strata=[];
-      const steps=main ? 24:10,n=steps*(line.length-1);
-      const shift=fracture(random,n),depth=fracture(random,n),broken=fracture(random,n);
-      for (let i=0;i<=n;i++) {
-        const k=Math.min(line.length-2,Math.floor(i/steps)),a=line[k],b=line[k+1],t=i/steps-k;
-        const prev=line[k-1] || a,next=line[k+2] || b;
-        const angle=Math.atan2((b.v-prev.v)*(1-t)+(next.v-a.v)*t,(b.u-prev.u)*(1-t)+(next.u-a.u)*t);
-        const x=-Math.sin(angle),y=Math.cos(angle);
-        const taper=Math.sin(Math.PI*i/n)**.72;
-        const width=main ? Math.min(.206,.4*(a.gap*(1-t)+b.gap*t))*taper:.078*(1-i/n);
-        const anchor=main && arms.some(arm=>arm[0]===a) ? 1-t:main && arms.some(arm=>arm[0]===b) ? t:0;
-        const offset=width*clamp(shift[i]*(2.05-1.74*anchor)+(random()-.5)*.084,-.85,.85);
-        const u=a.u+(b.u-a.u)*t+x*offset,v=a.v+(b.v-a.v)*t+y*offset;
-        const point=d=>[u+x*width*d,v+y*width*d];
-        const l=-clamp(.65+depth[i]+random()*.18,.24,1.12);
-        const r=clamp(.64+broken[i]+random()*.17,.25,1.12);
-        left.push(point(l));right.push(point(r));
-        floor.push(point(l*.51+r*.49+random()*.15));vein.push(point(l*.35+r*.65+random()*.07));
-        ledge.push(point(l-.08-random()*.29));strata.push(point(r+.07+random()*.26));
-        for (const d of [l,r]) {
-          const end=point(d*(1.24+random()*.66));
-          ink([point(d),end,[u+y*.023,v-x*.023]],'#40291e59');
-          if (main && random()<.07) {
-            const tip=point(d*2.07);
-            ink([point(d),end,[end[0]+x*.02,end[1]+y*.04],tip],'#3b281dbd',.008);
-          }
-          if (main) {
-            const [a,b]=point(d*(1.2+random()*.81));
-            scree(a,b,width*random()*.15);
-          }
-        }
-      }
-      ink(ledge,'#36291f83',.007);
-      ink(strata,'#261e1757',.009);
-      ink([...left,...right.slice().reverse()],'#191513');
-      ink([...left,...floor.slice().reverse()],fire?'#864b34':'#77644d');
-      for (let i=1;i<=n;i++) {
-        ink([left[i-1],left[i],floor[i]],random()<.8 ? '#190f0dd1':'#d1975699');
-        if (fire && random()<.81) ink([vein[i-1],floor[i],vein[i]],'#b73611');
-        if (random()<.55) ink([left[i],ledge[i],left[i-1]],'#fff0cccc');
-      }
-      ink(left,'#261b16',.009);
-      ink(right,'#271a14',.012);
-      if (fire) {
-        ink(vein,'#bb3513',main ? .023:.009);
-        for (let i=1;i<=n;i++) if (random()<.61) ink([vein[i-1],vein[i]],'#ffad42',random()*.016+.003);
-      }
-    }
-    for (const arm of arms) crack(arm,false);
-    crack(path,true);
   }
   ctx.restore();
 }
@@ -2509,14 +2510,14 @@ function tintGroves(sheet) {
 
 function drawTerrain(terrain,project,width,height) {
   const canvas=$('terrain'),sheet=$('engravings'),groves=$('groves'),scenery=$('scenery');
-  const towns=$('towns'),caverns=$('caverns'),ramparts=$('ramparts');
+  const towns=$('towns'),caverns=$('caverns'),ramparts=$('ramparts'),climates=$('climates');
   const {u0,v0,res,rows,cols}=terrain;
   const corners=[u0,u0+cols/res].flatMap(u=>[v0,v0+rows/res].map(v=>project(u,v)));
   const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
   const x0=Math.min(...xs),y0=Math.min(...ys);
   const w=Math.ceil(Math.max(...xs)-x0),h=Math.ceil(Math.max(...ys)-y0);
   terrain.bounds={x0,y0,w,h};
-  const pending=[sheet,groves,scenery,towns,caverns,ramparts].find(image=>!image.complete);
+  const pending=[sheet,groves,scenery,towns,caverns,ramparts,climates].find(image=>!image.complete);
   if (pending) {
     pending.addEventListener('load',projectSites,{once:true});
     pending.addEventListener('error',projectSites,{once:true});
@@ -2535,10 +2536,19 @@ function drawTerrain(terrain,project,width,height) {
     const gap=bank[Math.round((u-u0)*res)+cols*Math.round((v-v0)*res)];
     return gap<6 ? gap/res:Infinity;
   };
-  drawCoasts(ctx,terrain,project,height,bank);
+  const cuts=drawCoasts(ctx,terrain,project,height,bank);
+  // Réduire les versants et les dunes à l'approche des failles et des
+  // coulées. Le lavis et la gravure partagent la même emprise.
+  const scenes=[];
+  for (const p of terrain.scenes) {
+    if (p.rank===10) { scenes.push(p);continue; }
+    const gap=cuts[Math.round((p.u-u0)*res)+cols*Math.round((p.v-v0)*res)]/res;
+    if (gap>=p.width*.55) scenes.push(p);
+    else if (gap>.095) scenes.push({...p,width:gap*1.8});
+  }
   drawStoneFloor(ctx,terrain,project,bank);
   drawGround(ctx,terrain,project,width,height,bank);
-  drawGeology(ctx,terrain,project,bankAt);
+  drawGeology(ctx,terrain,project,bankAt,scenes);
   ctx.globalCompositeOperation='multiply';
   ctx.fillStyle=ctx.createPattern(paper,'repeat');
   ctx.fillRect(x0,y0,w,h);
@@ -2547,8 +2557,8 @@ function drawTerrain(terrain,project,width,height) {
   ctx.globalCompositeOperation='multiply';
   // Lavis légers, fondus entre biomes sur le papier. Les gravures restent
   // à l'encre noire et les cases sont entièrement indépendantes du lavis.
-  const washes=['#eabe69','#d2b368','#d79047','#ab8878','#847988','#649950','#639885',
-    '#a3b54f','#f3ac30','#6babe3','#ce4f21','#a38b93','#864653'];
+  const washes=['#eabe69','#d2b368','#d79047','#ab8878','#847988','#091c26','#417756',
+    '#69517e','#f3ac30','#6babe3','#ce4f21','#a38b93','#864653'];
   for (const n of game.nodes) {
     const r=width*.95;
     const wash=ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,r);
@@ -2561,7 +2571,7 @@ function drawTerrain(terrain,project,width,height) {
   const landscapeFallback=[18,23,13,13,21,6,13,9,14,20,31,8,22,26,29,27];
   const districtFallback=[29,29,2,29,29,2,29,29,54,26,22,54,8,8,25,8,
     24,14,54,22,4,50,48,54,52,54,52,52,20,20,21,51];
-  const marks=terrain.marks.concat(terrain.forest.trees,terrain.scenes,terrain.enclosures.details)
+  const marks=terrain.marks.concat(terrain.forest.trees,scenes,terrain.enclosures.details)
     .map(m=>({layer:0,...m,...project(m.u,m.v)}));
   let enclosed=false;
   // Les lieux de campagne restent lisibles au pied des grands massifs.
@@ -2571,25 +2581,25 @@ function drawTerrain(terrain,project,width,height) {
       enclosed=true;
     }
     if (m.id>=48 && m.id<=58 && bankAt(m.u,m.v)<m.width*.18) continue;
-    if (m.id>=64 && m.id<96 && bankAt(m.u,m.v)<m.width*(m.rank===6 ? -.05:.36)) continue;
+    if (m.rank && m.id>=64 && m.id<96 && bankAt(m.u,m.v)<m.width*(m.rank===6 ? -.05:.36)) continue;
     // Dans une copie sans les planches PNG, garder la plantation à la
     // plume, les mêmes clairières et les mêmes ouvertures sur les chemins.
-    let id=m.id;
-    if (id>=96 && !ramparts.naturalWidth) id=id<104 ? 26:81;
+    let id=m.layer===1 && m.id===7 ? 126:m.id;
+    if (id>=112 && !climates.naturalWidth) id=[58,14,58,14,9,9,55,9,41,43,93,45,93,92,7,85][id-112];
+    if (id>=96 && id<112 && !ramparts.naturalWidth) id=26;
     if (id>=64 && id<96 && !(id<80 ? towns:caverns).naturalWidth) id=districtFallback[id-64];
     if (id>=48 && id<64 && !scenery.naturalWidth) id=landscapeFallback[id-48];
     if (id>=32 && id<48 && !groves.naturalWidth) id=id<40 ? 15:7;
     if (id<16 && !sheet.naturalWidth) id=substitutes[id];
-    const source=id>=96 ? ramparts:id>=80 ? caverns:id>=64 ? towns:id>=48 ? scenery:id>=32 ? canopy:id>=16 ? sketches:sheet;
+    const source=id>=112 ? climates:id>=96 ? ramparts:id>=80 ? caverns:id>=64 ? towns:id>=48 ? scenery:id>=32 ? canopy:id>=16 ? sketches:sheet;
     const sw=(source.naturalWidth || source.width)/4,sh=(source.naturalHeight || source.height)/4;
     const ratio=id>=48 ? (id>=61 ? .95:.74)
       : id>=32 ? (id<40 ? .84:.68):id===8 || id===30 ? .54:id===12 || id>=16 ? 1:.8;
     const w=width*m.width,h=w*(m.summitAspect ?? m.aspect ?? ratio);
-    ctx.save();ctx.translate(m.x,m.y-(m.id>=104 ? h*.11:m.id>=96 ? h*.24:0));ctx.globalAlpha=m.alpha;
+    ctx.save();ctx.translate(m.x,m.y-(m.layer===.5 ? h*.25:0));ctx.globalAlpha=m.alpha;
     if (m.flip) ctx.scale(-1,1);
-    if (m.id>=104 && id<104) ctx.scale(1,-1);
     if (id>=32) ctx.globalCompositeOperation='source-over';
-    if (id>=48 && id<104 && m.rank!==8 && m.rank!==6) {
+    if (id>=48 && m.rank!==8 && m.rank!==6 && m.rank!==9) {
       // Une ombre de contact effilée relie le pied de la gravure au lavis.
       ctx.save();ctx.translate(w*.04,h*.31);ctx.scale(w*.56,h*.23);
       const shade=ctx.createRadialGradient(0,0,0,0,0,1);
@@ -2609,6 +2619,7 @@ function drawTerrain(terrain,project,width,height) {
       ctx.fillRect(-w*.52,-h*.62,w*1.04,h*1.2);
       ctx.globalCompositeOperation='multiply';
     }
+    if (m.rank===5) ctx.filter='brightness(.57) saturate(.87)';
     ctx.drawImage(source,(id%4)*sw,Math.floor(id%16/4)*sh,sw,sh,-w/2,-h/2,w,h);
     ctx.restore();
   }

@@ -6,8 +6,8 @@ import { runInThisContext } from 'node:vm';
 // autonome que le navigateur sans charger son interface ni les images.
 const html = readFileSync(new URL('../docs/index-17.html', import.meta.url), 'utf8');
 const model = html.slice(html.indexOf('const clamp ='), html.indexOf('function drawWaters('));
-const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks } = runInThisContext(
-  '(() => { "use strict";' + model + '\nreturn {expedition, landscapes, makeTerrain, pointOnTrail, riverBanks}; })()'
+const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType } = runInThisContext(
+  '(() => { "use strict";' + model + '\nreturn {expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType}; })()'
 );
 
 // Un confluent en T, avec un exutoire décalé de quatre points par
@@ -36,7 +36,8 @@ const formations = { ranges: 0, rifts: 0, craters: 0, islands: 0, whirlpool: 0 }
 let longRanges = 0, tallRanges = 0;
 let glades = 0, woodlandTrails = 0, crossings = 0;
 const scenery = new Set();
-const districts = new Map([[2, [64, 71]], [3, [72, 75, 82, 83]], [4, [80, 87]], [6, [88, 95]], [8, [76, 79]]]);
+const districts = new Map([[2, [64, 71]], [3, [72, 75, 82, 83]], [4, [80, 87]],
+  [6, [88, 95, 120, 121, 122, 123]], [8, [76, 79]], [9, [116, 119]], [10, [112, 115, 58]]]);
 const districtArt = new Set();
 let localTrails = 0, decorated = 0;
 let enclosedSites = 0;
@@ -73,7 +74,7 @@ for (let run = 0; run < total; run++) {
   const terrain = makeTerrain(nodes, world, seed);
   if (!run) {
     const copy = makeTerrain(nodes, world, seed);
-    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'rivers', 'scenes', 'enclosures']) {
+    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'rivers', 'scenes', 'enclosures', 'floor']) {
       assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
     }
   }
@@ -129,12 +130,21 @@ for (let run = 0; run < total; run++) {
       }
     }
   }
-  assert.ok(details.some(p => p.id >= 96 && p.id < 100) && details.some(p => p.id >= 104));
+  assert.ok(details.some(p => p.id >= 96 && p.id < 100) && details.some(p => p.id === 80 || p.id === 81));
+  assert.ok(details.every(p => p.id < 104), label + ' stalactite suspendue');
+  const floorAt = ({ u, v }) => terrain.floor[Math.round((u - terrain.u0) * terrain.res)
+    + terrain.cols * Math.round((v - terrain.v0) * terrain.res)];
+  assert.ok(terrain.floor.some(m => m > floorType.lava + 150), label + ' lave absente');
+  for (const n of nodes) {
+    if (n.rank === 10) assert.equal(floorAt(n), floorType.rock, label + ' case sans îlot');
+    else assert.equal(floorAt(n), floorType.ground, label + ' case dans une dépression');
+  }
   for (const [rank, [low, high, ...other]] of districts) {
     const local = terrain.scenes.filter(p => p.rank === rank);
     assert.ok(local.length >= 5, label + ' quartier trop clairsemé ' + rank);
     for (const p of local) {
-      districtArt.add(p.id);
+      if (p.id < 64) scenery.add(p.id);
+      else districtArt.add(p.id);
       assert.ok((p.id >= low && p.id <= high) || other.includes(p.id), label + ' motif hors biome');
       assert.ok(shore(p) >= p.width * terrain.res / 2 && outside(p, p.width * .4),
         label + ' décor sur un chemin ou en mer ' + p.id);
@@ -147,6 +157,9 @@ for (let run = 0; run < total; run++) {
     }
   }
   const { forest, soil } = terrain;
+  assert.ok(forest.trees.some(p => p.rank === 5), label + ' forêt sombre absente');
+  const heath = forest.trees.filter(p => p.rank === 1);
+  assert.ok(heath.length > 5 && heath.every(p => p.id >= 32 && p.id < 40), label + ' pinède absente');
   assert.equal(soil.length, terrain.distance.length);
   let dark = 0, light = 0;
   for (let i = 0; i < soil.length; i++) {
@@ -168,7 +181,8 @@ for (let run = 0; run < total; run++) {
   }
   assert.ok(forest.trees.length > 100 && forest.glades.length > 0 && forest.glades.length <= 5, label);
   for (const p of forest.trees) {
-    assert.ok(p.id >= 32 && p.id < 48 && shore(p) >= .49 * p.width * terrain.res
+    const tree = (p.id >= 32 && p.id < 48) || [92, 93, 124, 125, 127].includes(p.id);
+    assert.ok(tree && shore(p) >= .49 * p.width * terrain.res
       && outside(p, p.width * .4), label + ' arbre sur une route ou dans l’eau');
   }
   let enclosed = 0;
@@ -221,6 +235,8 @@ for (let run = 0; run < total; run++) {
   if (longest > 9) longRanges++;
   if (ranges.some(range => range.some(p => p.width > 2))) tallRanges++;
   for (const { path, arms, fire } of rifts) {
+    const floor = floorAt(path[Math.floor(path.length / 2)]);
+    assert.ok(fire ? floor >= floorType.lava : floor === floorType.chasm, label + ' faille sans relief');
     variants.add(fire ? 'magma' : 'abîme');
     if (arms.length > 1) variants.add('bifurcations');
     for (const arm of arms) assert.ok(path.includes(arm[0]), label + ' faille détachée');
@@ -229,6 +245,7 @@ for (let run = 0; run < total; run++) {
     }
   }
   for (const p of craters) {
+    assert.equal(floorAt(p), p.wet ? floorType.lake : floorType.crater, label + ' cratère sans relief');
     variants.add(p.wet ? 'lac' : 'impact');
     assert.ok(shore(p) > 0 && outside(p, p.r), label + ' cratère');
   }
@@ -252,7 +269,7 @@ assert.ok(formations.whirlpool > 0 && formations.whirlpool < total);
 assert.ok(longRanges >= total / 2 && tallRanges >= total / 2, 'Les grands massifs sont devenus trop rares');
 assert.equal(variants.size, 5);
 assert.equal(scenery.size, 16, 'Motifs paysage manquants');
-assert.equal(districtArt.size, 32, 'Motifs de biome manquants');
+assert.equal(districtArt.size, 42, 'Motifs de biome manquants');
 assert.ok(decorated > .95 * localTrails, 'Trop de chemins sans décor entre deux cases du même biome');
 assert.ok(crossings > .8 * woodlandTrails, 'Trop de chemins forestiers sans arbres des deux côtés');
 console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations, longRanges, tallRanges,

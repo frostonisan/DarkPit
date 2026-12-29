@@ -25,7 +25,8 @@ try {
       drawImage.call(this, source, ...args);
       if (this.canvas.id === 'terrain') {
         const [x, y, w, h] = args;
-        const offset = { engravings: 0, canopy: 32, scenery: 48, towns: 64, caverns: 80, ramparts: 96 }[source.id] ?? 16;
+        const offset = { engravings: 0, canopy: 32, scenery: 48, towns: 64, caverns: 80, ramparts: 96,
+          climates: 112 }[source.id] ?? 16;
         this.canvas.stamps.push(offset + x / w + 4 * (y / h));
       }
     };
@@ -38,13 +39,14 @@ try {
   }));
   const initialTerrain = await terrain();
   assert.ok(initialTerrain.stamps.filter(id => id >= 96 && id < 100).length >= 5, 'Tours de la prison absentes');
-  assert.ok(initialTerrain.stamps.filter(id => id >= 104 && id < 112).length >= 20, 'Corniche de stalactites absente');
+  assert.ok(initialTerrain.stamps.filter(id => id === 80 || id === 81).length >= 20, 'Enceinte de stalagmites absente');
+  assert.ok(!initialTerrain.stamps.some(id => id >= 104 && id < 112), 'Ancienne corniche suspendue');
   assert.ok(initialTerrain.behind);
   assert.equal(initialTerrain.renders, 1);
   assert.ok(initialTerrain.width <= 4000 && initialTerrain.height <= 4000
     && initialTerrain.width * initialTerrain.height <= 9e6);
   for (let rank = 0; rank <= 12; rank++) {
-    assert.ok(initialTerrain.stamps.includes(rank), 'Motif de campagne absent au rang ' + rank);
+    assert.ok(initialTerrain.stamps.includes(rank === 7 ? 126 : rank), 'Motif de campagne absent au rang ' + rank);
   }
   assert.ok(initialTerrain.stamps.some(id => id >= 16 && id <= 20), 'Arbres à la plume absents');
   const groves = initialTerrain.stamps.filter(id => id >= 32 && id < 48);
@@ -52,7 +54,8 @@ try {
   assert.ok(groves.length > 100, 'Forêt clairsemée');
   assert.ok(new Set(initialTerrain.stamps.filter(id => id >= 48 && id < 64)).size >= 12, 'Décor incomplet');
   for (const [low, high, name] of [[64, 72, 'village'], [72, 76, 'prison'], [76, 80, 'désert'],
-    [80, 88, 'grotte'], [88, 96, 'marécage']]) {
+    [80, 88, 'grotte'], [88, 96, 'marécage'], [112, 116, 'magma'], [116, 120, 'glacier'],
+    [120, 124, 'jungle'], [124, 128, 'Zelen']]) {
     const motifs = initialTerrain.stamps.filter(id => id >= low && id < high);
     assert.ok(new Set(motifs).size >= 3 && motifs.length >= 5, 'Décor insuffisant dans le biome ' + name);
   }
@@ -589,6 +592,7 @@ try {
   await page.route('**/gravures-bourgs.png', route => route.abort());
   await page.route('**/gravures-cavernes.png', route => route.abort());
   await page.route('**/gravures-enceintes.png', route => route.abort());
+  await page.route('**/gravures-climats.png', route => route.abort());
   await page.reload();
   const noDistricts = await terrain();
   assert.equal(noDistricts.stamps.length, initialTerrain.stamps.length);
