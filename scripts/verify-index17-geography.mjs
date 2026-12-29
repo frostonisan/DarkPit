@@ -37,7 +37,7 @@ let longRanges = 0, tallRanges = 0;
 let glades = 0, woodlandTrails = 0, crossings = 0;
 const scenery = new Set();
 const districts = new Map([[2, [64, 71]], [3, [72, 75, 82, 83]], [4, [80, 87]],
-  [6, [88, 95, 120, 121, 122, 123]], [8, [76, 79]], [9, [116, 119]], [10, [112, 115, 58]]]);
+  [6, [88, 95, 120, 121, 122, 123]], [7, [88, 95]], [8, [76, 79]], [9, [116, 119]], [10, [112, 115, 58]]]);
 const districtArt = new Set();
 let localTrails = 0, decorated = 0;
 let enclosedSites = 0;
@@ -113,7 +113,9 @@ for (let run = 0; run < total; run++) {
   // Contrôler le masque dessiné et la distance au tracé courbe, y compris
   // sur les ponts. Le relief décoratif n'ajoute aucune étape de campagne.
   const outside = (p, radius) => !corridor.some(q => (q.u - p.u) ** 2 + (q.v - p.v) ** 2 < radius ** 2);
-  const { rings, details } = terrain.enclosures;
+  const { rings, details, entrances } = terrain.enclosures;
+  const peaks = terrain.marks.filter(p => p.id === 9 || p.id === 14).concat(terrain.scenes.filter(p => p.rank === 9));
+  const onSlope = (p, margin) => peaks.some(m => (p.u - m.u) ** 2 + ((p.v - m.v) / 1.34) ** 2 < (.5 * m.width + margin) ** 2);
   for (const rank of [3, 4]) {
     const loops = rings.filter(r => r.rank === rank);
     const sites = [...nodes.filter(n => n.rank === rank), ...terrain.marks.filter(m => m.layer && m.id === rank)];
@@ -127,14 +129,28 @@ for (let run = 0; run < total; run++) {
         const q = path.at(j - 1);
         assert.ok(Math.hypot(p.u - q.u, p.v - q.v) < .069, label + ' rupture du contour');
         if (!p.open) assert.ok(shore(p) > 0 && outside(p, .075), label + ' rempart sur un passage');
+        if (!p.open) assert.ok(!onSlope(p, .09), label + ' enceinte sur un versant');
       }
     }
   }
   assert.ok(details.some(p => p.id >= 96 && p.id < 100) && details.some(p => p.id === 80 || p.id === 81));
   assert.ok(details.every(p => p.id < 104), label + ' stalactite suspendue');
+  assert.ok(details.every(p => !onSlope(p, p.width * .7)), label + ' tour ou stalagmite sur un sommet');
+  assert.ok(!terrain.marks.some(m => (m.art ?? m.id) === 4), label + ' bouche isolée');
+  for (const p of entrances) {
+    assert.ok(p.id === 4 && shore(p) > 0 && !outside(p, .072), label + ' entrée hors piste');
+    assert.ok(rings.some(r => r.rank === 4 && r.path.some(q => q.open && Math.hypot(p.u-q.u,p.v-q.v) < .17)),
+      label + ' entrée hors de la paroi');
+  }
+  for (const trail of terrain.trails) {
+    if ((trail.a.rank === 4) === (trail.b.rank === 4)) continue;
+    const points = Array.from({ length: 101 }, (_, k) => pointOnTrail(trail, k / 100));
+    assert.ok(entrances.some(d => points.some(p => Math.hypot(p.u-d.u,p.v-d.v) < .245)), label + ' passage sans grotte');
+  }
   const floorAt = ({ u, v }) => terrain.floor[Math.round((u - terrain.u0) * terrain.res)
     + terrain.cols * Math.round((v - terrain.v0) * terrain.res)];
-  assert.ok(terrain.floor.some(m => m > floorType.lava + 150), label + ' lave absente');
+  assert.ok(terrain.floor.includes(floorType.lava), label + ' lave absente');
+  assert.ok(terrain.floor.every(m => m <= floorType.lava), label + ' ancienne texture incandescente');
   for (const n of nodes) {
     if (n.rank === 10) assert.equal(floorAt(n), floorType.rock, label + ' case sans îlot');
     else assert.equal(floorAt(n), floorType.ground, label + ' case dans une dépression');
@@ -181,8 +197,7 @@ for (let run = 0; run < total; run++) {
   }
   assert.ok(forest.trees.length > 100 && forest.glades.length > 0 && forest.glades.length <= 5, label);
   for (const p of forest.trees) {
-    const tree = (p.id >= 32 && p.id < 48) || [92, 93, 124, 125, 127].includes(p.id);
-    assert.ok(tree && shore(p) >= .49 * p.width * terrain.res
+    assert.ok(p.id >= 32 && p.id < 48 && shore(p) >= .49 * p.width * terrain.res
       && outside(p, p.width * .4), label + ' arbre sur une route ou dans l’eau');
   }
   let enclosed = 0;
@@ -200,7 +215,9 @@ for (let run = 0; run < total; run++) {
   glades += forest.glades.length;
   for (const trail of terrain.trails) {
     const { a, b } = trail;
-    if (![5, 7].includes(a.rank) && ![5, 7].includes(b.rank)) continue;
+    // Zelen est contrôlé avec les marais. Vérifier la Forêt sombre, ses
+    // accès et la pinède du départ jusqu'à la sortie de la Lande.
+    if (a.rank !== 5 && b.rank !== 5 && !(a.rank <= 1 && b.rank === 1)) continue;
     woodlandTrails++;
     const mid = pointOnTrail(trail, .5);
     const sides = new Set();
@@ -269,7 +286,7 @@ assert.ok(formations.whirlpool > 0 && formations.whirlpool < total);
 assert.ok(longRanges >= total / 2 && tallRanges >= total / 2, 'Les grands massifs sont devenus trop rares');
 assert.equal(variants.size, 5);
 assert.equal(scenery.size, 16, 'Motifs paysage manquants');
-assert.equal(districtArt.size, 42, 'Motifs de biome manquants');
+assert.equal(districtArt.size, 44, 'Motifs de biome manquants');
 assert.ok(decorated > .95 * localTrails, 'Trop de chemins sans décor entre deux cases du même biome');
 assert.ok(crossings > .8 * woodlandTrails, 'Trop de chemins forestiers sans arbres des deux côtés');
 console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations, longRanges, tallRanges,

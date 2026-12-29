@@ -46,8 +46,15 @@ try {
   assert.ok(initialTerrain.width <= 4000 && initialTerrain.height <= 4000
     && initialTerrain.width * initialTerrain.height <= 9e6);
   for (let rank = 0; rank <= 12; rank++) {
-    assert.ok(initialTerrain.stamps.includes(rank === 7 ? 126 : rank), 'Motif de campagne absent au rang ' + rank);
+    assert.ok(initialTerrain.stamps.includes(rank === 7 ? 6 : rank), 'Motif de campagne absent au rang ' + rank);
   }
+  const entrances = initialTerrain.stamps.filter(id => id === 4).length;
+  assert.ok(entrances >= 2, 'Entrées et sorties de grotte absentes');
+  const openings = await page.getAttribute('#tunnelOpenings', 'd');
+  assert.equal(openings.split('M').length - 2, entrances, 'Découpe des chemins désynchronisée');
+  assert.ok(await page.locator('#roads g[clip-path="url(#tunnels)"] .trail').count());
+  assert.ok(!initialTerrain.stamps.some(id => id >= 124), 'Ancien décor de sorcière dans Zelen');
+  assert.ok(initialTerrain.stamps.filter(id => id === 6).length >= 2, 'Repère de marais absent de Zelen');
   assert.ok(initialTerrain.stamps.some(id => id >= 16 && id <= 20), 'Arbres à la plume absents');
   const groves = initialTerrain.stamps.filter(id => id >= 32 && id < 48);
   assert.equal(new Set(groves).size, 16, 'Planche de forêt incomplète');
@@ -55,7 +62,7 @@ try {
   assert.ok(new Set(initialTerrain.stamps.filter(id => id >= 48 && id < 64)).size >= 12, 'Décor incomplet');
   for (const [low, high, name] of [[64, 72, 'village'], [72, 76, 'prison'], [76, 80, 'désert'],
     [80, 88, 'grotte'], [88, 96, 'marécage'], [112, 116, 'magma'], [116, 120, 'glacier'],
-    [120, 124, 'jungle'], [124, 128, 'Zelen']]) {
+    [120, 124, 'jungle'], [92, 96, 'Zelen']]) {
     const motifs = initialTerrain.stamps.filter(id => id >= low && id < high);
     assert.ok(new Set(motifs).size >= 3 && motifs.length >= 5, 'Décor insuffisant dans le biome ' + name);
   }
