@@ -156,6 +156,11 @@ nav { gap:8px }
 }
 .site.blocked { --ink:#c2d0cd; --plaque:#1c2729 }
 .site.boss { --ink:#ffd4b5; --plaque:#48231e }
+.site[data-extent="enclave"] { --ink:#a5e0dc; --plaque:#163534 }
+.site[data-extent="solo"] { --ink:#ffda8b; --plaque:#392615 }
+.details .origin { margin-top:8px; padding-top:7px; border-top:1px solid #405057; font-size:12px; line-height:1.55; color:#bcd3d2 }
+.details .origin strong { color:#b5eade }
+.site[data-extent="solo"] .origin strong { color:var(--gold) }
 .site.visited { --ink:#b6edce; --plaque:#17352f }
 .site.beacon:not(.blocked) { --ink:#ffda8f; --plaque:#382817 }
 .site.current { --ink:#362110; --plaque:#ffda90 }
@@ -185,11 +190,13 @@ nav { gap:8px }
   mask-image:radial-gradient(ellipse 66% 64%,#000 55%,#000a 75%,transparent 93%);
 }
 .art .icon { display:none }
-:is(.lieux-missing .lieux,.confins-missing .confins,.sylves-missing .sylves) .art {
+:is(.lieux-missing .lieux,.confins-missing .confins,.sylves-missing .sylves,
+    .forets-missing .forets,.cavernes-missing .cavernes,.enceintes-missing .enceintes,.climats-missing .climats) .art {
   background:radial-gradient(closest-side,#302b22 55%,transparent 100%);
   display:grid; place-items:center; color:var(--gold);
 }
-:is(.lieux-missing .lieux,.confins-missing .confins,.sylves-missing .sylves) .art .icon {
+:is(.lieux-missing .lieux,.confins-missing .confins,.sylves-missing .sylves,
+    .forets-missing .forets,.cavernes-missing .cavernes,.enceintes-missing .enceintes,.climats-missing .climats) .art .icon {
   display:block; width:50px; height:50px;
 }
 /* Seule la plaque superposée à la gravure reçoit les clics.
@@ -337,6 +344,11 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   scale:var(--pin-scale);
 }
 #map.compact .pin { display:block }
+#map.compact .site[data-extent="solo"] .place { border-radius:6px; rotate:45deg; width:29px; height:29px }
+#map.compact .site[data-extent="solo"] .pin { rotate:-45deg }
+#map.compact .site[data-extent="enclave"] .place { border-radius:7px; border:2px solid #92d8ce }
+.legend .islet,.legend .solitary { width:13px; height:13px; margin-left:9px; border:2px solid #92d8ce; border-radius:3px }
+.legend .solitary { rotate:45deg; border-color:var(--gold) }
 #map.compact .place > .icon { display:none }
 #map.compact .site:hover:not(:has(:popover-open))::after {
   content:attr(data-name); position:absolute; bottom:110%; white-space:nowrap;
@@ -455,6 +467,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
       <svg class="icon flame"><use href="#flame"/></svg>Balise
       <svg class="icon"><use href="#junction"/></svg>Sortie
       <svg class="icon"><use href="#crown"/></svg>Trône
+      <i class="islet"></i>Enclave<i class="solitary"></i>Solitaire
     </div>
     <div class="tools">
       <button id="out" aria-label="Dézoomer"><svg class="icon"><use href="#minus"/></svg></button>
@@ -501,43 +514,59 @@ const regions=[
     point('bosquet-des-pins','Bosquet des pins','sylves',0),
     point('pin-du-vent','Pin du vent','sylves',1),
     point('clairiere-des-sables','Clairière des sables','sylves',2),
-    point('roches-aux-bruyeres','Roches aux bruyères','sylves',3)
+    point('roches-aux-bruyeres','Roches aux bruyères','sylves',3),
+    point('pineraie','Pineraie des vents','forets',0),
+    point('hautes-aiguilles','Hautes aiguilles','forets',3),
+    point('clair-bois','Bois des sables','forets',5),
+    point('pins-du-cap','Pins du cap','forets',7)
   ]},
   {name:'Village',ground:0x96735b,wash:'#523d2b',points:[
     point('auberge-du-renard','Auberge du Renard','lieux',5),
     point('moulin','Moulin du bourg','lieux',6),
     point('place-du-clocher','Place du clocher','lieux',7),
-    point('porte-des-tuiles','Porte des Tuiles','lieux',8)
+    point('porte-des-tuiles','Porte des Tuiles','lieux',8),
+    point('chaumiere','Chaumière des bois','lieux',1),
+    point('vigie','Vigie du bourg','lieux',2),
+    point('chapelle','Chapelle de la colline','lieux',3),
+    point('palissade','Enclos des pionniers','lieux',4)
   ]},
   {name:'Prison',ground:0x747f93,wash:'#624a3b',points:[
     point('tour-de-garde','Tour de garde','lieux',9),
     point('cachot','Cachot de fer','lieux',10),
     point('forteresse','Forteresse de la Herse','lieux',11),
-    point('donjon','Donjon des chaînes','lieux',12)
+    point('donjon','Donjon des chaînes','lieux',12),
+    point('bastion','Bastion de guet','enceintes',5)
   ]},
   {name:'Grotte',ground:0x446e7b,wash:'#5eaeb8',points:[
     point('autel-amethyste','Autel d’améthyste','lieux',13),
     point('treuil','Treuil de la mine','lieux',14),
     point('vasque','Vasque des profondeurs','lieux',15),
-    point('pont-des-spores','Pont des spores','lieux',16)
+    point('pont-des-spores','Pont des spores','lieux',16),
+    point('grotte-isolee','Grotte de la source','cavernes',4)
   ]},
   {name:'Forêt sombre',ground:0x2a3967,wash:'#1a1e35',points:[
     point('chene-noir','Chêne noir','sylves',4),
     point('sapiniere','Sapinière obscure','sylves',5),
     point('arche-des-racines','Arche des racines','sylves',6),
-    point('etang-de-minuit','Étang de minuit','sylves',7)
+    point('etang-de-minuit','Étang de minuit','sylves',7),
+    point('chenes-anciens','Chênaie ancienne','forets',8),
+    point('bois-muet','Bois muet','forets',11),
+    point('sous-bois','Sous-bois des ombres','forets',13),
+    point('futaie','Futaie de la nuit','forets',15)
   ]},
   {name:'Marécage',ground:0x96a681,wash:'#6e7b59',points:[
     point('pilotis','Maison sur pilotis','lieux',21),
     point('temple-des-lianes','Temple des lianes','lieux',22),
     point('idole','Idole des fougères','lieux',23),
-    point('pont-suspendu','Pont suspendu','lieux',24)
+    point('pont-suspendu','Pont suspendu','lieux',24),
+    point('observatoire','Observatoire des lianes','lieux',20)
   ]},
   {name:'Zelen',ground:0x70827a,wash:'#515a52',points:[
     point('cabane-sorciere','Cabane de sorcière','confins',0),
     point('arbre-aux-lanternes','Arbre aux lanternes','confins',1),
     point('beffroi','Beffroi englouti','confins',2),
-    point('arche-du-marais','Arche du marais','confins',3)
+    point('arche-du-marais','Arche du marais','confins',3),
+    point('cabane-aux-brumes','Chaumière des brumes','climats',14)
   ]},
   {name:'Désert',ground:0xffdb9c,wash:'#deb67e',points:[
     point('oasis','Oasis du voyageur','confins',4),
@@ -571,6 +600,8 @@ const regions=[
     point('palais-vermeil','Palais vermeil','confins',24)
   ]}
 ];
+const numerals=['','I','II','III','IV','V','VI','VII','VIII'];
+const siteName=(rank,index)=>regions[rank].name+(index ? ' '+numerals[index]:'');
 const regionalInks=regions.map(({ground})=>[16,8,0].map(shift=>255-((ground>>shift)&255)));
 const outcomes = {win:'Victoire', lose:'Défaite', flee:'Fuite'};
 const settings = {regen:6, nightRegen:30, enemyRegen:10, dailyXP:25, maxLight:6, fogBand:2.25};
@@ -1010,9 +1041,9 @@ function planRoute(world,dice,attempt,preferStraits) {
 function makeRoute(plan,seed) {
   const nodes = [];
   function node(rank,number,step,offset,kind,threat) {
-    const {name,points}=regions[rank];
+    const {points}=regions[rank];
     const n = {id:nodes.length, rank, kind, threat, cleared:rank===0, enemyHP:100,
-      name:name+(number ? ' '+['','I','II','III','IV'][number] : ''),
+      name:siteName(rank,number),
       place:points[number ? number-1:(seed>>>0)%points.length],
       step,offset,links:new Set()};
     nodes.push(n);
@@ -1232,7 +1263,163 @@ function expedition(seed,previous,deck=Object.keys(landscapes)) {
     if (!best || world.score<best.world.score) best={world,nodes};
     if (world.score<18) break;
   }
+  populateRegions(best.nodes,best.world,seed);
   return best;
+}
+
+// Une région conserve son sol et son niveau. Une enclave peint un quartier
+// dans sa région d'accueil. Un solitaire ne change que le lieu de combat.
+function populateRegions(nodes,world,seed) {
+  const random=inkRandom(seed^0x8f17a),groups=new Map();
+  for (const n of nodes) {
+    n.extent='region';
+    n.host=n.rank;
+    n.environment=n.rank;
+    n.bonus=0;
+    n.level=n.rank;
+    if (n.rank===0 || n.rank===12) continue;
+    if (!groups.has(n.rank)) groups.set(n.rank,[]);
+    groups.get(n.rank).push(n);
+  }
+  const adjacent=n=>[...n.links].map(id=>nodes[id]);
+  const hosts=new Set(),omitted=new Set();
+  const candidates=[];
+  // Un même secteur a deux entrées et une ou deux sorties. Examiner ses
+  // sous-ensembles connexes avant de répartir les cases entre deux biomes.
+  const connected=sites=>{
+    const found=new Set([sites[0]]);
+    for (const n of found) for (const other of adjacent(n)) if (sites.includes(other)) found.add(other);
+    return found.size===sites.length;
+  };
+  const weights=[0,0,4,6,6,0,1,3,1,1,2,4];
+  for (const [rank,sites] of groups) {
+    if (!weights[rank]) continue;
+    const contacts=new Set(sites.flatMap(adjacent).map(n=>n.rank));
+    for (const host of contacts) {
+      if (host===rank || ![1,2,5,6,7,8,9,10].includes(host)) continue;
+      for (let mask=0;mask<2**sites.length;mask++) {
+        const keep=sites.filter((_,i)=>mask & (1<<i));
+        if (keep.length && (keep.length<2 || keep.length>3 || !connected(keep))) continue;
+        const extra=sites.filter(n=>!keep.includes(n));
+        if (groups.get(host).length+extra.length>regions[host].points.length) continue;
+        const reach=new Set(groups.get(host));
+        for (const n of reach) for (const other of adjacent(n)) if (extra.includes(other)) reach.add(other);
+        if (extra.some(n=>!reach.has(n))) continue;
+        const score=random()*weights[rank]+keep.length*.75-Math.abs(rank-host)*.22;
+        candidates.push({rank,host,keep,extra,score});
+      }
+    }
+  }
+  function extend({rank,host,extra,keep}) {
+    const land=groups.get(host);
+    for (const n of extra) {
+      n.rank=n.host=n.environment=n.level=host;
+      n.place=regions[host].points[land.length];
+      land.push(n);
+      n.name=siteName(host,land.length);
+    }
+    groups.set(rank,keep);
+    hosts.add(host);
+  }
+  // Certaines campagnes laissent toute la place à un grand territoire.
+  candidates.sort((a,b)=>b.score-a.score);
+  const merge=candidates.find(c=>!c.keep.length);
+  if (merge && random()<.58) {
+    extend(merge);
+    omitted.add(merge.rank);
+  }
+  const enclaves=new Set();
+  const target=2+Math.floor(random()*3);
+  for (const c of candidates) {
+    if (enclaves.size>=target) break;
+    const {rank,host,keep,extra}=c;
+    if (!keep.length || hosts.has(rank) || omitted.has(rank) || omitted.has(host) ||
+        enclaves.has(rank) || enclaves.has(host) || groups.get(host).length+extra.length>regions[host].points.length) continue;
+    extend(c);
+    enclaves.add(rank);
+    const bonus=10+Math.floor(random()*21);
+    for (const [index,n] of keep.entries()) {
+      n.name=siteName(rank,index+1);
+      n.host=host;
+      n.extent='enclave';
+      n.bonus=bonus;
+      n.level=host*(100+bonus)/100;
+    }
+  }
+  addExcursions(nodes,world,random,omitted);
+}
+
+// Réserver des embranchements après le placement du parcours principal.
+// Même sans aucune excursion, le chemin du camp au Trône est intact.
+function addExcursions(nodes,world,random,omitted) {
+  const {scale,ox,oy,cols,rows,shore,h,flow}=world;
+  const core=nodes.slice(),used=new Set(core.map(n=>n.place.key));
+  const edges=core.flatMap(a=>[...a.links].filter(id=>id>a.id).map(id=>[a,core[id]]));
+  const distance=(a,b)=>Math.hypot(a.u-b.u,a.v-b.v);
+  const side=(a,b,p)=>(b.u-a.u)*(p.v-a.v)-(b.v-a.v)*(p.u-a.u);
+  function near(p,a,b,margin) {
+    const u=b.u-a.u,v=b.v-a.v;
+    const t=clamp(((p.u-a.u)*u+(p.v-a.v)*v)/(u*u+v*v),0,1);
+    return (p.u-a.u-u*t)**2+(p.v-a.v-v*t)**2<margin**2;
+  }
+  function clear(a,p) {
+    if (nodes.some(n=>n!==a && near(n,a,p,.72))) return false;
+    return !edges.some(([c,d])=>side(a,p,c)*side(a,p,d)<0 && side(c,d,a)*side(c,d,p)<0);
+  }
+  const origins=core.filter(n=>n.extent==='region' && n.step>=2 && [1,5,6,7,8,9,10].includes(n.rank));
+  const count=3+Math.floor(random()*3)+(random()<.12 ? 2:0);
+  const solos=[];
+  for (let index=0;index<count;index++) {
+    // Une gravure ne sert qu'une fois. Favoriser les grottes, bourgs et
+    // prisons, tout en laissant certaines familles absentes de la carte.
+    const options=[4,2,3,7,9,10,11].filter(rank=>!omitted.has(rank)).map(rank=>{
+      const places=regions[rank].points.filter(p=>!used.has(p.key));
+      const place=places.find(p=>p.key==='grotte-isolee' || p.key==='cabane-aux-brumes') ?? places[Math.floor(random()*places.length)];
+      return {rank,place,weight:random()*2+([2,3,4].includes(rank) ? 2:0)-(solos.some(n=>n.environment===rank) ? 2:0)};
+    }).filter(o=>o.place);
+    const shortcut=index===0 && random()<.8;
+    const deep=index===2 && random()<.55;
+    let best;
+    for (const a of deep ? origins.concat(solos):origins) {
+      const exits=shortcut ? core.filter(b=>b.step>=a.step+3 && b.step<=a.step+4 && b.rank!==12 && distance(a,b)<4.4):[];
+      for (let k=0;k<24;k++) {
+        const angle=(k+random())*Math.PI/12,r=1.18+random()*.78;
+        const u=a.u+r*Math.cos(angle),v=a.v+r*Math.sin(angle),p={u,v};
+        const x=Math.round(ox+u*scale),y=Math.round(oy+v*scale),cell=x+y*cols;
+        if (x<2 || x>=cols-2 || y<2 || y>=rows-2 || shore[cell]<Math.max(1.5,scale*.42)) continue;
+        if (nodes.some(n=>distance(n,p)<(n.extent==='solo' && a!==n ? 2.45:1.14)) ||
+            edges.some(([c,d])=>near(p,c,d,.8)) || !clear(a,p)) continue;
+        const exit=exits.find(b=>distance(b,p)<2.45 && clear(b,p));
+        const high=clamp((h[cell]-30)/32,0,1);
+        const wet=flow[cell]>4 || shore[cell]<scale;
+        for (const {rank,place,weight} of options) {
+          if (rank===a.rank || (a.extent==='solo' && rank===a.environment)) continue;
+          if (rank===2 && (a.rank===9 || a.rank===10)) continue;
+          if (rank===7 && ![5,6].includes(a.rank)) continue;
+          if (rank===9 && high<.55 || rank===10 && high<.42) continue;
+          const affinity=rank===4 ? high*2 : rank===2 ? Number(wet)+1-high :
+            rank===3 ? Number(shore[cell]<scale)+high : rank===7 ? Number(wet):high;
+          const score=weight+affinity+random()+(exit ? 6:0)+(a.extent==='solo' ? 6:0);
+          if (!best || score>best.score) best={a,exit,u,v,rank,place,score};
+        }
+      }
+    }
+    if (!best) break;
+    const {a,exit,u,v,rank,place}=best;
+    const bonus=20+Math.floor(random()*31);
+    const n={id:nodes.length,u,v,step:a.step+1,kind:'excursion',threat:1,cleared:false,enemyHP:100,
+      extent:'solo',rank:a.rank,host:a.rank,environment:rank,place,bonus,level:a.rank*(100+bonus)/100,
+      name:siteName(rank,nodes.filter(p=>p.environment===rank).length+1),links:new Set(),
+      trip:exit ? 'Raccourci':a.extent==='solo' ? 'Découverte':'Détour'};
+    for (const other of exit ? [a,exit]:[a]) {
+      n.links.add(other.id);
+      other.links.add(n.id);
+      edges.push([other,n]);
+    }
+    nodes.push(n);
+    solos.push(n);
+    used.add(place.key);
+  }
 }
 
 // Gravure de campagne. Un tirage privé préserve la séquence de makeRoute.
@@ -1401,7 +1588,7 @@ function makeWhirlpool(grid,trailGap,seed) {
 const districts={
   2:{pitch:.244,ids:[64,65,66,67,68,69,70,71],size:.325,aspect:.84},
   3:{pitch:.4,ids:[72,72,74,75,82,83,83],size:.39,aspect:.79},
-  4:{pitch:.29,ids:[80,81,80,81,82,83,84,85,86,87],size:.43,aspect:.86},
+  4:{pitch:.29,ids:[80,81,80,81,82,83,85,86,87],size:.43,aspect:.86},
   6:{pitch:.302,ids:[88,89,90,91,94,95,120,121,122,123,120,121,122,123],size:.47,aspect:.61},
   7:{pitch:.35,ids:[88,89,90,91,92,93,94,95],size:.43,aspect:.61},
   8:{pitch:.415,ids:[76,77,78,79],size:.72,aspect:.5},
@@ -1409,7 +1596,7 @@ const districts={
   10:{pitch:.42,ids:[112,113,114,115,58],size:.41,aspect:.97}
 };
 
-function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap},field) {
+function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap,enclaves},field) {
   const {w,h,s,u0,v0,free,used}=field;
   const zones=new Uint8Array(free.length),scenes=[];
   for (let i=0;i<zones.length;i++) {
@@ -1421,7 +1608,11 @@ function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap},field) 
   }
   for (const rank of Object.keys(districts).map(Number)) {
     const random=inkRandom(seed^Math.imul(rank,0x3371));
-    const {ids,pitch,size,aspect}=districts[rank],step=pitch*s;
+    // Un quartier court garde une lisière lisible, même à deux cases.
+    const {ids,aspect}=districts[rank];
+    const compact=enclaves.has(rank);
+    const size=districts[rank].size*(compact ? .82:1);
+    const pitch=districts[rank].pitch*(compact ? .67:1),step=pitch*s;
     const wind=random()<.5;
     for (let row=1;row<h/step-1;row++) for (let col=1;col<w/step-1;col++) {
       const drift=rank===2 ? .4:.7;
@@ -1437,7 +1628,7 @@ function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap},field) 
       const start=Math.floor(random()*ids.length);
       let id=ids[start];
       for (let k=1;k<ids.length;k++) {
-        const separation=id===58 ? 1.65:id===84 ? 1.15:pitch*1.52;
+        const separation=id===58 ? 1.65:pitch*1.52;
         if (!scenes.some(p=>p.id===id && (p.u-u)**2+(p.v-v)**2<separation**2)) break;
         id=ids[(start+k)%ids.length];
       }
@@ -2014,23 +2205,26 @@ function makeTerrain(nodes,world,seed) {
   // interrompt la propagation et les crêtes freinent la forêt et les marais.
   const biome=world.biome.slice(),influence=new Float32Array(biome.length);
   const wild=[1,5,7,9,10];
-  function spread(n,power) {
-    const protectVillage=wild.includes(n.rank);
+  function spread(n,power,rank=n.rank,rate=n.extent==='enclave' ? 1.48:1) {
+    const protectVillage=wild.includes(rank);
     const start=Math.round(ox+n.u*scale)+Math.round(oy+n.v*scale)*w;
     const queue=[start],strength=[power];
     for (let k=0;k<queue.length;k++) {
       const i=queue[k],power=strength[k];
-      if (protectVillage && biome[i]===2) continue;
+      if (protectVillage && biome[i]===2 && influence[i]>.73 && k>0) continue;
       if (!biome[i] || power<=influence[i]+.01) continue;
-      influence[i]=power;biome[i]=n.rank;
+      influence[i]=power;biome[i]=rank;
       for (const j of world.links[i]) {
         const step=Math.hypot(x[i]-x[j],y[i]-y[j])/(1.13*scale);
-        const next=power-step-Math.abs(world.h[j]-world.h[i])*.01;
+        const next=power-step*rate-Math.abs(world.h[j]-world.h[i])*.01;
         if (next>influence[j]) { queue.push(j);strength.push(next); }
       }
     }
   }
-  for (const n of nodes) if (n.rank===1 || (n.rank>=4 && n.rank<=10)) spread(n,1);
+  // Le terrain d'accueil continue sous les lieux solitaires et ceinture
+  // les enclaves. Seul leur noyau reçoit les décors du biome invité.
+  for (const n of nodes) if (n.extent==='enclave') spread(n,.72,n.host,.46);
+  for (const n of nodes) if (n.rank===1 || (n.rank>=4 && n.rank<=10)) spread(n,n.extent==='solo' ? 1.27:1);
   const marks=[];
   // Délimiter les quartiers bâtis avant de prolonger les forêts et les
   // reliefs le long des pistes. Un nouveau versant ne déplace pas les maisons.
@@ -2039,12 +2233,13 @@ function makeTerrain(nodes,world,seed) {
     for (const trail of trails) {
       const rank=trail.a.rank;
       if (rank!==trail.b.rank || !group.includes(rank)) continue;
-      for (let k=1;k<10;k++) spread({...pointOnTrail(trail,k/10),rank},1.04);
+      for (let k=1;k<10;k++) spread({...pointOnTrail(trail,k/10),rank,extent:trail.a.extent},1.04);
     }
   }
   const grid={distance,cols,rows,res,u0,v0};
   const whirlpool=makeWhirlpool(grid,trailGap,seed);
-  const habitat={biome,influence,grain,trailGap,coast:(u,v)=>distance[at(u,v)]/res};
+  const enclaves=new Set(nodes.filter(n=>n.extent==='enclave').map(n=>n.rank));
+  const habitat={biome,influence,grain,trailGap,enclaves,coast:(u,v)=>distance[at(u,v)]/res};
   const {ranges,craters,rifts,forest,scenes,occupied}=makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat);
   for (const group of islands) {
     const motif=[15,14,13,9,7][Math.floor(random()*5)];
@@ -2139,7 +2334,7 @@ function makeTerrain(nodes,world,seed) {
   // Le camp, la citadelle et le trône n'ont pas de climat à eux.
   // Teinter les terres autour de leurs étapes sans remplacer le relief.
   for (const n of nodes) if (n.rank===0 || n.rank>=11) {
-    const radius=scale*(n.rank===0 ? 1:1.35);
+    const radius=scale*(n.extent==='enclave' ? .86:n.rank===0 ? 1:1.35);
     const cx=ox+n.u*scale,cy=oy+n.v*scale;
     const ink=regionalInks[n.rank];
     for (let j=Math.max(0,Math.floor(cy-radius));j<=Math.min(h-1,cy+radius);j++) {
@@ -2147,7 +2342,7 @@ function makeTerrain(nodes,world,seed) {
         const i=j*w+k;
         if (!biome[i]) continue;
         const t=clamp(2-2*Math.hypot(x[i]-cx,y[i]-cy)/radius,0,1);
-        const strength=t*t*(3-2*t)*(1-clamp(influence[i],0,.9));
+        const strength=t*t*(3-2*t)*(n.extent==='enclave' ? 1:1-clamp(influence[i],0,.9));
         for (let c=0;c<3;c++) tint[3*i+c]+=(ink[c]-tint[3*i+c])*strength;
       }
     }
@@ -2643,7 +2838,7 @@ function drawGeology(ctx,terrain,project,bankAt,scenes) {
   // Les lavis se superposent sous les groupes de rochers et les hauts-fonds.
   // L'eau du marais reste décorative et ne coupe pas les déplacements.
   for (const p of scenes) {
-    if (p.rank===4) wash(p.u,p.v,p.width*.85,p.id===84 || p.id===85 ? '#6cbcc7aa':'#102e368d');
+    if (p.rank===4) wash(p.u,p.v,p.width*.85,p.id===85 ? '#6cbcc7aa':'#102e368d');
     if (p.rank===9) wash(p.u,p.v,p.width*.82,'#a9d8e9be');
     if (p.rank===6 || p.rank===7) {
       wash(p.u,p.v,p.width*1.35,p.rank===7 ? '#444f48ab':p.id>=120 ? '#465534bd':'#648e97c7');
@@ -2757,7 +2952,7 @@ function drawTerrain(terrain,project,width,height) {
   ctx.globalCompositeOperation='multiply';
   // Accorder les ombres proches des lieux à leurs décors de combat.
   for (const n of game.nodes) {
-    const r=width*.95;
+    const r=width*(n.extent==='enclave' ? .66:.95);
     const wash=ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,r);
     wash.addColorStop(0,regions[n.rank].wash+'30');
     wash.addColorStop(1,regions[n.rank].wash+'00');
@@ -2911,7 +3106,7 @@ function start() {
 }
 function damage(n,act) {
   // Le résultat est choisi par le joueur. Victoire et fuite laissent un survivant.
-  const pressure = n.rank + 3*n.threat + enemyLevel()-1;
+  const pressure = n.level + 3*n.threat + enemyLevel()-1;
   const base = act==='win' ? 9+pressure : act==='lose' ? 34+pressure : 8+Math.ceil(pressure/2);
   return Math.min(game.hp-(act==='lose' ? 0:1),Math.round(base*(.5+n.enemyHP/200)));
 }
@@ -2956,6 +3151,10 @@ function travel(n) {
   record('Retour à '+n.name,duration(path.length)+' de marche · +'+(game.hp-hp)+' PV · Ennemis +'+(game.xp-xp)+' XP.');
   render(true);
 }
+function reward(n) {
+  if (!n.bonus) return 0;
+  return n.bonus>=(n.extent==='solo' ? 40:25) ? 2:1;
+}
 function battle(n,act) {
   if (game.ended || n.cleared || !reachable.has(n.id) || !Object.hasOwn(outcomes,act)) return;
   const before=game.hp, loss=damage(n,act), wasFog=inFog();
@@ -2971,6 +3170,12 @@ function battle(n,act) {
       detail='Balise libérée, +1 Anima. ';
     }
     if (wasFog) detail+='Sortie du brouillard. ';
+    const complete=n.extent!=='enclave' || game.nodes.every(p=>p.rank!==n.rank || p.cleared);
+    const gain=complete ? reward(n):0;
+    if (gain) {
+      game.anima+=gain;
+      detail+=(n.extent==='enclave' ? 'Enclave conquise':'Lieu exploré')+', +'+gain+' Anima. ';
+    }
     if (n.kind==='boss') game.ended='victory';
   } else {
     n.enemyHP=Math.max(1,n.enemyHP-(act==='lose'?35:18));
@@ -3045,6 +3250,12 @@ function showHelp() {
     <p><b>Vue complète</b> affiche tous les chemins et toutes les cases sans brouillard.
     Cliquez sur un symbole pour lire sa fiche. La portée des attaques reste inchangée.
     Avant la première action, « Générer » permet d’enchaîner les cartes en un clic.</p>
+    <h3>Enclaves et lieux solitaires</h3>
+    <p>Les enclaves turquoise comptent deux ou trois étapes, de 10 à 30 % au-dessus du niveau local.
+    Conquérez-les toutes pour gagner 1 Anima, ou 2 à partir de +25 %.</p>
+    <p>Les losanges dorés signalent des lieux solitaires facultatifs, de 20 à 50 % au-dessus du niveau local.
+    Ils rapportent 1 Anima, ou 2 à partir de +40 %. Un raccourci rejoint la route plus loin.
+    Un détour peut conduire à une découverte. Le retour consomme un jour par liaison.</p>
     <h3>Simuler un combat</h3>
     <p>Choisissez l’issue. Les boutons affichent les pertes avant récupération.
     La victoire prend le stage et repousse le brouillard de 2 crans.
@@ -3106,7 +3317,11 @@ $('history').onclick=()=>dialog('Journal de campagne','<ol class="records">'+gam
 
 function conquests() { return game.nodes.filter(n=>n.cleared && n.rank).length; }
 // Les gouttières des gravures ne tombent pas toutes sur une division exacte.
+const quadrants=[0,313.5,627,940.5,1254];
+const detailSheet=id=>({image:$(id),width:1254,height:1254,rows:quadrants,columns:[quadrants]});
 const sheets={
+  forets:detailSheet('groves'),cavernes:detailSheet('caverns'),
+  enceintes:detailSheet('ramparts'),climats:detailSheet('climates'),
   lieux:{src:'./media/gravures-lieux.png',width:1254,height:1254,rows:[5,249,497,737,974,1237],
     columns:[[6,264,520,745,986,1250],[6,268,485,751,994,1250],[5,254,508,747,997,1250],
       [4,248,500,745,999,1250],[4,251,500,747,995,1250]]},
@@ -3115,10 +3330,10 @@ const sheets={
   sylves:{src:'./media/gravures-sylves.png',width:1774,height:887,rows:[0,431,877],
     columns:[[0,442,886,1330,1774]]}
 };
-for (const [file,{src}] of Object.entries(sheets)) {
-  const img=new Image();
+for (const [file,{src,image}] of Object.entries(sheets)) {
+  const img=image ?? new Image();
   img.onerror=()=>map.classList.add(file+'-missing');
-  img.src=new URL(src,pageUrl).href;
+  if (!image) img.src=new URL(src,pageUrl).href;
   map.style.setProperty('--'+file,'url("'+img.src+'")');
 }
 function placeArt(el,{sheet,tile,key}) {
@@ -3133,6 +3348,15 @@ function placeArt(el,{sheet,tile,key}) {
   el.style.setProperty('--tile',`${100*x/(width-w)}% ${100*y/(height-h)}% / ${100*width/w}% ${100*height/h}%`);
 }
 
+const displayLevel=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
+function localInfo(n) {
+  if (!n.bonus) return '';
+  const solo=n.extent==='solo';
+  const type=solo ? 'Solitaire · '+n.trip:'Enclave';
+  const prize=solo ? (n.cleared ? 'Lieu exploré':'Victoire'):'Toute l’enclave';
+  return '<div class="origin"><strong>'+type+' · +'+n.bonus+' %</strong><br>'+
+    regions[n.host].name+' niv. '+n.host+' · '+prize+' +'+reward(n)+' Anima</div>';
+}
 function drawSite(n) {
   const active=n===location(), locked=!reachable.has(n.id), remote=!visible.has(n.id);
   const el=document.createElement('article');
@@ -3150,16 +3374,20 @@ function drawSite(n) {
     el.style.setProperty('--fade',game.light%2?'#0002':'#0008');
   }
   const badge=active ? 'crown':locked ? 'lock':n.cleared ? 'check':
-    ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross'})[n.kind];
+    ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross',excursion:'compass'})[n.kind];
   const id='place-'+n.id, title=n.place.title;
   const status=active ? (sheltered(n)?'Ici · Refuge':'Vous êtes ici') :
     n.cleared && !locked ? 'Déjà visité':remote ? 'Hors de portée':locked ? 'Chemin bloqué':
     n.enemyHP<100 ? 'Ennemi '+n.enemyHP+' PV' : ['Facile','Normal','Difficile','Décisif'][n.threat];
-  const kind={camp:'Camp',fight:'Combat',beacon:'Balise · +1 Anima',exit:'Sortie',boss:'Boss final'}[n.kind];
+  const kind={camp:'Camp',fight:'Combat',excursion:'Combat',beacon:'Balise · +1 Anima',exit:'Sortie',boss:'Boss final'}[n.kind];
   if (active) el.setAttribute('aria-current','location');
   el.dataset.name=n.name+' · '+title;
   placeArt(el,n.place);
-  el.dataset.rank=n.rank;
+  el.dataset.rank=n.environment;
+  el.dataset.extent=n.extent;
+  el.dataset.step=n.step;
+  el.dataset.host=n.host;
+  el.dataset.bonus=n.bonus;
   el.innerHTML=`<span class="art" aria-hidden="true">${icon(badge)}</span>
   <button class="place" popovertarget="${id}" aria-label="${el.dataset.name} · ${status}">
     ${icon(badge)}<span class="name">${n.name}</span>
@@ -3167,8 +3395,9 @@ function drawSite(n) {
   <div class="details" id="${id}" popover aria-labelledby="${id}-title">
     <button class="close" popovertarget="${id}" popovertargetaction="hide" aria-label="Fermer">×</button>
     <h3 class="title" id="${id}-title">${title}</h3>
-    <div class="level row">${icon(badge)}${n.name}<span class="rank">Niv. ${n.rank}</span></div>
+    <div class="level row">${icon(badge)}${n.name}<span class="rank">Niv. ${displayLevel.format(n.level)}</span></div>
     <div class="desc"><span class="kind">${kind}</span><span>${status}</span></div>
+    ${localInfo(n)}
   </div>`;
   const panel=el.querySelector('.details');
   if (n.cleared && !active) {
@@ -3275,7 +3504,7 @@ function drawRoutes() {
     const card=drawSite(n);
     if (overview) {
       const mark=n===location() ? 'compass' : n.cleared ? 'check' :
-        ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross'})[n.kind];
+        ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross',excursion:'compass'})[n.kind];
       card.querySelector('.place').insertAdjacentHTML('beforeend','<span class="pin" aria-hidden="true">'+icon(mark)+'</span>');
       cards.append(card);
     } else if (!game.light && !sheltered(n) && location().links.has(id) && !game.ended) {

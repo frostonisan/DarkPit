@@ -11,11 +11,18 @@ const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType
 );
 
 const places = regions.flatMap(biome => biome.points);
-assert.equal(places.length, 50);
+assert.ok(places.length > 50);
 assert.equal(new Set(places.map(p => p.key)).size, places.length, 'Identifiant de lieu en double');
 assert.equal(new Set(places.map(p => p.sheet + p.tile)).size, places.length, 'Gravure de lieu en double');
 for (const [rank, { points }] of regions.entries()) {
-  for (const { sheet, tile } of points) {
+  for (const [j, { sheet, tile }] of points.entries()) {
+    if (j>=4 && rank!==12) {
+      const tiles={1:['forets',0,3,5,7],2:['lieux',1,2,3,4],3:['enceintes',5],
+        4:['cavernes',4],5:['forets',8,11,13,15],6:['lieux',20],7:['climats',14]}[rank];
+      assert.equal(sheet,tiles[0]);
+      assert.ok(tiles.includes(tile));
+      continue;
+    }
     assert.ok(Number.isInteger(tile) && tile >= 0);
     if (rank === 1 || rank === 5) {
       assert.equal(sheet, 'sylves', 'Construction dans la Lande ou la Forêt sombre');
@@ -86,7 +93,9 @@ function encloses(path, site) {
   }
   return inside;
 }
-const variants = new Set();
+const variants = new Set(), trips = new Set();
+const counts = {region:0,enclave:0,solo:0};
+let absent = 0, expanded = 0;
 const total = Number(process.env.INDEX17_MAPS || 12);
 for (let run = 0; run < total; run++) {
   const seed = (1207 + Math.imul(run, 1244778)) >>> 0;
@@ -138,13 +147,57 @@ for (let run = 0; run < total; run++) {
       assert.ok(banks[i] < 0, label + ' lit interrompu en amont');
     }
   }
+  const main = nodes.filter(n => n.extent !== 'solo');
+  const boss = main.find(n => n.kind === 'boss');
   const reached = new Set([0]);
+  const ranks = new Map();
   for (const n of nodes) {
     assert.ok(shore(n) > 0, label + ' case dans l’eau ' + n.id);
-    if (n.kind !== 'beacon' && [...n.links].some(id => reached.has(id))) reached.add(n.id);
+    assert.ok([...n.links].every(j => nodes[j].links.has(n.id)), label + ' liaison à sens unique');
+    if (n.kind !== 'beacon' && n.extent !== 'solo' && [...n.links].some(id => reached.has(id))) reached.add(n.id);
+    if (!n.rank || n === boss) continue;
+    counts[n.extent]++;
+    assert.equal(n.level, n.host * (100 + n.bonus) / 100);
+    const cell = Math.round(n.u * world.scale + world.ox) + cols * Math.round(n.v * world.scale + world.oy);
+    if (n.extent === 'solo') {
+      trips.add(n.trip);
+      assert.ok([2,3,4,7,9,10,11].includes(n.environment));
+      assert.equal(n.rank, n.host);
+      assert.notEqual(n.environment, n.host);
+      assert.equal(terrain.biome[cell], n.host, label + ' le solitaire a changé le sol');
+      assert.ok(n.bonus >= 20 && n.bonus <= 50);
+      const neighbors = [...n.links].map(i => nodes[i]);
+      assert.ok(neighbors.some(a => a.rank === n.host && a.step === n.step - 1));
+      if (n.trip === 'Raccourci') assert.ok(neighbors.some(b => b.step >= n.step + 2 && b !== boss));
+      if (n.trip === 'Découverte') assert.ok(neighbors.some(b => b.extent === 'solo'));
+      continue;
+    }
+    assert.equal(n.environment, n.rank);
+    if (!ranks.has(n.rank)) ranks.set(n.rank, []);
+    ranks.get(n.rank).push(n);
+    if (n.extent === 'enclave') {
+      assert.notEqual(n.host, n.rank);
+      assert.ok(n.bonus >= 10 && n.bonus <= 30);
+      assert.ok(main.some(a => a.rank === n.host && a.extent === 'region'));
+    } else {
+      assert.equal(n.bonus, 0);
+      assert.equal(n.host, n.rank);
+    }
   }
-  assert.ok(reached.has(nodes.at(-1).id), label + ' progression sans balise impossible');
-  styles.add(nodes.at(-1).links.size);
+  if (ranks.size < 11) absent++;
+  for (const sites of ranks.values()) {
+    if (sites.length > 4) expanded++;
+    const first = sites[0];
+    assert.ok(sites.every(n => n.extent === first.extent && n.level === first.level));
+    if (first.extent === 'enclave') {
+      assert.ok(sites.length === 2 || sites.length === 3);
+      const adjacent = new Set([first]);
+      for (const a of adjacent) for (const id of a.links) if (sites.includes(nodes[id])) adjacent.add(nodes[id]);
+      assert.equal(adjacent.size, sites.length, label + ' enclave dispersée');
+    } else assert.ok(sites.length >= 3 && sites.length <= 8);
+  }
+  assert.ok(reached.has(boss.id), label + ' progression sans balise ou sans excursion impossible');
+  styles.add(boss.links.size);
   assert.equal(terrain.trails.length * 2, nodes.reduce((sum, n) => sum + n.links.size, 0));
   const corridor = [];
   for (const trail of terrain.trails) {
@@ -181,13 +234,14 @@ for (let run = 0; run < total; run++) {
       }
     }
   }
-  assert.ok(details.some(p => p.id >= 96 && p.id < 100) && details.some(p => p.id === 80 || p.id === 81));
+  if (ranks.has(3)) assert.ok(details.some(p => p.id >= 96 && p.id < 100), label + ' tours absentes');
+  if (ranks.has(4)) assert.ok(details.some(p => p.id === 80 || p.id === 81), label + ' stalagmites absentes');
   assert.ok(details.every(p => p.id < 104), label + ' stalactite suspendue');
   assert.ok(details.every(p => !onSlope(p, p.width * .7)), label + ' tour ou stalagmite sur un sommet');
   assert.ok(!terrain.marks.some(m => m.layer || [0, 1, 2, 3, 4, 10, 11, 12].includes(m.id)),
     label + ' lieu de campagne ou bouche isolée');
   assert.equal(new Set(nodes.map(n => n.place.key)).size, nodes.length, label + ' lieu en double');
-  for (const { rank, place } of nodes) {
+  for (const { environment: rank, place } of nodes) {
     assert.ok(regions[rank].points.includes(place), label + ' lieu hors biome');
   }
   for (const p of entrances) {
@@ -202,7 +256,7 @@ for (let run = 0; run < total; run++) {
   }
   const floorAt = ({ u, v }) => terrain.floor[Math.round((u - terrain.u0) * terrain.res)
     + terrain.cols * Math.round((v - terrain.v0) * terrain.res)];
-  assert.ok(terrain.floor.includes(floorType.lava), label + ' lave absente');
+  if (ranks.has(10)) assert.ok(terrain.floor.includes(floorType.lava), label + ' lave absente');
   assert.ok(terrain.floor.every(m => m <= floorType.lava), label + ' ancienne texture incandescente');
   for (const n of nodes) {
     if (n.rank === 10) assert.equal(floorAt(n), floorType.rock, label + ' case sans îlot');
@@ -210,7 +264,8 @@ for (let run = 0; run < total; run++) {
   }
   for (const [rank, [low, high, ...other]] of districts) {
     const local = terrain.scenes.filter(p => p.rank === rank);
-    assert.ok(local.length >= 5, label + ' quartier trop clairsemé ' + rank);
+    if (!ranks.has(rank)) assert.equal(local.length, 0, label + ' quartier fantôme');
+    else assert.ok(local.length >= 5, label + ' quartier trop clairsemé ' + rank);
     for (const p of local) {
       if (p.id < 64) scenery.add(p.id);
       else districtArt.add(p.id);
@@ -337,8 +392,15 @@ assert.ok(formations.whirlpool > 0 && formations.whirlpool < total);
 assert.ok(longRanges >= total / 2 && tallRanges >= total / 2, 'Les grands massifs sont devenus trop rares');
 assert.equal(variants.size, 5);
 assert.equal(scenery.size, 11, 'Motifs naturels manquants');
-assert.equal(districtArt.size, 43, 'Motifs de biome manquants');
+assert.equal(districtArt.size, 42, 'Motifs de biome manquants');
+assert.ok(!districtArt.has(84), 'Grotte de la source réutilisée comme décor');
+assert.equal(trips.size, 3);
+assert.ok(absent && expanded);
+const playable = counts.region + counts.enclave + counts.solo;
+assert.ok(counts.region / playable > .58 && counts.region / playable < .82);
+assert.ok(counts.enclave / playable > .10 && counts.enclave / playable < .30);
+assert.ok(counts.solo / playable > .055 && counts.solo / playable < .16);
 assert.ok(decorated > .95 * localTrails, 'Trop de chemins sans décor entre deux cases du même biome');
 assert.ok(crossings > .8 * woodlandTrails, 'Trop de chemins forestiers sans arbres des deux côtés');
-console.log({ maps: total, styles: seen.size, meanOverlap, archipelagos, stages, trails, bridges, rivers, formations, longRanges, tallRanges,
+console.log({ maps: total, counts, absent, expanded, styles: seen.size, meanOverlap, archipelagos, stages, trails, bridges, rivers, formations, longRanges, tallRanges,
   scenery: scenery.size, glades, woodlandTrails, crossings, districtArt: districtArt.size, localTrails, decorated, enclosedSites });
