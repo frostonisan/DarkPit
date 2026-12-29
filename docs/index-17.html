@@ -396,6 +396,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 <img hidden id="engravings" alt="">
 <img hidden id="groves" alt="">
 <img hidden id="scenery" alt="">
+<img hidden id="towns" alt="">
+<img hidden id="caverns" alt="">
 <main id="map" aria-label="Carte de campagne" tabindex="0">
   <div id="world">
     <canvas id="terrain" aria-hidden="true"></canvas>
@@ -446,6 +448,8 @@ pageUrl.pathname=pageUrl.pathname.replace(/\/index-17(?:\.html)?\/$/,'/index-17'
 $('engravings').src=new URL('./media/gravures-campagne.png',pageUrl).href;
 $('groves').src=new URL('./media/gravures-forets.png',pageUrl).href;
 $('scenery').src=new URL('./media/gravures-paysage.png',pageUrl).href;
+$('towns').src=new URL('./media/gravures-bourgs.png',pageUrl).href;
+$('caverns').src=new URL('./media/gravures-cavernes.png',pageUrl).href;
 map.style.setProperty('--atlas','url("'+new URL('./media/worldmap.jpg',pageUrl).href+'")');
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
@@ -1220,6 +1224,59 @@ function makeWhirlpool(grid,trailGap,seed) {
   return center;
 }
 
+// Pas entre les motifs, largeur moyenne et proportions des gravures.
+// Les rangées sont disposées en quinconce et décalées indépendamment.
+const districts={
+  2:{pitch:.244,ids:[64,65,66,67,68,69,70,71],size:.325,aspect:.84},
+  3:{pitch:.4,ids:[72,72,73,74,75,82,83,83],size:.39,aspect:.79},
+  4:{pitch:.29,ids:[80,81,80,81,82,83,84,85,86,87],size:.43,aspect:.86},
+  6:{pitch:.35,ids:[88,89,90,91,92,93,94,95],size:.43,aspect:.61},
+  8:{pitch:.415,ids:[76,77,78,79],size:.72,aspect:.5}
+};
+
+function makeDistricts(world,seed,{biome,influence,grain,coast,trailGap},field) {
+  const {w,h,s,u0,v0,free,used}=field;
+  const zones=new Uint8Array(free.length),scenes=[];
+  for (let i=0;i<zones.length;i++) {
+    const k=Math.round(i%w*world.scale/s)+Math.round(Math.floor(i/w)*world.scale/s)*world.cols;
+    if (!districts[biome[k]] || !influence[k]) continue;
+    used[i]=1;
+    if (free[i]) zones[i]=biome[k];
+    free[i]=0;
+  }
+  for (const rank of Object.keys(districts).map(Number)) {
+    const random=inkRandom(seed^Math.imul(rank,0x3371));
+    const {ids,pitch,size,aspect}=districts[rank],step=pitch*s;
+    const wind=random()<.5;
+    for (let row=1;row<h/step-1;row++) for (let col=1;col<w/step-1;col++) {
+      const drift=rank===2 ? .4:.7;
+      const x=(col+row%2*.5+(random()-.5)*drift)*step,y=(row+(random()-.5)*drift)*step;
+      const i=Math.round(x)+Math.round(y)*w;
+      if (zones[i]!==rank) continue;
+      const u=u0+x/s,v=v0+y/s;
+      const gap=Math.sqrt(trailGap(u,v));
+      const patch=grain(x/s*1.65,y/s*1.65);
+      if (gap>.43 && patch<-.2) continue;
+      // Éviter les silhouettes jumelles côte à côte. Garder la même
+      // orientation dans tout le désert pour les crêtes formées par le vent.
+      const start=Math.floor(random()*ids.length);
+      let id=ids[start];
+      for (let k=1;k<ids.length;k++) {
+        const separation=id===73 || id===84 ? 1.15:pitch*1.52;
+        if (!scenes.some(p=>p.id===id && (p.u-u)**2+(p.v-v)**2<separation**2)) break;
+        id=ids[(start+k)%ids.length];
+      }
+      const small=id===74 || id===85 || id===86 || id===87 || id===94;
+      const width=Math.min(size*(small ? .47:.82)*(1+random()*.49),coast(u,v)*1.9,(gap-.042)*1.84);
+      if (width<size*.4) continue;
+      const tall=id===80 || id===81 || id===92 || id===93;
+      scenes.push({u,v,id,rank,width,aspect:tall ? 1:aspect,alpha:.86+random()*.14,
+        flip:rank===8 ? wind:random()<.5});
+    }
+  }
+  return scenes;
+}
+
 // Les étapes de Forêt sombre et de Zelen entraînent la forêt de part et
 // d'autre des routes. D'autres bois s'étendent autour de prés en pleine terre.
 function makeForests(world,nodes,seed,{biome,grain,trailGap,coast},{w,h,s,u0,v0,free,used,margins}) {
@@ -1234,9 +1291,9 @@ function makeForests(world,nodes,seed,{biome,grain,trailGap,coast},{w,h,s,u0,v0,
   const count=clamp(Math.round(w*h/(s*s*145)),2,5);
   const meadowSites=[];
   for (let i=0;i<free.length;i++) {
-    if (margins[i]/s<.47) continue;
+    if (used[i] || margins[i]/s<.47) continue;
     const rank=biome[cell(i%w,Math.floor(i/w))];
-    if (rank===1 || rank===5 || rank===6 || rank===7) meadowSites.push(i);
+    if (rank===1 || rank===5 || rank===7) meadowSites.push(i);
   }
   for (let k=0;k<count;k++) {
     let best,score=0;
@@ -1507,11 +1564,12 @@ function makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat) {
   for (const p of marks) if (p.layer) reserve(p,(p.id===5 || p.id===7 ? .32:.44)*p.width);
   // Seul le couvert doit s'interrompre le long d'un chemin ou d'un
   // ruisseau. Ils peuvent traverser une clairière de part en part.
-  const margins=coastDistances(free,w);
+  const field={w,h,s,u0,v0,free,used,margins:coastDistances(free,w)};
   for (const p of corridor) reserve(p,.057);
   for (const river of rivers) for (const p of river.line) reserve(p,.067);
-  const forest=makeForests(world,nodes,seed,habitat,{w,h,s,u0,v0,free,used,margins});
-  return {ranges,rifts,craters,forest,occupied:(u,v)=>used[index(u,v)]};
+  const scenes=makeDistricts(world,seed,habitat,field);
+  const forest=makeForests(world,nodes,seed,habitat,field);
+  return {ranges,rifts,craters,forest,scenes,occupied:(u,v)=>used[index(u,v)]};
 }
 
 // Grille physique commune au relief, aux rivières, aux ponts et aux décors.
@@ -1578,10 +1636,9 @@ function makeTerrain(nodes,world,seed) {
   // voisinage, le climat reste seul maître du paysage. Un bras de mer
   // interrompt la propagation et les crêtes freinent la forêt et les marais.
   const biome=world.biome.slice(),influence=new Float32Array(biome.length);
-  for (const n of nodes) {
-    if (n.rank===0 || n.rank===2 || n.rank===3 || n.rank>10) continue;
+  function spread(n,power) {
     const start=Math.round(ox+n.u*scale)+Math.round(oy+n.v*scale)*w;
-    const queue=[start],strength=[1];
+    const queue=[start],strength=[power];
     for (let k=0;k<queue.length;k++) {
       const i=queue[k],power=strength[k];
       if (!biome[i] || power<=influence[i]+.01) continue;
@@ -1593,6 +1650,7 @@ function makeTerrain(nodes,world,seed) {
       }
     }
   }
+  for (const n of nodes) if (n.rank===1 || (n.rank>=4 && n.rank<=10)) spread(n,1);
   const marks=[];
   // Un repère majeur pour chaque destination de campagne. Chercher une
   // clairière sur le bon versant, loin du chemin et des légendes des cases.
@@ -1618,10 +1676,18 @@ function makeTerrain(nodes,world,seed) {
     marks.push({...center,id:rank,width,flip:random()<.5,alpha:1,layer:1});
   }
   const major=marks.length;
+  // Après le choix des grands repères, étendre les quartiers autour
+  // des cases et tout au long des tronçons qui restent dans le même biome.
+  for (const n of nodes) if (districts[n.rank]) spread(n,1.27);
+  for (const trail of trails) {
+    const rank=trail.a.rank;
+    if (!districts[rank] || rank!==trail.b.rank) continue;
+    for (let k=1;k<10;k++) spread({...pointOnTrail(trail,k/10),rank},1.04);
+  }
   const grid={distance,cols,rows,res,u0,v0};
   const whirlpool=makeWhirlpool(grid,trailGap,seed);
-  const habitat={biome,grain,trailGap,coast:(u,v)=>distance[at(u,v)]/res};
-  const {ranges,craters,rifts,forest,occupied}=makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat);
+  const habitat={biome,influence,grain,trailGap,coast:(u,v)=>distance[at(u,v)]/res};
+  const {ranges,craters,rifts,forest,scenes,occupied}=makeWilderness(world,grid,nodes,corridor,rivers,marks,seed,habitat);
   for (const group of islands) {
     const motif=[15,14,13,9,7,10][Math.floor(random()*6)];
     for (const {u,v,r} of group) {
@@ -1647,6 +1713,7 @@ function makeTerrain(nodes,world,seed) {
   for (let i=0;i<world.h.length;i++) {
     if (shore[i]<1 || flow[i]>14 || random()<.32) continue;
     const rank=biome[i],u=(x[i]-ox)/scale,v=(y[i]-oy)/scale;
+    if (districts[rank] && influence[i]) continue;
     const patch=grain(x[i]*.32,y[i]*.32);
     if (patch<(rank===5 || rank===4 ? -.26:.035)) continue;
     const list=flow[i]>=5 && [1,5,7].includes(rank) ? decor[6]:decor[rank];
@@ -1712,15 +1779,17 @@ function makeTerrain(nodes,world,seed) {
       width:.32+random()*.66,alpha:.45,flip:false});
   }
   // Trois encres par cellule, mélangées avec les voisines de même rive.
-  const inks={1:[8,7,23],4:[19,19,10],5:[53,26,43],6:[46,28,22],
+  const inks={1:[8,7,23],2:[4,16,34],3:[81,74,65],4:[19,19,10],5:[53,26,43],6:[46,28,22],
     7:[35,17,51],8:[0,28,57],9:[41,15,0],10:[22,53,56]};
+  const localInks={4:[94,91,79],6:[91,48,48],8:[0,38,86]};
+  const inkAt=i=>influence[i] && localInks[biome[i]] || inks[biome[i]];
   const tint=new Uint8ClampedArray(w*h*3);
   for (let i=0;i<biome.length;i++) if (biome[i]) {
     const shadow=clamp((world.h[i-1]-world.h[i+1]+world.h[i-w]-world.h[i+w])*.85,-12,32);
     for (let k=0;k<3;k++) {
-      let total=inks[biome[i]][k]*2,count=2;
+      let total=inkAt(i)[k]*2,count=2;
       for (const j of world.links[i]) if (biome[j]) {
-        total+=inks[biome[j]][k];count++;
+        total+=inkAt(j)[k];count++;
       }
       tint[i*3+k]=total/count+shadow;
     }
@@ -1737,7 +1806,7 @@ function makeTerrain(nodes,world,seed) {
     soil[i]=Math.round(26*folds+28*patches+26*flecks+15*grain(u*32,v*32));
   }
   return {...grid,marks,trails,bridges,rivers,tint,factor,islands,ranges,rifts,craters,whirlpool,forest,
-    soil,biome,seed};
+    soil,biome,seed,scenes};
 }
 
 // Même grille que le rivage, uniquement le temps de graver la carte.
@@ -1975,6 +2044,40 @@ function makeSketches() {
   return tile;
 }
 
+// Pavage continu de la prison. Les joints sont décalés d'une rangée à
+// l'autre, les pierres ébréchées et les lacunes laissent voir le sol.
+function drawPaving(ctx,{cols,rows,biome,factor,distance,res,u0,v0,seed},project,bank) {
+  const random=inkRandom(seed^0x136),x=project(1,0),y=project(0,1);
+  ctx.save();ctx.transform(x.x,x.y,y.x,y.y,0,0);
+  const dx=.12,dy=.105;
+  for (let j=1;j<rows/(res*dy);j++) for (let i=1;i<cols/(res*dx);i++) {
+    const a=(i+j%2*.5)*dx,b=j*dy;
+    const stride=cols/factor,k=Math.round(a*res/factor)+Math.round(b*res/factor)*stride;
+    if (biome[k]!==3) continue;
+    const cell=Math.round(a*res)+Math.round(b*res)*cols;
+    if (distance[cell]<.11*res || bank[cell]<3 || random()<.115) continue;
+    ctx.globalAlpha=biome[k-1]===3 && biome[k+1]===3 && biome[k-stride]===3 && biome[k+stride]===3
+      ? 1:.24+random()*.42;
+    const u=u0+a-dx/2,v=v0+b-dy/2,chip=.006+random()**3*.049;
+    const w=dx-.006,h=dy-.006;
+    ctx.beginPath();ctx.moveTo(u+chip,v);ctx.lineTo(u+w-.008,v+.003);
+    ctx.lineTo(u+w,v+.011);ctx.lineTo(u+w-.003,v+h-chip);
+    ctx.lineTo(u+w-chip,v+h);ctx.lineTo(u+.009,v+h-.002);
+    ctx.lineTo(u,v+h-.018);ctx.lineTo(u+.002,v+chip);ctx.closePath();
+    ctx.fillStyle=random()<.45 ? '#e5e0d446':'#382e3342';ctx.fill();
+    ctx.strokeStyle='#28222486';ctx.lineWidth=.005;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(u+.009,v+h-.02);ctx.lineTo(u+.009,v+chip);
+    ctx.lineTo(u+chip,v+.009);ctx.lineTo(u+w-.014,v+.009);
+    ctx.strokeStyle='#fff5d897';ctx.stroke();
+    if (random()<.26) {
+      ctx.beginPath();ctx.moveTo(u+w*.47,v);ctx.lineTo(u+w*.58,v+.035);
+      ctx.lineTo(u+w*.43,v+.052);ctx.lineTo(u+w*.62,v+h*random());
+      ctx.strokeStyle='#241c1c90';ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 // Petits traits par nappes sur le lavis. Les brins restent verticaux
 // en portrait, les rides du sable et du givre suivent le même vent local.
 function drawGround(ctx,{biome,soil,distance,cols,res,factor,u0,v0,seed},project,width,height,bank) {
@@ -1984,7 +2087,7 @@ function drawGround(ctx,{biome,soil,distance,cols,res,factor,u0,v0,seed},project
   ctx.lineCap='round';
   for (let i=0;i<biome.length;i++) {
     const rank=biome[i];
-    if (!rank || random()>.72) continue;
+    if (!rank || rank===3 || random()>.72) continue;
     const x=Math.round((i%stride+random()-.5)*factor),y=Math.round((Math.floor(i/stride)+random()-.5)*factor);
     const k=x+y*cols;
     if (distance[k]<.17*res || soil[k]<-5) continue;
@@ -2087,6 +2190,21 @@ function drawGeology(ctx,terrain,project,bankAt) {
   }
   for (const range of terrain.ranges) {
     for (const p of range) wash(p.u+.08,p.v+.14,p.width*.68,'#45403946');
+  }
+  // Les lavis se superposent sous les groupes de rochers et les hauts-fonds.
+  // L'eau du marais reste décorative et ne coupe pas les déplacements.
+  for (const p of terrain.scenes) {
+    if (p.rank===4) wash(p.u,p.v,p.width*.85,'#302d3978');
+    if (p.rank===6) {
+      wash(p.u,p.v,p.width*1.35,'#527978aa');
+      ctx.save();ctx.translate(p.u,p.v+p.width*.16);ctx.scale(p.width,p.width*.49);
+      for (let k=0;k<3;k++) {
+        ctx.beginPath();ctx.ellipse(0,0,.51+k*.085,.44+k*.1,0,k*.46,2.95-k*.25);
+        ctx.strokeStyle=k===1 ? '#233c3699':'#f6f2c99e';
+        ctx.lineWidth=.016;ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
   // Un lavis continu sous les houppiers et quelques brins d'herbe à la
   // plume dans les trouées, avant le grain du papier et les cours d'eau.
@@ -2241,13 +2359,14 @@ function tintGroves(sheet) {
 
 function drawTerrain(terrain,project,width,height) {
   const canvas=$('terrain'),sheet=$('engravings'),groves=$('groves'),scenery=$('scenery');
+  const towns=$('towns'),caverns=$('caverns');
   const {u0,v0,res,rows,cols}=terrain;
   const corners=[u0,u0+cols/res].flatMap(u=>[v0,v0+rows/res].map(v=>project(u,v)));
   const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
   const x0=Math.min(...xs),y0=Math.min(...ys);
   const w=Math.ceil(Math.max(...xs)-x0),h=Math.ceil(Math.max(...ys)-y0);
   terrain.bounds={x0,y0,w,h};
-  const pending=[sheet,groves,scenery].find(image=>!image.complete);
+  const pending=[sheet,groves,scenery,towns,caverns].find(image=>!image.complete);
   if (pending) {
     pending.addEventListener('load',projectSites,{once:true});
     pending.addEventListener('error',projectSites,{once:true});
@@ -2267,6 +2386,7 @@ function drawTerrain(terrain,project,width,height) {
     return gap<6 ? gap/res:Infinity;
   };
   drawCoasts(ctx,terrain,project,height,bank);
+  drawPaving(ctx,terrain,project,bank);
   drawGround(ctx,terrain,project,width,height,bank);
   drawGeology(ctx,terrain,project,bankAt);
   ctx.globalCompositeOperation='multiply';
@@ -2289,25 +2409,29 @@ function drawTerrain(terrain,project,width,height) {
   }
   const substitutes=[28,20,29,26,24,16,20,19,25,24,31,27,27,22,24,17];
   const landscapeFallback=[18,23,13,13,21,6,13,9,14,20,31,8,22,26,29,27];
-  const marks=terrain.marks.concat(terrain.forest.trees).map(m=>({layer:0,...m,...project(m.u,m.v)}));
+  const districtFallback=[29,29,2,29,29,2,29,29,54,26,22,54,8,8,25,8,
+    24,14,54,22,4,50,48,54,52,54,52,52,20,20,21,51];
+  const marks=terrain.marks.concat(terrain.forest.trees,terrain.scenes).map(m=>({layer:0,...m,...project(m.u,m.v)}));
   // Les lieux de campagne restent lisibles au pied des grands massifs.
   for (const m of marks.sort((a,b)=>a.layer-b.layer || a.y-b.y)) {
     if (m.id>=48 && m.id<=58 && bankAt(m.u,m.v)<m.width*.18) continue;
+    if (m.id>=64 && bankAt(m.u,m.v)<m.width*(m.rank===6 ? -.05:.36)) continue;
     // Dans une copie sans les planches PNG, garder la plantation à la
     // plume, les mêmes clairières et les mêmes ouvertures sur les chemins.
     let id=m.id;
-    if (id>=48 && !scenery.naturalWidth) id=landscapeFallback[id-48];
+    if (id>=64 && !(id<80 ? towns:caverns).naturalWidth) id=districtFallback[id-64];
+    if (id>=48 && id<64 && !scenery.naturalWidth) id=landscapeFallback[id-48];
     if (id>=32 && id<48 && !groves.naturalWidth) id=id<40 ? 15:7;
     if (id<16 && !sheet.naturalWidth) id=substitutes[id];
-    const source=id>=48 ? scenery:id>=32 ? canopy:id>=16 ? sketches:sheet;
+    const source=id>=80 ? caverns:id>=64 ? towns:id>=48 ? scenery:id>=32 ? canopy:id>=16 ? sketches:sheet;
     const sw=(source.naturalWidth || source.width)/4,sh=(source.naturalHeight || source.height)/4;
     const ratio=id>=48 ? (id>=61 ? .95:.74)
       : id>=32 ? (id<40 ? .84:.68):id===8 || id===30 ? .54:id===12 || id>=16 ? 1:.8;
-    const w=width*m.width,h=w*(m.summitAspect ?? ratio);
+    const w=width*m.width,h=w*(m.summitAspect ?? m.aspect ?? ratio);
     ctx.save();ctx.translate(m.x,m.y);ctx.globalAlpha=m.alpha;
     if (m.flip) ctx.scale(-1,1);
     if (id>=32) ctx.globalCompositeOperation='source-over';
-    if (id>=48) {
+    if (id>=48 && m.rank!==8 && m.rank!==6) {
       // Une ombre de contact effilée relie le pied de la gravure au lavis.
       ctx.save();ctx.translate(w*.04,h*.31);ctx.scale(w*.56,h*.23);
       const shade=ctx.createRadialGradient(0,0,0,0,0,1);

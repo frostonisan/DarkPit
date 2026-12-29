@@ -25,7 +25,7 @@ try {
       drawImage.call(this, source, ...args);
       if (this.canvas.id === 'terrain') {
         const [x, y, w, h] = args;
-        const offset = source.id === 'engravings' ? 0 : source.id === 'canopy' ? 32 : source.id === 'scenery' ? 48 : 16;
+        const offset = { engravings: 0, canopy: 32, scenery: 48, towns: 64, caverns: 80 }[source.id] ?? 16;
         this.canvas.stamps.push(offset + x / w + 4 * (y / h));
       }
     };
@@ -48,7 +48,12 @@ try {
   const groves = initialTerrain.stamps.filter(id => id >= 32 && id < 48);
   assert.equal(new Set(groves).size, 16, 'Planche de forêt incomplète');
   assert.ok(groves.length > 100, 'Forêt clairsemée');
-  assert.ok(new Set(initialTerrain.stamps.filter(id => id >= 48)).size >= 12, 'Décor incomplet');
+  assert.ok(new Set(initialTerrain.stamps.filter(id => id >= 48 && id < 64)).size >= 12, 'Décor incomplet');
+  for (const [low, high, name] of [[64, 72, 'village'], [72, 76, 'prison'], [76, 80, 'désert'],
+    [80, 88, 'grotte'], [88, 96, 'marécage']]) {
+    const motifs = initialTerrain.stamps.filter(id => id >= low && id < high);
+    assert.ok(new Set(motifs).size >= 3 && motifs.length >= 5, 'Décor insuffisant dans le biome ' + name);
+  }
   const scale = () => page.locator('#world').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
   const read = selector => page.locator(selector).innerText();
   const hp = async () => parseInt(await read('#hp'), 10);
@@ -578,7 +583,13 @@ try {
   assert.equal(noForest.stamps.length, initialTerrain.stamps.length);
   assert.ok(noForest.stamps.every(id => id < 32 || id >= 48));
   assert.ok(noForest.stamps.filter(id => id === 7 || id === 15).length >= groves.length);
-  assert.ok(noForest.stamps.some(id => id >= 48));
+  assert.ok(noForest.stamps.some(id => id >= 48 && id < 64));
+  await page.route('**/gravures-bourgs.png', route => route.abort());
+  await page.route('**/gravures-cavernes.png', route => route.abort());
+  await page.reload();
+  const noDistricts = await terrain();
+  assert.equal(noDistricts.stamps.length, initialTerrain.stamps.length);
+  assert.ok(noDistricts.stamps.every(id => id < 64));
   await page.route('**/gravures-paysage.png', route => route.abort());
   await page.route('**/gravures-campagne.png', route => route.abort());
   await page.reload();

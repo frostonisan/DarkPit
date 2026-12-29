@@ -36,6 +36,9 @@ const formations = { ranges: 0, rifts: 0, craters: 0, islands: 0, whirlpool: 0 }
 let longRanges = 0, tallRanges = 0;
 let glades = 0, woodlandTrails = 0, crossings = 0;
 const scenery = new Set();
+const districts = new Map([[2, [64, 71]], [3, [72, 75, 82, 83]], [4, [80, 87]], [6, [88, 95]], [8, [76, 79]]]);
+const districtArt = new Set();
+let localTrails = 0, decorated = 0;
 const variants = new Set();
 const total = Number(process.env.INDEX17_MAPS || 12);
 for (let run = 0; run < total; run++) {
@@ -60,7 +63,7 @@ for (let run = 0; run < total; run++) {
   const terrain = makeTerrain(nodes, world, seed);
   if (!run) {
     const copy = makeTerrain(nodes, world, seed);
-    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'rivers']) {
+    for (const key of [...Object.keys(formations), 'marks', 'distance', 'forest', 'soil', 'biome', 'rivers', 'scenes']) {
       assert.deepEqual(copy[key], terrain[key], 'Gravure différente à graine constante ' + key);
     }
   }
@@ -99,6 +102,22 @@ for (let run = 0; run < total; run++) {
   // Contrôler le masque dessiné et la distance au tracé courbe, y compris
   // sur les ponts. Le relief décoratif n'ajoute aucune étape de campagne.
   const outside = (p, radius) => !corridor.some(q => (q.u - p.u) ** 2 + (q.v - p.v) ** 2 < radius ** 2);
+  for (const [rank, [low, high, ...other]] of districts) {
+    const local = terrain.scenes.filter(p => p.rank === rank);
+    assert.ok(local.length >= 5, label + ' quartier trop clairsemé ' + rank);
+    for (const p of local) {
+      districtArt.add(p.id);
+      assert.ok((p.id >= low && p.id <= high) || other.includes(p.id), label + ' motif hors biome');
+      assert.ok(shore(p) >= p.width * terrain.res / 2 && outside(p, p.width * .4),
+        label + ' décor sur un chemin ou en mer ' + p.id);
+    }
+    for (const trail of terrain.trails) {
+      if (trail.a.rank !== rank || trail.b.rank !== rank) continue;
+      const mid = pointOnTrail(trail, .5);
+      localTrails++;
+      if (local.some(p => (p.u - mid.u) ** 2 + (p.v - mid.v) ** 2 < .88 ** 2)) decorated++;
+    }
+  }
   const { forest, soil } = terrain;
   assert.equal(soil.length, terrain.distance.length);
   let dark = 0, light = 0;
@@ -205,6 +224,8 @@ assert.ok(formations.whirlpool > 0 && formations.whirlpool < total);
 assert.ok(longRanges >= total / 2 && tallRanges >= total / 2, 'Les grands massifs sont devenus trop rares');
 assert.equal(variants.size, 5);
 assert.equal(scenery.size, 16, 'Motifs paysage manquants');
+assert.equal(districtArt.size, 32, 'Motifs de biome manquants');
+assert.ok(decorated > .95 * localTrails, 'Trop de chemins sans décor entre deux cases du même biome');
 assert.ok(crossings > .8 * woodlandTrails, 'Trop de chemins forestiers sans arbres des deux côtés');
 console.log({ maps: total, styles: seen.size, stages, trails, bridges, rivers, formations, longRanges, tallRanges,
-  scenery: scenery.size, glades, woodlandTrails, crossings });
+  scenery: scenery.size, glades, woodlandTrails, crossings, districtArt: districtArt.size, localTrails, decorated });
