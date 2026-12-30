@@ -11,6 +11,7 @@ import {
 } from "../data/helpers.js";
 import { cachedResourceUrl } from "../data/loaderList.js";
 import { ItemDetails } from '../data/itemList.js';
+import { attackScrolls } from '../data/attackScrolls.js';
 import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { getCatalogSearchIdentifiers, isCatalogIdentifierQuery } from '../data/catalogIdentifiers.js';
 import { summons } from '../data/summons.js';
@@ -1067,6 +1068,11 @@ export function previewConsumableItemUse(itemId, targetEntity, options = {}) {
     if (!consumableSourceAvailable(itemId, options) || !item?.itemType?.includes('consumable')) {
         return { ok: false, message: 'Objet indisponible dans cet emplacement.' };
     }
+    if (item.effets?.includes('itemLearnAttack')) {
+        const ally = findArmyEntityById(targetId);
+        if (!ally || targetEntity.side === 'B') return { ok: false, message: 'Choisis un allié de ton armée.' };
+        targetEntity = entites.find(entity => entity.side === 'A' && String(entity.id) === targetId) || ally;
+    }
     // Admin panels can hold copies. Timed effects must follow the live target.
     if (item.effets?.includes('itemPoison') || item.effets?.includes('Unpoison')) {
         targetEntity = entites.find(entity => String(entity.id) === targetId);
@@ -1089,7 +1095,7 @@ export function updateConsumableDropVisual(node, itemId, target, event) {
     const result = previewConsumableItemUse(itemId, target, { ground });
     clearConsumableDropVisuals();
     node.classList.add(result.ok ? 'consumable-drop-valid' : 'consumable-drop-invalid');
-    node.dataset.consumableDropMessage = result.ok ? 'Consommer' : result.message;
+    node.dataset.consumableDropMessage = result.ok ? (item.scrollAttackId ? 'Apprendre' : 'Consommer') : result.message;
     if (event?.dataTransfer) event.dataTransfer.dropEffect = result.ok ? 'move' : 'none';
 }
 
@@ -1158,7 +1164,7 @@ export async function useConsumableItem(itemId, targetEntity, options = {}) {
                 recordEntityConsumable(targetEntity, {
                     source: consumableSource, inCombat: consumedInCombat,
                     hostile: item.effets.some(effect => effect === 'itemDamage' || effect === 'itemPoison'),
-                    support: item.effets.some(effect => ['itemHeal', 'itemRez', 'itemResetProgression', 'itemMovement', 'itemFadedLife', 'itemPermanentStat', 'Unpoison'].includes(effect)),
+                    support: item.effets.some(effect => ['itemHeal', 'itemRez', 'itemResetProgression', 'itemMovement', 'itemFadedLife', 'itemPermanentStat', 'Unpoison', 'itemLearnAttack'].includes(effect)),
                 });
             } catch (error) {
                 console.error('[BattleInventory] Statistiques du consommable non sauvegardees.', { itemId, error });
@@ -1777,7 +1783,8 @@ export function acquireItem(item, origin = 'unknown') {
         return null;
     }
 
-    const template = ItemDetails.find(entry => entry.serial === item.serial);
+    const scroll = attackScrolls.find(entry => entry.serial === item.serial);
+    const template = scroll || ItemDetails.find(entry => entry.serial === item.serial);
     if (template?.battleSlotBonus > 0) {
         const count = loadPlayerInfo().battleSlotCount + template.battleSlotBonus;
         if (count > 24) {
@@ -1792,8 +1799,9 @@ export function acquireItem(item, origin = 'unknown') {
         return { ...template, origin, appliedBattleSlots: template.battleSlotBonus };
     }
 
-    const createdItem = origin === 'loot' && item.collectorLoot === true && isStuffItemData(template)
-        ? registerIngameItem({ ...template, collectorLoot: true }, origin)
+    const collector = origin === 'loot' && item.collectorLoot === true && isStuffItemData(template);
+    const createdItem = scroll || collector
+        ? registerIngameItem(scroll || { ...template, collectorLoot: true }, origin)
         : createIngameItem(item.serial, origin);
 
     if (!createdItem?.itemId) {
@@ -1827,7 +1835,8 @@ export function BuyItems(item, sourceId = null) {
         if (offer?._shopEntity !== item) return false;
     }
     if (!isEntity && sourceId && !getIngameItemById(sourceId)) return false;
-    const template = isEntity ? item : ItemDetails.find(entry => entry.serial === item.serial);
+    const template = isEntity ? item : ItemDetails.find(entry => entry.serial === item.serial)
+        || attackScrolls.find(entry => entry.serial === item.serial);
     if (!template) return false;
     const price = Number(isEntity ? getEntityPriceAndQuality(template).price : template.itemCost);
     if (!Number.isFinite(price) || price < 0) return false;

@@ -3,10 +3,13 @@ import { updateMovementDisplay } from '../rendering/movementCounter.js';
 import { updateHealthBar, updateBonusLifeCounters } from "../rendering/vitalFeedback.js";
 import { removeCombatVisualAfter } from '../combat/clock.js';
 import {
-  itemSaveEntityHPToStorage, saveEntireEntityToStorage, saveEntityMovementState, saveEntityfadedLifeToStorage,
+  itemSaveEntityHPToStorage, saveEntireEntityToStorage, saveEntityMovementState, saveEntityfadedLifeToStorage, saveEntityAttackProgression,
 } from '../storage/entityStorage.js';
 import { recordEntityCombatAmount, recordEntityHealingReceived, recordEntityDamageReceived } from '../storage/combatLedger.js';
 import { itemEffects } from './itemEffects.js';
+import { getScrollAttack } from '../data/attackScrolls.js';
+import { attackDetails } from '../data/attackList.js';
+import { ensureEntityAttackInstances, readAttackDefinitionKey, setEntityAttackDefinitions } from '../combat/attackResolution.js';
 import { showHealingFeedback } from '../rendering/effectFeedback.js';
 import { toggleEffectClass, rez, itemPoisonSource, hasPoison, clearPoison, EffectMessage } from '../combat/effects.js';
 import { hasJarretPoison, finishJarretPoison } from '../combat/summons.js';
@@ -63,7 +66,7 @@ function isLivingItemTarget(target) {
         !target.isDEAD && !target.statut?.includes('dead');
 }
 
-const implementedConsumableEffects = new Set(['itemHeal', 'itemDamage', 'itemRez', 'itemResetProgression', 'itemMovement', 'itemFadedLife', 'itemExtraLife', 'itemEternalLife', 'itemPermanentStat', 'itemPoison', 'Unpoison']);
+const implementedConsumableEffects = new Set(['itemHeal', 'itemDamage', 'itemRez', 'itemResetProgression', 'itemMovement', 'itemFadedLife', 'itemExtraLife', 'itemEternalLife', 'itemPermanentStat', 'itemPoison', 'Unpoison', 'itemLearnAttack']);
 
 export function hasImplementedConsumableEffects(item) {
     return Array.isArray(item?.effets) && item.effets.length > 0 && item.effets.every(name =>
@@ -86,6 +89,18 @@ export function validateConsumableUse(target, item) {
             alive = true;
         } else if (!alive) {
             return { ok: false, message: 'Ce consommable ne peut pas être utilisé sur une entité morte.' };
+        }
+        if (name === 'itemLearnAttack') {
+            const access = getStageAccess();
+            if (!access.menusAllowed || access.battleActive) return { ok: false, message: 'Apprentissage impossible en combat.' };
+            const attack = getScrollAttack(item);
+            if (!attack || item.effets.length !== 1) return { ok: false, message: 'Parchemin invalide.' };
+            if (target.side === 'B') return { ok: false, message: 'Choisis un allié.' };
+            const knows = entry => entry?.attackId === attack.attackId || entry?.functionName === attack.functionName
+                || [attack.functionName, attack.attackId].includes(readAttackDefinitionKey(entry));
+            if (target.attackDetails?.some(knows) || target.attacks?.some(knows)) {
+                return { ok: false, message: `Cette entité connaît déjà ${attack.displayName}.` };
+            }
         }
         if (name === 'itemPoison' && !getStageAccess().battleActive) {
             return { ok: false, message: 'Le champignon s’utilise pendant le combat.' };
@@ -153,6 +168,23 @@ export async function itemApplyEffect(target, effectName, item, { canApply = () 
         const prepared = validateConsumableUse(target, { ...item, effets: [effectName] });
         if (!prepared.ok) return prepared;
         step = prepared.steps[0];
+    }
+    if (effectName === 'itemLearnAttack') {
+        const attack = getScrollAttack(item);
+        if (!attack || !commit()) return { ok: false, message: 'Parchemin indisponible.' };
+        const owned = ensureEntityAttackInstances(target, attackDetails);
+        target.nativeAttacks ??= structuredClone(owned);
+        const definitions = setEntityAttackDefinitions(target, [...owned, attack], attackDetails);
+        const learned = definitions.find(entry => entry.attackId === attack.attackId);
+        saveEntityAttackProgression(target);
+        itemFeedback(() => {
+            window.dispatchEvent(new CustomEvent('selectedArmyAUpdated', {
+                detail: { source: 'attack-scroll', entityId: target.id, entite: target, attack: learned },
+            }));
+            showGamePopupMessage({ mode: 'auto', tone: 'passive', key: 'attack-learned',
+                title: 'Attaque apprise', message: `${target.nickname || target.name} apprend ${attack.displayName}.` });
+        }, feedback);
+        return { ok: true, attack: learned };
     }
     if (!commit()) return { ok: false, message: 'Objet indisponible.' };
     itemFeedback(() => toggleEffectClass(target, effectName, 'add'), feedback);

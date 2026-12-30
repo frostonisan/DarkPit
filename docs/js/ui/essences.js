@@ -1,5 +1,6 @@
 // Essence menu and attack-card editing connected to the existing transactions.
 import { createPlayerMenuButton } from './playerMenu.js';
+import { openScrollShop } from './attackScrollShop.js';
 import { attackDetails } from '../data/attackList.js';
 import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { isAdminMode } from '../storage/playerState.js';
@@ -34,6 +35,14 @@ import {
 
 window.addEventListener('adminModeChanged', () => {
     document.querySelectorAll('.essenceur-interface').forEach(node => node.remove());
+});
+
+window.addEventListener('selectedArmyAUpdated', ({ detail }) => {
+    if (detail?.source !== 'attack-scroll') return;
+    const root = document.querySelector('.essenceur-interface');
+    if (!root) return;
+    const ally = loadFromLocalStorage('selectedArmyA', []).find(entity => entity.id === detail.entityId);
+    if (ally) root.addLearnedAttack(createEssenceurTargetOptions([ally], attackDetails)[0], detail.attack);
 });
 
 function PlayerEssenceur(menuIcons) {
@@ -480,6 +489,7 @@ function openEssenceurInterface(MenuMapContainer = null) {
 
     const army = loadEssenceurArmyA().filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
     const essenceurInterface = createEssenceurInterface({
+        openScrollShop,
         targets: createEssenceurTargetOptions(army, attackDetails),
         onApply: applyEssenceurPatchToSelectedArmy,
         onClose: (node) => {

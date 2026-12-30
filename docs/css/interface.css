@@ -9456,6 +9456,154 @@ display: flex;
   cursor: pointer;
 }
 
+/* Boutique de parchemins */
+.essenceur-interface[data-essenceur-tab="scrolls"] { grid-template-columns: minmax(0, 1fr); }
+.scroll-shop {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(230px, 1fr);
+  gap: 12px;
+  container-type: inline-size;
+}
+.scroll-shop .scroll-stock, .scroll-shop .scroll-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: #f4e3bf;
+  background: linear-gradient(160deg, #261816d9, #10090ae6);
+}
+.scroll-toolbar, .scroll-owned {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: #1007079c;
+}
+.scroll-toolbar { border-bottom: 1px solid #e8ad5240; }
+.scroll-toolbar input {
+  min-width: 0;
+  flex: 1;
+  padding: 9px;
+  background: #120d0b;
+  color: #ffeed0;
+  border: 1px solid #7e5939;
+}
+.scroll-toolbar input::placeholder { color: #c4a98b; }
+.scroll-wallet, .scroll-offers small { color: #ffcf69; font-variant-numeric: tabular-nums; }
+.scroll-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  align-content: start;
+  gap: 6px;
+  padding: 9px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-color: #825932 #1b1010;
+}
+.scroll-shop button {
+  color: inherit;
+  background: #2b1915;
+  border: 1px solid #92693887;
+  cursor: pointer;
+  font: inherit;
+}
+.scroll-offers button {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  column-gap: 8px;
+  align-items: center;
+  text-align: left;
+  padding: 6px;
+  background: linear-gradient(115deg, #49271777, #241713bd);
+}
+.scroll-offers strong { align-self: end; font-size: 15px; line-height: 1.12; }
+.scroll-offers small { align-self: start; font-size: 13px; margin-top: 4px; }
+.scroll-shop button:hover, .scroll-shop button:focus-visible { border-color: #ffc55b; color: #ffecad; }
+.scroll-offers button[aria-pressed="true"] {
+  background: linear-gradient(100deg, #794113ad, #392312);
+  border-color: #ffc45a;
+  box-shadow: inset 3px 0 #ffc45a;
+}
+.scroll-emblem {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 64/72;
+  background: url('../media/assets/ui/picto-attack-scroll.svg') center/contain no-repeat;
+}
+.scroll-emblem img, .scroll-owned img, .inventory-item.attack-scroll .inventory-item-icon {
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #461b04, 0 0 0 2px #f4cd76;
+}
+.scroll-emblem img { margin-bottom: 6px; }
+.scroll-shop [hidden] { display: none; }
+.scroll-empty { padding: 12px; }
+.scroll-shop .scroll-detail { overflow-y: auto; }
+.scroll-stage {
+  position: relative;
+  flex: 1 0 110px;
+  max-height: 210px;
+  background-size: cover;
+  background-position: center;
+  isolation: isolate;
+  overflow: hidden;
+}
+.scroll-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #21120f, transparent 70%), linear-gradient(105deg, #110b07de, #19080322);
+}
+.scroll-stage .sellerimg-container {
+  position: absolute;
+  width: auto;
+  height: 100%;
+  max-height: none;
+  right: 3%;
+  bottom: 0;
+  --seller-size: 100%;
+}
+.scroll-stage header { position: absolute; inset: auto 32% 10px 12px; text-shadow: 0 1px 5px #000; }
+.scroll-sheet { padding: 8px 12px; }
+.scroll-detail h2 { font-size: 24px; color: #ffce75; margin: 4px 0; line-height: 1.1; }
+.scroll-kind { color: #d3b480; letter-spacing: .07em; text-transform: uppercase; }
+.scroll-summary { font-size: 15px; line-height: 1.35; margin: 0 0 9px; }
+.scroll-shop .scroll-buy {
+  width: 100%;
+  padding: 10px 4px;
+  border-color: #d9a64e;
+  color: #fff0bc;
+  background: linear-gradient(#884315, #451b0d);
+  font-weight: bold;
+}
+.scroll-status, .scroll-owned span { font-size: 13px; line-height: 1.35; color: #d6bd9d; }
+.scroll-status { margin: 8px 0 0; }
+.scroll-owned { margin-top: auto; border-top: 1px solid #e8ad5240; }
+.scroll-owned strong, .scroll-owned span { display: block; }
+.scroll-owned button { padding: 7px; margin-left: auto; }
+.scroll-owned img { width: 46px; height: 46px; flex: none; cursor: grab; touch-action: none; }
+.inventory-item.attack-scroll { position: relative; }
+.inventory-item.attack-scroll::after {
+  content: '';
+  position: absolute;
+  width: 24px;
+  height: 27px;
+  top: 0;
+  left: 0;
+  background: url('../media/assets/ui/picto-attack-scroll.svg') center/contain no-repeat;
+  pointer-events: none;
+}
+@container (max-width: 530px) {
+  .scroll-toolbar, .scroll-owned { flex-wrap: wrap; gap: 6px; padding: 6px; }
+  .scroll-toolbar input { flex-basis: 100%; }
+  .scroll-offers button { grid-template-columns: 38px 1fr; column-gap: 5px; }
+  .scroll-offers strong { font-size: 13px; overflow-wrap: anywhere; }
+  .scroll-emblem img { width: 21px; height: 21px; }
+  .scroll-owned div { flex: 1; }
+}
+
 .essenceur-purchase-body {
   min-height: 0;
   height: 100%;

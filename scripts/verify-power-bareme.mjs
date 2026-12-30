@@ -3,13 +3,28 @@ import { POWER_BAREME as B, evaluatePowerEffects, evaluateEntityPower, evaluateI
   setPowerCombatActive, getPowerBreakdownLines, finishPower } from '../docs/js/procedural/proc-bareme.js';
 import { evaluatePowerEffect, evaluateAttackComponents } from '../docs/js/procedural/powerAttack.js';
 import { ItemDetails } from '../docs/js/data/itemList.js';
+import { attackScrolls, getScrollAttack } from '../docs/js/data/attackScrolls.js';
+import { attackDetails } from '../docs/js/data/attackList.js';
 
 const value = (stat, q) => evaluatePowerEffects([{ stat, value: q }]);
 const consumablePower = serial => evaluateItemPower(ItemDetails.find(item => item.serial === serial));
 assert.equal(consumablePower('i1').score, 60);
 assert.equal(consumablePower('i3').score, 50);
 assert.ok(consumablePower('i1').eligibleForGeneration && consumablePower('i3').eligibleForGeneration);
-assert.equal(consumablePower('i30').eligibleForGeneration, false);
+assert.ok(!ItemDetails.some(item => item.serial === 'i30'));
+const allItems = [...ItemDetails, ...attackScrolls];
+assert.equal(new Set(allItems.map(item => item.serial)).size, allItems.length);
+for (const item of allItems) {
+  const power = evaluateItemPower(item);
+  assert.ok(Number.isSafeInteger(power.score) && power.eligibleForGeneration, item.serial);
+}
+assert.deepEqual(attackScrolls.map(getScrollAttack), attackDetails.filter(a => !a.noImpact && !a.adminOnly));
+for (const item of attackScrolls) {
+  assert.match(item.serial, /^i\d+$/);
+  assert.doesNotMatch(item.itemDescription, /[{}]/);
+  assert.equal(evaluateItemPower({ ...item, itemCost: 1 }).score, item.itemCost);
+  assert.equal(evaluateItemPower({ ...item, scrollAttackId: 'unknown' }).eligibleForGeneration, false);
+}
 assert.equal(evaluateItemPower({ effets: ['unknownEffect'] }).eligibleForGeneration, false);
 const example = { baseStats: { physicalDamage: 10, physicalDamagePlus: 4, vigueur: 5 },
   modifierStats: { durable: { level: { physicalDamage: 5 }, derived: { physicalDamage: 900 }, stuff: { physicalDamage: 999 } } },

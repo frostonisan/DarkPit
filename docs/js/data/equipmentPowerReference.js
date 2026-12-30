@@ -17,7 +17,6 @@ export const EQUIPMENT_DELTAS = {
   "agility:flat:3|intelligence:flat:5|strength:flat:5": [188, 170, 0, 16, 0, 1],
   "bloodFury:flat:1|physicalDamage:flat:5": [185, 145, 0, 38, 0, 2],
   "bloodFury:flat:3|physicalDamage:flat:15": [565, 483, 0, 74, 7, 1],
-  "bloodFury:flat:6|physicalDamage:flat:300": [11564, 10372, 0, 1047, 145, 0],
   "haste:flat:1": [2, 0, 0, 2, 0, 0],
   "haste:flat:3": [5, 0, 0, 5, 0, 0],
   "haste:flat:6": [11, 0, 0, 11, 0, 0],
@@ -44,4 +43,25 @@ export const EQUIPMENT_DELTAS = {
   "eternalLife:flat:2": [0, 0, 0, 0, 0, 0],
   "eternalLife:flat:3": [0, 0, 0, 0, 0, 0],
   "eternalLife:flat:1|extraLife:flat:1|fadedLife:flat:1": [420, 0, 418, 0, 0, -1],
+};
+
+// Unbound attack scrolls, priced by calculateAttackPower without a carrier.
+export const SCROLL_POWER = {
+  "a0": 235,
+  "a1": 530,
+  "a15": 530,
+  "a16": 530,
+  "a2": 400,
+  "a3": 455,
+  "a4": 595,
+  "a5": 1345,
+  "a6": 700,
+  "a7": 1470,
+  "a8": 465,
+  "a9": 2235,
+  "a10": 605,
+  "a11": 745,
+  "a12": 895,
+  "a18": 310,
+  "a19": 650,
 };

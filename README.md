@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.19.1-dev — 30 décembre 2026
+## Version actuelle : 0.108.0-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,17 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Parchemins d’attaque — 0.108.0-dev — 30 décembre 2026
+
+L’onglet Parchemins d’attaque de l’Encenseur propose 17 attaques à acheter
+en XP. Glissez un parchemin acheté depuis la boutique ou l’inventaire sur
+un allié vivant hors combat. Il apprend l’attaque et consomme un exemplaire.
+Une cible invalide ou une attaque déjà connue laisse le parchemin intact.
+
+Le Hidden Power du parchemin correspond à celui de l’attaque sans porteur.
+Une fois apprise, l’attaque entre dans le calcul de l’entité avec ses autres
+attaques. L’équipement de test i30 a été retiré du catalogue et du butin.
 
 ### Indication de combat au toucher — 0.107.19.1-dev — 30 décembre 2026
 

@@ -7,6 +7,10 @@ export const itemPoison = {
 };
 
 export const itemEffects = [
+  {
+    effectId: 'ie-learn-attack', effectName: 'itemLearnAttack', effectDisplay: 'Apprentissage',
+    effectDescription: 'Hors combat, glissez le parchemin sur un allié vivant pour lui apprendre cette attaque. Le parchemin est consommé après l’apprentissage.',
+  },
   itemPoison,
   {
     effectId: 'ie-antidote', effectName: 'Unpoison', effectDisplay: 'Antidote',

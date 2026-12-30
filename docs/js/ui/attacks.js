@@ -625,7 +625,7 @@ enableTimingHelper(recoveryTimeDiv, "recoveryTime", {
 const multiAttackViews = new Map();
 
 const syncOwnedAttackReferences = ({ type, detail }) => {
-    if (type === 'selectedArmyAUpdated' && detail?.source !== 'essenceur') return;
+    if (type === 'selectedArmyAUpdated' && !['essenceur', 'attack-scroll'].includes(detail?.source)) return;
     const owner = detail?.entite;
     if (!owner) return;
     // Menus and the battlefield can retain different copies of the same owner.
@@ -1174,9 +1174,9 @@ function createAttackSubmenu(entite, attackDetails, { compact = true, contextHos
       wrapper._dispose();
       return;
     }
-    if (type === 'selectedArmyAUpdated' && detail?.source !== 'essenceur') return;
+    if (type === 'selectedArmyAUpdated' && !['essenceur', 'attack-scroll'].includes(detail?.source)) return;
     if (String(detail?.entityId) !== String(entite.id)
-        || attackSelectionKey(detail.attack) !== attackSelectionKey(wrapper._attack)) return;
+        || (detail.source !== 'attack-scroll' && attackSelectionKey(detail.attack) !== attackSelectionKey(wrapper._attack))) return;
     const replacement = createAttackSubmenu(detail.entite || entite, attackDetails, { compact, contextHost,
       contributionMode: umbraHost?.querySelector('.attack-umbra-panel')?.dataset.contributionView || contributionMode });
     if (wrapper.querySelector('.admin-attack-card-controls[open]')) {

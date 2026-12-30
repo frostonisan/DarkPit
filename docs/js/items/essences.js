@@ -2629,7 +2629,7 @@ function purchaseUniversalEssence(root, color = "") {
 }
 
 function setEssenceurTab(root, tabKey = "infuse") {
-  const activeTab = tabKey === "purchase" ? "purchase" : "infuse";
+  const activeTab = ["purchase", "scrolls"].includes(tabKey) ? tabKey : "infuse";
   root.dataset.essenceurTab = activeTab;
 
   root.querySelectorAll("[data-essenceur-tab]").forEach(button => {
@@ -3172,6 +3172,7 @@ export function createEssenceurInterface(options = {}) {
     <div class="essenceur-tabs" role="tablist" aria-label="Navigation de l'Encensseur">
       <button class="essenceur-tab-button active" type="button" data-essenceur-tab="infuse" role="tab" aria-selected="true">Encenser une attaque</button>
       <button class="essenceur-tab-button" type="button" data-essenceur-tab="purchase" role="tab" aria-selected="false">${createItemCategoryIconHTML('essence')}Achat d'essence</button>
+      <button class="essenceur-tab-button" type="button" data-essenceur-tab="scrolls" role="tab" aria-selected="false">Parchemins d’attaque</button>
     </div>
 
     <div class="essenceur-body" data-essenceur-tab-panel="infuse">
@@ -3296,6 +3297,11 @@ export function createEssenceurInterface(options = {}) {
     </div>
   `;
 
+  const scrollPanel = document.createElement('section');
+  scrollPanel.className = 'essenceur-purchase-body scroll-shop';
+  scrollPanel.dataset.essenceurTabPanel = 'scrolls';
+  scrollPanel.setAttribute('aria-label', 'Boutique de parchemins');
+  root.appendChild(scrollPanel);
   renderEssenceInventory(root);
   renderEssencePurchaseShop(root);
   setEssenceurTab(root, "infuse");
@@ -3423,6 +3429,7 @@ export function createEssenceurInterface(options = {}) {
     const tabButton = event.target.closest?.(".essenceur-tab-button[data-essenceur-tab]");
     if (tabButton) {
       setEssenceurTab(root, tabButton.dataset.essenceurTab);
+      if (tabButton.dataset.essenceurTab === 'scrolls') options.openScrollShop?.(scrollPanel);
       return;
     }
 
@@ -3517,6 +3524,17 @@ export function createEssenceurInterface(options = {}) {
   }
 
   root.updateEssenceur = () => updateInterface(root);
+  root.addLearnedAttack = (updated, attack) => {
+    if (!updated) return;
+    const index = targets.findIndex(target => target.entityId === updated.entityId);
+    if (index < 0) targets.push(updated);
+    else targets[index] = updated;
+    root.dataset.gameplayMode = 'true';
+    root.querySelector('.essenceur-builder-panel').classList.add('has-targets');
+    populateTargetControls(root, targets, {
+      initialEntityId: updated.entityId, initialAttackKey: readAttackDefinitionKey(attack),
+    });
+  };
   root.readEssenceurState = () => readEssenceurState(root);
   root.writeEssenceurState = config => writeEssenceurState(root, config);
 

@@ -41,7 +41,7 @@ for (const stat of stats) {
 }
 
 export const POWER_BAREME = {
-  version: 14, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
+  version: 15, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
   // Calibration fixe sur les 24 profils de niveau 1 de la 0.105.57-dev.
   // Un changement de catalogue ne doit pas modifier le prix des autres profils.
   survie: { taux: 0.30, power_par_pv_effectif: 5550 / 1147.6708825228923 },
@@ -94,7 +94,7 @@ export const POWER_BAREME = {
     cumul: { premiere_majoration: 15, progression: 5 },
   },
   effet_temporaire: { deblocage: 10, duree_reference_secondes: 60 },
-  objets_a_verifier: { i30: 'La description annonce +30 PP et les données accordent +300 PP. Prix calculé sur les données, à vérifier avant génération par budget.' },
+  objets_a_verifier: {},
   types_objets: {
     equipement: { nom: 'Équipement', deblocage: 150 },
     cristal_permanent: { deblocage: 0 },

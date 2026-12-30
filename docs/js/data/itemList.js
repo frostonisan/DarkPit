@@ -415,21 +415,6 @@ export const ItemDetails = [
 	itemCost:6500,
 	itemQuality:3,
    },{ 
-    serial: 'i30',
-	functionName: 'TestPhysicalBloodFuryHigh',
-    displayName: '+30 Puissance physique +6 Fureur sanguinaire',
-	itemType: ['stuff'],
-	itemTarget: ['ally'],
-	itemDescription: 'Stuff de test : bonus de stat et umbra.',
-    cooldown: 1000,
-	Stuffeffets:[
-    { type: 'stat-buff', stat: 'physicalDamage', value: 300 },
-    { type: 'stat-buff', stat: 'bloodFury', value: 6 },
-      ],
-	itemAsset: './media/assets/items/martal-sanglant.png',
-	itemCost:18000,
-	itemQuality:6,
-   },{ 
     serial: 'i31',
 	functionName: 'TestHasteSmall',
     displayName: '+1 Hâte',

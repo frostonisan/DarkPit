@@ -5,11 +5,12 @@ import { powerStatKey, metadata, isUmbraRestricted } from '../entities/umbraRest
 export { powerStatKey, isUmbraRestricted, isPowerEntityAwakened, filterRestrictedUmbras } from '../entities/umbraRestrictions.js';
 
 import { POWER_BAREME } from '../data/powerBareme.js';
-import { EQUIPMENT_PROFILES, EQUIPMENT_DELTAS } from '../data/equipmentPowerReference.js';
+import { EQUIPMENT_PROFILES, EQUIPMENT_DELTAS, SCROLL_POWER } from '../data/equipmentPowerReference.js';
 import { evaluateDefenseInteraction } from './powerDefense.js';
 import { getEquippedPercentGains } from './powerEquipment.js';
 import { isPercentModifier } from '../entities/statModifiers.js';
 import { itemPoison } from '../items/itemEffects.js';
+import { getScrollAttack } from '../data/attackScrolls.js';
 export { POWER_BAREME };
 
 // This module is pure: evaluation never creates items, restores pools or saves.
@@ -431,6 +432,15 @@ export function evaluateItemTariff(item = {}, equippedGains = null) {
   }
   add('bagSlotBonus', powerNumber(item.bagSlotBonus), types.emplacement_sac);
   for (const effect of itemEffects) {
+    if (effect === 'itemLearnAttack') {
+      const attack = getScrollAttack(item);
+      const price = attack && SCROLL_POWER[attack.attackId];
+      details.push(pricedPowerLine(effect, 1, { deblocage: price }, {
+        label: attack?.displayName || 'Parchemin inconnu', calculation: 'Attaque sans porteur',
+        fallback: !Number.isFinite(price), path: [item.scrollAttackId, 'parchemin'],
+      }));
+      continue;
+    }
     if (effect === 'itemPoison' || effect === 'Unpoison') {
       // Inflicting or clearing the same alteration uses its tier once.
       // One dose also delivers a single damage budget over its lifetime.
