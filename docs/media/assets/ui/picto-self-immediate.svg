@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="#b9ff9c">
+  <title>Portée immédiate</title>
+  <defs>
+    <path id="chevron" d="M1 5 5 1Q6 0 7 1L16 10 25 1Q26 0 27 1L31 5Q32 6 31 7L17 21Q16 22 15 21L1 7Q0 6 1 5Z"/>
+  </defs>
+  <use href="#chevron" transform="translate(24 2) scale(1.625)" fill="#96cf7e"/>
+  <use href="#chevron" transform="translate(24 27) scale(1.625)"/>
+  <path transform="translate(0 2)" d="M0 79 32 69 11 40 50 68 89 40 68 69 100 79 65 79 77 96 50 85 23 96 35 79Z"/>
+  <path transform="translate(0 2)" fill="#96cf7e" d="M4 23 17 30 21 41 10 35ZM96 23 83 30 79 41 90 35Z"/>
+</svg>

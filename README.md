@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.4-dev — 30 décembre 2026
+## Version actuelle : 0.107.4.1-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Pictogrammes des sorts sur soi — 0.107.4.1-dev — 30 décembre 2026
+
+Dans les modificateurs des sorts sur soi au corps à corps, le double chevron
+signale Portée immédiate. Le visage soufflant indique le malus de récupération,
+désormais nommé Contrecoup thaumaturgique dans la fiche et les infobulles.
+La récupération reste augmentée de 20 % après les réductions.
 
 ### Sorts sur soi — 0.107.4-dev — 30 décembre 2026
 

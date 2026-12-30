@@ -57,7 +57,8 @@ try {
       const shell = see(spell('carapace', [red]));
       const [supportHelp, selfHelp, personalHelp] = describe(shell);
       expect(supportHelp.includes('Support') && selfHelp.includes('Seul le lanceur') && personalHelp.includes('Personnelle')
-        && personalHelp.includes('immédiate') && personalHelp.includes('20 %') && shell.querySelector('.attack-range').textContent.includes('Corps à corps'),
+        && personalHelp.includes('immédiate') && personalHelp.includes('Contrecoup thaumaturgique')
+        && personalHelp.includes('20 %') && shell.querySelector('.attack-range').textContent.includes('Corps à corps'),
         supportHelp + selfHelp + personalHelp);
       const icon = shell.querySelector('.attack-target-picto.domain-self');
       expect(icon?.offsetWidth && icon.offsetHeight && getComputedStyle(icon).backgroundImage.includes('picto-targeted-self.svg'),
@@ -69,7 +70,7 @@ try {
         const shot = see(spell('carapace', [color], { attackRange: ['range'] }));
         const [, target, range] = describe(shot);
         expect(shot.querySelector('.attack-range').textContent.includes('À distance') && target.includes('Seul le lanceur')
-          && range.includes('mi-parcours') && !range.includes('Essoufflement')
+          && range.includes('mi-parcours') && !range.includes('Contrecoup thaumaturgique')
           && range.includes(color === red ? 'sans affecter son remplaçant' : 'suit le lanceur'), target + range);
       }
       const { createAttackSubmenu } = await import('/js/ui/attacks.js');
@@ -86,8 +87,16 @@ try {
         if (range === 'melee') {
           expect(immediate?.textContent.includes('Portée immédiate') && immediate.textContent.includes('0 s')
             && immediate.dataset.helperText.includes('préparation') && !modifiers.querySelector('[data-stat="executionMelee"]')
-            && exhaustion?.textContent.includes('Essoufflement') && exhaustion.textContent.includes('+20 %')
+            && exhaustion?.textContent.includes('Contrecoup thaumaturgique') && exhaustion.textContent.includes('+20 %')
             && exhaustion.dataset.helperText.includes('réductions'), 'Self modifiers missing: ' + contextHost.textContent);
+          for (const [row, file] of [[immediate, 'picto-self-immediate.svg'], [exhaustion, 'picto-thaumaturgic-backlash.svg']]) {
+            const icon = row.querySelector('.stat-picto-valeur > .picto-stat');
+            const url = getComputedStyle(icon).backgroundImage.match(/^url\("(.+)"\)$/)?.[1];
+            expect(icon.offsetWidth && icon.offsetHeight && url?.endsWith('/media/assets/ui/' + file), 'Missing modifier icon ' + file);
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+          }
         } else expect(!immediate && !exhaustion, 'No melee modifiers on a self projectile');
         menu._dispose();
       }

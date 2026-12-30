@@ -1028,7 +1028,7 @@ const timingHelper = () => {
   ]) + (timing.minimumMs > timing.calculatedMs ? `<br>Minimum appliqué : ${figure(timing.stat, seconds(timing.minimumMs), ' s')}` : '');
   const duration = calculation(timing.stat, seconds(timing.effectiveMs), ' s', durationDetail,
     { rounded: timing.minimumMs <= timing.calculatedMs && Math.abs(timing.baseMs * (1 - timing.bonus / 100) - timing.calculatedMs) > 1e-6 });
-  const exhaustion = timing.exhaustionPercent ? `<br>Essoufflement : +${timing.exhaustionPercent} % après réduction.` : '';
+  const exhaustion = timing.exhaustionPercent ? `<br>Contrecoup thaumaturgique (+${timing.exhaustionPercent} % après réduction).` : '';
   return `Durée : ${duration}<br><br>Réduction : ${bonus}.${exhaustion}${timing.preparation ? '<br><br>Une transe ou une invisibilité en cours peut encore modifier cette durée pendant le combat.' : ''}`;
 };
 const cooldownTimeDetailHelper = `Temps nécessaire avant de pouvoir relancer l'attaque.<br><br>${timingHelper()}`;
@@ -2226,7 +2226,7 @@ function attackRangeHelp(nature, info) {
   const { flags, flightMode, terrain, range, direct, support } = info;
   const seconds = attackNumber.format((range?.executionMs ?? info.executionMs) / 1000);
   if (flags.isSelfMelee) {
-    const limits = [`Essoufflement : récupération augmentée de ${flags.exhaustionPercent} %.`];
+    const limits = [`Contrecoup thaumaturgique (+${flags.exhaustionPercent} % de récupération).`];
     if (flags.canBrokenSpell) limits.push(attackOverloadLimit(info));
     return attackHelpCard(attackHelpStat('meleeAttack', 'Personnelle au corps à corps'),
       attackHelpStat('executionTime', 'Exécution immédiate après la préparation'), [], limits, support);

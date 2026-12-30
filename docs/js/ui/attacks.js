@@ -1549,7 +1549,7 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   if (flags.isSelfMelee) {
     appendAttackProperty(frag, entite, actualAttack, 'executionTime', 'Portée immédiate', '0 s',
       'selfImmediate', 'Au corps à corps sur soi, le sort prend effet dès la fin de la préparation.', 'Bonus d’exécution');
-    appendAttackProperty(frag, entite, actualAttack, 'recoveryTime', 'Essoufflement', `+${flags.exhaustionPercent} %`,
+    appendAttackProperty(frag, entite, actualAttack, 'recoveryTime', 'Contrecoup thaumaturgique', `+${flags.exhaustionPercent} %`,
       'selfExhaustion', `La récupération augmente de ${flags.exhaustionPercent} % après les réductions. Le délai de relance reste inchangé.`,
       'Malus de récupération');
   }

@@ -1155,6 +1155,14 @@ position: relative;
 
 .picto-stat.shortRange{background-image: url('../media/assets/ui/picto-short-range.svg');}
 
+[data-stat="selfImmediate"] .stat-picto-valeur > .picto-stat {
+  background-image: url('../media/assets/ui/picto-self-immediate.svg');
+}
+
+[data-stat="selfExhaustion"] .stat-picto-valeur > .picto-stat {
+  background-image: url('../media/assets/ui/picto-thaumaturgic-backlash.svg');
+}
+
 .physical .picto-stat.rangeAttack, .picto-stat.rangeAttack.physical {background-image: url('../media/assets/ui/picto-range-physical.svg');}
 
 .piercing .picto-stat.rangeAttack, .picto-stat.rangeAttack.piercing {background-image: url('../media/assets/ui/picto-range-piercing.svg');}
