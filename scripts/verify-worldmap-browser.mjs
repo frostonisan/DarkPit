@@ -46,6 +46,34 @@ try {
   }));
   const header = () => page.locator('.worldmap #biome').innerText();
   const gate = to => page.locator('.passage[data-to="'+to+'"]').click();
+  const route = page.locator('#route-preview');
+  const site = id => page.locator('.worldmap .site[data-id="'+id+'"]');
+  const marker = async id => {
+    assert.equal(await page.locator('.worldmap .army-arrow').count(),1);
+    assert.ok(await site(id).evaluate(async node => {
+      const {overlayRect}=await import('/js/ui/viewport.js');
+      const arrow=node.querySelector('.army-arrow'), art=node.querySelector('.art');
+      return node.getAttribute('aria-current')==='location' && arrow &&
+        overlayRect(node,arrow).bottom < overlayRect(node,node.querySelector('.place')).top &&
+        getComputedStyle(art).filter.includes('drop-shadow') && getComputedStyle(arrow).pointerEvents==='none';
+    }));
+  };
+  const checkRoute = async (from,to) => {
+    assert.equal(await route.getAttribute('data-to'),String(to));
+    assert.ok(await route.evaluate((svg,[from,to]) => {
+      const position = id => {
+        const {left,top}=document.querySelector('.site[data-id="'+id+'"]').style;
+        return {x:parseFloat(left),y:parseFloat(top)};
+      };
+      const a=position(from), b=position(to), arrows=[...svg.querySelectorAll('path')];
+      return getComputedStyle(svg).pointerEvents==='none' && svg.querySelectorAll('circle').length>1 &&
+        arrows.length>0 && arrows.every(arrow=>{
+          const m=arrow.getCTM(), root=svg.getCTM();
+          const direction=root.inverse().multiply(m);
+          return direction.a*(b.x-a.x)+direction.b*(b.y-a.y)>0;
+        });
+    },[from,to]),'Les flèches doivent suivre le sens réel du trajet');
+  };
   await page.goto('http://127.0.0.1:'+server.address().port+'/index.html');
   await page.locator('.entity-loot').first().click();
   await page.locator('.starter-select-button:not([hidden])').first().click();
@@ -57,7 +85,8 @@ try {
   assert.equal(await page.locator('.worldmap .outcomes, .worldmap .levelname, #restart, #overview').count(),0);
   assert.equal(await page.locator('.worldmap .site[data-id="2"] .pin').innerText(),'!');
   assert.equal(await page.locator('.worldmap .site[data-id="1"]').getAttribute('data-symbol'),'cross');
-  assert.equal(await page.locator('.worldmap .site[data-id="3"] .pin').innerText(),'?');
+  assert.equal(await site(3).getAttribute('data-symbol'),'unknown');
+  assert.ok(await site(3).locator('.place').isHidden() && await site(3).locator('.art').isVisible());
   assert.equal(new Set(first.ids).size,first.ids.length);
   const full = page.locator('#generate-all');
   assert.equal(await full.isVisible(),false);
@@ -68,6 +97,20 @@ try {
   assert.ok(await page.locator('.worldmap img[data-sheet][src]').evaluateAll(sheets =>
     sheets.length > 0 && sheets.every(s => new URL(s.src).pathname.startsWith('/media/worldmap/') && s.naturalWidth > 0)));
   await photo('camp');
+  await marker(0);
+  assert.equal(await route.locator('*').count(),0);
+  await site(1).locator('.place').hover();
+  await checkRoute(0,1);
+  await page.screenshot({path:resolve(output,'chemin.png')});
+  await site(2).locator('.art').hover();
+  await checkRoute(0,2);
+  await page.mouse.move(2,2);
+  assert.equal(await route.locator('*').count(),0);
+  await site(1).locator('.place').focus();
+  await checkRoute(0,1);
+  await page.locator('#map').focus();
+  assert.equal(await route.locator('*').count(),0);
+  assert.deepEqual(await state(),first,'Aperçu sans déplacement ni découverte');
 
   // A coastal victory changes the camera and extends visibility. Check
   // every frame, including the ones before data-pending becomes false.
@@ -110,6 +153,10 @@ try {
   assert.ok(arrival.every(f=>f.sea && f.land && f.decor && !f.covered),'Coastal view must stay complete throughout the return');
   assert.equal(new Set(arrival.map(f=>f.camera)).size,1,'No late camera jump');
   await photo('retour-niveau');
+  await marker(1);
+  await site(0).locator('.place').hover();
+  await checkRoute(1,0);
+  await page.screenshot({path:resolve(output,'chemin-retour.png')});
   await page.evaluate(positionCampaign, {seed:4276970249,here:4,conquered:[1,4]});
   await page.reload();
   await rendered();
@@ -148,6 +195,7 @@ try {
   await rendered();
   const all = await sectors();
   assert.ok(all.overview && all.loaded === local.total);
+  assert.equal(await route.locator('*').count(),0);
   assert.equal(await page.locator('.worldmap .site').count(), entrance.ids.length);
   assert.equal(await page.locator('.worldmap .site button:enabled').count(),0);
   await photo('entière');
@@ -182,6 +230,8 @@ try {
   await ready();
   assert.ok((await sectors()).loaded < local.total);
   await photo('grotte');
+  await site(11).locator('.place').hover();
+  assert.equal(await route.getAttribute('data-to'),'11');
   await gate(4);
   assert.deepEqual(await state(),entrance);
   await gate(11);
@@ -222,6 +272,29 @@ try {
   await page.waitForFunction(()=>document.querySelector('.day-value').textContent.trim()===localStorage.getItem('gameDay'));
   await ready();
   await photo('portrait');
+  await marker(0);
+
+  // Dans le brouillard dense, le lieu sans plaque reste jouable au toucher.
+  await page.evaluate(async () => {
+    const { readStages, writeStages } = await import('/js/worldmap/campaign.js');
+    const data=readStages();
+    data.campaign.light=0;
+    writeStages(data);
+  });
+  await page.reload();
+  await rendered();
+  await page.waitForSelector('#game-shell[data-rotated="true"]');
+  const fogSite=site(2).locator('.place');
+  assert.ok(await fogSite.isEnabled() && await site(2).locator('.pin').isHidden());
+  assert.equal(await fogSite.evaluate(el=>getComputedStyle(el,'::before').display),'none');
+  await photo('brume');
+  await fogSite.tap();
+  await page.locator('.loading-h2.loaded').waitFor();
+  assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).ids[2]);
+  await page.locator('.loading-h2.loaded').click();
+  await page.locator('.loading-screen').waitFor({state:'detached'});
+  await page.evaluate(async () => (await import('/js/app/stages.js')).QuitCurrentLevel());
+  await page.waitForFunction(()=>window.levelRunning==='worldmap' && !window.__QUIT_LEVEL_LOCK__);
 
   // The Throne is followed by optional points in the array. Conquering it
   // must still end the campaign, without needing to clear every side path.

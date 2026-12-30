@@ -85,7 +85,10 @@ const atlasMarkup = `<svg width="0" height="0" style="position:absolute" aria-hi
   </div>
   <div id="mist" aria-hidden="true"><div id="clouds"><div id="deepFog"></div></div></div>
   <div id="survey" aria-hidden="true"><canvas id="uncharted"></canvas></div>
-  <div id="landmarks"><svg id="memory" aria-hidden="true"></svg></div>
+  <div id="landmarks">
+    <svg id="memory" aria-hidden="true"></svg>
+    <svg id="route-preview" aria-hidden="true"></svg>
+  </div>
   <div class="overlay">
     <div class="readout"><div class="row"><svg class="icon"><use href="#mistIcon"/></svg>
       <strong id="weather"></strong><span id="forecast" aria-hidden="true"></span>
@@ -121,6 +124,7 @@ if (footer) footer.insertAdjacentHTML('beforebegin',atlasMarkup);
 else root.insertAdjacentHTML('beforeend',atlasMarkup);
 const $=id=>root.querySelector('#'+id);
 const map=$('map');
+const routePreview=$('route-preview');
 const model=createGeography(locationNest,mapSettings,siteAtlas);
 const { clamp, settings, regions, extensionSheets, inkRandom, pointOnTrail, coastDistances, motifVariant, floorType, terrainGrain, belt }=model;
 const game={};
@@ -2926,6 +2930,13 @@ function drawSite(n) {
   <button class="place" popovertarget="${id}" aria-label="${label} · ${name} · ${status}">
     <span class="pin" aria-hidden="true">${mark}</span>
   </button>`;
+  if (active && !overview) el.insertAdjacentHTML('beforeend',`
+    <svg class="army-arrow" viewBox="0 0 42 36" aria-hidden="true">
+      <path d="M3 5 21 12 39 5 21 32Z" fill="#ffcc25" stroke="#382006" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M3 5 21 12V32Z" fill="#fff492"/>
+      <path d="M3 5 21 12 39 5" fill="none" stroke="#fff9cd" stroke-width="2" stroke-linejoin="round"/>
+    </svg>`);
+  if (n.x<focusPoint().x) el.classList.add('west');
   controller.details(el,n,{id,active,locked,unknown,name,family,badge,title,status,kind});
   return el;
 }
@@ -3092,6 +3103,7 @@ function finishReturn() {
   applyView();
 }
 function drawRoutes() {
+  clearRoutePreview();
   if (buffer && (overview || buffer.inside!==underground(viewSite()))) {
     finishReturn();
     map.classList.add('new-terrain');
@@ -3157,7 +3169,7 @@ function drawRoutes() {
     paths.push(`<path class="trail ${state}" d="${ink.d}"/>`);
   }
   $('neighbors').hidden=!nearby.childElementCount;
-  $('landmarks').replaceChildren($('memory'),nearby,passages);
+  $('landmarks').replaceChildren($('memory'),routePreview,nearby,passages);
   $('clearings').innerHTML=clearings.join('');
   $('mist').classList.toggle('refuges',clearings.length>0);
   $('roads').innerHTML=lights.join('')+'<g clip-path="url(#tunnels)">'+paths.join('')+'</g>';
@@ -3222,9 +3234,60 @@ function makeMist() {
   });
   map.style.setProperty('--clouds','url('+canvas.toDataURL()+')');
 }
+function clearRoutePreview() {
+  if (!routePreview.hasChildNodes()) return;
+  routePreview.replaceChildren();
+  delete routePreview.dataset.to;
+}
+
+// Une seule liaison praticable, dans le sens de la marche. Échantillonner
+// la courbe déjà projetée garde les pointillés sur la piste et les ponts.
+function previewRoute(target) {
+  const site=target?.closest?.('.site,.passage');
+  const id=site?.dataset.id ?? site?.dataset.to;
+  if (id===routePreview.dataset.to) return;
+  clearRoutePreview();
+  if (!site || game.ended || overview || map.classList.contains('dragging')) return;
+  const here=location(),to=game.nodes[id],gate=site.classList.contains('passage');
+  if (!here.links.has(to.id) || (!gate && reachable.get(to.id)!==1)) return;
+  const trail=game.terrain.trails.find(t=>t.a===here && t.b===to || t.b===here && t.a===to);
+  if (!trail?.ink.state || (game.gate && trail!==game.gate.trail)) return;
+  const curve=document.createElementNS('http://www.w3.org/2000/svg','path');
+  curve.setAttribute('d',trail.ink.d);
+  const length=curve.getTotalLength();
+  const point=d=>curve.getPointAtLength(trail.a===here ? d:length-d);
+  let start=0,end=length;
+  // Ne jamais prolonger l'aperçu derrière la porte d'une grotte.
+  if (trail.threshold) {
+    const distance=n=>Math.hypot(n.x-trail.threshold.x,n.y-trail.threshold.y);
+    const threshold=length*distance(here)/(distance(here)+distance(to));
+    if (gate) end=threshold;
+    else start=threshold;
+  }
+  const inset=Math.min(68,(end-start)*.28);
+  start+=inset;
+  end-=inset;
+  // Une flèche au milieu de chaque série de points, même sur un petit pont.
+  const arrows=Math.max(1,Math.round((end-start)/124));
+  const stride=2*Math.max(1,Math.round((end-start)/arrows/28));
+  const steps=arrows*stride;
+  const marks=[];
+  for (let i=0;i<=steps;i++) {
+    const d=start+(end-start)*i/steps,{x,y}=point(d);
+    if (i%stride===stride/2) {
+      const next=point(d+1);
+      const angle=Math.atan2(next.y-y,next.x-x)*180/Math.PI;
+      marks.push(`<path transform="translate(${x} ${y}) rotate(${angle})" d="M10 0 -7 -8 -4 0 -7 8Z"/>`);
+    } else marks.push(`<circle cx="${x}" cy="${y}" r="3.3"/>`);
+  }
+  routePreview.dataset.to=id;
+  routePreview.innerHTML=marks.join('');
+}
+
 // L'éclaircie au survol ou au clavier ne modifie ni la portée ni le ciblage.
 function inspectSite(target) {
   if (overview) return;
+  previewRoute(target);
   const site=target?.closest?.('#sites .site:not(.blocked,.current,.remote,.sheltered)');
   const mist=$('mist');
   mist.classList.toggle('inspect',!!site);
@@ -3383,6 +3446,7 @@ map.addEventListener('pointermove',e=>{
   const {x,y}=point(e);
   const dx=x-last.x,dy=y-last.y;
   if (!dragged && Math.hypot(dx,dy)<6) return;
+  if (!map.classList.contains('dragging')) inspectSite(null);
   dragged=true;
   map.setPointerCapture(e.pointerId);
   map.classList.add('dragging');
@@ -3544,6 +3608,7 @@ if (viewport) observer.observe(map);
 else window.addEventListener('resize',resize);
 return {resume:()=>{ suspended=false;observer.observe(map); controller.resume(); },suspend:()=>{
   suspended=true;
+  clearRoutePreview();
   // Conserver uniquement la dernière scène jouable, sans copier ses pixels.
   // Au-delà de 24 Mpx de canevas, libérer la surface avant le combat.
   const keep=viewport && !overview && !buffer && map.dataset.pending==='false' &&
