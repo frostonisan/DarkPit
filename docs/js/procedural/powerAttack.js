@@ -38,8 +38,10 @@ export function evaluatePowerEffect(effect, { self = false, support = false, imp
   const name = effect.effectName;
   const path = [self ? 'selfEffects' : 'effets', name];
   if (effect.statKey) {
+    // On the delay and weight scales a beneficial percentage reduces the input.
+    const sign = effect.effectModifierMode === 'percent' ? effect.modifierSign ?? 1 : 1;
     const temporary = evaluatePowerEffects([{ stat: effect.statKey, duration: effect.effectDuration ?? 0,
-      value: effect.effectValue, mode: effect.effectModifierMode }]);
+      value: effect.effectValue * sign, mode: effect.effectModifierMode }]);
     const cfg = POWER_BAREME.effet_temporaire;
     const fee = effect.effectDuration > 0 ? cfg.deblocage : 0;
     const row = pricedPowerLine(name, 1, { deblocage: fee + Math.abs(temporary.score) }, { path,

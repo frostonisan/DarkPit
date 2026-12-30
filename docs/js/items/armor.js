@@ -1,5 +1,7 @@
 import { toNumber, toNonNegativeInt, clampPoolCurrent, clampPrecisePoolCurrent, normalizePool, composeStuffArmorLayer, normalizeStuffArmorLayer, calculateStuffArmorConsumption, calculateArmorAggregate, calculateArmorConsumption } from "../combat/armorRules.js";
 import { balanceData } from "../data/balanceData.js";
+import { isPercentModifier } from "../entities/statModifiers.js";
+import { distributeReserveBonus } from "./resourceStocks.js";
 
 const ARMOR_KEY = "armor";
 
@@ -46,21 +48,40 @@ function readArmorEffectValue(value) {
   return toNumber(value, 0);
 }
 
-function armorEffectMax(effect) {
-  if (!effect || effect.type !== "stat-buff" || !isArmorStat(effect.stat)) return 0;
-  return Math.max(0, readArmorEffectValue(effect.value ?? effect.amount ?? effect.quantity));
+function armorGrant(item) {
+  const effects = Array.isArray(item?.Stuffeffets) ? item.Stuffeffets : [];
+  let flat = 0, percent = 0;
+  for (const effect of effects) {
+    if (effect?.type !== 'stat-buff' || !isArmorStat(effect.stat)) continue;
+    const value = effect.value ?? effect.amount ?? effect.quantity;
+    if (typeof value !== 'object' && isPercentModifier(effect)) percent += Math.max(0, toNumber(value));
+    else {
+      flat += Math.max(0, readArmorEffectValue(value));
+      percent += Math.max(0, toNumber(value?.percent));
+    }
+  }
+  return { flat: toNonNegativeInt(flat), percent };
 }
 
 export function getStuffArmorReserveMax(item) {
-  const effects = Array.isArray(item?.Stuffeffets) ? item.Stuffeffets : [];
-  return toNonNegativeInt(effects.reduce((sum, effect) => sum + armorEffectMax(effect), 0));
+  const { flat, percent } = armorGrant(item);
+  return percent ? toNonNegativeInt(item?.armorReserve?.max ?? flat) : flat;
 }
 
-export function ensureStuffArmorReserve(item) {
+// Each piece keeps its own spendable pool. Compute the combined bonus once
+// on permanent capacity, then share whole points in slot order.
+export function projectArmorGrants(items, base) {
+  return distributeReserveBonus(items.map(armorGrant), base);
+}
+
+export function ensureStuffArmorReserve(item, grant = null) {
   if (!item || typeof item !== "object") return item;
 
-  const max = getStuffArmorReserveMax(item);
-  if (max <= 0) return item;
+  const { flat, percent } = grant ?? armorGrant(item);
+  // Inventory reads have no wearer. Never resize a relative pool there.
+  if (!grant && percent) return item;
+  const max = grant?.max ?? flat;
+  if (max <= 0 && !(percent && item.armorReserve)) return item;
 
   const previous = item.armorReserve && typeof item.armorReserve === "object"
     ? item.armorReserve
@@ -89,7 +110,7 @@ export function stripStuffArmorModifier(delta = {}) {
     }
 
     const numeric = readArmorEffectValue(value);
-    if (numeric < 0) next[stat] = value;
+    if (numeric < 0 || value?.percent < 0) next[stat] = value;
   }
 
   return next;
@@ -191,6 +212,7 @@ export function syncEntityArmorLayers(entity, {
   previousArmorCurrent = null,
   previousArmorMax = null,
   robustnessArmorMax = null,
+  permanentArmorMax = null,
 } = {}) {
   if (!entity || typeof entity !== "object") return entity;
 
@@ -213,8 +235,12 @@ export function syncEntityArmorLayers(entity, {
   let stuffMax = 0;
   const orfevrePercent = getEntityWeaponOrfevrePercent(entity);
 
-  equippedIds.forEach(equippedId => {
-    const item = ensureStuffArmorReserve(itemById[equippedId]);
+  const grants = projectArmorGrants(equippedIds.map(id => itemById[id]), permanentArmorMax ?? baseArmorMax);
+  equippedIds.forEach((equippedId, index) => {
+    const item = itemById[equippedId];
+    const previous = previousLayers?.stuff?.[equippedId]?.reserve;
+    if (grants[index].percent && previous) item.armorReserve = previous;
+    ensureStuffArmorReserve(item, grants[index]);
     const reserveMax = toNonNegativeInt(item?.armorReserve?.max ?? 0);
     if (reserveMax <= 0) return;
 

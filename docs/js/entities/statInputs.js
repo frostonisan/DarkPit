@@ -1,11 +1,11 @@
 // Entity stat inputs and equipment modifier composition; cache owner for input reads.
-import { filterRestrictedUmbras } from '../procedural/proc-bareme.js';
+import { filterRestrictedUmbras } from './umbraRestrictions.js';
 import { STAT_POINT_INPUTS } from '../data/statSources.js';
 import {
   calculateStatSources, getPointLimitedStatKeys, getStatPointThreshold, getUmbraThreshold,
   calculateStatPointLimit,
 } from './statFormula.js';
-import { normalizeStatKey, normalizeStatModifierMap } from './statModifiers.js';
+import { isPercentModifier, normalizeStatKey, normalizeStatModifierMap } from './statModifiers.js';
 import { balanceData } from '../data/balanceData.js';
 
 const OBJECT_STAT_KEYS = new Set(["HP", "armor", "extraLife", "shift"]);
@@ -101,6 +101,39 @@ function addFlatModifierDelta(delta, stat, value) {
   } else {
     delta[stat] = val;
   }
+}
+
+// The live model and the Power projection read the same modifier shapes.
+export function buildStuffModifierDelta(item) {
+  const delta = {};
+  const percentages = new Map();
+  for (const effect of item?.Stuffeffets || []) {
+    if (effect?.type !== 'stat-buff' && effect?.type !== 'stat-malus') continue;
+    const key = normalizeStatKey(effect.stat);
+    if (!key) continue;
+    const stat = effect.variant === '+' && !key.endsWith('Plus') ? key + 'Plus' : key;
+    const sign = effect.type === 'stat-malus' ? -1 : 1;
+    const value = effect.value;
+    if (isObjectStatDelta(value)) {
+      delta[stat] = addObjectStatDelta(delta[stat], {
+        current: sign * (Number(value.current ?? (stat === 'shift' ? 0 : value.max)) || 0),
+        max: sign * (Number(value.max ?? (stat === 'shift' ? 0 : value.current)) || 0),
+      });
+    } else {
+      const object = value && typeof value === 'object';
+      const relative = isPercentModifier(effect);
+      const flat = object ? value.flat : relative ? 0 : value;
+      const percent = object ? value.percent : relative ? value : 0;
+      if (flat) addFlatModifierDelta(delta, stat, sign * flat);
+      if (percent) percentages.set(stat, (percentages.get(stat) || 0) + sign * percent);
+    }
+  }
+  for (const [stat, percent] of percentages) {
+    // Reserve currents are tracked by the item. Only its capacity scales.
+    if (isObjectStatDelta(delta[stat])) delta[stat] = statCapacityValue(delta[stat]);
+    addPercentModifierDelta(delta, stat, percent);
+  }
+  return delta;
 }
 
 function addPercentModifierDelta(delta, stat, value) {
@@ -505,7 +538,9 @@ function applyModifiers(baseStats = {}, modifierStats, { includeDerived = true, 
 
   for (const k of Object.keys(percent)) {
     const baseVal = statCapacityValue(base[k]);
-    base[k] = Math.round(baseVal * (1 + percent[k] / 100));
+    const capacity = baseVal + statCapacityValue(object[k]);
+    base[k] = Math.round(capacity * (1 + percent[k] / 100));
+    if (object[k]) delete object[k];
   }
 
   for (const k of Object.keys(object)) {

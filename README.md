@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.12-dev — 30 décembre 2026
+## Version actuelle : 0.107.13-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Bonus en pourcentage dans le Hidden Power — 0.107.13-dev — 30 décembre 2026
+
+En inventaire, le barème applique le pourcentage à une référence fixe par
+statistique. La prime de potentiel de 10 % porte sur le prix des points gagnés.
+Le déblocage, le socle de l’équipement et les malus restent hors prime.
+Les effets temporaires gardent le prorata sur 60 secondes.
+
+Sur le porteur, le détail de chaque équipement indique les points réellement
+obtenus après cumul, arrondi et plafonnement. Les attaques et la survie tiennent
+compte de ces gains. L’export de partie conserve aussi la valeur en inventaire.
+Les bonus relatifs d’armure et de vies tiennent compte de la capacité du porteur.
 
 ### Frontières des biomes — 0.107.12-dev — 30 décembre 2026
 

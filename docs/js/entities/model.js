@@ -3,15 +3,15 @@ import { generateUniqueID } from '../storage/identifiers.js';
 // Entity enrichment and stat recomputation, independent of board and application lifecycle.
 import { BASE_MAX_LEVEL, maxLevel, levelDetails } from './levelRules.js';
 import {
-  initModifierStats, isObjectStatDelta, addObjectStatDelta, statCapacityValue, addFlatModifierDelta,
-  addPercentModifierDelta, roundWeaponOrfevreContribution, calculateWeaponOrfevreActivePercentFromStats,
+  initModifierStats, buildStuffModifierDelta, statCapacityValue, addFlatModifierDelta,
+  roundWeaponOrfevreContribution, calculateWeaponOrfevreActivePercentFromStats,
   buildWeaponOrfevreStuffModifiersById, applyModifiers, applyDirectingPointLimits, getStatSystemInputs,
 } from './statInputs.js';
 import { calculateTranscendenceExtraLife } from './statMath.js';
 import { ensureNativeLifeReserve } from './lifeReserve.js';
 import { corruptHealthCapacity, blessHealthCapacity } from './healthCapacity.js';
 import { gameStorage as localStorage } from '../storage/sessionStorage.js';
-import { filterRestrictedUmbras } from '../procedural/proc-bareme.js';
+import { filterRestrictedUmbras } from './umbraRestrictions.js';
 import { applyStatSystemTotals } from './statTotals.js';
 import { initializeWeightBirth, calculateTotalWeight } from './weight.js';
 export { calculateGeneratedWeight, getMovementWeightConfig } from './weight.js';
@@ -590,70 +590,7 @@ function removeGeneratedStatsFromDurableLeveled(entite) {
   }
 }
 
-export function buildStuffModifierDelta(item) {
-  const delta = {};
-  const effects = Array.isArray(item?.Stuffeffets) ? item.Stuffeffets : [];
-
-  for (const eff of effects) {
-    if (!eff || (eff.type !== "stat-buff" && eff.type !== "stat-malus")) continue;
-
-    const sourceStat = normalizeStatKey(eff.stat);
-    const stat = sourceStat && eff.variant === '+' && !sourceStat.endsWith('Plus') ? `${sourceStat}Plus` : sourceStat;
-    const sign = eff.type === "stat-malus" ? -1 : 1;
-    const value = stat === 'shift' && isObjectStatDelta(eff.value)
-      ? { current: (Number(eff.value.current) || 0) * sign, max: (Number(eff.value.max) || 0) * sign }
-      : multiplyStuffEffectValue(eff.value, sign);
-    if (!stat) continue;
-
-    if (isObjectStatDelta(value)) {
-      delta[stat] = addObjectStatDelta(delta[stat], value);
-      continue;
-    }
-
-    if (value && typeof value === "object") {
-      if (typeof value.flat === "number") {
-        addFlatModifierDelta(delta, stat, value.flat);
-      }
-      if (typeof value.percent === "number") {
-        addPercentModifierDelta(delta, stat, value.percent);
-      }
-      continue;
-    }
-
-    const isPercent =
-      eff.mode === "percent" ||
-      eff.valueType === "percent" ||
-      eff.percent === true;
-
-    if (isPercent) {
-      addPercentModifierDelta(delta, stat, value);
-    } else {
-      addFlatModifierDelta(delta, stat, value);
-    }
-  }
-
-  return delta;
-}
-
-function multiplyStuffEffectValue(value, multiplier = 1) {
-  const factor = Number(multiplier) || 1;
-
-  if (isObjectStatDelta(value)) {
-    return {
-      current: (Number(value.current ?? value.max ?? 0) || 0) * factor,
-      max: (Number(value.max ?? value.current ?? 0) || 0) * factor,
-    };
-  }
-
-  if (value && typeof value === "object") {
-    const out = {};
-    if (typeof value.flat === "number") out.flat = value.flat * factor;
-    if (typeof value.percent === "number") out.percent = value.percent * factor;
-    return out;
-  }
-
-  return (Number(value) || 0) * factor;
-}
+export { buildStuffModifierDelta };
 
 function setWeaponOrfevreStuffMeta(entite, computedStuff, sourceStats) {
   initModifierStats(entite);
@@ -1185,6 +1122,7 @@ else delete basePlusMods.hpBattleRegen;
   if (entite.adminZeroBaseline && !basePlusMods.vitality && !basePlusMods.dayHpRegen && !basePlusMods.dayHpRegenPlus) {
     computed.dayHpRegen = 0;
   }
+  const permanentArmorMax = computed.armor?.max ?? 0;
   // Armor is a live pool: retain active capacity buffs before reconciling its remaining layers.
   const activeArmor = getStatSystemResult({ ...entite,
     modifierStats: { ...entite.modifierStats, preview: {} } }, 'armor');
@@ -1212,6 +1150,7 @@ else delete basePlusMods.hpBattleRegen;
     equippedItems,
     previousArmorCurrent: prevCurrentArmor,
     previousArmorMax: prevMaxArmor,
+    permanentArmorMax,
     robustnessArmorMax: activeArmor?.umbra > 0 ? activeArmor.generated + activeArmor.umbraFlat : 0,
   });
 

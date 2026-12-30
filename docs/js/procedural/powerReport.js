@@ -58,10 +58,14 @@ export function createSessionPowerReport() {
         essenceInventory: entity.attackEssenceInventory },
       attacks, calculation: getPowerBreakdownLines(power) };
   });
-  const itemRows = [...items.values()].map(({ value, locations }) => ({
-    id: value.itemId || value.equippedId, equippedId: value.equippedId, name: value.displayName,
-    locations, definition: value, power: evaluateItemPower(value),
-  }));
+  const worn = new Map(entityRows.flatMap(entity => entity.power.details
+    .filter(row => row.stat === 'equippedItem').map(row => [row.itemId, row.breakdown])));
+  const itemRows = [...items.values()].map(({ value, locations }) => {
+    const inventoryPower = evaluateItemPower(value);
+    const equipped = worn.get(value.equippedId);
+    return { id: value.itemId || value.equippedId, equippedId: value.equippedId, name: value.displayName,
+      locations, definition: value, power: equipped ?? inventoryPower, ...(equipped ? { inventoryPower } : {}) };
+  });
   const byId = new Map(entityRows.map(row => [String(row.id), row]));
   const armyRows = [];
   const addArmy = (id, list) => {
@@ -84,6 +88,7 @@ export function createSessionPowerReport() {
     conventions: [
       'Les attaques utilisent les statistiques permanentes du porteur et les réserves maximales. Aucun calcul en combat.',
       'Équipements et attaques déjà inclus dans leurs entités : ne pas les additionner une seconde fois.',
+      'Pour un équipement porté, power indique sa contribution directe et inventoryPower sa valeur en inventaire.',
       'Les armées peuvent partager des instances : aucun grand total entre armées.',
       'Instances encore conservées dans la partie ; les instances effacées ne sont pas reconstituées.',
       'Une essence montée est valorisée dans la définition de son attaque. Les essences libres n’ont pas encore de tarif autonome.',

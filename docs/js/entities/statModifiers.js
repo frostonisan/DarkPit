@@ -1,6 +1,10 @@
 // Canonical stat names and modifier shapes shared by calculations and views.
 import { STAT_KEY_ALIASES, STAT_KEY_DISPLAY } from '../data/statsData.js';
 
+export function isPercentModifier(effect) {
+  return effect.mode === 'percent' || effect.valueType === 'percent' || effect.percent === true;
+}
+
 function cloneStatModifierValue(value) {
   if (value && typeof value === "object") {
     return structuredClone(value);

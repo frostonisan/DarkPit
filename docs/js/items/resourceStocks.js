@@ -1,4 +1,5 @@
 import { nativeLifeReadyCount, nativeLifePreview, firstNativeLife, consumeNativeLife, advanceNativeLife } from '../entities/lifeReserve.js';
+import { isPercentModifier } from '../entities/statModifiers.js';
 const RESOURCE_KEYS = ['shift', 'fadedLife', 'extraLife', 'eternalLife'];
 const RECHARGEABLE_LIVES = ['extraLife', 'eternalLife'];
 const integer = value => Number.isFinite(Number(value)) ? Math.round(Number(value)) : 0;
@@ -24,12 +25,46 @@ export function getEquipmentResourceIds(entity) {
     .flatMap(key => entity.stuff[key]).filter(id => typeof id === 'string');
 }
 
+// Round the combined percentage once. Give each copy its share of whole
+// charges in slot order, independently of remaining charges on the item.
+export function distributeReserveBonus(grants, base) {
+  const capacity = grants.reduce((sum, grant) => sum + grant.flat, base);
+  let percent = 0, assigned = 0;
+  for (const grant of grants) {
+    percent += grant.percent;
+    const total = positive(capacity * percent / 100);
+    grant.max = grant.flat + total - assigned;
+    assigned = total;
+  }
+  return grants;
+}
+
+// These two life pools are handled separately from the stat formula system.
+export function projectLifeGrants(entity, items, key) {
+  const native = (entity?.baseStats ?? entity?.stats)?.[key];
+  const grants = items.map(item => {
+    let flat = 0, percent = 0;
+    for (const effect of item?.Stuffeffets || []) {
+      if (effect?.stat !== key || effect.type !== 'stat-buff') continue;
+      const value = effect.value;
+      if (typeof value !== 'object' && isPercentModifier(effect)) percent += Number(value) || 0;
+      else {
+        flat += positive(value?.flat ?? value?.max ?? value?.current ?? value);
+        percent += Number(value?.percent) || 0;
+      }
+    }
+    return { flat, percent: Math.max(0, percent) };
+  });
+  return distributeReserveBonus(grants, positive(native?.max ?? native?.current ?? native));
+}
+
 // Each equipment copy owns its remaining charges and rechargeable life timers.
-export function getStuffResourceStocks(item) {
+export function getStuffResourceStocks(item, grants = null, live = null) {
   const maxima = { shift: 0, fadedLife: 0, extraLife: 0, eternalLife: 0 };
   const durations = { extraLife: [], eternalLife: [] };
   for (const effect of item?.Stuffeffets || []) {
     if (effect?.type !== 'stat-buff') continue;
+    if (typeof effect.value !== 'object' && isPercentModifier(effect)) continue;
     if (effect.stat === 'shift' && effect.value && typeof effect.value === 'object') {
       maxima.shift += positive(effect.value.current);
     } else if (effect.stat === 'fadedLife') {
@@ -41,9 +76,15 @@ export function getStuffResourceStocks(item) {
       durations[effect.stat].push(...Array(count).fill(days));
     }
   }
+  if (grants) {
+    for (const [key, grant] of Object.entries(grants)) {
+      maxima[key] = grant.max;
+      if (key === 'eternalLife') durations[key] = Array(grant.max).fill(1);
+    }
+  }
   return Object.fromEntries(RESOURCE_KEYS.filter(key => maxima[key] > 0).map(key => {
     const max = maxima[key];
-    const saved = item?.resourceStocks?.[key];
+    const saved = live?.[key]?.stuff?.[item.equippedId] ?? item?.resourceStocks?.[key];
     if (key === 'shift') return [key, getEffectiveMovementStock({ ...saved, max }).reserve];
     if (RECHARGEABLE_LIVES.includes(key)) {
       const regen = Object.fromEntries(durations[key].map((days, index) => {
@@ -70,7 +111,11 @@ export function stripStuffResourceModifiers(delta = {}) {
     if (max) result.shift = { current: 0, max };
     else delete result.shift;
   }
-  if (Number(result.fadedLife?.flat ?? result.fadedLife?.current ?? result.fadedLife) > 0) delete result.fadedLife;
+  if (result.eternalLife?.percent > 0) {
+    if (result.eternalLife.flat) result.eternalLife = result.eternalLife.flat;
+    else delete result.eternalLife;
+  }
+  if (result.fadedLife?.percent > 0 || Number(result.fadedLife?.flat ?? result.fadedLife?.current ?? result.fadedLife) > 0) delete result.fadedLife;
   return result;
 }
 
@@ -94,17 +139,37 @@ export function syncEntityResourceStocks(entity, equippedItems = [], previousSta
   entity.resourceStocks ??= {};
   const ids = new Set(getEquipmentResourceIds(entity));
   const items = new Map(equippedItems.map(item => [item.equippedId, item]));
+  const worn = [...ids].map(id => items.get(id));
+  const relative = new Map();
+  for (const key of ['fadedLife', 'eternalLife']) {
+    if (!worn.some(item => item?.Stuffeffets?.some(effect => effect?.stat === key
+      && (isPercentModifier(effect) || effect.value?.percent)))) continue;
+    const grants = projectLifeGrants(entity, worn, key);
+    grants.forEach((grant, index) => {
+      if (!grant.percent) return;
+      const item = worn[index];
+      if (!relative.has(item)) relative.set(item, {});
+      relative.get(item)[key] = grant;
+      if (key === 'eternalLife' && grant.max > grant.flat) {
+        entity.stats.eternalLife ??= { current: 0, max: 0 };
+        entity.stats.eternalLife.max += grant.max - grant.flat;
+        if (!entity.eternalLifeRegen) entity.stats.eternalLife.current += grant.max - grant.flat;
+      }
+    });
+  }
+  const stocks = new Map(worn.map(item => [item, getStuffResourceStocks(item, relative.get(item), entity.resourceStocks)]));
   for (const key of RESOURCE_KEYS) {
     const old = entity.resourceStocks[key];
     const oldStuff = getEquipmentResourceCurrent(entity, key);
     const stuff = {};
     for (const id of ids) {
-      const stock = getStuffResourceStocks(items.get(id))[key];
+      const item = items.get(id);
+      const stock = stocks.get(item)[key];
       if (!stock) continue;
       // A still-equipped copy owns the live state; previews never write into item inputs.
       stuff[id] = key === 'shift'
         ? getEffectiveMovementStock(old?.stuff?.[id] || stock, entity.modifierStats?.durable?.stuff?.orfevre?.activePercent)
-        : structuredClone(old?.stuff?.[id] || stock);
+        : relative.get(item)?.[key] ? stock : structuredClone(old?.stuff?.[id] || stock);
       if (RECHARGEABLE_LIVES.includes(key)) {
         if (!old?.stuff?.[id]) stuff[id].lastUpdate = day;
         for (const slot of Object.values(stuff[id].regen)) {

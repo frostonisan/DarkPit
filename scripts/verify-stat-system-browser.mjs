@@ -624,7 +624,9 @@ try {
         check(text.includes(`Déplacements disponibles : ${R.getSafe(entity, 'shift').current}.`)
           && new RegExp(`Déplacements max : ${expected.max}\\s*\\.`).test(text), `${label}: current and maximum explicitly distinguished`);
         check(text.includes(`sa réserve revient à ${daily} déplacements`), `${label}: daily refill is distinguished from current charges`);
-        check(text.includes('Poids actuel :') && text.includes("Coût d'un déplacement :"), 'Movement keeps weight and charge cost');
+        check(text.includes(`Poids actuel · ${display.shiftWeightScore} · ${display.shiftWeightLabel}`)
+          && text.includes(`Chaque déplacement coûte ${1 + display.shiftWeightMalus} charge`),
+        'Movement displays the current weight, class and charge cost');
         equal(D.getStatisticSourceTotals(entity, 'shift', display).reduce((sum, part) => sum + part.value, 0), expected.max, `${label}: capacity sources reconcile`);
         check(JSON.stringify(entity) === before, 'Starting reserve helper is read-only');
       };

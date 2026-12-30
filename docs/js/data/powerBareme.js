@@ -41,7 +41,7 @@ for (const stat of stats) {
 }
 
 export const POWER_BAREME = {
-  version: 12, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
+  version: 13, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
   // Calibration fixe sur les 24 profils de niveau 1 de la 0.105.57-dev.
   // Un changement de catalogue ne doit pas modifier le prix des autres profils.
   survie: { taux: 0.30, power_par_pv_effectif: 5550 / 1147.6708825228923 },
@@ -54,8 +54,31 @@ export const POWER_BAREME = {
   diversite: { pourcent_par_ajout: 3 },
   case_supplementaire: { nom: 'Cases supplémentaires', valeur_par_point: -100 },
   conversion: { points_par_niveau: 100, niveau_max: 250, qualites: [0, 6, 14, 28, 48, 80, 120] },
-  references: { HP: 1000, strength: 150, agility: 150, intelligence: 150,
-    physicalDamage: 100, magicalDamage: 100, piercingDamage: 100, speed: 1000, lifestealPercent: 20 },
+  // Références fixes des bonus relatifs. Troisième quartile positif arrondi
+  // sur 24 profils × 27 orientations × 3 niveaux (10, 35, 60), barème v12.
+  // Les variantes + partagent la base du parent. Une vie pour les réserves
+  // rares, y compris la vie éternelle absente du panel. La vitesse reste en ms.
+  prime_potentiel_pourcentage: 0.10,
+  references: {
+    HP: 60, armor: 30, strength: 20, agility: 20, intelligence: 20, will: 2,
+    physicalDamage: 35, magicalDamage: 35, piercingDamage: 35,
+    physicalResistance: 30, magicalResistance: 30, physicalPen: 20, magicalPen: 20,
+    speed: 1000, weight: 45, shift: 3, charge: 1, dodge: 30, velocity: 15,
+    extraLife: 1, fadedLife: 1, eternalLife: 1, hpBattleRegen: 1, dayHpRegen: 1,
+    vigueur: 10, brutality: 3, bloodFury: 1, constitution: 7, robustness: 4,
+    indestructibility: 2, vitality: 6, resilience: 3, weaponMastery: 2, esprit: 7,
+    inflexion: 3, hypercognition: 1, integrite: 6, astrality: 2, transcendence: 2,
+    haste: 7, equilibre: 3, mysticism: 2, finesse: 7, criticalPower: 2, ambidextry: 1,
+    adresse: 6, esoterism: 3, occultism: 1, vision: 6, vivacite: 3, movement: 2,
+    fatalSurvival: 20, astralBody: 13, weaponOrfevre: 18, weaponCollector: 20,
+    bloodThirsty: 21, trailer: 4, marathon: 17, cognitiveExplosion: 8, cognitiveGenerator: 1,
+    transcendenceTotal: 0.12, precision: 30, criticalChance: 20, criticalDamage: 50,
+    criticalResistance: 11, alterationResistance: 7, hindranceResistance: 4, resilienceTotal: 0.27,
+    imposingPresence: 3, equilibreAggroReduction: 12, equilibreInvisibleDetection: 14,
+    equilibreBalancedAttackChance: 1.4, controlledSpeed: 4, bullsEye: 7,
+    attackCooldownReduc: 2, attackPreparationReduc: 10, attackExecutionReduc: 2,
+    attackProjectileSpeed: 2, attackRecoveryReduc: 2, lifestealPercent: 20,
+  },
   // Valeurs finales du catalogue, sans dérivation depuis les attributs.
   attaque_reference: {
     HP: 1000, strength: 10, agility: 10, intelligence: 10, will: 20,

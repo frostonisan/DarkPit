@@ -46,6 +46,10 @@ const baseline = profiles.map(t => contributions(project(t)));
 const references = new Map();
 for (const item of items) {
   const tariff = evaluateItemTariff(item);
+  if (tariff.details.some(row => row.unit === 'percent')) {
+    assert.equal(evaluateItemPower(item).score, tariff.score, 'Inventory keeps the neutral percentage tariff');
+    continue;
+  }
   const key = equipmentPowerKey(tariff);
   const sums = baseline[0].map(() => 0);
   for (const [index, template] of profiles.entries()) {

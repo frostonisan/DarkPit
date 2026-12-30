@@ -302,6 +302,49 @@ try {
     blockedGear.armorReserve.current = protectedEntity.armorLayers.stuff['e-scoring-blocked'].reserve.current;
     const afterWear = D.calculateEntityPower(protectedEntity, { equipment: [blockedGear] }).score;
     equal(beforeWear, afterWear, 'Real armor wear preserves nominal Power');
+    const relative = (stat, value = 10) => buff(stat, value, { mode: 'percent' });
+    const wearPercent = (...effects) => {
+      const owner = structuredClone(entitesNest.find(entry => entry.serial === 12));
+      Object.assign(owner.baseStats, { HP: { current: 61, max: 100 }, charge: 1, strength: 150, eternalLife: 10, fadedLife: 10 });
+      owner.stuff = { slot1: ['ePercent'] };
+      const equipment = [{ itemType: ['stuff'], equippedId: 'ePercent', itemId: 'sample',
+        equippedTo: owner.id, Stuffeffets: effects }];
+      const recompute = () => E.recomputeEntityStats(owner, { persistEquipment: false, equippedItems: equipment });
+      recompute();
+      const price = () => D.calculateEntityPower(owner, { equipment });
+      return { owner, equipment, price, recompute };
+    };
+    for (const effect of [relative('armor'), buff('armor', { percent: 10 })]) {
+      const { owner, equipment, price, recompute } = wearPercent(effect);
+      equal(owner.stats.armor.totalMax, 26, 'Escargot gains two armor from 24');
+      const initial = price();
+      equal(initial.details.find(row => row.stat === 'equippedItem').score, 320, 'Armor fee and actual points');
+      equal(initial.details.find(row => row.stat === 'equipmentDefense').survival.targetProfile.armor, 26,
+        'Armor is counted once in survival');
+      equal(I.calculateItemPower(equipment[0]).score, 333, 'Inventory keeps the neutral price');
+      Gear.consumeEntityArmor(owner, 25);
+      recompute();
+      equal(owner.stats.armor.current, 1, 'Recomputing a relative armor layer cannot refill it');
+      equal(price().score, initial.score, 'Price independent of wear');
+    }
+    const scaled = wearPercent(relative('strength'), relative('eternalLife'), relative('fadedLife'));
+    equal(scaled.owner.stats.strength, 157.5, 'Wearer threshold applied');
+    equal(scaled.owner.stats.eternalLife.max, 11, 'Relative life effect is not ten charges');
+    equal(scaled.owner.stats.fadedLife, 11, 'Faded life reserve scales once');
+    const scaledPower = scaled.price().details.find(row => row.stat === 'equippedItem').breakdown;
+    const scaledSurvival = scaled.price().details.find(row => row.stat === 'equipmentDefense').survival;
+    equal(scaledSurvival.restored, 550, 'Eleven faded lives restore fifty HP each');
+    equal(scaledSurvival.targetProfile.hp - scaledSurvival.restored, 100,
+      'A relative Force bonus keeps the full HP capacity of an object pool');
+    equal(scaledPower.details.find(row => row.stat === 'strength').score, 750, 'Only the actual +7.5 is priced');
+    const stocks = await import('/js/items/resourceStocks.js');
+    stocks.consumeFadedLife(scaled.owner);
+    stocks.consumeRechargeableLife(scaled.owner, 'eternalLife');
+    scaled.recompute();
+    equal(scaled.owner.stats.fadedLife, 10, 'Spent faded life stays spent');
+    equal(scaled.owner.stats.eternalLife.current, 10, 'Eternal recharge timer survives recomputation');
+    equal(scaled.price().details.find(row => row.stat === 'equippedItem').score, scaledPower.score,
+      'Spent lives do not change capacity pricing');
     check(protectedEntity.archetypeFrozen, 'Combat resource changes preserve Frozen');
     const graphForward = D.calculateStatGraphValue({ armor: { current: 10, max: 500 }, robustness: 1 }, stats);
     const graphReverse = D.calculateStatGraphValue({ robustness: 1, armor: { current: 10, max: 500 } }, stats);
@@ -341,7 +384,7 @@ try {
     E.entites.splice(0, E.entites.length, projected);
     const panel = U.createEntityPowerValue(projected);
     const attackPanel = U.createAttackPowerValue(automatic, projected);
-    const item = { itemId: 'power-item', equippedId: 'power-gear', equippedTo: projected.id,
+    const item = { itemId: 'power-item', equippedId: 'e-power-gear', equippedTo: projected.id,
       itemType: ['stuff'], Stuffeffets: [buff('armor', 80)], armorReserve: { current: 10, max: 80 } };
     const itemPanel = Manager.createItemPowerValue(item);
     const wait = () => new Promise(resolve => setTimeout(resolve, 300));
@@ -438,6 +481,21 @@ try {
     check(report.entities.find(row => row.id === 'loot-one').power.score === 380, 'Full export preserves accepted example');
     check(report.items[0].power.score === 1100, 'Export prices nominal item reserves');
     check(JSON.stringify({ ...localStorage }) === savedExport, 'Session export is read-only');
+    const percentItem = { ...item, Stuffeffets: [relative('strength')] };
+    S.saveToLocalStorage('equippedItems', [percentItem]);
+    S.saveToLocalStorage('PlayerSave', { equippedItems: [percentItem], Playerinventory: [], battleSlots: [], battleGroundItems: [] });
+    const percentPanel = Manager.createItemPowerValue(percentItem);
+    const exportedItem = Report.createSessionPowerReport().items[0];
+    equal(exportedItem.inventoryPower.score, 370, 'Export keeps the inventory estimate');
+    equal(exportedItem.power.score, 250, 'Export uses ten Force on wearer');
+    equal(percentPanel._powerResult.score, exportedItem.power.score, 'Worn tooltip matches export');
+    check(percentPanel.title.includes('sur le porteur'), 'Tooltip explains actual gain');
+    projected.baseStats.strength += 10;
+    percentPanel._refreshPower();
+    equal(percentPanel._powerResult.score, 350, 'Equipped tooltip follows wearer edits');
+    projected.baseStats.strength -= 10;
+    S.saveToLocalStorage('equippedItems', [item]);
+    S.saveToLocalStorage('PlayerSave', { equippedItems: [item], Playerinventory: [], battleSlots: [], battleGroundItems: [] });
     const Admin = await import('/js/debug/admin.js');
     Admin.AdminButtons();
     const buttons = ['PowerArmyA', 'PowerArmyB', 'downloadSessionPower'].map(id => document.getElementById(id));
@@ -458,7 +516,8 @@ try {
     const report = JSON.parse(await readFile(await download.path(), 'utf8'));
     if (id === 'downloadSessionPower') {
       assert.equal(download.suggestedFilename(), 'PowerPartie.json');
-      assert.equal(report.bareme.version, 12);
+      assert.equal(report.bareme.version, 13);
+      assert.equal(report.bareme.prime_potentiel_pourcentage, 0.10);
       assert.equal(report.bareme.diversite.pourcent_par_ajout, 3);
       assert.equal(report.bareme.effet_temporaire.duree_reference_secondes, 60);
       assert.equal(report.bareme.adversaires.taux, 0.30);
@@ -468,10 +527,10 @@ try {
       assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 380);
     } else assert.equal(report.side, 'A');
   }
-  await mkdir('outputs/power-bareme-v12', { recursive: true });
-  await page.screenshot({ path: 'outputs/power-bareme-v12/desktop.png', fullPage: true });
+  await mkdir('outputs/power-bareme-v13', { recursive: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v13/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'outputs/power-bareme-v12/mobile.png', fullPage: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v13/mobile.png', fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile overflow');
   assert.deepEqual(errors, [], 'Browser runtime errors');
   const combat = await page.evaluate(async () => {

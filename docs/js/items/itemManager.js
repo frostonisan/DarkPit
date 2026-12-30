@@ -92,10 +92,25 @@ window.addEventListener('adminModeChanged', () => {
   });
 });
 
-function readCurrentPowerItem(item) {
-  const equipped = item.equippedId ? getEquippedItemsById()[item.equippedId] : null;
+function readCurrentPowerItem(item, equipment) {
+  const equipped = equipment.find(other => other.equippedId === item.equippedId);
   return equipped || loadFromLocalStorage('IngameItems', []).find(entry => entry.itemId === item.itemId)
     || (item.itemId ? getIngameItemById(item.itemId) : null) || item;
+}
+
+function displayedItemPower(source, node, owner) {
+  if (!isPowerCalculationAllowed()) return calculateItemPower(source);
+  const all = source.equippedId ? loadEquippedItems() : [];
+  const item = node ? readCurrentPowerItem(source, all) : source;
+  if (owner === undefined) owner = resolveStuffOwnerEntity(item, item.equippedId, node);
+  const ids = new Set(Object.values(owner?.stuff || {}).flat());
+  const worn = item.equippedId && ids.has(item.equippedId);
+  const equipment = worn ? [item, ...all.filter(other => other.equippedId !== item.equippedId && ids.has(other.equippedId))] : [];
+  const calculate = () => calculateItemPower(item, worn ? { owner, equipment } : undefined);
+  if (!node) return calculate();
+  const inputs = worn ? [item, equipment, owner.baseStats ?? owner.stats, owner.baseStatSources, owner.modifierStats?.durable,
+    owner.seuilUmbra, owner.Archetype?.current, owner.archetypeFrozen, owner.stuff] : item;
+  return cachedDisplayPower(node, 'item', inputs, calculate);
 }
 
 export function createItemPowerValue(item) {
@@ -106,8 +121,7 @@ export function createItemPowerValue(item) {
   value._refreshPower = () => {
     value.hidden = !isAdminMode() || (!isPowerCalculationAllowed() && !value._powerResult);
     if (value.hidden || !isPowerCalculationAllowed()) return;
-    const live = readCurrentPowerItem(item);
-    const result = cachedDisplayPower(value, 'item', live, () => calculateItemPower(live));
+    const result = displayedItemPower(item, value);
     const text = `Power : ${formatStuffNumber(result.score)}${result.incomplete ? ' *' : ''}`;
     if (value.textContent !== text) value.textContent = text;
     value.setAttribute('aria-label', value.textContent);
@@ -2026,8 +2040,7 @@ function createItemPowerDebugBlock(item) {
   line._refreshPower = () => {
     line.hidden = !isAdminMode() || (!isPowerCalculationAllowed() && !line._powerResult);
     if (line.hidden || !isPowerCalculationAllowed()) return;
-    const live = readCurrentPowerItem(item);
-    const result = cachedDisplayPower(line, 'item', live, () => calculateItemPower(live));
+    const result = displayedItemPower(item, line);
     const title = `Power : ${formatStuffNumber(result.score)} · Niveau équivalent ${result.equivalentLevel}`;
     if (heading.textContent !== title) heading.textContent = title;
     const text = getPowerBreakdownLines(result).join('\n');
@@ -2147,8 +2160,8 @@ function getStuffContributionNumericValue(value) {
   return Number(value ?? 0) || 0;
 }
 
-function getItemPowerDetailsByStat(item) {
-  const result = calculateItemPower(item);
+function getItemPowerDetailsByStat(item, owner) {
+  const result = displayedItemPower(item, null, owner);
   const detailsByStat = new Map();
 
   for (const detail of result?.details || []) {
@@ -2200,7 +2213,7 @@ function appendStuffStatRows(parent, item, itemId, hoveredElement, ownerEntity =
     parent.dataset.weaponOrfevrePreview = "true";
   }
 
-  const powerDetailsByStat = getItemPowerDetailsByStat(item);
+  const powerDetailsByStat = getItemPowerDetailsByStat(item, ownerEntity);
   const rows = [];
 
   for (const [stat, rawValue] of Object.entries(rawDelta)) {

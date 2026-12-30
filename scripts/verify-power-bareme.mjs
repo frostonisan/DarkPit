@@ -22,7 +22,46 @@ for (const [key, tariff] of Object.entries({ ...B.umbras, ...B.statistiques })) 
   assert.equal(evaluatePowerEffects([{ stat: key, value: 2 }, { stat: key, value: 3 }]).score, value(key, 5).score);
   assert.equal(value(key, -2).score, Math.round(-2 * tariff.valeur_par_point) || 0);
 }
-assert.equal(evaluatePowerEffects([{ stat: 'strength', value: 2, mode: 'percent' }]).score, 300);
+const relative = (stat, value = 10) => ({ type: 'stat-buff', stat, value, mode: 'percent' });
+const gearWith = (...effects) => ({ itemType: ['stuff'], Stuffeffets: effects });
+const rated = (owner, ...equipment) => evaluateEntityPower(owner, { equipment }).details
+  .filter(row => row.stat === 'equippedItem').map(row => row.breakdown);
+for (const key of Object.keys({ ...B.umbras, ...B.statistiques })) {
+  const result = evaluatePowerEffects([relative(key, ['weight', 'speed'].includes(key) ? -10 : 10)]);
+  assert.ok(result.eligibleForGeneration && result.details.length && result.score > 0, key);
+}
+assert.equal(evaluatePowerEffects([relative('strength', 2)]).score, 44);
+for (const [stat, score] of Object.entries({ strength: 220, armor: 183, physicalResistance: 67,
+  magicalResistance: 67, physicalDamage: 69, vigueur: 111, HP: 7 })) {
+  assert.equal(evaluatePowerEffects([relative(stat)]).score, score, stat);
+  assert.equal(evaluateItemPower(gearWith(relative(stat))).score, score + 150, stat);
+  assert.equal(value(stat, { percent: 10 }).score, score);
+}
+assert.equal(value('physicalDamagePlus', { percent: 10 }).score, 104);
+assert.equal(value('strength', { percent: -10 }).score, -200);
+assert.equal(evaluatePowerEffects([relative('noTariff')]).eligibleForGeneration, false);
+assert.equal(evaluatePowerEffects([relative('speed', -100)]).eligibleForGeneration, false);
+const percentForce = gearWith(relative('strength'));
+for (const [strength, gain] of [[0, 0], [4, 0], [5, 1], [10, 1], [20, 2], [50, 5], [100, 10], [150, 7.5]]) {
+  const owner = { baseStats: { strength }, battleBoosts: { strength: [{ value: 100, mode: 'flat' }] } };
+  const snapshot = JSON.stringify([owner, percentForce]);
+  const [result] = rated(owner, percentForce, percentForce);
+  assert.equal(result.score, 150 + gain * 100);
+  assert.equal(result.details[0].quantity, gain);
+  assert.equal(result.details[0].potential, 1);
+  assert.equal(evaluateItemPower(percentForce, { owner }).score, result.score);
+  assert.equal(JSON.stringify([owner, percentForce]), snapshot);
+}
+assert.equal(rated({ baseStats: { charge: 18 } }, gearWith(relative('charge')))[0].score, 150);
+const mixed = gearWith(relative('physicalDamage'), { type: 'stat-buff', stat: 'physicalDamage', value: 5 });
+assert.equal(rated({ baseStats: { physicalDamage: 20 } }, mixed)[0].score, 240, 'Flat first, single unlock');
+const shared = rated({ baseStats: { strength: 5 } }, percentForce, structuredClone(percentForce));
+assert.equal(shared.reduce((sum, p) => sum + p.score, 0), 400, 'Round the combined grant only once');
+const diverse = gearWith(relative('strength'), relative('armor'));
+assert.equal(evaluateItemPower(diverse).score, 565);
+assert.equal(rated({ baseStats: { strength: 50, armor: 0 } }, diverse)[0].score, 650,
+  'No unlock or diversity for an absent grant');
+assert.equal(rated({ baseStats: { strength: 50, armor: 24 } }, diverse)[0].score, 840);
 assert.equal(value('attackPreparationReduc', 2).score, 60);
 assert.equal(value('weight', -5).score, 250);
 assert.equal(evaluateEntityPower({ baseStats: { speed: 1000 } }).score, 0);
@@ -100,6 +139,10 @@ assert.equal(evaluatePowerEffect({ effectName: 'stun', effectDuration: 5 }).scor
 assert.equal(evaluatePowerEffect({ effectName: 'stun', effectDuration: 10 }).score, 200);
 const temporary = (duration, value = 10) => ({ type: 'stat-buff', stat: 'physicalDamage', value, duration });
 const potion = (...effects) => evaluateItemPower({ itemType: ['consumable'], Stuffeffets: effects });
+assert.equal(potion({ ...relative('armor'), duration: 30 }).score, 92);
+assert.equal(potion({ ...relative('strength'), duration: 60 }).score, 220);
+assert.equal(evaluatePowerEffect({ effectName: 'bonus-armor', statKey: 'armor', beneficial: true,
+  effectDuration: 30, effectValue: 10, effectModifierMode: 'percent' }, { self: true }).score, 102);
 for (const [seconds, score] of [[0, 0], [10, 17], [30, 50], [60, 100], [90, 150]]) {
   const result = potion(temporary(seconds));
   assert.equal(result.score, score);

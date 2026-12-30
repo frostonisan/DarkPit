@@ -1,11 +1,14 @@
 import { aberrationSprite } from '../data/entityVisuals.js';
 import { POWER_HELPER_LABELS, buildPowerUncertaintyHelper, buildPowerBreakdownHelper } from '../data/helpers.js';
 import { entitySizeInCells } from '../board/model.js';
-import { stats as definitions, STAT_KEY_ALIASES } from '../data/statsData.js';
+import { powerStatKey, metadata, isUmbraRestricted } from '../entities/umbraRestrictions.js';
+export { powerStatKey, isUmbraRestricted, isPowerEntityAwakened, filterRestrictedUmbras } from '../entities/umbraRestrictions.js';
 
 import { POWER_BAREME } from '../data/powerBareme.js';
 import { EQUIPMENT_PROFILES, EQUIPMENT_DELTAS } from '../data/equipmentPowerReference.js';
 import { evaluateDefenseInteraction } from './powerDefense.js';
+import { getEquippedPercentGains } from './powerEquipment.js';
+import { isPercentModifier } from '../entities/statModifiers.js';
 export { POWER_BAREME };
 
 // This module is pure: evaluation never creates items, restores pools or saves.
@@ -180,45 +183,9 @@ export function evaluateTacticalPower(collected, basis = {}, { covered = [] } = 
     saturated: floor + bonus > TACTICAL_RULES.maxScore };
 }
 
-const aliases = {
-  ...STAT_KEY_ALIASES,
-  force: 'strength', agilite: 'agility', intel: 'intelligence',
-  transpiercingDamage: 'piercingDamage',
-  hybridDamage: 'hybridalDamage',
-};
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object || {}, key);
 export const powerNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 export const roundPower = value => Math.round(powerNumber(value) * 100) / 100;
-export const powerStatKey = value => {
-  const key = String(value || '').replace(/^stats\./, '').replace(/\.(current|max)$/, '');
-  return own(aliases, key) ? aliases[key] : key;
-};
-const metadata = new Map(definitions.map(entry => [powerStatKey(entry.key), entry]));
-
-export function isPowerEntityAwakened(entity) {
-  if (entity?.archetypeFrozen === true) return false;
-  const key = String(entity?.Archetype?.current?.key || 'egare').toLowerCase();
-  return key !== 'egare' && key !== 'inerte';
-}
-
-export function isUmbraRestricted(entity, stat) {
-  if (!entity?.Archetype && entity?.archetypeFrozen !== true) return false;
-  const key = powerStatKey(stat);
-  const entry = metadata.get(key);
-  const rank = Number(String(entry?.type || '').split('-').pop()) || 0;
-  // A manual admin grant unlocks only this Umbra, even on an unawakened entity.
-  // Clearing the grant restores the ordinary restriction; point limits still apply.
-  if (powerNumber(entity?.modifierStats?.durable?.adminLevel?.[key]) > 0) return false;
-  return !!entity && entry?.nature === 'umbra' && rank >= 2 && !isPowerEntityAwakened(entity);
-}
-
-export function filterRestrictedUmbras(entity, values) {
-  const result = { ...values };
-  for (const key of Object.keys(result)) {
-    if (isUmbraRestricted(entity, key)) result[key] = 0;
-  }
-  return result;
-}
 
 export function getPowerStatDefinition(stat, hints = {}) {
   const key = powerStatKey(stat);
@@ -259,7 +226,7 @@ export function normalizePowerEffects(effects = []) {
       if (!rawKey) continue;
       const base = powerStatKey(rawKey);
       const stat = effect.variant === '+' && !base.endsWith('Plus') ? base + 'Plus' : base;
-      const mode = effect.mode === 'speed-percent' ? 'speed-percent' : effect.mode === 'percent' || effect.valueType === 'percent' || effect.percent === true ? 'percent' : 'flat';
+      const mode = effect.mode === 'speed-percent' ? 'speed-percent' : isPercentModifier(effect) ? 'percent' : 'flat';
       for (const entry of valuesByUnit(value, stat, mode)) {
         const quantity = type === 'stat-malus' ? -Math.abs(entry.quantity) : entry.quantity;
         const condition = JSON.stringify([effect.condition ?? null, effect.trigger ?? null, effect.duration ?? effect.effectDuration ?? null,
@@ -293,7 +260,7 @@ function addDiversity(details, values, stat, label, category) {
   return 1 + percent / 100;
 }
 
-function priceStatLines(effects) {
+function priceStatLines(effects, equippedGains = null) {
   const unlocked = new Set();
   const entries = normalizePowerEffects(effects);
   const referenceSeconds = POWER_BAREME.effet_temporaire.duree_reference_secondes;
@@ -307,7 +274,12 @@ function priceStatLines(effects) {
     if (definition.excluded) return [];
     let quantity = entry.quantity;
     let fallback = definition.fallback;
-    if (entry.stat === 'speed') {
+    const relative = entry.unit === 'percent';
+    const actual = relative && duration(entry) == null && equippedGains?.get(entry.stat);
+    let reference;
+    if (actual) {
+      quantity = actual.percent ? actual.gain * entry.quantity / actual.percent : 0;
+    } else if (entry.stat === 'speed') {
       // Positive quoted speed points mean a faster frequency. The engine's
       // signed millisecond and relative-delay modifiers use the fixed reference.
       const delay = entry.unit === 'speed-percent' ? null : entry.unit === 'percent'
@@ -316,11 +288,13 @@ function priceStatLines(effects) {
         fallback ||= !(delay > 0);
         quantity = delay > 0 ? (POWER_BAREME.references.speed / delay - 1) * 100 : 0;
       }
-    } else if (entry.unit === 'percent') {
-      const reference = own(POWER_BAREME.references, entry.stat) ? POWER_BAREME.references[entry.stat] : null;
-      fallback ||= !Number.isFinite(reference);
-      quantity *= Number.isFinite(reference) ? reference / 100 : 0;
+    } else if (relative) {
+      const key = entry.stat.replace(/Plus$/, '');
+      reference = own(POWER_BAREME.references, key) ? POWER_BAREME.references[key] : null;
+      fallback ||= !Number.isFinite(reference) || reference <= 0;
+      quantity = fallback ? 0 : reference * quantity / 100;
     }
+    const rawQuantity = actual ? quantity : entry.quantity;
     if (entry.stat === 'weight') quantity = -quantity;
     const seconds = duration(entry);
     const timed = seconds != null;
@@ -330,10 +304,16 @@ function priceStatLines(effects) {
     const unlock = quantity > 0 && factor > 0 && !unlocked.has(entry.stat) ? definition.unlock : 0;
     if (quantity > 0 && factor > 0) unlocked.add(entry.stat);
     const coefficient = definition.coefficient;
-    const calculation = `${unlock} + ${roundPower(quantity)} × ${coefficient}`;
-    return [{ ...definition, ...entry, quantity: roundPower(quantity), rawQuantity: entry.quantity,
+    const potential = relative && !actual && quantity > 0 ? 1 + POWER_BAREME.prime_potentiel_pourcentage : 1;
+    const amount = (unlock + quantity * coefficient * potential) * factor;
+    const points = actual ? `(${entry.quantity} % → ${roundPower(quantity)} sur le porteur)`
+      : reference ? `(${reference} × ${entry.stat === 'weight' ? -entry.quantity : entry.quantity} %)` : roundPower(quantity);
+    const calculation = `${unlock} + ${points} × ${coefficient}` + (potential !== 1 ? ` × ${roundPower(potential)}` : '');
+    return [{ ...definition, ...entry, quantity: roundPower(quantity), rawQuantity,
       kind: definition.nature, coefficient, power: coefficient, unlock,
-      score: timed ? (unlock + quantity * coefficient) * factor : roundPower(unlock + quantity * coefficient), fallback,
+      score: timed || relative ? amount : roundPower(amount), fallback,
+      ...(relative ? { percent: entry.quantity, reference, potential, equipped: !!actual } : {}),
+      ...(actual ? { unit: 'flat' } : {}),
       ...(timed ? { durationSeconds: seconds, unit: 'temporary' } : {}),
       ...(!valid ? { path: [entry.stat, 'durée invalide'] } : {}),
       calculation: timed ? `(${calculation}) × ${seconds}/${referenceSeconds}` : calculation, iterations: 1 }];
@@ -388,7 +368,7 @@ export function getScoredItemQuality(item, result = null) {
   return (result || evaluateItemPower(item)).quality;
 }
 
-export function evaluateItemTariff(item = {}) {
+export function evaluateItemTariff(item = {}, equippedGains = null) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   const itemTypes = [].concat(item.itemType || []);
   const duration = item.duration ?? item.effectDuration;
@@ -405,11 +385,11 @@ export function evaluateItemTariff(item = {}) {
     if (effect.stat === 'shift' && effect.value && typeof effect.value === 'object' && 'current' in effect.value) {
       add('movementCharges', powerNumber(effect.value.current), types.charge_deplacement_ponctuelle);
       statEffects.push({ ...effect, value: powerNumber(effect.value.max) });
-    } else if (effect.stat === 'fadedLife') {
+    } else if (effect.stat === 'fadedLife' && effect.value?.percent == null) {
       statEffects.push({ ...effect, value: effect.value?.current ?? effect.value?.max ?? effect.value?.flat ?? effect.value });
     } else statEffects.push(effect);
     if (effect.stat === 'extraLife') {
-      const q = powerNumber(effect.value?.max ?? effect.value?.flat ?? effect.value);
+      const q = powerNumber(effect.value?.max ?? effect.value?.flat ?? (isPercentModifier(effect) ? 0 : effect.value));
       const rule = types.recharge_vie_supplementaire;
       const days = Math.max(1, powerNumber(effect.rechargeDays, 3));
       add('rechargeExtraLife', q * Math.max(0, rule.reference_jours - days), { valeur_par_point: rule.valeur_par_jour_gagne_par_vie });
@@ -426,7 +406,7 @@ export function evaluateItemTariff(item = {}) {
     } else details.push({ ...premiumDetail('permanentStat', 0), fallback: true, path: ['cristal-invalide'] });
   }
   const bonuses = new Map();
-  const statLines = priceStatLines(statEffects);
+  const statLines = priceStatLines(statEffects, equippedGains);
   details.push(...statLines);
   for (const row of statLines) {
     if (row.fallback || row.score <= 0) continue;
@@ -467,9 +447,33 @@ export function equipmentPowerKey(tariff) {
     .map(row => `${row.stat}:${row.unit}:${row.rawQuantity}`).sort().join('|');
 }
 
-export function evaluateItemPower(item = {}) {
+function equippedTariffs(entity, equipment, equippedInputs) {
+  const seen = new Set(), entries = [];
+  for (const item of equipment) {
+    const id = item?.equippedId || item?.itemId || item;
+    if (!item || seen.has(id)) continue;
+    seen.add(id);
+    entries.push({ item, id, tariff: evaluateItemTariff(item) });
+  }
+  if (entries.some(entry => entry.tariff.details.some(row => row.unit === 'percent'))) {
+    getEquippedPercentGains(entity, entries, equippedInputs);
+    for (const entry of entries) {
+      if (entry.gains) entry.tariff = evaluateItemTariff(entry.item, entry.gains);
+    }
+  }
+  return entries;
+}
+
+export function evaluateItemPower(item = {}, { owner, equipment = [item] } = {}) {
+  if (owner && isPowerCalculationAllowed()) {
+    const id = item.equippedId || item.itemId || item;
+    const worn = equippedTariffs(owner, equipment).find(entry => entry.id === id);
+    if (worn) return worn.tariff;
+  }
   const tariff = evaluateItemTariff(item);
   if (!isPowerCalculationAllowed() || ![].concat(item.itemType || []).includes('stuff')) return tariff;
+  // A measured carrier average would replace the fixed percentage reference.
+  if (tariff.details.some(row => row.unit === 'percent')) return { ...tariff, equipmentProfiles: 0 };
   const key = equipmentPowerKey(tariff);
   // Custom combinations retain their own tariff until measured.
   if (!own(EQUIPMENT_DELTAS, key)) return { ...tariff, equipmentProfiles: 0 };
@@ -510,15 +514,10 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [], rota
   const details = [...evaluatePowerEffects(effects).details];
   // The reference bonus of an unequipped item belongs only to its standalone
   // score. Attack prices, rotation and opponents already use the actual wearer.
-  const seen = new Set(), gear = [];
-  for (const item of equipment) {
-    const id = item?.equippedId || item?.itemId || item;
-    if (!item || seen.has(id)) continue;
-    seen.add(id);
-    const result = evaluateItemTariff(item);
-    gear.push({ ...premiumDetail('equippedItem', result.score, String(id)), itemId: id,
-      label: item.displayName, breakdown: result, calculation: 'Tarif avant interactions du porteur' });
-  }
+  const gear = equippedTariffs(entity, equipment, equippedInputs).map(({ id, item, tariff }) => ({
+    ...premiumDetail('equippedItem', tariff.score, String(id)), itemId: id,
+    label: item.displayName, breakdown: tariff, calculation: 'Tarif avant interactions du porteur',
+  }));
   const survival = evaluateDefenseInteraction(details, entity?.seuilUmbra);
   let equippedSurvival = survival;
   if (survival && gear.length) {
@@ -571,7 +570,7 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [], rota
   }
   details.push(...gear);
   for (const id of new Set(Object.values(entity?.stuff || {}).flat().filter(id => typeof id === 'string'))) {
-    if (!seen.has(id)) details.push({ ...premiumDetail('missingEquipment', 0, id), fallback: true });
+    if (!gear.some(row => row.itemId === id)) details.push({ ...premiumDetail('missingEquipment', 0, id), fallback: true });
   }
   return finishPower(details, { intrinsicScore: integerPower(details.filter(row => row.stat !== 'equippedItem').reduce((sum, row) => sum + row.score, 0)) });
 }

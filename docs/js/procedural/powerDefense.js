@@ -2,6 +2,7 @@ import { balanceData } from '../data/balanceData.js';
 import { POWER_BAREME } from '../data/powerBareme.js';
 import { piercingDamageMultiplier } from '../combat/damageRules.js';
 import { calculateStatSources } from '../entities/statFormula.js';
+import { statCapacityValue } from '../entities/statInputs.js';
 import { withStatReadSnapshot } from '../entities/statReadContext.js';
 
 const pricedDefenses = new Set(['HP', 'armor', 'physicalResistance', 'magicalResistance', 'dodge', 'fadedLife']);
@@ -30,7 +31,7 @@ export function evaluateDefenseInteraction(details, seuilUmbra, equippedInputs =
     const { armor, fadedLife } = inputs;
     Object.assign(inputs, equippedInputs, { armor, fadedLife });
   }
-  inputs.HP = Math.max(1, Number(inputs.HP) || 0);
+  inputs.HP = Math.max(1, statCapacityValue(inputs.HP));
 
   return withStatReadSnapshot(() => {
     const read = key => calculateStatSources(inputs, key, { seuilUmbra });
