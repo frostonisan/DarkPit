@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.7-dev — 30 décembre 2026
+## Version actuelle : 0.107.8-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Effets des consommables — 0.107.8-dev — 30 décembre 2026
+
+Avant le combat, survolez une case occupée de la sacoche ou touchez-la
+sur mobile pour lire les effets du consommable. La fiche apparaît au-dessus
+de la sacoche et laisse les autres objets visibles. Le glisser-déposer reste
+verrouillé jusqu’au lancement du combat.
 
 ### Préparation du combat — 0.107.7-dev — 30 décembre 2026
 

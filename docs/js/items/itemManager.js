@@ -2323,7 +2323,7 @@ function getRawItemDescriptionClass(itemId) {
 
 function isEquipmentElement(el) {
     return !!el?.closest?.(
-        '.inventory-item, .item-wrapper, .stuff-slot, .stuff-item-wrapper, .inventory-item-icon, .shop-item-card.item-description-card'
+        '.inventory-item, .item-wrapper, .stuff-slot, .stuff-item-wrapper, .inventory-item-icon, .shop-item-card.item-description-card, .battle-satchel--combat[data-preview] .battle-satchel-slot[data-item-id]'
     );
 }
 function cleanupDetachedPinnedDescriptions() {
@@ -2660,7 +2660,7 @@ if (!item) {
   }
   detailCard.style.visibility = 'hidden';
   helperContainer.appendChild(detailCard);
-  positionHelperCard(detailCard, hoveredElement);
+  positionHelperCard(detailCard, hoveredElement, options);
   detailCard.style.visibility = '';
 return detailCard;
 }
@@ -2673,7 +2673,7 @@ for (const eventName of ['equippedItemsUpdated', 'selectedArmyAUpdated']) window
   cards.forEach(card => card._refreshEquipment(detail?.entity || detail?.entite, equippedItems));
 });
 
-function positionHelperCard(detailCard, hoveredElement) {
+function positionHelperCard(detailCard, hoveredElement, { above = false } = {}) {
   if (!hoveredElement || !detailCard) return;
 
   const rect = overlayRect(detailCard, hoveredElement);
@@ -2684,15 +2684,19 @@ function positionHelperCard(detailCard, hoveredElement) {
     + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
   const vertical = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
     + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+  const bottom = above ? rect.top - 5 : bounds.bottom - 10;
   detailCard.style.position = 'fixed';
   detailCard.style.maxWidth = `${Math.max(1, bounds.right - 20 - horizontal)}px`;
-  detailCard.style.maxHeight = `${Math.max(1, bounds.bottom - 20 - vertical)}px`;
+  detailCard.style.maxHeight = `${Math.max(1, bottom - 10 - vertical)}px`;
   detailCard.style.overflowY = 'auto';
   const maxLeft = bounds.right - detailCard.offsetWidth - 10;
-  const maxTop = bounds.bottom - detailCard.offsetHeight - 10;
+  const maxTop = bottom - detailCard.offsetHeight;
   let left = rect.right + 5;
   let top = rect.bottom - 150;
-  if (left > maxLeft) {
+  if (above) {
+    left = (rect.left + rect.right - detailCard.offsetWidth) / 2;
+    top = maxTop;
+  } else if (left > maxLeft) {
     left = rect.left - detailCard.offsetWidth - 5;
     if (left < 10) {
       left = Math.min(rect.left, maxLeft);

@@ -108,7 +108,22 @@ function updateBattleSatchelView(bag, itemIds) {
             slot = document.createElement('div');
             slot.className = 'battle-satchel-slot';
             slot.dataset.battleSlot = index;
-            slot.title = `Sacoche : emplacement ${index + 1}`;
+            // La case reste stable quand l'icône change ou s'anime au survol.
+            const showEffects = () => {
+                const id = slot.dataset.itemId;
+                if (id) createItemDescription(getIngameItemById(id), id, slot, { above: bag.hasAttribute('data-preview') });
+            };
+            slot.addEventListener('pointerenter', event => {
+                if (event.pointerType !== 'touch') showEffects();
+            });
+            slot.addEventListener('pointerleave', event => {
+                if (event.pointerType !== 'touch' && slot.dataset.itemId) removeItemDescription(slot.dataset.itemId);
+            });
+            slot.addEventListener('click', event => {
+                if (event.pointerType !== 'touch' || !bag.hasAttribute('data-preview')) return;
+                removeItemDescription();
+                showEffects();
+            });
             slots.appendChild(slot);
         }
         if ((slot.dataset.itemId || '') === (itemId || '') && slot.childElementCount) return;
@@ -117,6 +132,7 @@ function updateBattleSatchelView(bag, itemIds) {
         delete slot.dataset.itemId;
         const item = itemId && getIngameItemById(itemId);
         if (item) {
+            slot.removeAttribute('title');
             slot.dataset.itemId = itemId;
             const img = document.createElement('img');
             img.src = cachedResourceUrl(item.itemAsset);
@@ -124,10 +140,9 @@ function updateBattleSatchelView(bag, itemIds) {
             img.className = 'inventory-item-icon battle-satchel-item';
             img.dataset.dragItemId = itemId;
             setupDragAndDropItem(img, itemId);
-            img.addEventListener('mouseenter', () => createItemDescription(getIngameItemById(itemId), itemId, img));
-            img.addEventListener('mouseleave', () => removeItemDescription(itemId));
             slot.appendChild(img);
         } else {
+            slot.title = `Sacoche : emplacement ${index + 1}`;
             const number = document.createElement('span');
             number.className = 'battle-satchel-empty';
             number.textContent = index + 1;

@@ -64,7 +64,10 @@ try {
       E.entites.splice(0, E.entites.length, actor); window.selectedArmyA = [actor]; S.saveToLocalStorage('selectedArmyA', [actor]);
       M.setBattleSlotCount(3, { admin: true });
       I.createPlayerInventoryView(host, { codex: true });
-      host.append(I.createBattleSatchelView());
+      M.moveBattleItem(potion.itemId, 0);
+      const preview = I.createBattleSatchelView(true);
+      preview.toggleAttribute('data-preview', true);
+      host.append(preview);
       const equipment = document.createElement('div'); equipment.id = 'touch-equipment'; host.append(equipment);
       (await import('/js/ui/codex/profile.js')).createStuffDom(actor, equipment);
       window.readItems = () => ({ slots: M.getBattleInventoryState().battleSlots,
@@ -95,6 +98,23 @@ try {
     };
     const potionId = await page.evaluate(() => potion.itemId);
     const itemSource = `.codex-inventory img[id="${potionId}"]`;
+    const previewSlot = '.battle-satchel--combat [data-battle-slot="0"]';
+    const warning = page.locator('[data-popup-key="satchel-preview"]');
+    const helper = page.locator('.Game-helper .item-description-card [data-item-effect="itemHeal"]');
+    await page.locator(previewSlot).tap();
+    assert.ok(await helper.isVisible(), 'A tap shows the potion effects before combat');
+    assert.equal(await warning.count(), 0, 'Reading the helper does not start a drag');
+    await touch('touchStart', await center(previewSlot));
+    await touch('touchMove', await center('[data-battle-slot="1"]'));
+    await touch('touchEnd');
+    assert.ok(await warning.isVisible(), 'Sliding a preview item displays the combat warning');
+    assert.equal(await helper.count(), 0);
+    assert.equal(await page.evaluate(() => readItems().slots[0]), potionId);
+    await page.evaluate(async () => {
+      (await import('/js/ui/popups.js')).dismissGamePopups();
+      M.moveBattleItem(potion.itemId, null);
+      document.querySelector('#touch-items-fixture > .battle-satchel').replaceWith(I.createBattleSatchelView());
+    });
     const before = await page.evaluate(() => readItems());
     await drag(itemSource, '[data-battle-slot="0"]', true);
     assert.deepEqual(await page.evaluate(() => readItems()), before, 'Cancelled touch does not move or consume an object');

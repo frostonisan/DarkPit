@@ -110,6 +110,13 @@ function finishGesture(drop = false) {
 
 export function cancelTouchDrag() { finishGesture(false); }
 
+function startTouchDrag(current) {
+  current.active = true;
+  if (!sendDrag('dragstart', current.sprite, current)) { cancelTouchDrag(); return; }
+  createPreview(current);
+  paintDrag(current);
+}
+
 export function bindTouchDrag() {
   if (bound) return;
   bound = true;
@@ -128,10 +135,8 @@ export function bindTouchDrag() {
       active: false, moved: false, frame: null, hovered: null, transfer: transferFor(box) };
     gesture = current;
     try { sprite.setPointerCapture(event.pointerId); } catch { /* Detached/test pointer. */ }
-    current.active = true;
-    if (!sendDrag('dragstart', sprite, current)) { cancelTouchDrag(); return; }
-    createPreview(current);
-    paintDrag(current);
+    // Dans la sacoche en préparation, un toucher seul consulte la fiche.
+    if (!sprite.closest('.battle-satchel--combat[data-preview]')) startTouchDrag(current);
   }, true);
 
   document.addEventListener('pointermove', event => {
@@ -141,6 +146,7 @@ export function bindTouchDrag() {
     current.moved ||= Math.hypot(current.x - current.startX, current.y - current.startY) >= DRAG_DISTANCE;
     if (!current.moved) return;
     event.preventDefault();
+    if (!current.active) return startTouchDrag(current);
     if (current.frame === null) current.frame = window.requestAnimationFrame(() => paintDrag(current));
   }, { capture: true, passive: false });
   document.addEventListener('pointerup', event => {

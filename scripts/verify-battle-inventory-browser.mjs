@@ -158,8 +158,20 @@ try {
     check(!state.getStageAccess().menusAllowed && !state.getStageAccess().battleActive && !document.querySelector('.menu-player-icons')
       && preview && getComputedStyle(preview).opacity === '0.5', 'Hostile standby locks menus and shows the half-opacity satchel');
     const potion = preview.querySelector(`[data-drag-item-id="${potions[1].itemId}"]`);
+    const potionSlot = potion.closest('[data-battle-slot]');
+    const hoverSlot = () => potionSlot.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    hoverSlot();
+    const helper = document.querySelector('.Game-helper .item-description-card');
+    check(helper?.dataset.itemId === potions[1].itemId && helper.querySelector('.item-name').textContent === potions[1].displayName
+      && helper.querySelector('[data-item-effect="itemHeal"]')?.textContent.includes('+' + potions[1].HealAmount)
+      && getComputedStyle(helper).opacity === '1' && helper.getBoundingClientRect().bottom <= potionSlot.getBoundingClientRect().top,
+      'Hovering the whole pre-combat slot shows the potion and its healing value above the satchel at full opacity');
+    potionSlot.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    check(!helper.isConnected, 'Leaving the slot dismisses its helper');
+    hoverSlot();
     const previewTransfer = new DataTransfer();
     check(potion && !potion.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: previewTransfer }))
+      && !document.querySelector('.Game-helper .item-description-card')
       && !previewTransfer.types.length && !items.getLastDraggedItemId() && !document.body.classList.contains('drag-drop-active')
       && !potion.classList.contains('using') && items.getBattleInventoryState().battleSlots[1] === potions[1].itemId
       && document.querySelector('.inventory-transfer-confirm-text')?.textContent === 'Le combat doit être lancé pour utiliser des consommables.',
