@@ -62,7 +62,8 @@ const checkpoint = async name => {
   await writeFile(resolve(output, 'report.json'), JSON.stringify(report, null, 2));
 };
 const openLevel = async () => {
-  await page.locator('.level-button.scripted').first().click({ force: true });
+  // Wait for the opening fog to release the map before a real player click.
+  await page.locator('.level-button.scripted').first().click({ timeout: 45000 });
   await page.locator('.loading-h2.loaded').waitFor({ timeout: 45000 });
   await page.locator('.loading-h2.loaded').click();
   await page.waitForFunction(() => {

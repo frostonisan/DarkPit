@@ -30,6 +30,7 @@ try {
   const photo = async name => {
     await page.mouse.move(2,2);
     await page.waitForFunction(() => Number(getComputedStyle(document.getElementById('game-windows')).opacity) >= .99);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.worldmap #map'),'::after').opacity === '0');
     await page.screenshot({path:resolve(output,name+'.jpg'),quality:92});
   };
   const ready = () => page.waitForSelector('.worldmap #map[data-pending="false"]');
@@ -65,6 +66,48 @@ try {
   assert.ok(!initial.overview && initial.loaded > 0 && initial.loaded < initial.total);
   assert.ok(await page.locator('.worldmap img[data-sheet]:not([src])').count() > 0);
   await photo('camp');
+
+  // A coastal victory changes the camera and extends visibility. Check
+  // every frame, including the ones before data-pending becomes false.
+  await page.evaluate(positionCampaign, {seed:4276970249,here:0});
+  await page.reload();
+  await rendered();
+  assert.ok(await page.locator('#map').evaluate(m=>m.style.backgroundImage.includes('gravures-mer')));
+  await page.locator('.worldmap .level-button.scripted').first().click();
+  await page.locator('.loading-h2.loaded').click();
+  await page.locator('.loading-screen').waitFor({state:'detached'});
+  const arrival = await page.evaluate(async () => {
+    const {registerStageVictory}=await import('/js/storage/lootStorage.js');
+    const {QuitCurrentLevel}=await import('/js/app/stages.js');
+    registerStageVictory(window.currentStageId);
+    QuitCurrentLevel();
+    return new Promise((resolve,reject) => {
+      const frames=[];
+      const deadline=performance.now()+40000;
+      function sample() {
+        if (performance.now()>deadline) return reject(new Error('Map return timed out'));
+        const map=document.querySelector('.worldmap #map');
+        if (map) {
+          const terrain=map.querySelector('#terrain');
+          frames.push({
+            pending:map.dataset.pending==='true',
+            camera:map.querySelector('#world').style.transform,
+            sea:map.style.backgroundImage.includes('gravures-mer'),
+            land:terrain.width>0 && terrain.height>0 && getComputedStyle(terrain).visibility==='visible',
+            decor:!!map.querySelector('#decor .landform'),
+            covered:getComputedStyle(map,'::after').opacity==='1'
+          });
+          if (map.dataset.pending==='false') return resolve(frames);
+        }
+        requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    });
+  });
+  assert.ok(arrival.some(f=>f.pending),'Test must see the buffered frames');
+  assert.ok(arrival.every(f=>f.sea && f.land && f.decor && !f.covered),'Coastal view must stay complete throughout the return');
+  assert.equal(new Set(arrival.map(f=>f.camera)).size,1,'No late camera jump');
+  await photo('retour-niveau');
   await page.evaluate(positionCampaign, {seed:4276970249,here:4,conquered:[1,4]});
   await page.reload();
   await rendered();

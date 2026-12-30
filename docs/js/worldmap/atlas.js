@@ -134,14 +134,27 @@ function requestSheets(ids) {
   const requested=[];
   for (const image of sheets) {
     if (ids && !ids.has(image.id)) continue;
-    if (!image.src) {
-      image.src=atlasImage(image.dataset.sheet);
-      const style=imageStyles[image.id];
-      if (style) $(image.id==='flowArt'?'lava':'decor').style.setProperty(style,'url("'+image.src+'")');
-    }
+    if (!image.src) image.src=atlasImage(image.dataset.sheet);
     requested.push(image);
   }
   return requested;
+}
+// Aucune écriture du fond ou des planches visibles pendant les pauses
+// de drawTerrain. Les canevas et les images passent à l'écran ensemble.
+function publishSheets() {
+  for (const [id,style] of Object.entries(imageStyles)) {
+    const layer=$(id==='flowArt'?'lava':'decor'),img=$(id);
+    if (img.naturalWidth) layer.style.setProperty(style,'url("'+img.src+'")');
+    else layer.style.removeProperty(style);
+  }
+  const sea=$('seaArt');
+  if (sea.naturalWidth) {
+    map.style.backgroundImage='url("'+sea.src+'")';
+    map.style.backgroundBlendMode='normal';
+  } else if (viewport) {
+    map.style.backgroundImage='';
+    map.style.backgroundBlendMode='';
+  }
 }
 if (!viewport) requestSheets();
 if (!viewport) map.style.setProperty('--atlas','url("'+new URL('../../media/worldmap.jpg',atlasDirectory).href+'")');
@@ -2499,10 +2512,6 @@ function *drawTerrain(terrain,project,width,height) {
     return;
   }
   if (!reliefArt.naturalWidth && groves.naturalWidth) canopy??=tintGroves(groves);
-  if ($('seaArt').naturalWidth) {
-    map.style.backgroundImage='url("'+$('seaArt').src+'")';
-    map.style.backgroundBlendMode='normal';
-  }
   // Garder le pas du lavis commun à deux fenêtres voisines. Les bornes
   // sont arrondies dans le repère des pixels du continent entier.
   const scale=Math.min(1,4000/w,4000/h,Math.sqrt(9e6/(w*h)));
@@ -2643,6 +2652,7 @@ function *drawTerrain(terrain,project,width,height) {
   }
   flushGrove();
   if (!enclosed) drawEnclosures(ctx,terrain,project,decor,marks,width);
+  publishSheets();
   if (viewport) {
     canvas.id='terrain';
     canvas.setAttribute('aria-hidden','true');
@@ -2932,7 +2942,10 @@ function drawSurvey() {
   if (cave.surveyed===origin) return;
   cave.surveyed=origin;
   cave.known=null;
-  const {x0,y0,w,h}=bounds,canvas=$('uncharted');
+  // Le voile de la position précédente reste sur la carte en tampon.
+  // Le nouveau sert immédiatement à choisir les secteurs à préparer.
+  const {x0,y0,w,h}=bounds;
+  const canvas=cave.survey=buffer ? $('uncharted').cloneNode(false):$('uncharted');
   const scale=Math.min(.12,1536/w,1536/h);
   canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);
   Object.assign(canvas.style,{width:w+'px',height:h+'px'});
@@ -3066,11 +3079,27 @@ function drawPassages(shown) {
   }
   return layer;
 }
+// Une seule vue locale en tampon. La caméra et les boutons sont ceux
+// de l'arrivée dès la première image. Seul l'ancien voile reste en place
+// le temps de dessiner les secteurs découverts à l'issue du niveau.
+let buffer=null;
+function finishReturn() {
+  if (!buffer) return;
+  buffer=null;
+  map.classList.remove('return-buffer');
+  const survey=game.terrain.cave.survey;
+  if (survey && survey!==$('uncharted')) $('uncharted').replaceWith(survey);
+  applyView();
+}
 function drawRoutes() {
+  if (buffer && (overview || buffer.inside!==underground(viewSite()))) {
+    finishReturn();
+    map.classList.add('new-terrain');
+  }
   $('mist').classList.remove('inspect');
   if (!viewport || !overview) drawSurvey();
   if (viewport && !overview && !game.terrain.cave.known) {
-    game.terrain.cave.known=viewport.revealedSectors($('uncharted'),game.terrain.bounds);
+    game.terrain.cave.known=viewport.revealedSectors(game.terrain.cave.survey,game.terrain.bounds);
   }
   const lights=[],paths=[],clearings=[],cards=document.createDocumentFragment();
   const nearby=document.createDocumentFragment();
@@ -3191,7 +3220,7 @@ function makeMist() {
     const grey=noise+56;
     return [grey*.85,grey+8,grey+16];
   });
-  $('mist').style.setProperty('--clouds','url('+canvas.toDataURL()+')');
+  map.style.setProperty('--clouds','url('+canvas.toDataURL()+')');
 }
 // L'éclaircie au survol ou au clavier ne modifie ni la portée ni le ciblage.
 function inspectSite(target) {
@@ -3235,7 +3264,11 @@ if ($('overview')) $('overview').onclick=()=>{
 function paintView() {
   if (viewport && root.isConnected && !suspended) {
     painter.update(viewport.sectorWindow(game.terrain,view,map,!!overview,!!overview?.complete));
+    if (buffer && map.dataset.pending==='false') return finishReturn();
   }
+  applyView();
+}
+function applyView() {
   map.querySelector('.details:popover-open')?.hidePopover();
   const {x,y,z}=view;
   const compact=!!overview && z<.48;
@@ -3245,12 +3278,16 @@ function paintView() {
   else map.style.setProperty('--plate-scale',clamp(.72/z,1,1.62));
   const transform='translate('+x+'px,'+y+'px) scale('+z+')';
   $('world').style.transform=transform;
-  const {x0,y0,w,h}=game.terrain.bounds;
+  const {x0,y0}=game.terrain.bounds;
   const left=x+x0*z,top=y+y0*z,survey=$('survey').style;
   $('uncharted').style.transform=`translate(${left}px,${top}px) scale(${z})`;
   // Couvrir aussi les marges, même si on entraîne la carte hors de l'écran.
-  survey.setProperty('--l',(left+1)+'px');survey.setProperty('--t',(top+1)+'px');
-  survey.setProperty('--r',(left+w*z-1)+'px');survey.setProperty('--b',(top+h*z-1)+'px');
+  // Une terre déjà explorée peut sortir de l'ancienne fenêtre de rendu.
+  // Cacher ses marges jusqu'au remplacement, même pendant un glissement.
+  const bounds=buffer ?? game.terrain.bounds;
+  const l=x+bounds.x0*z,t=y+bounds.y0*z;
+  survey.setProperty('--l',(l+1)+'px');survey.setProperty('--t',(t+1)+'px');
+  survey.setProperty('--r',(l+bounds.w*z-1)+'px');survey.setProperty('--b',(t+bounds.h*z-1)+'px');
   $('landmarks').style.transform=transform;
   $('clearings').setAttribute('transform',`translate(${x} ${y}) scale(${z})`);
   map.style.backgroundPosition=x+'px '+y+'px';
@@ -3411,15 +3448,15 @@ map.addEventListener('click',e=>{
 });
 let projection, suspended=false;
 function waitForImages(images) {
-  return Promise.all(images.filter(image=>!image.complete).map(image=>image.decode().catch(()=>{})));
+  // complete peut être vrai alors que le navigateur a évincé les pixels
+  // décodés pendant le combat. Les planches absentes gardent leur repli.
+  return Promise.all(images.map(image=>image.decode().catch(()=>{})));
 }
 function releaseSheets(keep=new Set(),ranks=new Set()) {
   // Les textures en dehors de la fenêtre n'ont plus de propriétaire.
   // Les requêtes suivantes peuvent être satisfaites par le cache HTTP.
   for (const img of sheets) if (img.src && !keep.has(img.id)) {
     img.removeAttribute('src');
-    if (img.id==='seaArt') map.style.backgroundImage='';
-    if (imageStyles[img.id]) $(img.id==='flowArt'?'lava':'decor').style.removeProperty(imageStyles[img.id]);
   }
   groundArt.forEach((img,rank)=>{
     if (img?.src && !ranks.has(rank)) img.removeAttribute('src');
@@ -3440,6 +3477,7 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
     if (!area.tiles.length) {
       clearTerrain();
       area.publish();
+      finishReturn();
       return;
     }
     area.left=Math.min(...area.tiles.map(t=>t.x));
@@ -3467,6 +3505,7 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
       assets.sheets.add(n.place.sheet);
     area.ranks=assets.ranks;
     area.images=requestSheets(assets.sheets);
+    area.images.push(siteImage);
     releaseSheets(assets.sheets,area.ranks);
     for (const rank of area.ranks) {
       const img=groundArt[rank];
@@ -3476,6 +3515,7 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
     }
     yield waitForImages(area.images);
     yield* drawTerrain(terrain,project,width,height);
+    finishReturn();
   } finally { area=null; }
 });
 const paper=makePaper(),sketches=makeSketches(),bog=bogWater();
@@ -3504,11 +3544,29 @@ if (viewport) observer.observe(map);
 else window.addEventListener('resize',resize);
 return {resume:()=>{ suspended=false;observer.observe(map); controller.resume(); },suspend:()=>{
   suspended=true;
+  // Conserver uniquement la dernière scène jouable, sans copier ses pixels.
+  // Au-delà de 24 Mpx de canevas, libérer la surface avant le combat.
+  const keep=viewport && !overview && !buffer && map.dataset.pending==='false' &&
+    !map.classList.contains('new-terrain') && $('terrain').width>0 &&
+    [...map.querySelectorAll('canvas')].reduce((n,c)=>n+c.width*c.height,0)<=24e6;
   controller.suspend?.();
-  painter?.clear();
+  if (!keep) painter?.clear();
   if (viewport) {
-    clearTerrain();
-    releaseSheets();
+    map.classList.toggle('return-buffer',!!keep);
+    if (keep) {
+      const {left,top,width,height}=$('terrain').style;
+      buffer={inside:map.classList.contains('inside-cave'),
+        x0:parseFloat(left),y0:parseFloat(top),w:parseFloat(width),h:parseFloat(height)};
+    } else {
+      buffer=null;
+      game.terrain.cave.surveyed=null;
+      map.classList.add('new-terrain');
+      clearTerrain();
+    }
+    // Les seules images nécessaires à l'ancienne vue sont les fonds CSS.
+    // Les sources déjà gravées sur les canevas peuvent être libérées.
+    releaseSheets(keep ? new Set(['seaArt',...Object.keys(imageStyles)]):undefined);
+    if (!keep) publishSheets();
   }
   observer.disconnect();pointers.clear();map.classList.remove('dragging');
 }};

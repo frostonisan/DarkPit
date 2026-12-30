@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.0-dev — 30 décembre 2026
+## Version actuelle : 0.107.1-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Retour de niveau — 0.107.1-dev — 30 décembre 2026
+
+La carte garde la dernière vue locale en mémoire pendant le combat, dans
+la limite de 24 millions de pixels de canevas. Au retour, le cadrage suit
+la case d'arrivée et les nouveaux secteurs restent sous le brouillard
+jusqu'à ce que le sol, la mer et les décors soient prêts ensemble.
+Une brume de transition couvre le chargement si la vue ne peut être réutilisée.
 
 ### Exploration de la carte — 0.107.0-dev — 30 décembre 2026
 

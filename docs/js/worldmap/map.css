@@ -450,10 +450,21 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   color:#efdcb0; padding:7px 16px; border:1px solid #776348; border-radius:8px;
   font-size:15px; background:#11191df2; pointer-events:none;
 }
-.worldmap:has(#map:is([data-pending=true],.sector-grid)) .map-status,
+.worldmap:has(#map:is([data-pending=true]:not(.return-buffer),.sector-grid)) .map-status,
 .worldmap:has(#map[data-pending=true]) .map-status span,
 .worldmap:has(#map.sector-grid:not([data-pending=true])) #sector-count { display:block }
-.worldmap #map.new-terrain :is(#terrain,#decor,#massif,#lava) { visibility:hidden }
+/* Départ à froid et changement de face de la grotte. Couvrir aussi la
+   mer et les repères pendant que l'atlas prépare une scène complète. */
+.worldmap #map::after {
+  content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
+  background:radial-gradient(ellipse,#0b1118a8,#0b1118 85%),var(--clouds),#0b1118;
+  opacity:0;
+}
+.worldmap #map.new-terrain::after { opacity:1; pointer-events:auto }
+.worldmap #map.new-terrain :is(#controls,.overlay) { z-index:3 }
+@media (prefers-reduced-motion:no-preference) {
+  .worldmap #map:not(.new-terrain)::after { transition:opacity .18s ease-out }
+}
 .worldmap:has(.atlas-tools:not([hidden])) #neighbors { position:absolute; bottom:52px }
 #game-container:has(> .entitylootContainer) > .worldmap :is(.atlas-tools,.map-status) { visibility:hidden }
 .worldmap .route-menu {
