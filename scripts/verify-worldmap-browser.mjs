@@ -53,6 +53,7 @@ try {
     return node.dataset.link.split('-').sort().join('-');
   }).sort());
   const site = id => page.locator('.worldmap .site[data-id="'+id+'"]');
+  const levelInfo = id => site(id).locator('.fightInfos').innerText();
   const marker = async id => {
     assert.equal(await page.locator('.worldmap .army-arrow').count(),1);
     assert.ok(await site(id).evaluate(async node => {
@@ -107,14 +108,18 @@ try {
   assert.equal(await route.locator('*').count(),0);
   await site(1).locator('.place').hover();
   await checkRoute(0,1);
+  assert.equal(await levelInfo(1),'La Lande\nNon exploré\nCombat facile');
   await page.screenshot({path:resolve(output,'chemin.png')});
   await site(2).locator('.art').hover();
   await checkRoute(0,2);
+  assert.match(await levelInfo(2),/^La Lande\nNon exploré\nCombat (moyen|difficile)$/);
   await page.mouse.move(2,2);
+  assert.equal(await page.locator('.fightInfos').count(),0);
   assert.equal(await route.locator('*').count(),0);
   assert.deepEqual(await directLinks(),['0-1','0-2'],'Le halo reste visible après le survol');
   await site(1).locator('.place').focus();
   await checkRoute(0,1);
+  assert.equal(await levelInfo(1),'La Lande\nNon exploré\nCombat facile');
   await page.locator('#map').focus();
   assert.equal(await route.locator('*').count(),0);
   assert.deepEqual(await state(),first,'Aperçu sans déplacement ni découverte');
@@ -161,6 +166,8 @@ try {
   assert.equal(new Set(arrival.map(f=>f.camera)).size,1,'No late camera jump');
   await photo('retour-niveau');
   await marker(1);
+  await site(1).locator('.place').hover();
+  assert.equal(await levelInfo(1),'La Lande\nConquis\nCombat facile');
   const links = await directLinks();
   assert.ok(links.includes('0-1') && !links.includes('0-2'),'Le halo suit le déplacement et le retour reste praticable');
   await site(0).locator('.place').hover();

@@ -87,6 +87,7 @@ try {
     const other = actor(981731); E.recomputeEntityStats(other); E.entites.push(other);
     S.saveToLocalStorage('selectedArmyA', [target, other]);
     const gear = { serial: 'audit-gain', itemId: 'audit-gain-1', displayName: 'Test gain', itemType: ['stuff'],
+      itemAsset: './media/assets/items/protection-ring.png',
       Stuffeffets: [{ type: 'stat-buff', stat: 'strength', value: 3 },
         { type: 'stat-buff', stat: 'shift', value: { max: 2, current: 1 } }] };
     S.saveToLocalStorage('IngameItems', [gear]);
@@ -116,6 +117,7 @@ try {
       'Confirmed level-up announces the actual attribute gain');
     clear(); form.remove();
     const levelHost = document.createElement('div'); levelHost.id = 'game-windows'; document.body.appendChild(levelHost);
+    S.setAdminMode(true);
     N.rebuildWorldMapLevelButtons();
     const button = [...document.querySelectorAll('.level-button')].find(node => node.dataset.permanentReward === 'true');
     check(button && button.dataset.leveltype === 'scripted', 'Only scripted stage exposes the permanent reward');
@@ -125,7 +127,17 @@ try {
     check(document.querySelector('.fightInfos')?.textContent.includes('chest'), 'Crystal does not replace the chest in level description');
     check(!H.buildLevelHelper({ levelType: 'randomized', isAdminMode: () => false }).includes('permanent-crystal'),
       'Stages without crystal never advertise it');
-    document.querySelectorAll('.fightInfos').forEach(node => node.remove());
+    S.setAdminMode(false);
+    check(!document.querySelector('.fightInfos'), 'Switching to player mode closes the admin tooltip');
+    const stages = S.loadFromLocalStorage('GameStages');
+    stages.stages.find(stage => stage.id === button.dataset.storageid).statut = 'visited';
+    S.saveToLocalStorage('GameStages', stages);
+    N.rebuildWorldMapLevelButtons();
+    const visited = document.querySelector('.LevelButton.scripted');
+    visited.dispatchEvent(new MouseEvent('mouseenter'));
+    check(visited.querySelector('.fightInfos')?.textContent === 'La Lande\nExploré\nCombat facile',
+      'A visited level without a victory shows only the player summary');
+    visited.dispatchEvent(new MouseEvent('mouseleave'));
     const anchor = document.createElement('div'); anchor.id = `PopDow_${other.id}`;
     anchor.style.cssText = 'position:fixed;left:300px;top:400px;width:30px;height:30px'; document.body.appendChild(anchor);
     UI.showStatGainFeedback(other, [{ stat: 'agility', amount: 2 }]);

@@ -521,5 +521,11 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 .worldmap .site .place .icon { color:inherit; background:none }
 .worldmap .site .fightInfos { width:225px; left:128px; top:52px; border:1px solid #9a8562; font-size:16px; background:#11191df5 }
 .worldmap .site.west .fightInfos { left:auto; right:128px }
+.worldmap .site .player-level-info {
+  width:max-content; white-space:pre-line; line-height:1.45; padding:9px 14px;
+  color:#e4e6df; scale:var(--plate-scale,1); transform-origin:left center;
+}
+.worldmap .site.west .player-level-info { transform-origin:right center }
+.worldmap .player-level-info strong { color:#f9e4b7; font:bold 19px/1.5 Georgia,serif }
 .worldmap #map:not(.overview) .site:not(.current,.blocked) .art { pointer-events:auto }
 #game-container:has(> .entitylootContainer) > .worldmap :is(.LevelButton,.route-menu,#controls,.overlay,.place,.passage) { visibility:hidden }

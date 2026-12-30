@@ -128,22 +128,36 @@ function launchAdmin() {
     return enterStage(id);
 }
 
-function bindStageHelper(el, stage) {
-    const { level_type: levelType, biome_serial: biome, id: storageId, statut, reward, permanentReward, difficulty } = stage;
+function bindStageHelper(el, { stage, threat }, region) {
     const show = () => {
         if (el.querySelector('.fightInfos')) return;
         const tip = document.createElement('div');
         tip.className = 'fightInfos';
-        tip.innerHTML = buildLevelHelper({ levelType, biome, statut, reward, permanentReward,
-            infosDisponibles: levelType === 'randomized', isAdminMode, ...difficulty, storageId });
-        tip.appendChild(createArmyPowerSummary(() =>
-            loadFromLocalStorage('ArmyB', { armies: {} }).armies?.['ArmyB_' + storageId]?.entities,
-            'Power du niveau'));
+        if (isAdminMode()) {
+            const { level_type: levelType, biome_serial: biome, id: storageId, statut, reward, permanentReward, difficulty } = stage;
+            tip.innerHTML = buildLevelHelper({ levelType, biome, statut, reward, permanentReward,
+                infosDisponibles: levelType === 'randomized', isAdminMode, ...difficulty, storageId });
+            tip.appendChild(createArmyPowerSummary(() =>
+                loadFromLocalStorage('ArmyB', { armies: {} }).armies?.['ArmyB_' + storageId]?.entities,
+                'Power du niveau'));
+        } else {
+            tip.classList.add('player-level-info');
+            const title = document.createElement('strong');
+            const feminine = ['lande', 'prison', 'grotte', 'forest', 'citadelle'].includes(region.classe);
+            const article = region.classe === 'zelen' ? '' : feminine ? 'La ' : 'Le ';
+            title.textContent = article + region.name;
+            const status = stage.victory || stage.statut === 'finished' ? 'Conquis'
+                : stage.statut === 'visited' ? 'Exploré' : 'Non exploré';
+            const difficulty = threat === 0 ? 'facile' : threat === 1 ? 'moyen' : 'difficile';
+            tip.append(title, `\n${status}\nCombat ${difficulty}`);
+        }
         el.appendChild(tip);
     };
     const hide = () => el.querySelector('.fightInfos')?.remove();
-    el.onmouseenter = el.onfocusin = show;
-    el.onmouseleave = el.onfocusout = hide;
+    el.addEventListener('mouseenter', show);
+    el.addEventListener('mouseleave', hide);
+    el.addEventListener('focusin', show);
+    el.addEventListener('focusout', hide);
 }
 
 // Le trajet est mesuré par le graphe affiché. Seul nextDay gère
@@ -201,6 +215,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         grid.setAttribute('aria-pressed', String(on));
     }
     function adminChanged() {
+        root.querySelectorAll('.fightInfos').forEach(tip => tip.remove());
         const enabled = isAdminMode();
         tools.hidden = !enabled;
         if (enabled) return;
@@ -273,7 +288,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         if (stage.reward) button.dataset.reward = stage.reward;
         if (stage.permanentReward) button.dataset.permanentReward = 'true';
         if (n.cleared && !active) button.title = 'Rejoindre · ' + duration(access().get(n.id));
-        else if (!unknown && !locked) bindStageHelper(el, stage);
+        else if (!unknown && !locked) bindStageHelper(el, n, regions[n.environment]);
     }
     function activate(n) {
         if (isOverview() || stageLaunchPending || !access().has(n.id) || !root.isConnected) return;
