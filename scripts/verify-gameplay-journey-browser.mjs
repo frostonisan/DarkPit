@@ -288,6 +288,7 @@ try {
     check(E.entites.every(entity => !entity.battleStopped && entity.turnCount >= 2), 'All entities start and continue turns after swap and reload');
     checkFormation();
     check(actor(995702).resourceStocks.shift.stuff[items.DevMovementCurrentFive].current === 4, 'Second combat does not refill transferred movement');
+    check(Number(localStorage.getItem('gameDay')) === 2, 'The retry is charged only on returning to the map');
     check(actor(995702).resourceStocks.extraLife.stuff[items.DevExtraLifeSixDays].regen['001'].currentRegen === 1, 'Entering second combat does not advance recharge');
   });
   await checkpoint('second-combat-after-reload');
@@ -327,19 +328,19 @@ try {
   });
   await page.waitForFunction(() => window.levelRunning === 'worldmap' && !window.__QUIT_LEVEL_LOCK__ && document.querySelector('.level-button.scripted'));
   await page.evaluate(() => {
-    const { actor, S, Gear, R, check } = window.__journey;
+    const { actor, S, Gear, R, D, check } = window.__journey;
     const owner = actor(995702), recipient = actor(995701);
     const { items } = JSON.parse(sessionStorage.getItem('journeyFixture'));
-    check(Number(localStorage.getItem('gameDay')) === 2, 'A second fight in the explored stage costs no day');
-    check(owner.stats.shift.current === 0, 'No daily movement refill on a retry');
-    check(R.getEquipmentResourceCurrent(owner, 'shift') === 0, 'Retry does not restore exhausted gear');
+    check(Number(localStorage.getItem('gameDay')) === 3, 'A second fight in an unconquered stage costs another day');
+    check(owner.stats.shift.current === D.calculateShiftDailyStartingCharges(owner), 'Daily movement recharges on a retry');
+    check(R.getEquipmentResourceCurrent(owner, 'shift') === 0, 'The new day does not restore exhausted gear');
     check(Gear.equip({ item: S.getEquippedItemById(items.DevMovementCurrentFive), sourceEntity: owner,
       targetEntity: recipient, slotId: `slot1-${recipient.id}` }), 'Swap empty equipment back to efficient owner');
     check(recipient.resourceStocks.shift.stuff[items.DevMovementCurrentFive].current === 0, 'Efficiency cannot refill a depleted item after two combats');
-    check(owner.resourceStocks.extraLife.stuff[items.DevExtraLifeSixDays].regen['001'].currentRegen === 1, 'Transferred life stays at 1/6 on a retry');
+    check(owner.resourceStocks.extraLife.stuff[items.DevExtraLifeSixDays].regen['001'].currentRegen === 2, 'Transferred life advances to 2/6 on a retry');
     sessionStorage.setItem('journeyEmptyReload', JSON.stringify(window.__journey.snapshot().items));
   });
-  await checkpoint('empty-equipment-free-retry');
+  await checkpoint('empty-equipment-after-retry');
   await page.reload();
   await installProbe();
   await page.waitForFunction(() => document.querySelector('.level-button.scripted'));
@@ -347,7 +348,7 @@ try {
     const { snapshot, check } = window.__journey;
     check(JSON.stringify(snapshot().items) === sessionStorage.getItem('journeyEmptyReload'), 'Second reload retains empty stock and transferred recharge progress');
   });
-  await checkpoint('empty-equipment-free-retry-and-reload');
+  await checkpoint('empty-equipment-after-retry-and-reload');
   assert.deepEqual(report.errors, []);
   const recoveries = report.diagnostics.filter(entry => /CombatTurnStart/.test(entry.text));
   assert.equal(recoveries.length, injectMissingStart ? 1 : 0, 'Only the injected missed start needs one recovery');

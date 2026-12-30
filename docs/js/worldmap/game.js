@@ -314,7 +314,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         if (!n.stage) return;
         return enterStage(n.stage.id, {
             ...journeyState(game, view.z),
-            pending: { point: n.id, replay: n.cleared || n.stage.statut === 'visited', refuge: sheltered(location()) }
+            pending: { point: n.id, replay: n.cleared, refuge: sheltered(location()) }
         });
     }
     function arrive(n) {

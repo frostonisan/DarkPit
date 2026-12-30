@@ -101,8 +101,10 @@ try {
   const visible = await page.evaluate(() => window.selectedArmyA.map(e => e.stats.HP.current));
   assert.deepEqual(visible, result.hp, 'World map army stays in sync after combat');
   await page.reload();
-  const retry = await page.evaluate(async () => {
+  const resolveRetry = async outcome => {
     const { QuitCurrentLevel } = await import('/js/app/stages.js');
+    const { entites } = await import('/js/entities/battleRoster.js');
+    const { fledEntities } = await import('/js/combat/orderState.js');
     const { loadFromLocalStorage } = await import('/js/storage/valueStorage.js');
     const { readStages, writeStages, resolveArrival } = await import('/js/worldmap/campaign.js');
     const { updateBattleState } = await import('/js/combat/battleState.js');
@@ -118,22 +120,50 @@ try {
     const before = read();
     window.currentStageId = stage.id;
     window.levelRunning = 'scripted';
-    data.campaign.pending = { point: 2, replay: true, refuge: false };
-    stage.victory = true;
-    stage.statut = 'finished';
+    data.campaign.pending = { point: 2, replay: Boolean(stage.victory), refuge: false };
+    const unit = loadFromLocalStorage('selectedArmyA')[0];
+    entites.splice(0, entites.length);
+    if (outcome === 'escape') {
+      data.campaign.light = 1;
+      unit.hasFled = true;
+      fledEntities.push(unit);
+    } else if (outcome === 'victory') {
+      entites.push(unit);
+      stage.victory = true;
+      stage.statut = 'finished';
+    }
     writeStages(data);
-    updateBattleState({ battleOutcome: 'victory' });
+    updateBattleState({ battleOutcome: outcome });
     QuitCurrentLevel();
     return { previous, before, after: read(), here: readStages().campaign.here,
       duplicate: resolveArrival(stage.id, true) };
-  });
-  assert.equal(retry.previous, 'visited');
-  assert.equal(retry.before.day, 3);
-  assert.deepEqual(retry.before.hp, result.hp);
-  assert.equal(retry.before.enemy, 20);
-  assert.equal(retry.here, 2, 'Winning a retry still conquers the stage');
-  assert.deepEqual(retry.after, retry.before, 'A retry never triggers a daily update for either side');
-  assert.equal(retry.duplicate, null, 'Resolving the same arrival twice cannot spend a day');
+  };
+  const retry = async outcome => {
+    const result = await page.evaluate(resolveRetry, outcome);
+    await page.waitForFunction(() => window.levelRunning === 'worldmap' && !window.__QUIT_LEVEL_LOCK__);
+    assert.equal(result.duplicate, null, 'Resolving the same arrival twice cannot spend a day');
+    return result;
+  };
+  const escape = await retry('escape');
+  assert.equal(escape.previous, 'visited');
+  assert.equal(escape.before.day, 3);
+  assert.deepEqual(escape.before.hp, result.hp);
+  assert.equal(escape.before.enemy, 20);
+  assert.equal(escape.here, 1, 'Escaping leaves the stage unconquered');
+  assert.equal(escape.after.day, 4, 'Escaping again costs one day on return');
+  assert.equal(escape.after.enemy, 25);
+  assert.deepEqual(escape.after.hp, result.hp, 'The retreat into fog suspends allied HP recovery');
+  assert.equal(escape.after.lifetime.daysAlive, escape.before.lifetime.daysAlive + 1);
+  await page.reload();
+  const win = await retry('victory');
+  assert.equal(win.previous, 'visited');
+  assert.equal(win.here, 2);
+  assert.equal(win.after.day, 5, 'Winning a retry costs one more day');
+  assert.equal(win.after.enemy, 30);
+  assert.deepEqual(win.after.hp, [20, 60, 39, 0, 100, 40], 'Victory clears fog before the new daily recovery');
+  const visit = await retry(null);
+  assert.equal(visit.previous, 'finished');
+  assert.deepEqual(visit.after, win.after, 'Returning to a conquered stage costs nothing');
   assert.deepEqual(errors, []);
   console.log('PASS daily recovery, rest, retreat, fog, victory, retry and reload');
 } finally {

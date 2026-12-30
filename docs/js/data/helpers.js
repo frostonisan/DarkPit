@@ -354,7 +354,7 @@ export const HELPER_TEXT = {
   statRoundedValue: 'La stat est arrondie.',
   umbraMayBeRounded: 'La caractéristique peut être arrondie.',
   improvedStatistic: "L'Umbra accorde une version améliorée de cette caractéristique qui lui permet de bénéficier de ratios d'amélioration.",
-  dayStart: "Le premier combat dans un niveau coûte un jour, même en cas de fuite. Les trajets et les retours ne coûtent aucun jour. Dans le brouillard, seule l’armée ennemie récupère au changement de jour.",
+  dayStart: "Chaque combat dans un niveau non conquis coûte un jour au retour sur la carte, même en cas de fuite. Les trajets et les visites sans combat sont gratuits. Dans le brouillard, seule l’armée ennemie récupère au changement de jour.",
   dailyRecovery: `Vos alliés déployés récupèrent au rythme normal. Au repos, ils récupèrent ${balanceData.regeneration.restHpMultiplier} fois leur régénération journalière de PV. Le brouillard suspend cette récupération pour toute votre armée.`,
   restrictedUmbra: 'L’entité doit être éveillée pour utiliser les Umbras.',
   destroyedChest: "Ce coffre est détruit. Il n'y a plus rien a en tirer.",

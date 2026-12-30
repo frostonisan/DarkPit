@@ -2110,7 +2110,7 @@ try {
   await robustCard.locator('[data-helper-effect="day"][data-helper-picto-stat="day"]').dispatchEvent('mouseover');
   assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Caractéristique : Début de la journée');
   assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),
-    "Le premier combat dans un niveau coûte un jour, même en cas de fuite. Les trajets et les retours ne coûtent aucun jour. Dans le brouillard, seule l’armée ennemie récupère au changement de jour.");
+    "Chaque combat dans un niveau non conquis coûte un jour au retour sur la carte, même en cas de fuite. Les trajets et les visites sans combat sont gratuits. Dans le brouillard, seule l’armée ennemie récupère au changement de jour.");
   await robustCard.locator('[data-helper-picto-stat="solarArmor"]').first().focus();
   assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Caractéristique : Armure de l’aube');
   assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(), 'Armure de l’aube', 'Unmapped calculation effects have a named fallback');

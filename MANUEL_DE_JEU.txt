@@ -23,10 +23,10 @@ REPÈRES
 
 À RETENIR AVANT DE PARTIR
 
-  • Le premier combat dans un stage coûte un jour. Les trajets et les
-    nouvelles tentatives dans un stage exploré sont gratuits.
+  • Chaque combat dans un stage non conquis coûte un jour, même après
+    une fuite. Les trajets et les visites sans combat sont gratuits.
   • Une victoire dans le brouillard vous en fait sortir immédiatement.
-    Si un jour s’écoule, votre armée récupère dès cette victoire.
+    Votre armée récupère dès cette victoire.
   • Un réserviste peut entrer en combat. Une entité au repos ne le peut
     pas, mais elle récupère cinq fois sa régénération journalière de PV.
   • Dans le brouillard, toute régénération quotidienne s’arrête pour
@@ -182,8 +182,8 @@ Sortir du brouillard
 
 Une victoire obtenue en étant englouti vous en fait toujours sortir.
 L’ordre est important. Vous prenez le stage, le brouillard recule, puis
-la récupération s’applique si un jour s’est écoulé. Une victoire lors
-d’une nouvelle tentative libère le stage sans déclencher de nouveau soin.
+la récupération de fin de journée s’applique. Vous récupérez dès cette
+victoire, même si vous avez déjà fui ce stage.
 
 Les balises
 
@@ -202,15 +202,14 @@ libérer une seule.
 5. LES JOURS ET LES NUITS
 ========================================================================
 
-Explorer un stage pour la première fois coûte une journée. Elle s’écoule
-à la sortie du premier combat, même en cas de fuite ou de défaite. Ouvrir
-le stage et repartir sans combattre ne le marque pas comme exploré.
+Chaque combat dans un stage non conquis coûte une journée. Le compteur
+avance au retour sur la carte, après une victoire, une fuite ou une défaite.
+Un stage marqué « Exploré » reste à conquérir. Chaque nouvelle tentative
+y coûte donc une journée, y compris celle où vous remportez la victoire.
 
-Revenir dans un stage exploré, y compris pour y combattre à nouveau,
-ne coûte aucun jour. Vous pouvez aussi traverser plusieurs lieux conquis
-gratuitement. Dans les deux cas, ni vos troupes ni les ennemis ne
-bénéficient d’une récupération quotidienne. Les blessures et les dépenses
-du combat restent acquises.
+Les trajets, les visites de stages conquis et les sorties sans avoir
+engagé le combat sont gratuits. Ni vos troupes ni les ennemis ne bénéficient
+alors d’une récupération quotidienne.
 
 À chaque changement de jour
 
@@ -653,8 +652,8 @@ de survie sont résolus avant le verdict. Une élimination simultanée des
 deux camps sans survivant ni renfort produit un match nul.
 
 Vous prenez le stage, recevez les récompenses prévues et repoussez le
-brouillard. Les blessures et les pertes comptent pour la suite. Si un
-jour s’écoule, la récupération s’applique après la sortie du brouillard.
+brouillard. Les blessures et les pertes comptent pour la suite. La
+récupération quotidienne s’applique après la sortie du brouillard.
 La victoire contre le boss du Trône termine l’expédition avec succès,
 même si des stages restent inconnus.
 
@@ -663,7 +662,8 @@ Fuite
 Ordonner une retraite ne garantit pas la fuite de chaque unité. La
 Vélocité intervient dans ses chances de réussite. Une créature immobilisée
 ne peut pas s’échapper tant que l’entrave l’en empêche. Les fuyards
-conservent leurs blessures. Une retraite ne conquiert pas le stage.
+conservent leurs blessures. La journée s’écoule au retour sur la carte.
+Le stage reste à conquérir et la prochaine tentative coûtera aussi un jour.
 
 Défaite du détachement
 
@@ -672,8 +672,8 @@ Si les derniers combattants tombent à leur tour, la bataille est perdue.
 Les entités restées au repos ne sont pas envoyées au combat.
 
 Vous retrouvez votre point de départ sur la carte. Le brouillard avance.
-Seule la première exploration coûte un jour. Si vous avez encore des
-troupes, vous pouvez continuer sans dépenser d’Anima.
+Une journée s’écoule. Si vous avez encore des troupes, vous pouvez
+continuer sans dépenser d’Anima.
 
   « Votre détachement est tombé. Des troupes vous attendent encore
     au camp. Voulez-vous dépenser 1 Anima pour restaurer votre armée
@@ -850,8 +850,9 @@ UN RETOUR AVANT LE TRÔNE
 
 Au jour 7, vous traversez trois stages conquis pour revenir au refuge.
 Vous êtes toujours au jour 7. Ni vos blessés ni les ennemis ne récupèrent.
-Retourner combattre dans un stage dont vous avez déjà fui reste gratuit.
-Le premier combat dans un stage encore inexploré vous fera passer au jour 8.
+Vous engagez un combat puis fuyez. Au retour sur la carte, le jour 8
+commence. Vous retentez ce stage et gagnez. Vous passez au jour 9.
+Revenir ensuite chercher un coffre dans ce stage conquis reste gratuit.
 
 
 RÉGLAGES DE CAMPAGNE ENCORE OUVERTS

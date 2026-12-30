@@ -88,24 +88,25 @@ export function journeyState(game, zoom) {
     return { here: game.here, discovered: [...game.discovered], zoom };
 }
 
-// Une première exploration coûte un jour, même en cas de fuite. La victoire
-// est déjà enregistrée à la sortie, y compris après un rechargement du plateau.
+// Chaque tentative coûte un jour au retour sur la carte, même après une fuite.
+// La victoire est déjà enregistrée à la sortie, d'où le statut pris à l'entrée.
 export function resolveArrival(stageId, fought) {
     const data = readStages(), state = data.campaign;
     if (!state?.pending || state.ids[state.pending.point] !== String(stageId)) return null;
     const { point, refuge, replay } = state.pending;
     delete state.pending;
     const stage = data.stages.find(stage => String(stage.id) === String(stageId));
-    // Un lieu déjà conquis ne s'ouvre que depuis la position courante.
-    const conquered = stage?.victory && state.here !== point;
-    if (conquered) {
+    if (replay || !stage || (!fought && !stage.victory)) {
+        writeStages(data);
+        return null;
+    }
+    if (stage.victory) {
         state.here = point;
         state.light = Math.min(state.maxLight, state.light + 2);
-    } else if (fought && stage && !stage.victory) {
+    } else {
         stage.statut = 'visited';
         state.light = Math.max(0, state.light - 1);
     }
     writeStages(data);
-    if (replay || !stage || (!fought && !conquered)) return null;
-    return { healingDays: state.light || refuge || conquered ? 1 : 0 };
+    return { healingDays: state.light || refuge || stage.victory ? 1 : 0 };
 }
