@@ -1,5 +1,17 @@
 import { ITEM_EFFECT_HELPERS } from '../data/helpers.js';
+
+export const itemPoison = {
+  effectId: 'ie-poison', effectName: 'itemPoison', effectDisplay: 'Poison',
+  effectDescription: 'En combat, inflige {effectDot} dégâts de Poison en {effectDuration} secondes. Une nouvelle dose renouvelle la durée.',
+  effectDot: 10, effectDuration: 10, effectTickInterval: 1,
+};
+
 export const itemEffects = [
+  itemPoison,
+  {
+    effectId: 'ie-antidote', effectName: 'Unpoison', effectDisplay: 'Antidote',
+    effectDescription: 'Guérit immédiatement tous les poisons de la cible. La plante est conservée si la cible n’est pas empoisonnée.',
+  },
   {
     effectId: 'ie-permanent', effectDisplay: "Crystal d'Umbra", effectName: 'itemPermanentStat',
     effectDescription: '', effectDuration: 0, effectDot: 0, effectStack: 0,

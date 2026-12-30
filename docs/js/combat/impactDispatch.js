@@ -3,10 +3,11 @@
 // Direct function bindings preserve synchronous results, exceptions and ordering.
 function unavailable() { throw new Error('Combat impact resolver is not initialized.'); }
 export let applyDamage = unavailable;
+export let applyEffect = unavailable;
 export let LifeandDeath = unavailable;
 export function configureImpactResolution(handlers) {
-  for (const key of ['applyDamage', 'LifeandDeath']) {
+  for (const key of ['applyDamage', 'applyEffect', 'LifeandDeath']) {
     if (typeof handlers[key] !== 'function') throw new TypeError(`Missing impact handler: ${key}`);
   }
-  ({ applyDamage, LifeandDeath } = handlers);
+  ({ applyDamage, applyEffect, LifeandDeath } = handlers);
 }

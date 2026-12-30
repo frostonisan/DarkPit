@@ -1067,6 +1067,11 @@ export function previewConsumableItemUse(itemId, targetEntity, options = {}) {
     if (!consumableSourceAvailable(itemId, options) || !item?.itemType?.includes('consumable')) {
         return { ok: false, message: 'Objet indisponible dans cet emplacement.' };
     }
+    // Admin panels can hold copies. Timed effects must follow the live target.
+    if (item.effets?.includes('itemPoison') || item.effets?.includes('Unpoison')) {
+        targetEntity = entites.find(entity => String(entity.id) === targetId);
+        if (!targetEntity) return { ok: false, message: 'Choisis une cible sur le plateau.' };
+    }
     return { ...validateConsumableUse(targetEntity, item), item, target: targetEntity };
 }
 
@@ -1152,8 +1157,8 @@ export async function useConsumableItem(itemId, targetEntity, options = {}) {
             try {
                 recordEntityConsumable(targetEntity, {
                     source: consumableSource, inCombat: consumedInCombat,
-                    hostile: item.effets.includes('itemDamage'),
-                    support: item.effets.some(effect => ['itemHeal', 'itemRez', 'itemResetProgression', 'itemMovement', 'itemFadedLife', 'itemPermanentStat'].includes(effect)),
+                    hostile: item.effets.some(effect => effect === 'itemDamage' || effect === 'itemPoison'),
+                    support: item.effets.some(effect => ['itemHeal', 'itemRez', 'itemResetProgression', 'itemMovement', 'itemFadedLife', 'itemPermanentStat', 'Unpoison'].includes(effect)),
                 });
             } catch (error) {
                 console.error('[BattleInventory] Statistiques du consommable non sauvegardees.', { itemId, error });

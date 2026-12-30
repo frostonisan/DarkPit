@@ -516,7 +516,7 @@ try {
     const report = JSON.parse(await readFile(await download.path(), 'utf8'));
     if (id === 'downloadSessionPower') {
       assert.equal(download.suggestedFilename(), 'PowerPartie.json');
-      assert.equal(report.bareme.version, 13);
+      assert.equal(report.bareme.version, 14);
       assert.equal(report.bareme.prime_potentiel_pourcentage, 0.10);
       assert.equal(report.bareme.diversite.pourcent_par_ajout, 3);
       assert.equal(report.bareme.effet_temporaire.duree_reference_secondes, 60);
@@ -527,10 +527,10 @@ try {
       assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 380);
     } else assert.equal(report.side, 'A');
   }
-  await mkdir('outputs/power-bareme-v13', { recursive: true });
-  await page.screenshot({ path: 'outputs/power-bareme-v13/desktop.png', fullPage: true });
+  await mkdir('outputs/power-bareme-v14', { recursive: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v14/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'outputs/power-bareme-v13/mobile.png', fullPage: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v14/mobile.png', fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile overflow');
   assert.deepEqual(errors, [], 'Browser runtime errors');
   const combat = await page.evaluate(async () => {

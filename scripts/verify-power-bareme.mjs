@@ -2,8 +2,15 @@ import assert from 'node:assert/strict';
 import { POWER_BAREME as B, evaluatePowerEffects, evaluateEntityPower, evaluateItemPower, evaluateItemTariff,
   setPowerCombatActive, getPowerBreakdownLines, finishPower } from '../docs/js/procedural/proc-bareme.js';
 import { evaluatePowerEffect, evaluateAttackComponents } from '../docs/js/procedural/powerAttack.js';
+import { ItemDetails } from '../docs/js/data/itemList.js';
 
 const value = (stat, q) => evaluatePowerEffects([{ stat, value: q }]);
+const consumablePower = serial => evaluateItemPower(ItemDetails.find(item => item.serial === serial));
+assert.equal(consumablePower('i1').score, 60);
+assert.equal(consumablePower('i3').score, 50);
+assert.ok(consumablePower('i1').eligibleForGeneration && consumablePower('i3').eligibleForGeneration);
+assert.equal(consumablePower('i30').eligibleForGeneration, false);
+assert.equal(evaluateItemPower({ effets: ['unknownEffect'] }).eligibleForGeneration, false);
 const example = { baseStats: { physicalDamage: 10, physicalDamagePlus: 4, vigueur: 5 },
   modifierStats: { durable: { level: { physicalDamage: 5 }, derived: { physicalDamage: 900 }, stuff: { physicalDamage: 999 } } },
   stats: { physicalDamage: 1919 }, battleBoosts: { physicalDamage: [{ value: 1000 }] } };

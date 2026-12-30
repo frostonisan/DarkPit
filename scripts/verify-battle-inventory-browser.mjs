@@ -355,14 +355,37 @@ try {
     check(getEntityCombatDetails(actor).consumableDamageReceived === beforeDamageStats.consumableDamageReceived + 100 - actor.stats.HP.current
       && getEntityCombatDetails(actor).consumablesHostile === beforeDamageStats.consumablesHostile + 1,
       'A hostile consumable records its actual HP loss and one hostile use');
-    const invalid = acquire('i1');
+    const { registerIngameItem } = await import('/js/items/items.js');
+    const invalid = registerIngameItem({ ...ItemDetails.find(item => item.serial === 'i1'),
+      serial: 'i-invalid', effets: ['unknownEffect'] }, 'satchel-test');
+    items.addItemToInventory(invalid.itemId);
     const beforeInvalid = actor.stats.HP.current;
     check(!(await items.useConsumableItem(invalid.itemId, actor)).ok && ownership(invalid.itemId) === 1 && actor.stats.HP.current === beforeInvalid, 'An undefined catalogue effect is rejected before spending the item or applying partial effects');
 
     store.setAdminMode(false);
     window.levelRunning = 'worldmap'; state.refreshStageAccess();
-    check(!items.moveBattleItem(invalid.itemId, 0) && !items.moveBattleItem(acquire('i3').itemId, 0), 'Unimplemented poison and antidote effects are rejected when configuring the satchel');
+    check(!items.moveBattleItem(invalid.itemId, 0), 'Unknown effects remain ineligible for the satchel');
     popup.dismissGamePopups();
+    const mushroom = acquire('i1'), herb = acquire('i3');
+    check(items.moveBattleItem(mushroom.itemId, 0) && items.moveBattleItem(herb.itemId, 1),
+      'Poison and antidote can both be carried in the satchel');
+    const { updateBattleState } = await import('/js/combat/battleState.js');
+    const { hasPoison } = await import('/js/combat/effects.js');
+    window.levelRunning = 'scripted';
+    updateBattleState({ gameStarted: true });
+    const beforePoison = getEntityCombatDetails(enemy);
+    check(!(await items.useConsumableItem(herb.itemId, enemy, { silent: true })).ok && ownership(herb.itemId) === 1,
+      'No poison means no antidote spent');
+    check((await items.useConsumableItem(mushroom.itemId, enemy)).ok && ownership(mushroom.itemId) === 0 && hasPoison(enemy),
+      'A mushroom is consumed once and applies poison to the live enemy');
+    check((await items.useConsumableItem(herb.itemId, enemy)).ok && ownership(herb.itemId) === 0 && !hasPoison(enemy),
+      'One herb removes the active poison');
+    const afterPoison = getEntityCombatDetails(enemy);
+    check(afterPoison.consumablesHostile === beforePoison.consumablesHostile + 1
+      && afterPoison.consumablesSupport === beforePoison.consumablesSupport + 1,
+      'The mushroom is hostile and the herb counts as support');
+    updateBattleState({ gameStarted: false });
+    window.levelRunning = 'worldmap'; state.refreshStageAccess();
     const robustPotion = acquire('i0');
     items.moveBattleItem(robustPotion.itemId, 0);
     _init.createInventory();

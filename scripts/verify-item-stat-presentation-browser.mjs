@@ -132,9 +132,13 @@ try {
         check(card.textContent.includes('devient une vie fanée'), `${item.serial}: life conversion remains explained`);
       }
       if (item.effets.includes('itemResetProgression')) check(card.querySelector('.effect-description')?.textContent.includes('Purifie'), 'Non-stat purification description is preserved');
-      if (item.effets.includes('itemPoison')) check(card.querySelector('.unknown-effect'), 'Unknown effect fallback is preserved');
+      if (item.effets.includes('itemPoison')) check(card.querySelector('.effect-description')?.textContent.includes('10 dégâts de Poison en 10 secondes'), 'Poison shows total damage and duration');
+      if (item.effets.includes('Unpoison')) check(card.querySelector('.effect-description')?.textContent.includes('Guérit immédiatement tous les poisons'), 'Antidote explains its effect');
       card.remove();
     }
+    const unknown = show('i1', anchor, { effets: ['unknownEffect'] });
+    check(unknown.querySelector('.unknown-effect'), 'Unknown effect fallback is preserved');
+    unknown.remove();
     const mixed = show('i53', anchor, { effets: ['itemMovement', 'itemHeal', 'itemDamage', 'itemFadedLife'], HealAmount: 7, MagicDamage: 4, FadedLifeAmount: 2 });
     check(JSON.stringify(rows(mixed).map(({ stat, value }) => [stat, value])) === JSON.stringify([
       ['shift', '+5'], ['healing', '+7'], ['magicalDamage', '4'], ['fadedLife', '+2'],

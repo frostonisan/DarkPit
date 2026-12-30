@@ -126,7 +126,8 @@ try {
     ]);
     const dispatchShared = turns.entiteTurn === loop.entiteTurn && turns.entiteCamp === loop.entiteCamp
       && turns.settleSideCombatTurns === loop.settleSideCombatTurns
-      && impacts.applyDamage === vitals.applyDamage && impacts.LifeandDeath === vitals.LifeandDeath
+      && impacts.applyDamage === vitals.applyDamage && impacts.applyEffect === vitals.applyEffect
+      && impacts.LifeandDeath === vitals.LifeandDeath
       && battle.checkGameOver === application.checkGameOver;
     const effectNames = [...Object.keys(mechanics.EFFECT_MECHANICS), 'bonus-force', 'malus-force',
       'lenteur', 'folie', 'insolence', 'confusion', 'charme', 'effroi', 'sommeil', 'unknown'];

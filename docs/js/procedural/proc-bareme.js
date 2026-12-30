@@ -9,6 +9,7 @@ import { EQUIPMENT_PROFILES, EQUIPMENT_DELTAS } from '../data/equipmentPowerRefe
 import { evaluateDefenseInteraction } from './powerDefense.js';
 import { getEquippedPercentGains } from './powerEquipment.js';
 import { isPercentModifier } from '../entities/statModifiers.js';
+import { itemPoison } from '../items/itemEffects.js';
 export { POWER_BAREME };
 
 // This module is pure: evaluation never creates items, restores pools or saves.
@@ -430,6 +431,18 @@ export function evaluateItemTariff(item = {}, equippedGains = null) {
   }
   add('bagSlotBonus', powerNumber(item.bagSlotBonus), types.emplacement_sac);
   for (const effect of itemEffects) {
+    if (effect === 'itemPoison' || effect === 'Unpoison') {
+      // Inflicting or clearing the same alteration uses its tier once.
+      // One dose also delivers a single damage budget over its lifetime.
+      const tier = POWER_BAREME.effets.poison.niveau;
+      const premium = POWER_BAREME.primes_alterations[tier];
+      details.push(pricedPowerLine(effect, 1, { deblocage: premium }, {
+        label: effect === 'itemPoison' ? 'Poison' : 'Guérison du poison',
+        calculation: `Palier ${tier} · ${premium}`, fallback: !Number.isFinite(premium),
+      }));
+      if (effect === 'itemPoison') add('damage', itemPoison.effectDot, types.degats_ponctuels);
+      continue;
+    }
     if (['none','itemHeal','itemRez','itemDamage','itemMovement','itemFadedLife','itemExtraLife','itemEternalLife','itemPermanentStat'].includes(effect)) continue;
     if (effect === 'itemResetProgression') add(effect, 1, types.reinitialisation_progression);
     else details.push({ ...premiumDetail(effect, 0), fallback: true, path: [effect, 'non-tarife'] });

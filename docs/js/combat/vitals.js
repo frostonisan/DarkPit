@@ -1697,4 +1697,4 @@ export { runPhaseTimer, runEntityRecovery } from './phases.js';
 
 export { updateCurrentAttackDisplay } from '../rendering/combatProfile.js';
 
-configureImpactResolution({ applyDamage, LifeandDeath });
+configureImpactResolution({ applyDamage, applyEffect, LifeandDeath });

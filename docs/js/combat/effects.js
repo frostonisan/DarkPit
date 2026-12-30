@@ -47,7 +47,7 @@ import { attemptEffectRunaway } from "./orders.js";
 import { defaultEffect } from './effectParameters.js';
 
 import { saveEntityArmorState, saveEntityHPToStorage, saveEntityMovementState, updateEntityStatusInStorage } from '../storage/entityStorage.js';
-import { recordEntityCombatStat, recordEntityLifeSteal, recordEntityHealingReceived } from '../storage/combatLedger.js';
+import { recordEntityCombatStat, recordEntityLifeSteal, recordEntityHealingReceived, recordEntityCombatAmount } from '../storage/combatLedger.js';
 import { createEntiteInDOM } from "../rendering/entities.js";
 import { entiteTurn } from './turnRequests.js';
 import { gameStarted } from './battleState.js';
@@ -122,6 +122,9 @@ function applyDotTick(target, state, damage, attacker, attack) {
     hp: Math.max(0, (Number(target.combatDetails?.hpDamageReceived) || 0) - hpBefore),
     armor: Math.max(0, (Number(target.combatDetails?.armorDamageReceived) || 0) - armorBefore),
   };
+  if (state.attacker === ITEM_POISON_SOURCE) {
+    recordEntityCombatAmount(target, 'consumableDamageReceived', state.lastTick.hp + state.lastTick.armor);
+  }
   refreshEntityEffectViews(target);
 }
 
@@ -942,6 +945,26 @@ function runDot(key, target, state, attacker, onEnd) {
   createDotHelper(key, target, state); schedule();
 }
 
+// A dose has no attacking entity. Give it a stable source of its own for
+// refresh and restore, without borrowing the victim's stats or kill credit.
+const ITEM_POISON_SOURCE = 'itemPoison';
+export function itemPoisonSource(name, portrait) {
+  return { id: ITEM_POISON_SOURCE, name, portrait, stats: {}, totalDamage: 0, totalAggroDamage: 0 };
+}
+
+export function hasPoison(target) {
+  for (const state of activeAlterations.values()) {
+    if (state.kind === 'poison' && state.target === target.id) return true;
+  }
+  return false;
+}
+
+export function clearPoison(target) {
+  for (const [key, state] of activeAlterations) {
+    if (state.kind === 'poison' && state.target === target.id) removeDotEffect(key);
+  }
+}
+
 export function poison(target, effect, attacker, onEnd, saved = null) {
   if (!target?.stats?.HP || target.isDEAD || target.stats.HP.current <= 0) return false;
   effect = { ...defaultEffect('poison', attacker), ...effect };
@@ -1190,7 +1213,9 @@ registerCombatState('alterations', () => combatData([...activeAlterations.values
   for (const key of controlEffects.keys()) removeControlEffect(key, { preserveBoost: true, preserveSize: true });
   for (const entry of saved) {
     const target = entites.find(entity => entity.id === entry.target);
-    const attacker = [...entites, ...removed].find(entity => entity.id === entry.attacker);
+    const attacker = entry.attacker === ITEM_POISON_SOURCE && entry.kind === 'poison'
+      ? itemPoisonSource(entry.effect.sourceLabel, entry.effect.sourcePortrait)
+      : [...entites, ...removed].find(entity => entity.id === entry.attacker);
     const handler = entry.effect.statKey ? statModifier
       : { poison, brulure, regenerationMagique: brulure, lourdeur, gigantisme, immobilisation, stun, silence, interruption, bafouillage, lenteur, folie, insolence, confusion, charme, effroi, sommeil }[entry.kind];
     if (target && attacker && !target.isDEAD && handler) handler(target, entry.effect, attacker, null, entry);

@@ -203,7 +203,11 @@ function playWastedConsumableVfx(entity) {
     removeCombatVisualAfter(vfx, 600);
 }
 
-function finishJarretPoison(entityId) {
+export function hasJarretPoison(entityId) {
+    return jarretPoisonEffects.has(String(entityId));
+}
+
+export function finishJarretPoison(entityId) {
     const active = jarretPoisonEffects.get(String(entityId));
     if (!active) return;
     clearTimeout(active.intervalId);
@@ -284,7 +288,7 @@ function applyJarretPoison(entity, record, saved = null) {
     const alterationRounding = state.rounding;
     scheduleAlterationTicks({
       duration: durationSeconds, state: state.tick,
-      isActive: () => !entity.isDEAD,
+      isActive: () => !entity.isDEAD && jarretPoisonEffects.get(String(entity.id)) === active,
       onTimer: id => { active.intervalId = id; },
       onEnd: () => finishJarretPoison(entity.id),
       onTick: ({ elapsed, final }) => {

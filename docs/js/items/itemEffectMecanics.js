@@ -8,8 +8,9 @@ import {
 import { recordEntityCombatAmount, recordEntityHealingReceived, recordEntityDamageReceived } from '../storage/combatLedger.js';
 import { itemEffects } from './itemEffects.js';
 import { showHealingFeedback } from '../rendering/effectFeedback.js';
-import { toggleEffectClass, rez } from '../combat/effects.js';
-import { LifeandDeath } from '../combat/impactDispatch.js';
+import { toggleEffectClass, rez, itemPoisonSource, hasPoison, clearPoison, EffectMessage } from '../combat/effects.js';
+import { hasJarretPoison, finishJarretPoison } from '../combat/summons.js';
+import { applyEffect, LifeandDeath } from '../combat/impactDispatch.js';
 import { addMovementCharges, addFadedLife } from './resourceStocks.js';
 import { getStageAccess, refreshStageAccess } from '../app/stageAccess.js';
 import { calculateResistances } from '../combat/resistance.js';
@@ -62,7 +63,7 @@ function isLivingItemTarget(target) {
         !target.isDEAD && !target.statut?.includes('dead');
 }
 
-const implementedConsumableEffects = new Set(['itemHeal', 'itemDamage', 'itemRez', 'itemResetProgression', 'itemMovement', 'itemFadedLife', 'itemExtraLife', 'itemEternalLife', 'itemPermanentStat']);
+const implementedConsumableEffects = new Set(['itemHeal', 'itemDamage', 'itemRez', 'itemResetProgression', 'itemMovement', 'itemFadedLife', 'itemExtraLife', 'itemEternalLife', 'itemPermanentStat', 'itemPoison', 'Unpoison']);
 
 export function hasImplementedConsumableEffects(item) {
     return Array.isArray(item?.effets) && item.effets.length > 0 && item.effets.every(name =>
@@ -85,6 +86,12 @@ export function validateConsumableUse(target, item) {
             alive = true;
         } else if (!alive) {
             return { ok: false, message: 'Ce consommable ne peut pas être utilisé sur une entité morte.' };
+        }
+        if (name === 'itemPoison' && !getStageAccess().battleActive) {
+            return { ok: false, message: 'Le champignon s’utilise pendant le combat.' };
+        }
+        if (name === 'Unpoison' && !hasPoison(target) && !hasJarretPoison(target.id)) {
+            return { ok: false, message: 'Cette cible n’est pas empoisonnée.' };
         }
         if (name === 'itemResetProgression' && !getStageAccess().menusAllowed) {
             return { ok: false, message: 'Non utilisable en combat.' };
@@ -190,6 +197,20 @@ export async function itemApplyEffect(target, effectName, item, { canApply = () 
                 return itemHeal(target, effet, item, null, { step, feedback });
             case 'itemDamage':
                 return itemDamage(target, effet, item, null, { step, feedback });
+            case 'itemPoison': {
+                const source = itemPoisonSource(item.displayName, item.itemAsset);
+                const outcome = applyEffect(target, 'poison', source, null, {
+                    effectName: 'poison', type: ['alteration'], applicationMode: 'refresh',
+                    effectDuration: effet.effectDuration, effectTickInterval: effet.effectTickInterval,
+                    effectDot: effet.effectDot, effectPhysicalRatio: 0, effectMagicalRatio: 0,
+                });
+                return { ok: true, resisted: outcome === 'alteration_canceled' };
+            }
+            case 'Unpoison':
+                clearPoison(target);
+                finishJarretPoison(target.id);
+                itemFeedback(() => EffectMessage(target, 'Poison dissipé', 'normal'), feedback);
+                return { ok: true };
             case 'itemRez':
                 return itemRez(target, effet, item, null, { step, feedback });
             case 'itemMovement': {

@@ -41,7 +41,7 @@ for (const stat of stats) {
 }
 
 export const POWER_BAREME = {
-  version: 13, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
+  version: 14, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
   // Calibration fixe sur les 24 profils de niveau 1 de la 0.105.57-dev.
   // Un changement de catalogue ne doit pas modifier le prix des autres profils.
   survie: { taux: 0.30, power_par_pv_effectif: 5550 / 1147.6708825228923 },
