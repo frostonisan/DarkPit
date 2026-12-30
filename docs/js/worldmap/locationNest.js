@@ -28,7 +28,7 @@
 // gravures-terroirs.png, des cyprès aux vestiges rouges, dans l'ordre.
 // Enlevez la ligne abords ou mettez count à zéro pour les retirer.
 //
-// Dans points, tile est la case de media/gravures-sites.png, de gauche à
+// Dans points, tile est la case de media/worldmap/gravures-sites.png, de gauche à
 // droite puis de haut en bas. La première ligne va de 0 à 8, la deuxième
 // de 9 à 17. Les 66 dessins ont le même point d'appui, en bas de leur case.
 // Conservez ce numéro si vous déplacez un lieu dans le catalogue.

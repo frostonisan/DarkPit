@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.1-dev — 30 décembre 2026
+## Version actuelle : 0.107.2-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,12 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Fichiers de la carte — 0.107.2-dev — 30 décembre 2026
+
+Le jeu et le laboratoire partagent les images dans `docs/media/worldmap/`
+et la feuille de style `docs/css/map.css`. Les sols communs avec les combats
+restent dans `docs/media/decors/`.
 
 ### Retour de niveau — 0.107.1-dev — 30 décembre 2026
 
@@ -38,7 +44,7 @@ salles et leurs seuils sont gratuits. Des biomes peuvent atteindre dix
 cases. Le retour par des lieux conquis coûte un jour par liaison.
 La victoire au Trône termine la campagne, même s’il reste des branches à explorer.
 
-Le moteur et les gravures de carte sont dans `docs/js/worldmap/`.
+Le moteur de la carte se trouve dans `docs/js/worldmap/`.
 Les réglages se trouvent dans `mapSettings.js` et les lieux dans
 `locationNest.js`. Le laboratoire `index-17.html` utilise le même rendu
 avec ses commandes de simulation, sans écrire dans la partie.

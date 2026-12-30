@@ -51,13 +51,13 @@ assert.equal(new Set(places.map(p => p.key)).size, places.length, 'Identifiant d
 assert.equal(new Set(places.map(p => p.tile)).size, places.length, 'Gravure de lieu en double');
 // Le même atlas sert à toutes les tailles de lieux. Le décor des quartiers
 // doit rester indépendant de cette planche de 9 × 8 cases de 384 pixels.
-// Les planches sont chargées depuis le dossier de l'atlas, même en file://.
-const mapDirectory = new URL('../docs/js/worldmap/', import.meta.url);
-const artwork = readFileSync(new URL('atlas.js', mapDirectory), 'utf8');
+// Le jeu et le laboratoire en file:// partagent les mêmes médias.
+const media = new URL('../docs/media/worldmap/', import.meta.url);
+const artwork = readFileSync(new URL('../docs/js/worldmap/atlas.js', import.meta.url), 'utf8');
 const sheets = new Set([siteAtlas.file, ...Array.from(artwork.matchAll(/['"]([a-z-]+\.png)['"]/g), m=>m[1])]);
-assert.deepEqual([...sheets].sort(),readdirSync(new URL('media/',mapDirectory)).filter(f=>f.endsWith('.png')).sort(),
+assert.deepEqual([...sheets].sort(),readdirSync(media).filter(f=>f.endsWith('.png')).sort(),
   'Planche de carte manquante ou inutilisée');
-const atlas = readFileSync(new URL('media/'+siteAtlas.file, mapDirectory));
+const atlas = readFileSync(new URL(siteAtlas.file, media));
 assert.equal(atlas.readUInt32BE(16), siteAtlas.cols * 384);
 assert.equal(atlas.readUInt32BE(20), siteAtlas.rows * 384);
 assert.equal(atlas[25], 6, 'La planche des lieux doit préserver le canal alpha RGBA');

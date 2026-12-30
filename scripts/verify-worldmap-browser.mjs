@@ -65,6 +65,8 @@ try {
   const initial = await sectors();
   assert.ok(!initial.overview && initial.loaded > 0 && initial.loaded < initial.total);
   assert.ok(await page.locator('.worldmap img[data-sheet]:not([src])').count() > 0);
+  assert.ok(await page.locator('.worldmap img[data-sheet][src]').evaluateAll(sheets =>
+    sheets.length > 0 && sheets.every(s => new URL(s.src).pathname.startsWith('/media/worldmap/') && s.naturalWidth > 0)));
   await photo('camp');
 
   // A coastal victory changes the camera and extends visibility. Check
@@ -188,7 +190,7 @@ try {
   assert.equal(await page.evaluate(()=>window.currentStageId),entrance.ids[11]);
   assert.equal(await page.locator('.worldmap').count(),0);
   assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType('resource')
-    .filter(r=>r.initiatorType==='fetch' && r.name.includes('/worldmap/media/')).map(r=>r.name)),[]);
+    .filter(r=>r.initiatorType==='fetch' && r.name.includes('/media/worldmap/')).map(r=>r.name)),[]);
   await page.locator('.loading-h2.loaded').click();
   await page.locator('.loading-screen').waitFor({state:'detached'});
   // Cover the victory-to-map boundary without replaying combat decisions.

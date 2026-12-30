@@ -323,7 +323,7 @@ try {
       runtimeB: entites.filter(entity => entity.side === 'B').map(entity => ({ id: entity.id, level: entity.level.current, hp: entity.stats.HP.current })),
       spriteReady: [...document.querySelectorAll('.sprite-canvas.side-B')].some(canvas => canvas.width > 0 && canvas.height > 0),
       otherDifficulty: JSON.stringify(other.difficulty),
-      mapFetch: performance.getEntriesByType('resource').some(entry => entry.initiatorType === 'fetch' && (entry.name.endsWith('/media/worldmap.jpg') || entry.name.includes('/js/worldmap/media/'))),
+      mapFetch: performance.getEntriesByType('resource').some(entry => entry.initiatorType === 'fetch' && entry.name.includes('/media/worldmap/')),
       loaders: document.querySelectorAll('.loading-screen').length,
     };
   }, fixture);

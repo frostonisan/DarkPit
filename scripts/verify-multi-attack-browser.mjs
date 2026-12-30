@@ -599,7 +599,7 @@ try {
     document.querySelectorAll('#multi-fixture, .entitylootContainer, #black-overlay, .stat-hover').forEach(node => node.remove());
     const fixture = document.createElement('div');
     fixture.id = 'starter-visual-fixture';
-    fixture.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#111 url(/media/worldmap.jpg) center/cover;color:white;';
+    fixture.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#111 url(/media/worldmap/worldmap.jpg) center/cover;color:white;';
     document.getElementById('game-shell').append(fixture);
     const multi = entitesNestUp.find(e => e.name === 'Grouille-Doigt TEST 2A support');
     const single = entitesNestUp.find(e => e.serial === 11);

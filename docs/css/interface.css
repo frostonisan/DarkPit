@@ -1,4 +1,4 @@
-@import url('../js/worldmap/map.css');
+@import url('./map.css');
 /* Interface : menus, dialogues, Codex, inventaire, boutique et administration.
  * Ordre des declarations conserve dans chaque theme. Voir le README pour le chargement.
  */
@@ -11166,7 +11166,7 @@ button.attack-active-empty:focus-visible { color: #fff0ad; background: rgba(55, 
 #composition-menu aside {
   grid-column: 1; grid-template-rows: 53px 34px minmax(0, 1fr);
   padding: 0 7px 21px; gap: 4px;
-  background: linear-gradient(#000c, #000e 22%, #000f 75%, #000d), url('../media/worldmap.jpg') right center / cover;
+  background: linear-gradient(#000c, #000e 22%, #000f 75%, #000d), url('../media/worldmap/worldmap.jpg') right center / cover;
 }
 .composition-settings {
   grid-column: 3; grid-template-rows: 40px 128px auto 1fr;

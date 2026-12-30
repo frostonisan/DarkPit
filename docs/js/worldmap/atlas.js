@@ -1,8 +1,8 @@
 // Le même atlas sert à la campagne et à la page d'essai ouverte en file://.
 // Le propriétaire fournit les actions de jeu. Aucun calcul de combat ni
 // aucune sauvegarde ne sont exécutés pendant le dessin du terrain.
-const atlasDirectory = new URL('./',document.currentScript.src);
-const atlasImage = file => new URL('./media/'+file,atlasDirectory).href;
+const atlasDirectory = new URL('../../media/worldmap/',document.currentScript.src);
+const atlasImage = file => new URL(file,atlasDirectory).href;
 const atlasMarkup = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <radialGradient id="beaconGlow">
@@ -157,7 +157,7 @@ function publishSheets() {
   }
 }
 if (!viewport) requestSheets();
-if (!viewport) map.style.setProperty('--atlas','url("'+new URL('../../media/worldmap.jpg',atlasDirectory).href+'")');
+if (!viewport) map.style.setProperty('--atlas','url("'+atlasImage('worldmap.jpg')+'")');
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
 // Papier des terres et fond de repli quand la mer manque à la copie locale.
 function makePaper() {
@@ -1664,7 +1664,7 @@ const grounds={
 const groundArt=regions.map(({classe})=>{
   if (!grounds[classe]) return null;
   const img=new Image();
-  img.dataset.file=new URL('../../media/decors/'+classe+'/ground.jpg',atlasDirectory).href;
+  img.dataset.file=new URL('../decors/'+classe+'/ground.jpg',atlasDirectory).href;
   if (!viewport) img.src=img.dataset.file;
   return img;
 });
