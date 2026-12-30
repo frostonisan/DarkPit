@@ -38,7 +38,7 @@ function contributions(power) {
   const sum = key => power.details.reduce((total, row) => total + (row.stat === key ? row.score : 0), 0);
   const matchup = power.details.find(row => row.stat === 'opponentInteraction');
   const offense = Math.round(matchup?.matchup.offense ?? 0);
-  return [power.score, sum('ownedAttack'), sum('equipmentDefense'), sum('rotationInteraction'),
+  return [power.score, sum('ownedAttack') + sum('attackDiversity'), sum('equipmentDefense'), sum('rotationInteraction'),
     offense, (matchup?.score ?? 0) - offense];
 }
 

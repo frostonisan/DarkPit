@@ -41,7 +41,7 @@ for (const stat of stats) {
 }
 
 export const POWER_BAREME = {
-  version: 10, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
+  version: 11, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
   // Calibration fixe sur les 24 profils de niveau 1 de la 0.105.57-dev.
   // Un changement de catalogue ne doit pas modifier le prix des autres profils.
   survie: { taux: 0.30, power_par_pv_effectif: 5550 / 1147.6708825228923 },
@@ -50,6 +50,8 @@ export const POWER_BAREME = {
   // Adversaires de référence de la 0.105.59, après cumul des fractions par effet.
   // Rapports des sommes neutres aux sommes mesurées, avant arrondi individuel.
   adversaires: { taux: 0.30, attaque: 1.132118456963482, defense: 0.946492451412313 },
+  // Même taux additif dès la deuxième attaque ou statistique positive distincte.
+  diversite: { pourcent_par_ajout: 3 },
   case_supplementaire: { nom: 'Cases supplémentaires', valeur_par_point: -100 },
   conversion: { points_par_niveau: 100, niveau_max: 250, qualites: [0, 6, 14, 28, 48, 80, 120] },
   references: { HP: 1000, strength: 150, agility: 150, intelligence: 150,
@@ -68,7 +70,7 @@ export const POWER_BAREME = {
     potentiel: { budget: 1000, tranche: 100, taux: 0.30 },
     cumul: { premiere_majoration: 15, progression: 5 },
   },
-  effet_temporaire: { deblocage: 10, fraction_permanent: 0.25, duree_reference_secondes: 10 },
+  effet_temporaire: { deblocage: 10, duree_reference_secondes: 60 },
   objets_a_verifier: { i30: 'La description annonce +30 PP et les données accordent +300 PP. Prix calculé sur les données, à vérifier avant génération par budget.' },
   types_objets: {
     equipement: { nom: 'Équipement', deblocage: 150 },
@@ -107,10 +109,15 @@ export const POWER_BAREME = {
     bafouillage: { niveau: 1, tarifs_parametres: { effectSlowPercent: 1, effectDuration: 2 } },
     lenteur: { niveau: 1, tarifs_parametres: { effectSlowPercent: 1, effectDuration: 2 } },
     folie: { niveau: 2, tarifs_parametres: { effectDuration: 12 } },
-    insolence: { niveau: 2, tarifs_parametres: { effectDuration: 6 } },
-    confusion: { niveau: 2, tarifs_parametres: { effectDuration: 15, effectMovementRecoilPercent: 0.5 } },
+    // Changer l'activation d'une attaque a plus d'effet qu'échanger deux priorités.
+    insolence: { niveau: 2, tarifs_parametres: { effectDuration: 6 },
+      cadence: { priorite: 0.75, activation: 1.25 } },
+    confusion: { niveau: 2, tarifs_parametres: { effectDuration: 15, effectMovementRecoilPercent: 0.5 },
+      cadence: { intervalle: 'effectMoveInterval' } },
     charme: { niveau: 3, tarifs_parametres: { effectDuration: 30 } },
     effroi: { niveau: 2, tarifs_parametres: { effectDuration: 12 } },
-    sommeil: { niveau: 3, tarifs_parametres: { effectDuration: 16 } },
+    // Deux situations équiprobables : perte de PV ou déplacement imposé.
+    sommeil: { niveau: 3, tarifs_parametres: { effectDuration: 16 },
+      reveil: { perte_pv_pourcent: 10, deplacements: 1, cout_par_point: 1 } },
   },
 };

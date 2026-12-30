@@ -98,8 +98,83 @@ try { B.umbras.bloodFury.deblocage = 100; assert.equal(value('bloodFury', 10).sc
 finally { B.umbras.bloodFury.deblocage = old; }
 assert.equal(evaluatePowerEffect({ effectName: 'stun', effectDuration: 5 }).score, 200);
 assert.equal(evaluatePowerEffect({ effectName: 'stun', effectDuration: 10 }).score, 300);
-assert.equal(evaluatePowerEffect({ effectName: 'bonus-physicalDamage', statKey: 'physicalDamage', beneficial: true,
-  effectValue: 10, effectDuration: 10, effectModifierMode: 'flat' }, { self: true }).score, 35);
+const temporary = (duration, value = 10) => ({ type: 'stat-buff', stat: 'physicalDamage', value, duration });
+const potion = (...effects) => evaluateItemPower({ itemType: ['consumable'], Stuffeffets: effects });
+for (const [seconds, score] of [[0, 0], [10, 17], [30, 50], [60, 100], [90, 150]]) {
+  const result = potion(temporary(seconds));
+  assert.equal(result.score, score);
+  assert.ok(result.eligibleForGeneration && !result.details.some(row => row.stat === 'equipment'));
+  const effect = { effectName: 'bonus-physicalDamage', statKey: 'physicalDamage', beneficial: true,
+    effectValue: 10, effectDuration: seconds, effectModifierMode: 'flat' };
+  assert.equal(evaluatePowerEffect(effect, { self: true }).score, score + (seconds ? 10 : 0));
+}
+assert.equal(potion(temporary(30, 4), temporary(30, 6)).score, 50, 'One prorated access fee');
+assert.equal(potion(temporary(30, 4), temporary(60, 6)).score, 90);
+assert.equal(potion(temporary(60, 6), temporary(30, 4)).score, 90);
+assert.equal(potion(temporary(-5)).eligibleForGeneration, false);
+assert.equal(potion({ stat: 'unknown', value: 5, duration: 30 }).eligibleForGeneration, false);
+assert.equal(evaluateItemPower({ itemType: ['consumable'], effectDuration: 30,
+  Stuffeffets: [{ stats: { physicalDamage: 10, strength: 1 } }] }).score, 103);
+assert.equal(evaluateItemPower({ itemType: ['stuff'], Stuffeffets: [temporary(30, 5)] }).score, 188,
+  'Equipment fee stays fixed and timed damage does not inherit the permanent dagger average');
+assert.equal(evaluateItemPower({ itemType: ['stuff'], Stuffeffets: [
+  { type: 'stat-buff', stat: 'magicalPen', variant: '+', value: 3 }] }).score, 420);
+
+const mixedGear = stats => evaluateItemTariff({ itemType: ['stuff'], Stuffeffets: [{ stats }] });
+const attack = (key, score = 100) => ({ attack: { attackKey: key }, power: finishPower([{ score }]) });
+const arsenal = (...attacks) => evaluateEntityPower(example, { attacks });
+const keys = ['strength', 'agility', 'intelligence', 'will'];
+for (const [i, bonus] of [0, 6, 18, 36].entries()) {
+  const selected = keys.slice(0, i + 1);
+  const tariff = mixedGear(Object.fromEntries(selected.map(key => [key, 1])));
+  const carrier = arsenal(...selected.map(key => attack(key)));
+  assert.equal(tariff.score, 150 + 100 * selected.length + bonus);
+  assert.equal(tariff.lineMixMultiplier, 1 + i * 0.03);
+  assert.equal(carrier.score, 380 + 100 * selected.length + bonus);
+  assert.equal(carrier.details.find(row => row.stat === 'attackDiversity')?.score ?? 0, bonus);
+}
+assert.equal(mixedGear({ strength: 1, agility: 1, intelligence: -1 }).score, 256, 'No premium on penalties or access to equipment');
+assert.equal(mixedGear({ physicalDamage: 10, physicalDamagePlus: 4 }).lineMixMultiplier, 1);
+assert.equal(mixedGear({ strength: 1, unknown: 2 }).lineMixMultiplier, 1);
+assert.equal(potion(temporary(30, 4), temporary(60, 6)).lineMixMultiplier, 1);
+assert.equal(potion({ stats: { strength: 1, intelligence: 1 }, duration: 60 }).score, 206);
+assert.equal(potion({ stats: { strength: 1, intelligence: 1 }, duration: 10 }).score, 34);
+assert.equal(potion({ stats: { strength: 1, intelligence: 1 }, duration: 0 }).score, 0);
+const duplicate = attack('first', 80);
+duplicate.attack.entityAttackId = 'other-slot';
+const inert = attack('inert', 0);
+inert.attack.noImpact = true;
+const incomplete = { attack: { attackKey: 'unknown' }, power: finishPower([{ score: 100, fallback: true }]) };
+const variants = arsenal(duplicate, attack('first'), attack('second', 200), inert, incomplete);
+assert.equal(variants.eligibleForGeneration, false);
+assert.equal(variants.details.find(row => row.stat === 'attackDiversity').score, 9);
+assert.equal(arsenal(attack('first'), duplicate, inert).details.some(row => row.stat === 'attackDiversity'), false);
+
+const control = (effectName, fields = {}) => evaluatePowerEffect({ effectName, ...fields }).score;
+assert.equal(control('insolence'), 100);
+assert.equal(control('confusion'), 100);
+assert.equal(control('sommeil'), 200);
+assert.ok(control('insolence', { effectMinInterval: 2 }) < 100);
+assert.ok(control('insolence', { effectMaxInterval: 2 }) > 100);
+assert.ok(control('insolence', { effectActivationWeight: 2 }) > 100);
+assert.ok(control('insolence', { effectPriorityWeight: 2 }) < 100);
+assert.equal(control('insolence', { effectPriorityWeight: 4, effectActivationWeight: 4 }), 100);
+assert.equal(control('insolence', { effectPriorityWeight: 0, effectActivationWeight: 0 }), 0);
+assert.equal(control('insolence', { effectDuration: 1 }), 0);
+assert.ok(control('confusion', { effectMoveInterval: 0.5 }) > 100);
+assert.ok(control('confusion', { effectMoveInterval: 2 }) < 100);
+assert.equal(control('confusion', { effectMoveInterval: 5 }), 0);
+assert.equal(control('sommeil', { effectWakeBase: 15 }), 195);
+assert.equal(control('sommeil', { effectWakeRatio: 2 }), 195);
+assert.equal(control('sommeil', { effectWakeMovement: 0 }), 205);
+assert.equal(control('sommeil', { effectDuration: 0 }), 0);
+assert.equal(control('sommeil', { effectWakeRatio: 1000 }), control('sommeil', { effectWakeRatio: 100 }));
+assert.ok(evaluateAttackComponents({ ratio: { unknownStat: 1 } }, {}).incomplete);
+assert.ok(evaluateAttackComponents({ ratio: { strength: 1 } }, {}).eligibleForGeneration);
+const noImpact = evaluateAttackComponents({ noImpact: true, effets: ['stun'],
+  effectOverrides: { stun: { effectDuration: { ratios: [{ stat: 'unknownStat', coefficient: 1 }] } } } }, {});
+assert.equal(noImpact.score, 0);
+assert.deepEqual(noImpact.fallbacks[0].path, ['effects', 'stun', 'effectDuration', 'ratios', 'unknownStat']);
 
 // Sources independent of the owner, maximum pools, signed costs and native size.
 assert.equal(Object.keys(B.umbras).length, 27);

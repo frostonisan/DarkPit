@@ -1,8 +1,35 @@
-import { getAttackEffectDefinition } from '../data/attackEffects.js';
+import { getAttackEffectDefinition, resolveAttackEffects } from '../data/attackEffects.js';
 import { POWER_BAREME } from '../data/powerBareme.js';
 import {
   evaluatePowerEffects, finishPower, pricedPowerLine, powerNumber, roundPower, isPowerCalculationAllowed, deferredPower,
+  getPowerStatDefinition,
 } from './proc-bareme.js';
+
+// Compare the projected control with its catalogue settings, without running combat.
+// Doubling both Insolence weights leaves the probabilities unchanged.
+function controlAdjustment(effect, definition, cfg, subtotal) {
+  const actual = { ...definition, ...effect };
+  if (actual.effectDuration <= 0) return -subtotal;
+  if (cfg.reveil) {
+    const { perte_pv_pourcent, deplacements, cout_par_point } = cfg.reveil;
+    const risk = e => (Math.min(100, e.effectWakeBase + perte_pv_pourcent * e.effectWakeRatio)
+      + Math.min(100, e.effectWakeBase + deplacements * e.effectWakeMovement)) / 2;
+    return (risk(definition) - risk(actual)) * cout_par_point;
+  }
+  const { intervalle, priorite, activation } = cfg.cadence;
+  const first = intervalle ? actual[intervalle] : actual.effectMinInterval;
+  if (first >= actual.effectDuration) return -subtotal;
+  const interval = e => intervalle ? e[intervalle] : (e.effectMinInterval + Math.max(e.effectMinInterval, e.effectMaxInterval)) / 2;
+  const impact = e => {
+    if (intervalle) return 1;
+    const total = e.effectPriorityWeight + e.effectActivationWeight;
+    return total ? (priorite * e.effectPriorityWeight + activation * e.effectActivationWeight) / total : 0;
+  };
+  // Smooth the frequency ratio to keep very short intervals below twice the standard cadence premium.
+  const nominal = interval(definition);
+  const cadence = 2 * nominal / (nominal + interval(actual));
+  return subtotal * (cadence * impact(actual) / impact(definition) - 1);
+}
 
 // Measurements come from the same permanent profile as the attack's ratios.
 export function evaluatePowerEffect(effect, { self = false, support = false, impact = 0,
@@ -11,14 +38,13 @@ export function evaluatePowerEffect(effect, { self = false, support = false, imp
   const name = effect.effectName;
   const path = [self ? 'selfEffects' : 'effets', name];
   if (effect.statKey) {
-    const permanent = evaluatePowerEffects([{ stat: effect.statKey,
+    const temporary = evaluatePowerEffects([{ stat: effect.statKey, duration: effect.effectDuration ?? 0,
       value: effect.effectValue, mode: effect.effectModifierMode }]);
     const cfg = POWER_BAREME.effet_temporaire;
-    const amount = Math.abs(permanent.score) * cfg.fraction_permanent
-      * powerNumber(effect.effectDuration) / cfg.duree_reference_secondes;
-    const row = pricedPowerLine(name, 1, { deblocage: cfg.deblocage + amount }, { path,
-      label: effect.effectDisplay, fallback: permanent.incomplete,
-      calculation: `${cfg.deblocage} + ${Math.abs(permanent.score)} × ${cfg.fraction_permanent} × ${effect.effectDuration}/${cfg.duree_reference_secondes}` });
+    const fee = effect.effectDuration > 0 ? cfg.deblocage : 0;
+    const row = pricedPowerLine(name, 1, { deblocage: fee + Math.abs(temporary.score) }, { path,
+      label: effect.effectDisplay, fallback: temporary.incomplete,
+      calculation: `${fee} + |${temporary.details[0]?.calculation ?? 0}|` });
     // A harmful self effect or a beneficial enemy effect remains a signed cost.
     if ((self && !effect.beneficial) || (!self && effect.beneficial && !support)) row.score *= -1;
     return finishPower([row]);
@@ -39,7 +65,39 @@ export function evaluatePowerEffect(effect, { self = false, support = false, imp
     if (amount) details.push(pricedPowerLine(parameter, amount, { valeur_par_point: cost },
       { path: [...path, parameter] }));
   }
+  if (cfg.cadence || cfg.reveil) {
+    const subtotal = details.reduce((sum, line) => sum + line.score, 0);
+    const delta = controlAdjustment(effect, definition, cfg, subtotal);
+    if (delta) details.push(pricedPowerLine('controlAdjustment', 1, { deblocage: delta }, {
+      label: cfg.reveil ? 'Probabilité de réveil' : 'Fréquence et nature des actions imposées',
+      path: [...path, 'controlAdjustment'], calculation: String(roundPower(delta)),
+    }));
+  }
   return finishPower(details);
+}
+
+// Ratios are checked even when the owner has zero points or potential pricing is disabled.
+function ratioDiagnostics(attack, current) {
+  const diagnostics = [];
+  function check(key, path) {
+    if (!getPowerStatDefinition(key).fallback) return;
+    diagnostics.push(pricedPowerLine('unknownRatio', 1, {}, {
+      label: 'Statistique de ratio inconnue', fallback: true, path: [...path, String(key)],
+    }));
+  }
+  for (const key of Object.keys(attack.ratio || {})) check(key, ['ratio']);
+  // Targeting-only attacks can bypass measurement but still carry overrides.
+  const resolved = !current?.effects && (attack.effectOverrides || attack.selfEffectOverrides)
+    ? resolveAttackEffects({ ...attack }) : null;
+  for (const [field, list] of [['effects', current?.effects ?? resolved?.resolvedEffects],
+    ['selfEffects', current?.selfEffects ?? resolved?.resolvedSelfEffects]]) {
+    for (const effect of list || []) {
+      for (const [parameter, formula] of Object.entries(effect.parameterFormulas || {})) {
+        for (const term of formula.ratios || []) check(term.stat, [field, effect.effectName, parameter, 'ratios']);
+      }
+    }
+  }
+  return diagnostics;
 }
 
 function priceComponents(attack, {
@@ -108,7 +166,8 @@ export function evaluateAttackComponents(attack, current, projected = null) {
   if (attack.unresolvedPower) return finishPower([pricedPowerLine('unresolvedAttack', 1, {},
     { fallback: true, path: [attack.attackKey || 'attaque-inconnue'] })]);
   // Targeting alone grants neither an attack unlock nor any scaling potential.
-  if (attack.noImpact) return finishPower([], {
+  const diagnostics = ratioDiagnostics(attack, current);
+  if (attack.noImpact) return finishPower(diagnostics, {
     pricing: current?.pricing ?? 'reference-fixe',
     reference: { dps: 0, directDps: 0, hps: 0, impact: 0, mastery: 0, summonLevel: 0, effects: [],
       multiplier: 1, subtotal: 0, currentTotal: 0, projectedTotal: 0, normalizedGain: 0, potentialBonus: 0, total: 0 },
@@ -116,6 +175,7 @@ export function evaluateAttackComponents(attack, current, projected = null) {
   const cfg = POWER_BAREME.attaque_nouvelle;
   const { budget, tranche, taux } = cfg.potentiel;
   const { details, pricing, reference } = priceComponents(attack, current);
+  details.push(...diagnostics);
   // Both prices already include the effect multiplier. Round only the final price.
   const currentTotal = reference.total;
   const projectedTotal = projected ? priceComponents(attack, projected).reference.total : currentTotal;

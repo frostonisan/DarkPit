@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.8.1-dev — 30 décembre 2026
+## Version actuelle : 0.107.9-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Diversité dans le Hidden Power — 0.107.9-dev — 30 décembre 2026
+
+Chaque attaque distincte après la première ajoute 3 % à la somme des attaques
+du porteur. Les doublons et les attaques sans impact ne donnent aucune prime.
+Pour les objets, chaque statistique positive distincte après la première ajoute
+3 % au prix des bonus, déblocages compris. Le socle de 150 des équipements
+et les malus restent inchangés. Un bonus temporaire vaut la moitié du prix
+à 30 secondes et le prix complet à 60 secondes.
+
+Le barème tient compte de la fréquence des actions imposées par Insolence et
+Confusion, du type de changement imposé par Insolence et des chances de réveil
+du Sommeil. Une statistique de ratio inconnue signale désormais un calcul
+incomplet pour l’attaque, son porteur et son armée.
 
 ### Infobulles des niveaux — 0.107.8.1-dev — 30 décembre 2026
 

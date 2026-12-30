@@ -19,7 +19,7 @@ export const POWER_RULES = {
   get dpsCoefficient() { return POWER_BAREME.attaque_nouvelle.valeur_par_DPS; },
   get hpsCoefficient() { return POWER_BAREME.attaque_nouvelle.valeur_par_HPS; },
   maxDepth: 8, rateActions: 100, maxRateActions: 10000, minimumHorizonMs: 60000,
-  unknownCoefficient: 0, premiums: { additionalAttack: 0 },
+  unknownCoefficient: 0, premiums: { get additionalAttack() { return POWER_BAREME.diversite.pourcent_par_ajout / 100; } },
 };
 
 // Set synchronously by the existing battle lifecycle, including restored fights.
@@ -257,7 +257,8 @@ export function normalizePowerEffects(effects = []) {
       ? Object.entries(effect.stats) : [[effect.stat || effect.umbra || effect.umbraKey, effect.value ?? effect.amount ?? effect.quantity ?? 1]];
     for (const [rawKey, value] of entries) {
       if (!rawKey) continue;
-      const stat = powerStatKey(rawKey);
+      const base = powerStatKey(rawKey);
+      const stat = effect.variant === '+' && !base.endsWith('Plus') ? base + 'Plus' : base;
       const mode = effect.mode === 'speed-percent' ? 'speed-percent' : effect.mode === 'percent' || effect.valueType === 'percent' || effect.percent === true ? 'percent' : 'flat';
       for (const entry of valuesByUnit(value, stat, mode)) {
         const quantity = type === 'stat-malus' ? -Math.abs(entry.quantity) : entry.quantity;
@@ -279,10 +280,29 @@ function premiumDetail(stat, score, source = stat) {
     score, category: 'utility', fallback: false, path: [source], iterations: 1 };
 }
 
-export function evaluatePowerEffects(effects) {
-  if (!isPowerCalculationAllowed()) return deferredPower();
+function addDiversity(details, values, stat, label, category) {
+  const percent = Math.max(0, values.size - 1) * POWER_BAREME.diversite.pourcent_par_ajout;
+  if (!percent) return 1;
+  const subtotal = [...values.values()].reduce((sum, score) => sum + score, 0);
+  // Keep the attack total independent of fractional defense adjustments.
+  // Timed item bonuses, in contrast, are prorated before the final item rounding.
+  const bonus = subtotal * percent / 100;
+  details.push({ ...premiumDetail(stat, category === 'attack' ? integerPower(bonus) : bonus), category,
+    label: `Diversité de ${values.size} ${label}`, quantity: subtotal, coefficient: percent / 100,
+    calculation: `${roundPower(subtotal)} × ${percent} %` });
+  return 1 + percent / 100;
+}
+
+function priceStatLines(effects) {
   const unlocked = new Set();
-  const details = normalizePowerEffects(effects).flatMap(entry => {
+  const entries = normalizePowerEffects(effects);
+  const referenceSeconds = POWER_BAREME.effet_temporaire.duree_reference_secondes;
+  const duration = entry => entry.hints.duration ?? entry.hints.effectDuration;
+  // Price the access once, for the longest grant of the same stat, irrespective of input order.
+  if (entries.some(entry => duration(entry) != null)) {
+    entries.sort((a, b) => (duration(b) ?? referenceSeconds) - (duration(a) ?? referenceSeconds));
+  }
+  return entries.flatMap(entry => {
     const definition = getPowerStatDefinition(entry.stat, entry.hints);
     if (definition.excluded) return [];
     let quantity = entry.quantity;
@@ -302,15 +322,27 @@ export function evaluatePowerEffects(effects) {
       quantity *= Number.isFinite(reference) ? reference / 100 : 0;
     }
     if (entry.stat === 'weight') quantity = -quantity;
-    const unlock = quantity > 0 && !unlocked.has(entry.stat) ? definition.unlock : 0;
-    if (quantity > 0) unlocked.add(entry.stat);
+    const seconds = duration(entry);
+    const timed = seconds != null;
+    const valid = !timed || (Number.isFinite(seconds) && seconds >= 0);
+    fallback ||= !valid;
+    const factor = !valid ? 0 : timed ? seconds / referenceSeconds : 1;
+    const unlock = quantity > 0 && factor > 0 && !unlocked.has(entry.stat) ? definition.unlock : 0;
+    if (quantity > 0 && factor > 0) unlocked.add(entry.stat);
     const coefficient = definition.coefficient;
+    const calculation = `${unlock} + ${roundPower(quantity)} × ${coefficient}`;
     return [{ ...definition, ...entry, quantity: roundPower(quantity), rawQuantity: entry.quantity,
       kind: definition.nature, coefficient, power: coefficient, unlock,
-      score: roundPower(unlock + quantity * coefficient), fallback,
-      calculation: `${unlock} + ${roundPower(quantity)} × ${coefficient}`, iterations: 1 }];
+      score: timed ? (unlock + quantity * coefficient) * factor : roundPower(unlock + quantity * coefficient), fallback,
+      ...(timed ? { durationSeconds: seconds, unit: 'temporary' } : {}),
+      ...(!valid ? { path: [entry.stat, 'durée invalide'] } : {}),
+      calculation: timed ? `(${calculation}) × ${seconds}/${referenceSeconds}` : calculation, iterations: 1 }];
   });
-  return finishPower(details);
+}
+
+export function evaluatePowerEffects(effects) {
+  if (!isPowerCalculationAllowed()) return deferredPower();
+  return finishPower(priceStatLines(effects));
 }
 
 export function pricedPowerLine(stat, quantity, tariff, extra = {}) {
@@ -358,20 +390,24 @@ export function getScoredItemQuality(item, result = null) {
 
 export function evaluateItemTariff(item = {}) {
   if (!isPowerCalculationAllowed()) return deferredPower();
+  const itemTypes = [].concat(item.itemType || []);
+  const duration = item.duration ?? item.effectDuration;
   const effects = (Array.isArray(item.Stuffeffets) ? item.Stuffeffets : []).flatMap(effect =>
     effect?.stats && typeof effect.stats === 'object'
       ? Object.entries(effect.stats).map(([stat, value]) => ({ ...effect, stats: undefined, stat, value })) : [effect]).filter(Boolean);
   const details = [];
-  const permanent = [];
+  const statEffects = [];
   const types = POWER_BAREME.types_objets;
   const add = (stat, q, tariff) => { if (q) details.push(pricedPowerLine(stat, q, tariff)); };
-  for (const effect of effects) {
+  for (const source of effects) {
+    const effect = duration != null && source.duration == null && source.effectDuration == null
+      ? { ...source, duration } : source;
     if (effect.stat === 'shift' && effect.value && typeof effect.value === 'object' && 'current' in effect.value) {
       add('movementCharges', powerNumber(effect.value.current), types.charge_deplacement_ponctuelle);
-      permanent.push({ ...effect, value: powerNumber(effect.value.max) });
+      statEffects.push({ ...effect, value: powerNumber(effect.value.max) });
     } else if (effect.stat === 'fadedLife') {
-      permanent.push({ ...effect, value: effect.value?.current ?? effect.value?.max ?? effect.value?.flat ?? effect.value });
-    } else permanent.push(effect);
+      statEffects.push({ ...effect, value: effect.value?.current ?? effect.value?.max ?? effect.value?.flat ?? effect.value });
+    } else statEffects.push(effect);
     if (effect.stat === 'extraLife') {
       const q = powerNumber(effect.value?.max ?? effect.value?.flat ?? effect.value);
       const rule = types.recharge_vie_supplementaire;
@@ -382,15 +418,23 @@ export function evaluateItemTariff(item = {}) {
       details.push({ ...premiumDetail(effect.type || 'unknown-effect', 0), fallback: true, path: ['objet', 'non-tarife'] });
   }
   const grant = item.permanentStat;
-  if ([].concat(item.itemType || []).includes('permanent') && grant) {
+  if (itemTypes.includes('permanent') && grant) {
     add('crystalAccess', 1, types.cristal_permanent);
     if (Number.isSafeInteger(grant.amount) && grant.amount > 0 && !getPowerStatDefinition(grant.key).excluded) {
-      permanent.push({ stat: grant.key, value: grant.key === 'weight' ? -grant.amount : grant.amount,
+      statEffects.push({ stat: grant.key, value: grant.key === 'weight' ? -grant.amount : grant.amount,
         mode: grant.key === 'speed' ? 'speed-percent' : 'flat' });
     } else details.push({ ...premiumDetail('permanentStat', 0), fallback: true, path: ['cristal-invalide'] });
   }
-  details.push(...evaluatePowerEffects(permanent).details);
-  if ([].concat(item.itemType || []).includes('stuff') || effects.length) add('equipment', 1, types.equipement);
+  const bonuses = new Map();
+  const statLines = priceStatLines(statEffects);
+  details.push(...statLines);
+  for (const row of statLines) {
+    if (row.fallback || row.score <= 0) continue;
+    const key = row.stat.replace(/Plus$/, '');
+    bonuses.set(key, (bonuses.get(key) || 0) + row.score);
+  }
+  const lineMixMultiplier = addDiversity(details, bonuses, 'itemDiversity', 'statistiques', 'utility');
+  if (itemTypes.includes('stuff') || (!itemTypes.length && effects.length)) add('equipment', 1, types.equipement);
   const itemEffects = new Set([].concat(item.effets || []));
   if (itemEffects.has('itemRez')) {
     add('itemRez', 1, types.resurrection_ponctuelle);
@@ -413,7 +457,7 @@ export function evaluateItemTariff(item = {}) {
   if (own(POWER_BAREME.objets_a_verifier, item.serial)) details.push({
     ...premiumDetail('itemReview', 0), fallback: true, path: [item.serial, POWER_BAREME.objets_a_verifier[item.serial]],
   });
-  return finishPower(details);
+  return finishPower(details, { lineMixMultiplier });
 }
 
 // Only permanent modifiers affect the projection. A copy, a renamed item or a
@@ -439,7 +483,8 @@ export function evaluateItemPower(item = {}) {
     + ` · adversaires ${mean(offense + protection)}` + (rounding ? ` · arrondis ${mean(rounding)}` : '');
   const interaction = { ...premiumDetail('equipmentReference', adjustment), category: 'interaction',
     label: `Interactions moyennes sur ${n} porteurs`, calculation, matchup };
-  return finishPower([...tariff.details, interaction], { equipmentProfiles: n, tariff: tariff.score });
+  return finishPower([...tariff.details, interaction], { equipmentProfiles: n, tariff: tariff.score,
+    lineMixMultiplier: tariff.lineMixMultiplier });
 }
 
 export function evaluateEntityPower(entity, { equipment = [], attacks = [], rotation = null, opposition = null, equippedInputs = null } = {}) {
@@ -491,8 +536,17 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [], rota
   }
   const cells = entity?._gigantismBaseSize ?? entitySizeInCells(entity);
   if (cells > 1) details.push(pricedPowerLine('footprint', cells - 1, POWER_BAREME.case_supplementaire));
-  for (const { attack, power } of attacks) details.push({ ...premiumDetail('ownedAttack', power.score,
-    attack.entityAttackId || attack.attackKey || attack.functionName), label: attack.displayName || attack.functionName, breakdown: power, category: 'attack' });
+  const distinctAttacks = new Map();
+  for (const { attack, power } of attacks) {
+    const key = attack.attackKey || attack.functionName || attack.attackId || attack.entityAttackId;
+    details.push({ ...premiumDetail('ownedAttack', power.score, attack.entityAttackId || key),
+      label: attack.displayName || attack.functionName, breakdown: power, category: 'attack' });
+    // Two instances of the same move offer only one strategic choice.
+    if (key && !attack.noImpact && !power.incomplete && power.score > 0) {
+      distinctAttacks.set(key, Math.max(distinctAttacks.get(key) || 0, power.score));
+    }
+  }
+  addDiversity(details, distinctAttacks, 'attackDiversity', 'attaques', 'attack');
   if (rotation) {
     const { adjustment, damage, healing, losses, tariff, weight, rate, target } = rotation;
     // The correction applies to the already rounded entity score, including defense.

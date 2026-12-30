@@ -168,9 +168,20 @@ try {
     const random = Math.random;
     Math.random = () => { throw new Error('Power consumed gameplay randomness'); };
     try {
-      for (const candidate of E.entitesNestUp) check(Number.isFinite(D.calculateEntityPower(candidate, { equipment: [] }).score), `Catalog entity ${candidate.name}`);
+      for (const candidate of E.entitesNestUp) {
+        const power = D.calculateEntityPower(candidate, { equipment: [] });
+        check(Number.isFinite(power.score) && power.eligibleForGeneration, `Catalog entity ${candidate.name}`);
+        if (candidate.serial === 10) {
+          equal(power.score, 4299, 'Torche Noire, two attacks on the actual owner');
+          equal(power.details.find(row => row.stat === 'attackDiversity').score, 56, '3% of 1140 + 725');
+        }
+      }
+      const pair = P.evaluateItemPower(ItemDetails.find(item => item.serial === 'i25'));
+      equal(pair.score, 356, 'Two attributes gain 3% on 200 points, plus the fixed 150');
+      equal(pair.lineMixMultiplier, 1.03, 'Gear retains its diversity in the standalone price');
       for (const attack of attackDetails) {
         const score = D.calculateAttackPower(attack);
+        check(score.eligibleForGeneration, `Known ratios for ${attack.functionName}`);
         equal(score.score, prices[attack.functionName], `Fixed catalogue attack ${attack.functionName}`);
         const owned = D.calculateAttackPower(attack, projected);
         equal(owned.score, D.calculateAttackPower(attack, { ...projected,
@@ -200,6 +211,18 @@ try {
     equal(D.calculateAttackPower(prof, { level: 1 }).score, D.calculateAttackPower(prof, { level: 250 }).score, 'Invocation has no recursive owner calculation');
     const unknown = D.calculateEntityPower({ ...projected, attacks: ['unknown-test-spell'], attackDetails: undefined }, { equipment: [] });
     check(unknown.incomplete && !unknown.eligibleForGeneration, 'Unknown attack excluded from generation with explicit diagnostic');
+    const formula = { flat: 5, ratios: [{ stat: 'unknownStat', coefficient: 1 }] };
+    for (const [field, attack] of [
+      ['ratio', { ...plain, ratio: { unknownStat: 1 } }],
+      ['effects', { ...withStun, effectOverrides: { stun: { effectDuration: formula } } }],
+      ['selfEffects', { ...plain, selfEffects: ['lifesteal'], selfEffectOverrides: { lifesteal: { effectMagicalRatio: formula } } }],
+    ]) {
+      const carrier = { ...projected, attackDetails: [attack] };
+      for (const power of [D.calculateAttackPower(attack), D.calculateEntityPower(carrier, { equipment: [] }), D.calculateArmyPower([carrier])]) {
+        check(!power.eligibleForGeneration && power.fallbacks.some(row => row.stat === 'unknownRatio'
+          && row.path[0] === field && row.path.at(-1) === 'unknownStat'), `Unpriced ratio in ${field} propagates to the army`);
+      }
+    }
     const rank2 = stats.find(stat => stat.nature === 'umbra' && stat.type.endsWith('-2'));
     equal(P.filterRestrictedUmbras(entity, { [rank2.key]: 20 })[rank2.key], 0, 'Unawakened Umbra restrictions preserved');
     const frozen = { ...entity, level: { current: 250 }, reverseArchetype: 'tank', archetypeFrozen: true };
@@ -435,7 +458,9 @@ try {
     const report = JSON.parse(await readFile(await download.path(), 'utf8'));
     if (id === 'downloadSessionPower') {
       assert.equal(download.suggestedFilename(), 'PowerPartie.json');
-      assert.equal(report.bareme.version, 10);
+      assert.equal(report.bareme.version, 11);
+      assert.equal(report.bareme.diversite.pourcent_par_ajout, 3);
+      assert.equal(report.bareme.effet_temporaire.duree_reference_secondes, 60);
       assert.equal(report.bareme.adversaires.taux, 0.30);
       assert.equal(report.bareme.rotation.taux, 0.30);
       assert.equal(report.bareme.survie.taux, 0.30);
@@ -443,10 +468,10 @@ try {
       assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 380);
     } else assert.equal(report.side, 'A');
   }
-  await mkdir('outputs/power-bareme-v10', { recursive: true });
-  await page.screenshot({ path: 'outputs/power-bareme-v10/desktop.png', fullPage: true });
+  await mkdir('outputs/power-bareme-v11', { recursive: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v11/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'outputs/power-bareme-v10/mobile.png', fullPage: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v11/mobile.png', fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile overflow');
   assert.deepEqual(errors, [], 'Browser runtime errors');
   const combat = await page.evaluate(async () => {

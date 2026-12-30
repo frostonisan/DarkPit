@@ -133,6 +133,11 @@ function checkPower(entity, label) {
     assert.equal(row.breakdown.pricing, 'porteur', `${label}: ${row.label} uses its owner's stats`);
   }
   assert.deepEqual(attacks.map(row => row.score), prices, `${label}: each owned attack priced once`);
+  const attackTotal = prices.reduce((sum, price) => sum + price, 0);
+  const count = new Set(entity.attackDetails.filter((attack, i) => !attack.noImpact && prices[i] > 0)
+    .map(attack => attack.attackKey)).size;
+  const diversity = Math.round(attackTotal * Math.max(0, count - 1) * 3 / 100);
+  assert.equal(power.details.find(row => row.stat === 'attackDiversity')?.score ?? 0, diversity, label);
   const statsOnly = evaluateEntityPower(entity).score;
   const rotation = power.details.find(row => row.stat === 'rotationInteraction');
   if (rotation) {
@@ -144,8 +149,8 @@ function checkPower(entity, label) {
   assert.equal(matchup.coefficient, 0.30);
   const { offense, protection } = matchup.matchup;
   assert.equal(matchup.score, Math.round(offense + protection), label);
-  assert.equal(power.score, statsOnly + prices.reduce((sum, price) => sum + price, 0)
-    + (rotation?.score || 0) + matchup.score, `${label}: stats, attacks, rotation and opponents without equipment`);
+  assert.equal(power.score, statsOnly + attackTotal + diversity
+    + (rotation?.score || 0) + matchup.score, `${label}: stats, attacks, diversity, rotation and opponents without equipment`);
   return power.score;
 }
 
@@ -169,13 +174,13 @@ const startingProfiles = new Map([
   [20, [27, 1, 1, 1, 2261, [['soin', 17]]]],
   [28, [27, 1, 3, 2, 2966, [['deadshot', 53]]]],
   [24, [16, 1, 3, 2, 2606, [['incineration', 15]]]],
-  [25, [45, 1, 2, 1, 2783, [['autoAttack', 12], ['venin', 0]]]],
+  [25, [45, 1, 2, 1, 2812, [['autoAttack', 12], ['venin', 0]]]],
   [716, [25, 1, 3, 1, 2831, [['lancedejarret', 25]]]],
-  [23, [134, 1, 1, 1, 3720, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
+  [23, [134, 1, 1, 1, 3757, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
   [22116, [35, 1, 2, 1, 3639, [['resurrection', 20]]]],
-  [10, [56, 1, 3, 2, 4243, [['incineration', 15], ['boulassefeu', 21]]]],
-  [666, [300, 1, 3, 1, 6503, [['venin', 0], ['quickAttack', 5]]]],
-  [12, [15, 1, 1, 1, 3078, [['venin', 0], ['carapace', 0]]]],
+  [10, [56, 1, 3, 2, 4299, [['incineration', 15], ['boulassefeu', 21]]]],
+  [666, [300, 1, 3, 1, 6532, [['venin', 0], ['quickAttack', 5]]]],
+  [12, [15, 1, 1, 1, 3103, [['venin', 0], ['carapace', 0]]]],
 ]);
 for (const serial of startingProfiles.keys()) {
   const template = entitesNest.find(e => e.serial === serial);
@@ -383,7 +388,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(e.attackDetails.map(a => a.functionName), lizard ? ['autoAttack'] : ['venin', 'autoAttack']);
         const strike = e.attackDetails.find(a => a.functionName === 'autoAttack');
         assert.equal(calculateAttackDamagePreview(e, strike).sources.physical, lizard ? 15 : 10);
-        assert.equal(power, lizard ? 2314 : 2948);
+        assert.equal(power, lizard ? 2314 : 2977);
         if (!lizard) {
           assert.deepEqual([e.stats.strength, e.stats.intelligence, e.stats.physicalDamage, e.stats.magicalDamage],
             [5, 5, 10, 20]);
@@ -397,7 +402,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         }
       }
       if (template.class === 'mouche-asticoteuse') {
-        assert.deepEqual([e.stats.HP.max, e.stats.intelligence, power], [10, 1, 1485]);
+        assert.deepEqual([e.stats.HP.max, e.stats.intelligence, power], [10, 1, 1511]);
         assert.deepEqual(e.attackDetails.map(a => a.functionName), ['piqure', 'venin']);
         const [sting, venom] = e.attackDetails;
         const piercingDamage = calculateAttackDamagePreview(e, sting).sources.piercingDamage;
@@ -487,7 +492,8 @@ const benchmark = entitesNest.filter(t => isEntityAvailableInMode(t) && !t.name.
   return calculateEntityPower(entity, { equipment: [] });
 });
 assert.equal(benchmark.length, 24);
-assert.equal(benchmark.reduce((sum, p) => sum + p.score, 0), 58311);
+assert.equal(benchmark.reduce((sum, p) => sum + (p.details.find(row => row.stat === 'attackDiversity')?.score ?? 0), 0), 231);
+assert.equal(benchmark.reduce((sum, p) => sum + p.score, 0), 58311 + 231);
 const matches = benchmark.map(p => p.details.find(row => row.stat === 'opponentInteraction').matchup);
 assert.equal(matches.filter(m => m.neutral > 0).length, 18);
 // The opponent tariff is frozen. Only Venin's frequency changes because the
@@ -503,10 +509,10 @@ const opposed = (serial, bonus = {}) => {
 };
 for (const [id, stats, expected] of [
   [11,{vigueur:5},938], [11,{esprit:5},886], [21,{brutality:5},2714], [21,{brutality:20},3015],
-  [24,{inflexion:5},3007], [24,{inflexion:20},3309], [1,{finesse:5},1686], [1,{esprit:5},1653],
-  [28,{vision:5},3118], [28,{vision:20},3271], [1,{criticalPower:5},1885], [1,{criticalPower:5,ambidextry:5},2686],
-  [23,{bloodFury:5},4520], [23,{bloodFury:20},5120], [20,{resilience:5},2661], [21,{resilience:20},3016],
-  [11,{adresse:5},886], [23,{integrite:5},3884], [24,{constitution:5},2759], [21,{robustness:5},2714],
+  [24,{inflexion:5},3007], [24,{inflexion:20},3309], [1,{finesse:5},1713], [1,{esprit:5},1679],
+  [28,{vision:5},3118], [28,{vision:20},3271], [1,{criticalPower:5},1911], [1,{criticalPower:5,ambidextry:5},2712],
+  [23,{bloodFury:5},4557], [23,{bloodFury:20},5157], [20,{resilience:5},2661], [21,{resilience:20},3016],
+  [11,{adresse:5},886], [23,{integrite:5},3921], [24,{constitution:5},2759], [21,{robustness:5},2714],
   [21,{vitality:5},2469], [24,{haste:5},2757], [11,{hypercognition:5},1573], [15,{weaponMastery:20},2026],
   [20,{esprit:5},2517],
 ]) assert.equal(opposed(id, stats).score, expected, `Opponent calibration ${id} ${JSON.stringify(stats)}`);
