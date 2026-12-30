@@ -342,31 +342,40 @@ function projectileSheet(natures) {
   return `./media/assets/projectiles/nature-${key}.webp`;
 }
 
-// Only the failed sheets of this level, one at a time to bound scratch memory.
-// The ordinary cache still owns the URL, decoding, level pin and eviction.
-async function recoverProjectileSheets(errors) {
-  const remaining = [];
+// Seules les poses déjà figées dans une sauvegarde ont besoin de retrouver
+// une planche à l'identique. Les nouveaux vols ont leurs traînées autonomes.
+async function recoverPausedSheets(errors, savedSheets) {
   for (const error of errors) {
     const key = error.resourceKey;
     const id = key?.match(/\/media\/assets\/projectiles\/nature-([a-z-]+)\.webp$/)?.[1];
-    if (!id) { remaining.push(error); continue; }
+    if (!id || !savedSheets.has(key)) continue;
     try {
       const { makeProjectileBlob } = await import('../rendering/projectileFallback.js');
       await loadResource(key, { makeBlob: () => makeProjectileBlob(id) });
       console.warn('[LevelLoader] Projectile reconstruit localement', error.message);
     } catch (failure) {
       console.warn('[LevelLoader] Reconstruction impossible', failure);
-      remaining.push(error);
     }
   }
-  return remaining;
 }
 
 // A manifest entry without a decoded image is pending or unavailable. Use
 // the built-in trail in that case, without retrying the same URL on every shot.
 export function projectileSheetUrl(natures) {
-  const source = projectileSheet(natures);
-  return touchResource(source)?.value?.url ?? (levelResources.has(resourceKey(source)) ? null : source);
+  return projectileImageUrl(projectileSheet(natures));
+}
+
+export function projectileImageUrl(source) {
+  const ready = touchResource(source)?.value?.url;
+  if (ready) return ready;
+  const key = resourceKey(source);
+  if (levelResources.has(key)) return null;
+
+  // Hors manifeste, garder le rendu de secours pour ce vol et charger
+  // l'image une seule fois pour les tirs suivants du niveau.
+  levelResources.add(key);
+  void loadResource(key).catch(error => console.warn('[Projectile] Image indisponible', error));
+  return null;
 }
 
 function collectProjectileResources(attack, sources) {
@@ -392,12 +401,14 @@ export async function restoreLevelProjectiles(army, markup) {
   const pattern = /https?:\/\/[^\s"'<>()]+\/media\/assets\/projectiles\/nature-[a-z-]+\.webp/g;
   const prefix = resourceKey('.', resourceKey(projectileSheet([])));
   const sources = collectArmyProjectiles(army, new Set());
+  const savedSheets = new Set();
   for (const html of markup) {
-    for (const path of html.match(pattern) || []) if (path.startsWith(prefix)) sources.add(path);
+    for (const path of html.match(pattern) || []) if (path.startsWith(prefix)) savedSheets.add(path);
   }
+  for (const path of savedSheets) sources.add(path);
   for (const source of sources) levelResources.add(source);
   const failures = await preloadResources(sources, { allowFailures: true });
-  if (failures.length) await recoverProjectileSheets(failures);
+  if (failures.length && savedSheets.size) await recoverPausedSheets(failures, savedSheets);
   return html => html.replace(pattern, path => sources.has(path) ? cachedResourceUrl(path) : path);
 }
 
@@ -526,7 +537,7 @@ export async function prepareLevelResources(sources, options = {}) {
     slowest: requests.sort((a, b) => b.duration - a.duration).slice(0, 5)
       .map(entry => ({ source: entry.name, durationMs: Math.round(entry.duration), bytes: entry.transferSize })),
   });
-  return retryOnly && errors.length ? recoverProjectileSheets(errors) : errors;
+  return errors;
 }
 
 // Persist source URLs, not blob handles belonging to the old document.

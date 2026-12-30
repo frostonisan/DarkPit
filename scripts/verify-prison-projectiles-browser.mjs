@@ -115,7 +115,7 @@ try {
       };
     });
     console.log(mode, before.shots, before.enemies);
-    assert.equal(before.decoded, 8);
+    assert.equal(before.decoded, blocked ? 0 : 8);
     for (const [i, art] of before.artwork.entries()) {
       const key = before.shots[i];
       for (const { head, tail } of art.poses) {
@@ -124,11 +124,11 @@ try {
       }
       assert.ok(art.impacts.every(Boolean), `${key} must keep all eight impact poses`);
     }
-    assert.equal(new Set(before.urls).size, 8);
+    assert.equal(new Set(before.urls).size, blocked ? 0 : 8);
     assert.ok(before.urls.every(url => url.startsWith('blob:')));
     assert.equal(requests.size, 8);
     assert.ok([...requests.values()].every(count => count === (blocked ? 2 : 1)));
-    assert.equal(fallbackLoaded, blocked);
+    assert.equal(fallbackLoaded, false, 'A missing sheet uses the original trail without synthesizing another sheet');
     assert.equal(before.mode, 'randomized');
     assert.equal(before.training, false);
     assert.ok(before.enemies.length > 0);
@@ -184,6 +184,19 @@ try {
     // distinct, fully rendered trails passing through the play area together.
     await page.waitForFunction(urls => {
       const visible = new Set();
+      if (!urls.length) {
+        for (const trail of document.querySelectorAll('.projectile-magic-trail,.projectile-speed-trail')) {
+          const head = trail.parentElement.querySelector('.projectile');
+          const {x, y, width, height} = trail.getBoundingClientRect();
+          const style = getComputedStyle(trail);
+          if (width > 0 && height > 0 && x > innerWidth * .37 && x < innerWidth * .78 &&
+              y > 0 && y + height < innerHeight && style.visibility === 'visible' && Number(style.opacity) > 0 &&
+              getComputedStyle(head).backgroundImage.includes('data:image/png') && style.backgroundImage !== 'none') {
+            visible.add(style.backgroundImage);
+          }
+        }
+        return visible.size >= 5;
+      }
       for (const node of document.querySelectorAll('.nature-flight.full-tail:not(.head-only)')) {
         const { x, y, width, height } = node.getBoundingClientRect();
         const style = getComputedStyle(node);
@@ -203,14 +216,15 @@ try {
       };
       await page.keyboard.press('Space');
       await page.waitForFunction(paused);
-      const frozen = await page.locator('.nature-flight').count();
-      assert.ok(frozen > 0);
+      const readTrails = () => page.locator('.projectile-magic-trail,.projectile-speed-trail').evaluateAll(nodes =>
+        nodes.map(node => [node.parentElement.id, getComputedStyle(node).backgroundImage, node.style.transform]));
+      const frozen = await readTrails();
+      assert.ok(frozen.length > 0);
+      assert.equal(await page.locator('.nature-flight').count(), 0);
       await page.reload();
       await page.waitForFunction(paused);
-      const restored = await page.locator('.nature-flight').evaluateAll(nodes =>
-        nodes.map(node => getComputedStyle(node).backgroundImage));
-      assert.equal(restored.length, frozen);
-      assert.ok(restored.every(image => image.includes('blob:') && !before.urls.some(url => image.includes(url))));
+      assert.deepEqual(await readTrails(), frozen, 'Reload keeps each fallback texture, direction and length');
+      assert.equal(fallbackLoaded, false);
       await page.keyboard.press('Space');
     }
     await page.waitForFunction(() => window.impacts > 0);

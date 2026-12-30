@@ -67,6 +67,23 @@ function forceDeadEntityOpacity(entite, entityBox, container, canvas = null) {
     });
 }
 
+async function paintCorpse(canvas, source) {
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  try {
+    // Dessin synchrone dès que le chargeur a décodé l'image du niveau.
+    const image = cachedResourceImage(source) || (await loadResource(source)).image;
+    if (!canvas.isConnected) return;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  } catch (error) {
+    if (!canvas.isConnected) return;
+    console.warn('[Combat] Sprite de cadavre indisponible', source, error);
+    if (resourceKey(source) !== resourceKey(DEFAULT_DEAD_SPRITE)) {
+      return paintCorpse(canvas, DEFAULT_DEAD_SPRITE);
+    }
+  }
+}
+
 export function stabilizeDeadEntityVisual(entite, { playDeathBlood = false } = {}) {
   if (!entite) return null;
 
@@ -96,7 +113,10 @@ export function stabilizeDeadEntityVisual(entite, { playDeathBlood = false } = {
   stopDeadEntityAnimations(entite);
 
   entityBox?.classList.remove('dead', 'corpse', 'no-animation');
-  if (entityBox) entityBox.style.pointerEvents = '';
+  if (entityBox) {
+    entityBox.dataset.dead = 'true';
+    entityBox.style.pointerEvents = '';
+  }
 
   container.classList.remove('hb', 'dead', 'hbox');
   const spriteImg = document.getElementById(`sprite_${entite.id}`);
@@ -110,15 +130,7 @@ export function stabilizeDeadEntityVisual(entite, { playDeathBlood = false } = {
   canvas.height = 328;
   container.appendChild(canvas);
 
-  const context = canvas.getContext('2d');
-  const deadSprite = new Image();
-  deadSprite.onload = () => {
-    if (!canvas.isConnected || !context) return;
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(deadSprite, 0, 0, canvas.width, canvas.height);
-    forceDeadEntityOpacity(entite, entityBox, container, canvas);
-  };
-  deadSprite.src = cachedResourceUrl(entite.deadsprite || entite.DeadSprite || DEFAULT_DEAD_SPRITE);
+  void paintCorpse(canvas, getEntitySpriteSource(entite));
 
   forceDeadEntityOpacity(entite, entityBox, container, canvas);
 

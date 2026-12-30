@@ -10,16 +10,48 @@ try {
     const {page, context, errors, missing} = await fixture.open({viewport:{width:1280,height:720}});
     const result = await page.evaluate(async count => {
       const visual = await import('/js/rendering/attackAppearance.js');
+      const { getAttackNatureRules } = await import('/js/combat/attackNature.js');
+      const { preloadResources, persistentMediaMarkup } = await import('/js/data/loaderList.js');
+      const palette = [['physicalDamage'],['magicalDamage'],['piercingDamage'],['hybridalDamage'],
+        ['physicalDamage','piercingDamage'],['magicalDamage','piercingDamage'],['hybridalDamage','piercingDamage'],['inerte']];
+      // Première salve sans manifeste. Le décodage ne doit ni effacer le
+      // sillage courant ni priver la salve suivante de la planche animée.
+      if (count === 10) {
+        clock.freezeCombatClock();
+        for (const [i, attacknature] of palette.entries()) {
+          void renderer.animationProjectile(actors[0], actors[1], null, {
+            id: 'cold-' + i, attacknature, executionTime: 1000,
+            restoredVisual: {x: 400, y: 240, paintElapsed: 432, travelDistance: 500, dx: 1, dy: 0},
+          });
+        }
+      }
+      await preloadResources(palette.map(attacknature =>
+        './media/assets/projectiles/nature-' + getAttackNatureRules({ attacknature }).key + '.webp'));
+      const fallbacks = [];
+      if (count === 10) {
+        for (const [i, natures] of palette.entries()) {
+          const node = document.getElementById('cold-' + i);
+          const head = node.querySelector('.projectile');
+          const trail = node.querySelector('.projectile-magic-trail,.projectile-speed-trail');
+          const control = renderer.createSpeedTrail();
+          const tone = visual.colorMeleeTrail(control, natures);
+          const magic = natures.includes('magicalDamage') || natures.includes('hybridalDamage');
+          const expected = magic ? visual.createMagicProjectileTrail(head, natures) : control;
+          fallbacks.push(!node.querySelector('.nature-flight') && getComputedStyle(head).backgroundImage.includes('data:image/png')
+            && trail.style.backgroundImage === expected.style.backgroundImage
+            && (magic ? head.dataset.attackNature === tone.nature :
+              trail.dataset.attackNature === tone.nature && trail.children.length === 3));
+        }
+        renderer.clearProjectileEffects(actors);
+        clock.resumeCombatClock();
+      }
       const ids = Array.from({length:count}, () => launchShot({nature:'magicalDamage',duration:1200,scheduled:true}));
       clock.freezeCombatClock();
       const nodes = ids.map(id => document.getElementById(id));
       const sprites = nodes.map(n => n.querySelector('.nature-flight'));
-      const textures = sprites.map(n => getComputedStyle(n).backgroundImage);
-      const palette = [['physicalDamage'],['magicalDamage'],['piercingDamage'],['hybridalDamage'],
-        ['physicalDamage','piercingDamage'],['magicalDamage','piercingDamage'],['hybridalDamage','piercingDamage'],['inerte']];
+      const textures = sprites.map(n => persistentMediaMarkup(getComputedStyle(n).backgroundImage));
       const sheets = [];
       if (count === 10) {
-        const { getAttackNatureRules } = await import('/js/combat/attackNature.js');
         for (const attacknature of palette) {
           const { key } = getAttackNatureRules({ attacknature });
           void renderer.animationProjectile(actors[0], actors[1], null, {
@@ -30,7 +62,7 @@ try {
           const image = new Image();
           image.src = sprite.style.backgroundImage.slice(5, -2);
           await image.decode();
-          sheets.push({ key, file: image.src.split('/').pop(), width: image.naturalWidth, height: image.naturalHeight,
+          sheets.push({ key, file: persistentMediaMarkup(image.src).split('/').pop(), width: image.naturalWidth, height: image.naturalHeight,
             row: sprite.style.backgroundPositionY, curved: Boolean(actors[0].projectiles.at(-1).visual.curve) });
         }
       }
@@ -42,11 +74,12 @@ try {
       trail.remove();
       window.checkPausedShot = () => ({x:nodes[0].style.transform,angle:sprites[0].style.transform,row:sprites[0].style.backgroundPositionY});
       const paused = checkPausedShot();
-      return {energy:nodes.filter(n=>n.classList.contains('energy-projectile')).length,
+      return {fallbacks,energy:nodes.filter(n=>n.classList.contains('energy-projectile')).length,
         textures:new Set(textures).size,baked:textures.every(t=>t.includes('/nature-blue.webp')),paused,trails,sheets};
     },count);
     assert.equal(result.energy,count);assert.equal(result.textures,1);assert.ok(result.baked);
     if (count === 10) {
+      assert.deepEqual(result.fallbacks, Array(8).fill(true), 'Original trails and matching colors for all eight cold shots');
       assert.equal(new Set(result.sheets.map(s=>s.file)).size,8);
       for (const {key,...sheet} of result.sheets) assert.deepEqual(sheet,{
         file:'nature-'+key+'.webp', width:304, height:2144, row:'0px',

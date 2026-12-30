@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.2.1-dev — 30 décembre 2026
+## Version actuelle : 0.107.3-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,18 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Traînées de secours et cadavres — 0.107.3-dev — 30 décembre 2026
+
+Si l’image d’un projectile manque au lancement, le tir garde son ancienne
+traînée jusqu’à l’impact. Les huit natures retrouvent leur couleur, avec un
+sillage lumineux pour les sorts et un ruban à trois filaments pour les tirs
+physiques. Venin conserve sa pointe verte dans ce mode. Les tirs suivants
+réutilisent les images animées dès qu’elles sont prêtes.
+
+Les cadavres utilisent immédiatement l’image préchargée du niveau. Un coup
+fatal avec un objet de la sacoche, comme la Sphère noire, et le nettoyage
+des auras ne peuvent plus effacer le cadavre lorsque son image tarde à charger.
 
 ### Textures de la carte — 0.107.2.1-dev — 30 décembre 2026
 

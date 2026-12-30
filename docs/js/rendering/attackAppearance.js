@@ -46,8 +46,10 @@ export function projectileColor(child, natures) {
     : tone.nature === 'inerte' ? '#8bdcff' : tone.color;
 }
 
-export function createMagicProjectileTrail(child, natures) {
-  const color = projectileColor(child, natures);
+export function createMagicProjectileTrail(child, natures, useNature = false) {
+  // La pointe conserve la couleur de l'effet (Venin, brûlure). Le sillage
+  // offensif suit les essences de l'attaque, comme la planche qu'il remplace.
+  const color = useNature ? attackTone(natures).color : projectileColor(child, natures);
   if (!trailTextures.has(color)) {
     const canvas = document.createElement('canvas');
     canvas.width = 192; canvas.height = 64;

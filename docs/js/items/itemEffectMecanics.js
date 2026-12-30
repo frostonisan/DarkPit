@@ -379,8 +379,10 @@ export function itemDamage(target, effect, item, onComplete, { step, feedback } 
         if (document.getElementById(`spriteCanvas_${target.id}`)) {
             PopUpDamages(target, hpLost, effect.effectName, null, { physical: item?.physicalDamage,
                 magical: item?.MagicDamage, piercingDamage: item?.piercingDamage, hybridalDamage: item?.hybridalDamage });
-            damageImpact(target.id);
-            shakeImpact(target.id);
+            // LifeandDeath a déjà remplacé le vivant en cas de coup fatal.
+            // Garder le sang et la vibration sans figer un cadavre encore vide.
+            damageImpact(target.id, { skipCanvasTint: target.isDEAD });
+            if (!target.isDEAD) shakeImpact(target.id);
         }
     }, feedback);
     if (onComplete) onComplete();

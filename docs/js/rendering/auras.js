@@ -946,7 +946,9 @@ export function cleanupEntityAuras(entite) {
   }
 
   const canvas = document.getElementById(`spriteCanvas_${entityId}`);
-  if (canvas) releaseEntityTint(canvas, "armorActive");
+  // Le nouveau canevas du cadavre n'a jamais porté l'armure du vivant.
+  // Le figer ici avant son premier dessin mémoriserait une image vide.
+  if (canvas && !canvas.classList.contains('dead-sprite')) releaseEntityTint(canvas, "armorActive");
 }
 
 export function syncEntityAuras(

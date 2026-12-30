@@ -12,6 +12,9 @@ try {
       const {page,context,errors,missing}=await fixture.open({viewport:{width,height:width===915?412:864},isMobile:true,hasTouch:true,deviceScaleFactor:2});
       await page.evaluate(async count=>{
         const V=await import('/js/ui/viewport.js');V.layoutGameShell();
+        const {preloadResources,persistentMediaMarkup}=await import('/js/data/loaderList.js');
+        await preloadResources(['nature-red.webp','nature-blue.webp','projectile-deadshot.png']
+          .map(name=>'./media/assets/projectiles/'+name));
         window.trailRenderer=await import('/js/rendering/projectileTrails.js');
         const host=document.getElementById('projectile-fixture');host.replaceChildren();
         host.style.cssText='position:absolute;inset:0;pointer-events:none';document.getElementById('game-shell').append(host);
@@ -36,8 +39,8 @@ try {
           const tails=[...document.querySelectorAll('.nature-flight')].map(n=>{
             const c=getComputedStyle(n), tail=getComputedStyle(n,'::before');
             const matrix=new DOMMatrix(c.transform);
-            return {transform:c.transform,direction:Math.sign(matrix.a),down:Math.sign(matrix.d),opacity:c.opacity,image:c.backgroundImage,row:c.backgroundPositionY,
-              tailImage:tail.backgroundImage,tailRow:tail.backgroundPositionY,tailWidth:tail.width};
+            return {transform:c.transform,direction:Math.sign(matrix.a),down:Math.sign(matrix.d),opacity:c.opacity,image:persistentMediaMarkup(c.backgroundImage),row:c.backgroundPositionY,
+              tailImage:persistentMediaMarkup(tail.backgroundImage),tailRow:tail.backgroundPositionY,tailWidth:tail.width};
           });
           return {canvasCount:document.querySelectorAll('#projectile-trails').length,tails,
             physical:new DOMMatrix(document.getElementById('curve-0').style.transform).toJSON(),
@@ -117,7 +120,7 @@ try {
         const {colorMeleeTrail}=await import('/js/rendering/attackAppearance.js');
         const {attackDetails}=await import('/js/data/attackList.js');
         const {presentAttackTransport}=await import('/js/rendering/attackTransport.js');
-        const {collectEntityResources}=await import('/js/data/loaderList.js');
+        const {collectEntityResources,persistentMediaMarkup}=await import('/js/data/loaderList.js');
         const shot=attackDetails.find(a=>a.functionName==='deadshot');
         const sources=collectEntityResources({attacks:['deadshot']});
         const attacker=actors[0], target=actors[actors.length/2];
@@ -134,7 +137,7 @@ try {
           const style=getComputedStyle(head),direction=Math.sign(new DOMMatrix(style.transform).a);
           const color=document.createElement('span');color.style.color=tone.color;
           return {
-            sprite:style.backgroundImage.includes('projectile-deadshot.png')&&style.width==='54px'&&style.height==='11px',
+            sprite:persistentMediaMarkup(style.backgroundImage).includes('projectile-deadshot.png')&&style.width==='54px'&&style.height==='11px',
             glow:style.filter.includes('drop-shadow')&&style.filter.includes(color.style.color)&&getComputedStyle(parent).filter==='none',
             ribbon:trail.style.background===control.style.background&&getComputedStyle(trail).opacity!=='0',
             filaments:trail.children.length===3&&[...trail.children].every((n,i)=>n.style.cssText===control.children[i].style.cssText),
@@ -147,7 +150,7 @@ try {
         void renderer.animationProjectile(actors[0],actors[actors.length/2],null,{id:'burn',
           attacknature:['magicalDamage'],effectProjectile:'brulure-fx',executionTime:2000});
         const parent=document.querySelector('#curve-0');
-        return {burn:document.querySelector('#burn .brulure-fx .nature-flight')?.style.backgroundImage.includes('nature-blue.webp'),
+        return {burn:persistentMediaMarkup(document.querySelector('#burn .brulure-fx .nature-flight').style.backgroundImage).includes('nature-blue.webp'),
           preload:sources.has(new URL(shot.projectileSprite.src,document.baseURI).href)
             && ![...sources].some(path=>path.endsWith('nature-yellow.webp')),
           illustrated,magical,

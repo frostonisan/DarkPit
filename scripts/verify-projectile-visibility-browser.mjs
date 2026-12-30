@@ -8,7 +8,10 @@ const fixture = await createProjectileFixture(output), reports = [];
 try {
   for (const status of ['hit', 'miss', 'dodged']) {
     const { page, context, errors, missing } = await fixture.open({ viewport: { width: 915, height: 412 }, isMobile: true, hasTouch: true });
-    const ids = await page.evaluate(status => {
+    await page.locator('.entity-loot').first().waitFor({ state: 'attached' });
+    const ids = await page.evaluate(async status => {
+      const { preloadResources } = await import('/js/data/loaderList.js');
+      await preloadResources(['blue', 'red'].map(key => './media/assets/projectiles/nature-' + key + '.webp'));
       window.bursts=[];
       const ids=Array.from({ length: 12 }, (_, i) =>
         launchShot({ duration: 1000, status, scheduled: true, nature: i % 2 ? 'magicalDamage' : 'physicalDamage' }));
@@ -19,8 +22,11 @@ try {
       }).observe(document.getElementById('game-screen-effects'),{childList:true});
       return ids;
     }, status);
-    await page.waitForFunction(ids => ids.every(id => readShot(id).x > innerWidth * .2), ids);
-    const visible = await page.evaluate(ids => ids.map(id => readShot(id)), ids);
+    // Sample the frame that crosses the threshold, before another trip to the driver.
+    const visible = await (await page.waitForFunction(ids => {
+      const sample = ids.map(id => readShot(id));
+      return sample.every(shot => shot.x > innerWidth * .2) && sample;
+    }, ids)).jsonValue();
     for (const shot of visible) {
       assert.ok(shot.exists && shot.width > 0 && shot.height > 0 && shot.x < 915 && shot.y < 412);
       assert.equal(shot.visibility, 'visible'); assert.ok(Number(shot.opacity) > 0);

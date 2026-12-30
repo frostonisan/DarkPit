@@ -288,7 +288,8 @@ try {
       critChance.remove();
       clearCombatEffects(target);
     }
-    const { persistentMediaMarkup } = await import('/js/data/loaderList.js');
+    const { persistentMediaMarkup, preloadResources } = await import('/js/data/loaderList.js');
+    await preloadResources(['red', 'yellow'].map(key => './media/assets/projectiles/nature-' + key + '.webp'));
     const remnantTexture = parent => {
       const sprite = parent.querySelector('.nature-flight');
       const head = getComputedStyle(sprite);

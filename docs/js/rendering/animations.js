@@ -12,7 +12,7 @@ import {
   setIntervalFrom, remainingCombatTimer, registerCombatState, removeCombatVisualAfter, setTimeout,
   clearTimeout, setInterval, clearInterval, requestAnimationFrame, cancelAnimationFrame, clockNow,
 } from "../combat/clock.js";
-import { playCachedGif, cachedResourceUrl, projectileSheetUrl } from "../data/loaderList.js";
+import { playCachedGif, cachedResourceUrl, projectileSheetUrl, projectileImageUrl } from "../data/loaderList.js";
 import { getSafe } from '../entities/statAccess.js';
 import { getBattleEntityDomPrefix, getBattleEntityElement } from '../entities/identity.js';
 import { entites } from '../entities/battleRoster.js';
@@ -2499,9 +2499,10 @@ projectileVisualClasses.forEach((cls) => projectileChild.classList.add(cls));
 if (flightContext?.attack?.summonCritical?.isCritical) projectileParent.classList.add('summon-critical');
 
 const sprite = (flightContext?.attack ?? projectileData ?? attackerObj.currentAttack)?.projectileSprite;
-const hasSprite = Boolean(sprite?.src);
+const spriteUrl = sprite?.src && projectileImageUrl(sprite.src);
+const hasSprite = Boolean(spriteUrl);
 if (hasSprite) {
-  projectileChild.style.backgroundImage = `url("${cachedResourceUrl(sprite.src)}")`;
+  projectileChild.style.backgroundImage = `url("${spriteUrl}")`;
   projectileChild.style.setProperty('--shot-width', `${sprite.width ?? 32}px`);
   projectileChild.style.setProperty('--shot-height', `${sprite.height ?? 32}px`);
 }
@@ -2535,7 +2536,7 @@ projectileParent.appendChild(projectileChild);
 // Illustrated attacks and support retain their artwork. Offensive status
 // effects still play on the target, with the attack's nature visible in flight.
 const natureShot = !hasSprite && !projectileChild.matches('.jarret-fx,.profanation-fx,.heal-fx,.rez-fx');
-let sheet = natureShot && projectileSheetUrl(natures);
+let sheet = natureShot && !sprite?.src && projectileSheetUrl(natures);
 projectileChild.classList.toggle('nature-projectile', Boolean(sheet));
 const energyVisual = !hasSprite && applyEnergyProjectile(projectileParent, projectileChild, natures, flightContext?.mode, Boolean(sheet));
 const magicalFlight = energyVisual || ['magical', 'mixed', 'triple'].includes(flightContext?.mode)
@@ -2544,7 +2545,7 @@ let trail = null;
 function useSpeedTrail(trailNatures = natures) {
     projectileParent.classList.add(hasSprite ? 'sprite-projectile' : 'physical-projectile');
     if (natureShot && trailNatures !== natures) {
-        sheet = projectileSheetUrl(trailNatures);
+        sheet = !sprite?.src && projectileSheetUrl(trailNatures);
         projectileChild.classList.toggle('nature-projectile', Boolean(sheet));
     }
     if (sheet) {
@@ -2566,7 +2567,7 @@ function useSpeedTrail(trailNatures = natures) {
 }
 if (!hasSprite && magicalFlight && !flightContext?.guidanceLost && !restoredVisual?.curve) {
     trail = sheet ? createNatureTrail(projectileChild, sheet)
-        : createProjectileTrail(projectileParent, createMagicProjectileTrail(projectileChild, natures));
+        : createProjectileTrail(projectileParent, createMagicProjectileTrail(projectileChild, natures, natureShot));
 } else {
     if (flightContext?.guidanceLost) convertMixedProjectileToRemnant(projectileParent, flightContext.remnantNature);
     useSpeedTrail(flightContext?.guidanceLost

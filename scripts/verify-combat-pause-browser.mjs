@@ -90,6 +90,8 @@ try {
   const attack = { range: mode, recovery: mode === 'range' ? 4000 : 300 };
   const page = await fixture({ A: attack, B: attack });
   await page.evaluate(async () => {
+    const { preloadPracticeProjectiles } = await import('/js/data/loaderList.js');
+    await preloadPracticeProjectiles(E.entites);
     G.startGame();
     const { poison } = await import("/js/combat/effects.js");
     poison(E.entites[0], { effectDot: 9, effectDuration: 4, type: ['alteration'] }, E.entites[1]);
