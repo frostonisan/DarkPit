@@ -7,10 +7,11 @@ const mapSettings = () => ({
   // Les chemins, les hôtes autorisés et les gravures disponibles ont priorité.
   // Mettre lieu ou zone à 0 coupe ce format sur toutes les cartes.
   repartition: { biome: 70, zone: 20, lieu: 10 },
-  maxCases: 50,              // Camp et Trône inclus. Minimum 35 (46 avec biome.min à 4).
+  maxCases: 56,              // Camp et Trône inclus. Minimum 35 (46 avec biome.min à 4).
   biome: {
     min: 3,                  // 3 = deux entrées et une sortie dans les cols, 4 = deux sorties partout.
-    max: 8,                  // Après extension, dans la limite des illustrations distinctes.
+    max: 10,                 // Plafond de véritables cases, hors entrées, sorties et solitaires.
+    gigantesque: 0.55,       // Chance d'agrandir un biome jusqu'au plafond si la carte le permet.
     fusion: 0.58             // Probabilité d'absorber un secteur voisin s'il reste de la place.
   },
   zone: {

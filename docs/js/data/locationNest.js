@@ -46,6 +46,14 @@
 // Les six emplacements de fin sont réservés aux prochains lieux.
 const siteAtlas = Object.freeze({file: './media/gravures-sites.png', cols: 9, rows: 8, count: 66});
 
+// Une grande région peut épuiser ses lieux. Pour les cases supplémentaires,
+// choisir des vignettes dans les planches déjà utilisées par la carte.
+// Numéros à partir de zéro, de gauche à droite. Chaque case n'est tirée
+// qu'une fois. Le nom précis reste dans la fiche ouverte au clic.
+function annexes(sheet, tiles, titles) {
+  return tiles.map((tile,i)=>({key:sheet+'-'+tile,sheet,tile,title:titles[i]}));
+}
+
 // Chaque appel donne une copie indépendante, y compris en ouverture file://.
 const locationNest = () => [
     {
@@ -59,6 +67,7 @@ const locationNest = () => [
 
     {
       serial: 1, classe: 'lande', name: 'Lande', active: true, fusion: false,
+      extensions: annexes('reliefArt',[0,1,3],['Pin solitaire','Pins jumeaux','Rochers du couchant']),
       poids: { biome: 5, zone: 1, lieu: 0 },
       hotes: { forest: 'zone', marecage: 'eau', desert: 'roche' },
       ground: 0xc9a781, wash: '#866b3c',
@@ -77,6 +86,7 @@ const locationNest = () => [
 
     {
       serial: 2, classe: 'village', name: 'Village', active: true,
+      extensions: annexes('districtArt',[2,7,10,11],['École du bourg','Échoppe','Grange','Four du boulanger']),
       poids: { biome: 2, zone: 4, lieu: 4 }, maxLieux: 2, preference: 'plaine',
       hotes: { lande: 'libre', forest: 'libre', marecage: 'libre', zelen: 'rive', desert: 'libre', glacier: 'col',
         citadelle: 'libre' },
@@ -97,6 +107,7 @@ const locationNest = () => [
 
     {
       serial: 3, classe: 'prison', name: 'Prison', active: true,
+      extensions: annexes('districtArt',[12,15,19,20,21,22,23],['Corps de garde en ruine','Grille brisée','Escalier des geôles','Tour basse','Bastille','Tour de ronde','Tour carrée']),
       poids: { biome: 2, zone: 6, lieu: 5 }, maxLieux: 2, preference: 'promontoire',
       hotes: { lande: 'libre', forest: 'libre', marecage: 'libre', zelen: 'libre', desert: 'libre', glacier: 'libre',
         magma: 'basalte', village: 'libre', citadelle: 'libre' },
@@ -114,6 +125,8 @@ const locationNest = () => [
 
     {
       serial: 4, classe: 'grotte', name: 'Grotte', active: true,
+      minCases: 3, // Même dans une enclave. Les passages et grottes solitaires sont à part.
+      extensions: annexes('reliefArt',[32,33,34,35,36,37,38,39],['Galerie calcaire','Aiguilles de pierre','Piliers du gouffre','Salle des crocs','Éboulis','Champignons bleus','Colonie de spores','Filon de cristal']),
       poids: { biome: 2, zone: 6, lieu: 6 }, maxLieux: 2, preference: 'relief',
       hotes: { lande: 'libre', forest: 'libre', marecage: 'libre', zelen: 'libre', desert: 'libre', glacier: 'libre',
         magma: 'libre', village: 'libre', prison: 'libre', citadelle: 'libre' },
@@ -132,6 +145,7 @@ const locationNest = () => [
 
     {
       serial: 5, classe: 'forest', name: 'Forêt sombre', active: true, fusion: false,
+      extensions: annexes('reliefArt',[12,13,14,15],['Lisière obscure','Taillis des ombres','Chêne creux','Sapins noirs']),
       poids: { biome: 5, zone: 1, lieu: 0 },
       hotes: { lande: 'zone', marecage: 'zone', zelen: 'zone', glacier: 'hauteur' },
       ground: 0x2a3967, wash: '#1a1e35',
@@ -150,6 +164,7 @@ const locationNest = () => [
 
     {
       serial: 6, classe: 'marecage', name: 'Marécage', active: true,
+      extensions: annexes('reliefArt',[18,24,25,26,27],['Mare aux nénuphars','Palmeraie','Mangrove','Racines nouées','Fougères géantes']),
       poids: { biome: 4, zone: 2, lieu: 0 },
       hotes: { lande: 'zone', forest: 'zone', zelen: 'zone', desert: 'eau' },
       ground: 0x96a681, wash: '#6e7b59',
@@ -165,6 +180,7 @@ const locationNest = () => [
 
     {
       serial: 7, classe: 'zelen', name: 'Zelen', active: true,
+      extensions: annexes('zelenArt',[0,1,2,3,6],['Arbre noyé','Saulaie','Saule pleureur','Souche des brumes','Îlot mort']),
       // Même pour la cabane, garder un sol de marais autour du bouton.
       poids: { biome: 2, zone: 5, lieu: 0 },
       hotes: { lande: 'eau', forest: 'zone', marecage: 'zone' },
@@ -182,6 +198,7 @@ const locationNest = () => [
 
     {
       serial: 8, classe: 'desert', name: 'Désert', active: true,
+      extensions: annexes('reliefArt',[17,28,29,30,31,54],['Broussailles sèches','Dune solitaire','Erg du sud','Crêtes de sable','Vallon des dunes','Plateau fendu']),
       poids: { biome: 4, zone: 1, lieu: 0 },
       hotes: { lande: 'moyenne', magma: 'roche' },
       ground: 0xffdb9c, wash: '#deb67e',
@@ -196,6 +213,7 @@ const locationNest = () => [
 
     {
       serial: 9, classe: 'glacier', name: 'Glacier', active: true,
+      extensions: annexes('reliefArt',[44,45,46,47,48,49],['Dent de glace','Pointe des vents','Col gelé','Cirque enneigé','Sommet blanc','Crête de givre']),
       poids: { biome: 4, zone: 1, lieu: 0 },
       hotes: { lande: 'hauteur', forest: 'hauteur', grotte: 'hauteur' },
       ground: 0xaccfe9, wash: '#527795',
@@ -210,6 +228,7 @@ const locationNest = () => [
 
     {
       serial: 10, classe: 'magma', name: 'Magma', active: true,
+      extensions: annexes('reliefArt',[40,41,42,43,50,55],['Flèche de lave','Fissure brûlante','Colonnes de basalte','Obsidienne','Pic de cendres','Orgues de pierre']),
       poids: { biome: 4, zone: 2, lieu: 0 },
       hotes: { lande: 'roche', forest: 'roche', desert: 'zone', glacier: 'roche', grotte: 'zone' },
       ground: 0x965349, wash: '#8f260f',
@@ -224,6 +243,7 @@ const locationNest = () => [
 
     {
       serial: 11, classe: 'citadelle', name: 'Citadelle', active: true,
+      extensions: annexes('reliefArt',[56,57,58,59,60,62],['Allée royale','Balustrade','Colonne antique','Jardins','Réserves','Bannières royales']),
       poids: { biome: 3, zone: 4, lieu: 0 },
       hotes: { lande: 'zone', forest: 'zone', marecage: 'eau', zelen: 'eau', desert: 'zone', glacier: 'hauteur', magma: 'roche' },
       ground: 0x355949, wash: '#187058',

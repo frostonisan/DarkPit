@@ -173,6 +173,27 @@ function encloses(path, site) {
 const variants = new Set(), trips = new Set();
 const zoneSizes = new Set(), soloTypes = new Set();
 const counts = {region:0,enclave:0,solo:0};
+// Les flèches d'accès ne sont pas des rencontres. Vérifier la taille
+// avant le rendu et compter uniquement les cases appartenant au territoire.
+let giant=false;
+for (let seed=1;seed<=64;seed++) {
+  const {nodes}=expedition(seed);
+  const rooms=nodes.filter(n=>n.rank===4 && n.extent!=='solo');
+  assert.ok(!rooms.length || rooms.length>=3, 'Grotte trop petite / '+seed);
+  const galleries=new Set(rooms.slice(0,1));
+  for (const n of galleries) for (const id of n.links) if (rooms.includes(nodes[id])) galleries.add(nodes[id]);
+  assert.equal(galleries.size,rooms.length,'Galeries inaccessibles sans sortir / '+seed);
+  for (const r of regions) {
+    const sites=nodes.filter(n=>n.rank===r.serial && n.extent!=='solo');
+    assert.ok(sites.length<=settings.biome.max);
+    if (sites.length!==10) continue;
+    const reached=new Set([sites[0]]);
+    for (const n of reached) for (const id of n.links) if (sites.includes(nodes[id])) reached.add(nodes[id]);
+    assert.equal(reached.size,10,'Territoire gigantesque morcelé / '+seed);
+    giant=true;
+  }
+}
+assert.ok(giant,'Aucun biome de dix cases');
 let absent = 0, expanded = 0;
 const total = Number(process.env.INDEX17_MAPS || 12);
 for (let run = 0; run < total; run++) {
@@ -300,7 +321,7 @@ for (let run = 0; run < total; run++) {
       const adjacent = new Set([first]);
       for (const a of adjacent) for (const id of a.links) if (sites.includes(nodes[id])) adjacent.add(nodes[id]);
       assert.equal(adjacent.size, sites.length, label + ' enclave dispersée');
-    } else assert.ok(sites.length >= 3 && sites.length <= 8);
+    } else assert.ok(sites.length >= 3 && sites.length <= settings.biome.max);
   }
   assert.ok(reached.has(boss.id), label + ' progression sans balise ou sans excursion impossible');
   styles.add(boss.links.size);
@@ -363,7 +384,7 @@ for (let run = 0; run < total; run++) {
   assert.equal(new Set(nodes.map(n => n.place.key)).size, nodes.length, label + ' lieu en double');
   for (const { environment: rank, place, combat } of nodes) {
     assert.equal(combat, place.combat ?? regions[rank].classe);
-    assert.ok(regions[rank].points.includes(place), label + ' lieu hors biome');
+    assert.ok(regions[rank].points.includes(place) || regions[rank].extensions?.includes(place), label + ' lieu hors biome');
   }
   for (const p of entrances) {
     assert.ok(p.id === 4 && shore(p) > 0 && !outside(p, .072), label + ' entrée hors piste');
