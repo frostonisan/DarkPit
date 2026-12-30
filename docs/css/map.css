@@ -197,6 +197,11 @@ nav { gap:8px }
 #tracks canvas { position:absolute; transform-origin:0 0; pointer-events:none; opacity:.9 }
 #tracks .open { opacity:1; filter:brightness(1.11) }
 #tracks .taken { opacity:1; filter:saturate(.77) brightness(1.04) }
+/* L’ombre épouse la piste peinte et ses ponts, sous les gravures et la brume. */
+#tracks .direct {
+  opacity:1;
+  filter:brightness(1.12) drop-shadow(0 0 2px #ffe785) drop-shadow(0 0 6px #ffb31b);
+}
 /* À l'échelle du continent seulement, rehausser la piste sous les repères. */
 #map.compact #roads .trail { stroke:#ffdfaa; stroke-width:var(--road-width); opacity:.37 }
 #map.compact #roads .open { stroke:#ffedc8; opacity:.64 }
@@ -490,7 +495,7 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 .worldmap:has(.atlas-tools:not([hidden])) #neighbors { position:absolute; bottom:52px }
 #game-container:has(> .entitylootContainer) > .worldmap :is(.atlas-tools,.map-status) { visibility:hidden }
 .worldmap .route-menu {
-  position:absolute; top:16px; left:18px; z-index:2; display:flex; align-items:center;
+  position:absolute; top:12px; left:68px; z-index:2; display:flex; align-items:center;
   gap:10px; padding:9px 14px; color:#f9e4b7; background:#141a1df5;
   border:1px solid #705f46; box-shadow:0 4px 14px #0005; border-radius:8px;
 }

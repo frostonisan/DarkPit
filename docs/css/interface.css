@@ -3139,7 +3139,54 @@ position: fixed;
 }
 .player-bar:has(> .menu-player-icons) .scoring-ui button { pointer-events: auto; }
 
-#game-shell:where(:not(:has(> #game-windows > #game-container > .entitylootContainer))):has(
+/* Sur la carte, le menu reste en bas et les compteurs se partagent
+   le haut de l'écran. Ne pas déplacer les commandes de combat ou d'atelier. */
+#game-shell:has(> #game-windows > #game-container > .worldmap) {
+  & .player-bar:has(> .menu-player-icons) {
+    inset: 8px 0 auto;
+    display: grid;
+    grid-template-columns: repeat(2, 150px);
+    margin-inline: auto;
+    width: max-content;
+    height: 32px;
+    padding: 0;
+    gap: 16px;
+    pointer-events: none;
+  }
+  & .player-bar > .day-counter { justify-self: end; }
+  & .player-bar > .scoring-ui { justify-self: start; }
+  /* Le Codex plein écran occupe cet espace avec ses onglets. */
+  & .player-bar:has(> .menu-player-icons > .entity-codex-icon[aria-pressed=true]) > :is(.day-counter, .scoring-ui) {
+    visibility: hidden;
+  }
+  & .player-bar > :is(.day-counter, .scoring-ui) {
+    height: 100%;
+    gap: 6px;
+    color: #e6d9bf;
+    text-shadow: 0 1px 2px #000, 0 0 5px #000;
+  }
+  & .player-bar .day-sigil { width: 22px; height: 22px; background-size: 21px; }
+  & .player-bar .scoring-experience { width: 21px; height: 21px; }
+  & .player-bar .day-stack { gap: 4px; }
+  & .player-bar .day-stack > .day-value { width: 28px; }
+  & .player-bar :is(.day-label, .day-value, .xp-value) {
+    font-size: var(--counter-font-size, 17px);
+  }
+  /* Les deux séparateurs du cadre sont à 486 et 936 px dans le jeu. */
+  & .menu-player-icons {
+    padding-left: 86px;
+    grid-template-columns: repeat(2, 200px) repeat(2, 225px) repeat(3, minmax(0, 1fr));
+    pointer-events: auto;
+  }
+  & .admin-commands > .admin-toggle-button { margin-left: 17px; }
+  & .settings-icon:is(:hover, :focus-visible) {
+    transform: none;
+    filter: drop-shadow(0 0 4px #edbd62a6);
+  }
+  & #composition-menu > header { padding-left: 68px; }
+}
+
+#game-shell:where(:not(:has(> #game-windows > #game-container > :is(.entitylootContainer,.worldmap)))):has(
   > :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons,
   > :where(#composition-menu) > :where(.player-bar) > .menu-player-icons
 ) .settings-icon {
@@ -3150,7 +3197,7 @@ position: fixed;
   background-size: 23px; opacity: 1;
   filter: brightness(0) invert(89%) sepia(22%) saturate(432%) hue-rotate(354deg);
 }
-#game-shell:has(
+#game-shell:where(:not(:has(> #game-windows > #game-container > .worldmap))):has(
   > :where(#game-windows) > :where(#game-container) > :where(.Game-UI) > :where(.player-bar) > .menu-player-icons,
   > :where(#composition-menu) > :where(.player-bar) > .menu-player-icons
 ) .settings-icon:is(:hover, :focus-visible) {

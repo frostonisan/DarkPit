@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, extname, relative, sep } from 'node:path';
 import { chromium, webkit } from 'playwright';
+import { positionCampaign } from './worldmap-fixture.mjs';
 
 const root = resolve('docs');
 const { gameVersion } = JSON.parse(await readFile('package.json', 'utf8'));
@@ -90,6 +91,13 @@ try {
       assert.ok(fits, `${name}: ${selector} remains inside the game`);
     };
     await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
+    if (name === 'tablet') {
+      // Both routes head south. The longer one needs the space reclaimed
+      // from the map margins when the starter selection gives way to the bar.
+      await page.locator('.entity-loot').first().waitFor();
+      await page.evaluate(positionCampaign, { seed: 66, here: 0 });
+      await page.reload();
+    }
     await page.locator('#game-windows').waitFor();
     await page.waitForFunction(() => Number(getComputedStyle(document.getElementById('game-windows')).opacity) >= .99);
     const initial = await assertWindow(name);
@@ -111,7 +119,7 @@ try {
           image.offsetHeight === image.parentElement.clientHeight && image.offsetWidth > 0)
       };
     });
-    assert.deepEqual(counters, { sizes: ['21px', '21px'], fitted: [true, true] },
+    assert.deepEqual(counters, { sizes: ['17px', '17px'], fitted: [true, true] },
       'Both day labels and both XP layers keep their menu dimensions after the starter selection');
     const shortcuts = menu.locator(':scope > button');
     const positions = () => menu.evaluate(bar => [bar, ...bar.querySelectorAll('button, img, svg'),
@@ -127,14 +135,18 @@ try {
     assert.ok(await menu.evaluate(async nav => {
       const { screenEffectRect } = await import('/js/ui/viewport.js');
       const box = node => screenEffectRect(node.getBoundingClientRect());
-      const controls = ['.settings-icon', '.admin-toggle-button', '.day-counter', '.scoring-ui']
-        .map(selector => document.querySelector(selector));
-      const row = [...controls, ...nav.children].map(box);
-      return row.every((r, i) => r.width > 0 && (!i || row[i - 1].right <= r.left + 1))
-        && Math.abs(box(nav.querySelector('.essenceur-icon')).right - 936) <= 1
-        && Math.abs(box(nav.querySelector('.battle-book-icon')).left - 936) <= 1
+      const [settings, title, day, xp, weather] = ['.settings-icon', '.route-menu', '.day-counter', '.scoring-ui', '.worldmap .overlay']
+        .map(selector => box(document.querySelector(selector)));
+      const admin = document.querySelector('.admin-toggle-button');
+      const row = [admin, ...nav.children].map(box);
+      return settings.left >= 0 && settings.left < 20 && settings.top >= 0 && settings.top < 20
+        && settings.right <= title.left && title.right < day.left && day.right <= xp.left && xp.right < weather.left
+        && day.top >= 0 && day.bottom < 50 && xp.top >= 0 && xp.bottom < 50
+        && row.every((r, i) => r.width > 0 && r.top >= box(nav).top - 1 && (!i || row[i - 1].right <= r.left + 1))
+        && Math.abs(box(nav.querySelector('.essenceur-icon')).left - 486) <= 1
+        && Math.abs(box(nav.querySelector('.battle-book-icon')).right - 936) <= 1
         && Math.abs(box(nav.querySelector('.army-codex-icon')).right - box(nav).right) <= 1;
-    }), 'Settings, admin, day, XP, management, then Journal through Vos Entités at the right edge');
+    }), 'Settings and counters clear of map controls above, admin and all seven shortcuts aligned below');
     const codexButton = menu.getByRole('button', { name: 'Codex', exact: true });
     const codexActive = () => codexButton.evaluate(button =>
       button.getAttribute('aria-pressed') === 'true' && getComputedStyle(button).boxShadow !== 'none');
@@ -151,6 +163,9 @@ try {
     const assertDock = async (label, panel) => {
       await paint();
       assert.deepEqual(await positions(), initialMenu, `${name}/${label}: fixed bar, buttons and icons`);
+      const sheetOpen = await page.locator('.codex-entity-scan').count() > 0;
+      assert.equal(await page.locator('.day-counter:visible, .scoring-ui:visible').count(), sheetOpen ? 0 : 2,
+        `${name}/${label}: map counters leave room for the Codex tabs and return when closed`);
       const { corner, gap, margins, reachable } = await menu.evaluate((bar, selector) => {
         const shell = document.getElementById('game-shell');
         const rotated = shell.dataset.rotated === 'true';
@@ -209,8 +224,8 @@ try {
           size: parseFloat(getComputedStyle(slot).fontSize)
         };
       }, day);
-      assert.ok(reading.full && (day < 1000 ? reading.size === 21 : reading.size > 0 && reading.size < 21),
-        `${name}: day ${day} fits in full at up to 21px`);
+      assert.ok(reading.full && (day < 1000 ? reading.size === 17 : reading.size > 0 && reading.size < 17),
+        `${name}: day ${day} fits in full at up to 17px`);
       assert.deepEqual(await positions(), initialMenu, `${name}: day ${day} keeps the XP icon and amount fixed`);
     }
     const xpSizes = [];
@@ -231,8 +246,8 @@ try {
       xpSizes.push(reading.size);
     }
     const [zero, medium, long, longest, short] = xpSizes;
-    assert.ok(zero === 21 && short === 21 && medium <= zero && long < medium && longest < long && longest > 0,
-      `${name}: XP shrinks to fit and returns to the 21px cap (${xpSizes})`);
+    assert.ok(zero === 17 && short === 17 && medium <= zero && long < medium && longest < long && longest > 0,
+      `${name}: XP shrinks to fit and returns to the 17px cap (${xpSizes})`);
     await page.evaluate(async () => (await import('/js/rendering/hud.js')).updateScoreDisplay(123));
     assert.equal(await page.locator('#score').innerText(), 'Score : 123');
     assert.equal(await page.locator('#score > .xp-value').count(), 0, 'Combat score does not inherit XP sizing');

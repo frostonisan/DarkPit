@@ -3102,6 +3102,16 @@ function finishReturn() {
   if (survey && survey!==$('uncharted')) $('uncharted').replaceWith(survey);
   applyView();
 }
+// Le halo et l’aperçu au survol désignent la même étape, y compris devant
+// une porte gratuite. Les trajets de plusieurs jours restent dans le menu.
+function directDestination(trail) {
+  if (overview || game.ended || (game.gate && game.gate.trail!==trail)) return null;
+  const here=location();
+  const to=trail.a===here ? trail.b:trail.b===here ? trail.a:null;
+  if (!to || !here.links.has(to.id)) return null;
+  return (trail.threshold && !game.gate) || reachable.get(to.id)===1 ? to:null;
+}
+
 function drawRoutes() {
   clearRoutePreview();
   if (buffer && (overview || buffer.inside!==underground(viewSite()))) {
@@ -3150,7 +3160,8 @@ function drawRoutes() {
       (beacon || visible.has(a.id) && visible.has(b.id)));
     const taken=a.cleared && b.cleared;
     const open=!!threshold || a.cleared && reachable.has(b.id) || b.cleared && reachable.has(a.id);
-    const state=!show ? null:taken ? 'taken':open ? 'open':'';
+    const style=taken ? 'taken':open ? 'open':'';
+    const state=!show ? null:directDestination(trail) ? style+' direct':style;
     if (ink.state!==state) {
       ink.state=state;
       if (ink.canvas) {
@@ -3249,9 +3260,8 @@ function previewRoute(target) {
   clearRoutePreview();
   if (!site || game.ended || overview || map.classList.contains('dragging')) return;
   const here=location(),to=game.nodes[id],gate=site.classList.contains('passage');
-  if (!here.links.has(to.id) || (!gate && reachable.get(to.id)!==1)) return;
-  const trail=game.terrain.trails.find(t=>t.a===here && t.b===to || t.b===here && t.a===to);
-  if (!trail?.ink.state || (game.gate && trail!==game.gate.trail)) return;
+  const trail=game.terrain.trails.find(t=>t.ink.state && directDestination(t)===to);
+  if (!trail) return;
   const curve=document.createElementNS('http://www.w3.org/2000/svg','path');
   curve.setAttribute('d',trail.ink.d);
   const length=curve.getTotalLength();
@@ -3390,12 +3400,16 @@ function center() {
   if (!view.z) {
     view.z=clamp(Math.min((w-20)/(x2-x1+2*halfW),(h-2*margin)/(y2-y1+2*halfH),h/870),.28,.86);
   }
-  function follow(pos,min,max,space) {
+  function follow(pos,min,max,space,available=space) {
     const radius=space/(2*view.z);
-    return max-min<=2*radius ? clamp(pos,max-radius,min+radius) : pos;
+    if (max-min<=2*radius) return clamp(pos,max-radius,min+radius);
+    // Le bandeau apparaît après le choix du premier compagnon. Réduire
+    // les marges si les voisins tiennent encore, sans changer le zoom.
+    if (viewport && (max-min)*view.z<=available) return (min+max)/2;
+    return pos;
   }
   view.x=w/2-follow(p.x,x1-halfW,x2+halfW,w-20)*view.z;
-  view.y=h/2-follow(p.y,y1-halfH,y2+halfH,h-2*margin)*view.z;
+  view.y=h/2-follow(p.y,y1-halfH,y2+halfH,h-2*margin,h-20)*view.z;
   paintView();
 }
 function zoom(factor,x=map.clientWidth/2,y=map.clientHeight/2) {

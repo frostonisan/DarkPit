@@ -47,6 +47,11 @@ try {
   const header = () => page.locator('.worldmap #biome').innerText();
   const gate = to => page.locator('.passage[data-to="'+to+'"]').click();
   const route = page.locator('#route-preview');
+  const golden = page.locator('.worldmap #tracks canvas.direct');
+  const directLinks = () => golden.evaluateAll(nodes => nodes.map(node => {
+    if (node.hidden || !getComputedStyle(node).filter.includes('drop-shadow')) return 'missing glow';
+    return node.dataset.link.split('-').sort().join('-');
+  }).sort());
   const site = id => page.locator('.worldmap .site[data-id="'+id+'"]');
   const marker = async id => {
     assert.equal(await page.locator('.worldmap .army-arrow').count(),1);
@@ -98,6 +103,7 @@ try {
     sheets.length > 0 && sheets.every(s => new URL(s.src).pathname.startsWith('/media/worldmap/') && s.naturalWidth > 0)));
   await photo('camp');
   await marker(0);
+  assert.deepEqual(await directLinks(),['0-1','0-2'],'Halo sur les seules routes directes, avant survol');
   assert.equal(await route.locator('*').count(),0);
   await site(1).locator('.place').hover();
   await checkRoute(0,1);
@@ -106,6 +112,7 @@ try {
   await checkRoute(0,2);
   await page.mouse.move(2,2);
   assert.equal(await route.locator('*').count(),0);
+  assert.deepEqual(await directLinks(),['0-1','0-2'],'Le halo reste visible après le survol');
   await site(1).locator('.place').focus();
   await checkRoute(0,1);
   await page.locator('#map').focus();
@@ -154,6 +161,8 @@ try {
   assert.equal(new Set(arrival.map(f=>f.camera)).size,1,'No late camera jump');
   await photo('retour-niveau');
   await marker(1);
+  const links = await directLinks();
+  assert.ok(links.includes('0-1') && !links.includes('0-2'),'Le halo suit le déplacement et le retour reste praticable');
   await site(0).locator('.place').hover();
   await checkRoute(1,0);
   await page.screenshot({path:resolve(output,'chemin-retour.png')});
@@ -195,6 +204,7 @@ try {
   await rendered();
   const all = await sectors();
   assert.ok(all.overview && all.loaded === local.total);
+  assert.equal(await golden.count(),0);
   assert.equal(await route.locator('*').count(),0);
   assert.equal(await page.locator('.worldmap .site').count(), entrance.ids.length);
   assert.equal(await page.locator('.worldmap .site button:enabled').count(),0);
@@ -230,6 +240,7 @@ try {
   await ready();
   assert.ok((await sectors()).loaded < local.total);
   await photo('grotte');
+  assert.deepEqual(await directLinks(),['11-4'],'Seule la liaison du seuil est ouverte');
   await site(11).locator('.place').hover();
   assert.equal(await route.getAttribute('data-to'),'11');
   await gate(4);
