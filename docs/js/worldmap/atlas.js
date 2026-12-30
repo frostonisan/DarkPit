@@ -125,16 +125,25 @@ const model=createGeography(locationNest,mapSettings,siteAtlas);
 const { clamp, settings, regions, extensionSheets, inkRandom, pointOnTrail, coastDistances, motifVariant, floorType, terrainGrain, belt }=model;
 const game={};
 let visible,reachable;
-for (const image of root.querySelectorAll('img[data-sheet]')) {
-  image.src=atlasImage(image.dataset.sheet);
+// Le laboratoire fait immédiatement son tirage complet. Le jeu ne demande
+// les planches et les sols d'une région qu'à l'approche de sa lisière.
+const sheets=[...root.querySelectorAll('img[data-sheet]')];
+const imageStyles={reliefArt:'--features',peakArt:'--peaks',scenery:'--plants',
+  zelenArt:'--willows',districtArt:'--districts',calciteArt:'--calcite',flowArt:'--magma'};
+function requestSheets(ids) {
+  const requested=[];
+  for (const image of sheets) {
+    if (ids && !ids.has(image.id)) continue;
+    if (!image.src) {
+      image.src=atlasImage(image.dataset.sheet);
+      const style=imageStyles[image.id];
+      if (style) $(image.id==='flowArt'?'lava':'decor').style.setProperty(style,'url("'+image.src+'")');
+    }
+    requested.push(image);
+  }
+  return requested;
 }
-$('decor').style.setProperty('--features','url("'+$('reliefArt').src+'")');
-$('decor').style.setProperty('--peaks','url("'+$('peakArt').src+'")');
-$('decor').style.setProperty('--plants','url("'+$('scenery').src+'")');
-$('decor').style.setProperty('--willows','url("'+$('zelenArt').src+'")');
-$('decor').style.setProperty('--districts','url("'+$('districtArt').src+'")');
-$('decor').style.setProperty('--calcite','url("'+$('calciteArt').src+'")');
-$('lava').style.setProperty('--magma','url("'+$('flowArt').src+'")');
+if (!viewport) requestSheets();
 if (!viewport) map.style.setProperty('--atlas','url("'+new URL('../../media/worldmap.jpg',atlasDirectory).href+'")');
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
 // Papier des terres et fond de repli quand la mer manque à la copie locale.
@@ -163,9 +172,10 @@ function drawWaters(decor,terrain,project,grid) {
   layer.id='tracks';
   const inverse=grid.inverse(),materials=trailMaterials();
   const sheets=bridgeSheets();
-  const tracks=terrain.trails.map(trail=>projectTrack(trail,terrain,project,inverse));
-  const area=tracks.reduce((sum,t)=>sum+t.w*t.h,0);
-  const density=Math.min(2,Math.sqrt(12e6/area));
+  const tracks=area?.tracks ?? terrain.trails.map(trail=>projectTrack(trail,terrain,project,inverse));
+  if (area) for (const trail of terrain.trails) trail.ink.canvas=null;
+  const pixels=tracks.reduce((sum,t)=>sum+t.w*t.h,0);
+  const density=Math.min(2,Math.sqrt(12e6/pixels));
   for (const track of tracks) {
     const {trail,w,h,top,cos,sin,points}=track;
     const spans=terrain.bridges.filter(b=>b.trail===trail);
@@ -429,7 +439,7 @@ function bridgePrint(classe,north,short,sheets) {
   return {art:north ? $('northBridgeArt'):short ? $('footbridgeArt'):$('bridgeArt'),crop,backup};
 }
 
-function paintBridge(ctx,{trail,from,to,kind},project,points,sheets) {
+function bridgeLayout({trail,from,to,kind},project,points) {
   function at(t) {
     const p=pointOnTrail(trail,from+(to-from)*t);
     return project(p.u,p.v);
@@ -445,6 +455,13 @@ function paintBridge(ctx,{trail,from,to,kind},project,points,sheets) {
     bridgeOrder.find(key=>key===left || key===right) ?? left;
   const north=Math.abs(dy)>Math.abs(dx);
   const short=length<112;
+  return {at,dx,dy,length,start,end,classe,north,short,marble};
+}
+
+function paintBridge(ctx,span,project,points,sheets) {
+  const layout=bridgeLayout(span,project,points);
+  if (!layout) return;
+  const {at,dx,dy,length,start,end,classe,north,short,marble}=layout;
   const {art,crop,wood,backup,half}=bridgePrint(classe,north,short,sheets);
   const reverse=(north ? dy:dx)<0;
   const count=short ? 2:Math.ceil(length/32);
@@ -683,7 +700,7 @@ function placeWillow(decor,m,tile,w) {
   // Le pied n'est pas à la même hauteur dans les trois rangées.
   const foot=[.88,.76,.685][Math.floor(tile/3)];
   const el=placeEngraving(decor,m,'zelen',tile,3,3,w,w*2/3,foot);
-  el.style.setProperty('--waterline',foot*100+'%');
+  el?.style.setProperty('--waterline',foot*100+'%');
 }
 
 function drawZelen(ctx,decor,svg,terrain,bank,trace,field,width,grid) {
@@ -908,47 +925,51 @@ function drawReliefTiles(decor,grid,id,budget,art,collect,wash) {
   // Même budget quel que soit le réseau. Les canevas appartiennent à cette
   // projection, remplacée à la génération et au changement d'orientation.
   const overlap=id==='streams' ? 1:0;
-  let area=0;
-  for (const t of tiles.values()) area+=(t.right-t.x+overlap)*(t.bottom-t.y+overlap);
-  const density=Math.min(2,Math.sqrt(budget/area));
+  let total=0;
+  for (const t of tiles.values()) total+=(t.right-t.x+overlap)*(t.bottom-t.y+overlap);
+  const density=Math.min(2,Math.sqrt(budget/total));
   const sw=(art.naturalWidth||art.width)/4,sh=(art.naturalHeight||art.height)/4;
   for (const {x,y,right,bottom,marks} of tiles.values()) {
     const w=right-x+overlap,h=bottom-y+overlap;
-    if (!w || !h) continue;
-    const canvas=document.createElement('canvas');
-    canvas.width=Math.max(1,Math.floor(w*density));canvas.height=Math.max(1,Math.floor(h*density));
-    Object.assign(canvas.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
-    const ctx=canvas.getContext('2d');
-    ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x,-y);
-    wash(ctx,ctx.getTransform().multiply(grid).inverse());
-    ctx.imageSmoothingQuality=id==='streams' ? 'medium':'low';
-    for (const m of marks) {
-      const {tile,w}=m;
-      ctx.save();
-      ctx.translate(m.x,m.y);
-      if (m.slope) ctx.transform(1,m.slope,0,1,0,0);
-      if (m.opacity) ctx.globalAlpha=m.opacity;
-      if (m.flip) ctx.scale(-1,1);
-      if (m.reef) {
+    if (!w || !h || (area && !area.intersects(x,y,w,h))) continue;
+    if (area) area.canvas(id+'-'+x+'-'+y,layer,paintTile);
+    else layer.append(paintTile());
+    function paintTile() {
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.floor(w*density));canvas.height=Math.max(1,Math.floor(h*density));
+      Object.assign(canvas.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+      const ctx=canvas.getContext('2d');
+      ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x,-y);
+      wash(ctx,ctx.getTransform().multiply(grid).inverse());
+      ctx.imageSmoothingQuality=id==='streams' ? 'medium':'low';
+      for (const m of marks) {
+        const {tile,w}=m;
         ctx.save();
-        ctx.scale(w,w*.34);
-        const shade=ctx.createRadialGradient(0,0,0,0,0,.68);
-        shade.addColorStop(0,'#142d33ce');shade.addColorStop(1,'#1b494a00');
-        ctx.fillStyle=shade;ctx.fillRect(-.68,-.68,1.36,1.36);
+        ctx.translate(m.x,m.y);
+        if (m.slope) ctx.transform(1,m.slope,0,1,0,0);
+        if (m.opacity) ctx.globalAlpha=m.opacity;
+        if (m.flip) ctx.scale(-1,1);
+        if (m.reef) {
+          ctx.save();
+          ctx.scale(w,w*.34);
+          const shade=ctx.createRadialGradient(0,0,0,0,0,.68);
+          shade.addColorStop(0,'#142d33ce');shade.addColorStop(1,'#1b494a00');
+          ctx.fillStyle=shade;ctx.fillRect(-.68,-.68,1.36,1.36);
+          ctx.restore();
+          ctx.beginPath();
+          ctx.ellipse(0,0,w*.51,w*.108,0,.23,2.52);
+          ctx.strokeStyle='#c8ece6a0';ctx.lineWidth=.85;ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.ellipse(.03*w,-w*.025,w*.4,w*.11,0,0,Math.PI*2);
+          ctx.fillStyle='#1a130e4f';ctx.fill();
+        }
+        const sheet=m.sheet||art;
+        ctx.drawImage(sheet,tile%4*sw,Math.floor(tile/4)*sh,sw,sh,-w*.5,-w*.51,w,w*sh/sw);
         ctx.restore();
-        ctx.beginPath();
-        ctx.ellipse(0,0,w*.51,w*.108,0,.23,2.52);
-        ctx.strokeStyle='#c8ece6a0';ctx.lineWidth=.85;ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.ellipse(.03*w,-w*.025,w*.4,w*.11,0,0,Math.PI*2);
-        ctx.fillStyle='#1a130e4f';ctx.fill();
       }
-      const sheet=m.sheet||art;
-      ctx.drawImage(sheet,tile%4*sw,Math.floor(tile/4)*sh,sw,sh,-w*.5,-w*.51,w,w*sh/sw);
-      ctx.restore();
+      return canvas;
     }
-    layer.append(canvas);
   }
   decor.append(layer);
 }
@@ -1311,7 +1332,7 @@ function drawFractures(decor,svg,defs,terrain,grid,rings,cuts) {
 
 // Les détails partagent la projection des lieux. Ni recalcul en déplaçant
 // la caméra, ni canevas géant au zoom maximal.
-function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt}) {
+function *drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt}) {
   const {distance,rows,cols,bounds:{x0,y0,w,h}}=terrain;
   const svg=etch(decor,'svg',{id:'engraving','aria-hidden':'true'});
   const defs=etch(svg,'defs',{});
@@ -1337,7 +1358,9 @@ function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,sc
   }
   const banks=trace(shore,0),solid=outlines(banks);
   if (soil) etch(svg,'path',{d:solid,fill:soil,'fill-opacity':.61,style:'mix-blend-mode:multiply'});
+  if (area) yield;
   drawBiomeFloors(svg,defs,terrain,grid,solid,cuts);
+  if (area) yield;
   drawStoneFloor(decor,terrain,project,grid,cuts);
   drawGround(svg,terrain,project,width,height,bank);
   drawClearings(svg,terrain.forest.glades,scenes,project,bankAt);
@@ -1352,11 +1375,16 @@ function drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,sc
     }
   }
   const walls=etch(svg,'g',{id:'escarpments','clip-path':'url(#seaClip)'});
-  drawCliffs(walls,coast,rock,profile);
-  drawLittoral(decor,terrain,grid,coast,profile);
-  drawZelen(ctx,decor,svg,terrain,bank,trace,shore,width,grid);
-  drawFractures(decor,svg,defs,terrain,grid,trace(cuts,0),cuts);
-  drawRiverbanks(decor,terrain,grid,banks,cuts);
+  if (!area || area.images.includes($('coastArt'))) {
+    drawCliffs(walls,coast,rock,profile);
+    drawLittoral(decor,terrain,grid,coast,profile);
+  }
+  if (area) yield;
+  if (!area || area.ranks.has(7)) drawZelen(ctx,decor,svg,terrain,bank,trace,shore,width,grid);
+  if (!area || area.images.includes($('fractureArt'))) drawFractures(decor,svg,defs,terrain,grid,trace(cuts,0),cuts);
+  if (area) yield;
+  if (!area || area.images.includes($('riverArt'))) drawRiverbanks(decor,terrain,grid,banks,cuts);
+  if (area) yield;
   drawWaters(decor,terrain,project,grid);
   return new Path2D(rim);
 }
@@ -1403,7 +1431,8 @@ function drawCoasts(ctx,terrain,project,bank,flowArt) {
   const {distance,cols,res,u0,v0,tint,factor,soil,floor}=terrain;
   // Le canevas borné porte les lavis. Les traits fins et parois sont
   // gravés à part dans le repère des lieux, sur les mêmes distances.
-  const cuts=coastDistances(floor.map(value=>value<=floorType.rock),cols);
+  // Un champ par terrain, indépendant du cadrage et du zoom.
+  const cuts=terrain.cuts ??= coastDistances(floor.map(value=>value<=floorType.rock),cols);
   const {width:w,height:h}=ctx.canvas;
   // Réutiliser une bande de pixels, sans doubler la surface de la carte.
   const image=ctx.createImageData(w,128),pixels=image.data;
@@ -1415,9 +1444,16 @@ function drawCoasts(ctx,terrain,project,bank,flowArt) {
   const textured=flowArt.naturalWidth>0;
   const {a,b,c,d,e,f}=transform.multiply(grid).inverse();
   const mist=terrainGrain(inkRandom(terrain.seed^0x7421));
+  const spans=area && !area.complete ? area.pixelRows(transform,w,h):null;
+  const full=[{left:0,right:w}];
   for (let y=0;y<h;y++) {
-    let u=e+y*c,v=f+y*d,run=-1;
-    for (let x=0;x<w;x++,u+=a,v+=b) {
+    if (spans && y%image.height===0) pixels.fill(0);
+    for (const {left,right} of (spans ? spans[y] ?? []:full)) paintRow(y,left,right);
+    if ((y+1)%image.height===0 || y===h-1) ctx.putImageData(image,0,y-y%image.height);
+  }
+  function paintRow(y,left,right) {
+    let u=e+y*c+left*a,v=f+y*d+left*b,run=-1;
+    for (let x=left;x<right;x++,u+=a,v+=b) {
       const col=Math.floor(u),row=Math.floor(v),t=u-col,s=v-row;
       let l=255,water=1,red=0,green=0,blue=0,hot=false,alpha=0;
       if (col>=0 && col<cols-1 && row>=0 && row<distance.length/cols-1) {
@@ -1493,14 +1529,13 @@ function drawCoasts(ctx,terrain,project,bank,flowArt) {
         }
       }
       if (hot && run<0) run=x;
-      if (run>=0 && (!hot || x===w-1)) {
+      if (run>=0 && (!hot || x===right-1)) {
         lava.mask.rect(run,y,x-run+Number(hot),1);
         run=-1;
       }
       const i=(x+y%image.height*w)*4;
       pixels[i]=l-73*water-red;pixels[i+1]=l-52*water-green;pixels[i+2]=l-39*water-blue;pixels[i+3]=alpha;
     }
-    if ((y+1)%image.height===0 || y===h-1) ctx.putImageData(image,0,y-y%image.height);
   }
   return {cuts,lava,grid};
 }
@@ -1616,7 +1651,8 @@ const grounds={
 const groundArt=regions.map(({classe})=>{
   if (!grounds[classe]) return null;
   const img=new Image();
-  img.src=new URL('../../media/decors/'+classe+'/ground.jpg',atlasDirectory).href;
+  img.dataset.file=new URL('../../media/decors/'+classe+'/ground.jpg',atlasDirectory).href;
+  if (!viewport) img.src=img.dataset.file;
   return img;
 });
 
@@ -1657,8 +1693,8 @@ const beltCover={
 function biomeFringes(terrain,grid,cuts,step) {
   const {surface,belts,cols,factor,soil,seed,bank,distance,res,trails,u0,v0,floor}=terrain;
   const stride=cols/factor,pitch=stride*step;
-  const random=inkRandom(seed^0xfde5),noise=terrainGrain(random);
-  const marks=[],patches=[],scatter=inkRandom(seed^0x54a1);
+  let random=inkRandom(seed^0xfde5),scatter=inkRandom(seed^0x54a1);
+  const noise=terrainGrain(random),marks=[],patches=[];
   // Traiter les écotones et les lisières, sans traverser un bras de mer.
   const exposed=new Uint8Array(surface.length);
   const natural=r=>r!==255 && r!==3 && r!==4;
@@ -1698,6 +1734,13 @@ function biomeFringes(terrain,grid,cuts,step) {
   for (let i=stride*2;i<surface.length-2*stride;i++) {
     if (!exposed[i] || i%stride<2 || i%stride>=stride-2) continue;
     const col=i%stride,row=Math.floor(i/stride);
+    if (area) {
+      // Un tirage déterministe par cellule garantit les raccords indépendamment
+      // de l'ordre de découverte et des cellules ignorées dans la fenêtre.
+      if (!nearby(grid.e+grid.a*col*factor,grid.f+grid.d*row*factor,180)) continue;
+      random=inkRandom(seed^0xfde5^Math.imul(i,353));
+      scatter=inkRandom(seed^0x54a1^Math.imul(i,631));
+    }
     for (let dy=0;dy<step;dy++) for (let dx=0;dx<step;dx++) {
       const x=col+dx/step,y=row+dy/step;
       const n=(row*step+dy)*pitch+col*step+dx;
@@ -1802,6 +1845,7 @@ function drawFringeMarks(land,defs,marks,id,art) {
     etch(symbol,'image',{href:art.src,width:4*w,height:4*h});
   }
   for (const m of marks.sort((a,b)=>a.y-b.y)) {
+    if (!nearby(m.x,m.y,m.w)) continue;
     const width=m.w,height=width*h/w;
     etch(layer,'use',{href:'#'+id+'-'+m.tile,width,height,opacity:m.opacity,x:-width/2,y:-height/2,
       transform:'translate('+xy(m.x,m.y)+')'+(m.flip ? 'scale(-1 1)':'')});
@@ -1826,7 +1870,7 @@ function drawBiomeFloors(svg,defs,terrain,grid,solid,cuts) {
   const matrix=grid.scale(factor/step).translate(-.5,-.5);
   const {mix,tones,marks,patches}=textured ? biomeFringes(terrain,grid,cuts,step):{};
   for (const [rank,img] of groundArt.entries()) {
-    if (!img?.naturalWidth || !surface.includes(rank)) continue;
+    if (!img?.naturalWidth || !surface.includes(rank) || (area && !area.ranks.has(rank))) continue;
     const type=regions[rank].classe;
     const [width,height,opacity]=grounds[type];
     const fill=engravedPattern(defs,'ground-'+type,img,width,height);
@@ -1842,6 +1886,7 @@ function drawBiomeFloors(svg,defs,terrain,grid,solid,cuts) {
       const a=weight(i),b=weight(i+1),c=weight(i+w),d=weight(i+w+1);
       if (!(a || b || c || d) || i%w===w-1) continue;
       const col=i%w,row=Math.floor(i/w);
+      if (area && !nearby(grid.e+grid.a*col*factor,grid.f+grid.d*row*factor,100)) continue;
       x0=Math.min(x0,col);y0=Math.min(y0,row);
       x1=Math.max(x1,col+1);y1=Math.max(y1,row+1);
       for (let y=0;y<step;y++) for (let x=0;x<step;x++) {
@@ -1858,7 +1903,7 @@ function drawBiomeFloors(svg,defs,terrain,grid,solid,cuts) {
         field.data[n*4+3]=255*coverage*(.96+soil[j]*.009);
       }
     }
-    publish(land,type,fill,opacity,x0,y0,x1,y1);
+    if (x1) publish(land,type,fill,opacity,x0,y0,x1,y1);
   }
   if (!textured) return;
   const transitions=etch(land,'g',{id:'transitions'});
@@ -1961,17 +2006,18 @@ function drawStoneFloor(decor,terrain,project,grid,cuts) {
 // partage son budget entre les prisons de la projection courante.
 function prisonLayers(rings,project,decor,budget) {
   const layers=new Map();
-  let area=0,side=1;
+  let pixels=0,side=1;
   for (const ring of rings) {
     if (ring.rank!==3) continue;
     const points=ring.path.map(p=>project(p.u,p.v));
     const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
     const x=Math.floor(Math.min(...xs))-28,y=Math.floor(Math.min(...ys))-57;
     const w=Math.ceil(Math.max(...xs))-x+28,h=Math.ceil(Math.max(...ys))-y+36;
-    area+=w*h;side=Math.max(side,w,h);
+    pixels+=w*h;side=Math.max(side,w,h);
+    if (area && !area.intersects(x,y,w,h)) continue;
     layers.set(ring,{x,y,w,h});
   }
-  const scale=Math.min(2,4000/side,Math.sqrt(budget/Math.max(1,area)));
+  const scale=Math.min(2,4000/side,Math.sqrt(budget/Math.max(1,pixels)));
   for (const [ring,{x,y,w,h}] of layers) {
     const canvas=document.createElement('canvas');
     canvas.width=Math.floor(w*scale);canvas.height=Math.floor(h*scale);
@@ -1987,6 +2033,11 @@ function prisonLayers(rings,project,decor,budget) {
 // Les planches sont partagées. Seuls le cadrage et la position appartiennent
 // à chaque motif. Toute la couche est remplacée avec la projection de la carte.
 function placeEngraving(decor,m,style,tile,cols,rows,w,h,anchor) {
+  if (area && !area.intersects(m.x-w/2,m.y-h*anchor,w,h)) return;
+  if (area?.trees && m.layer===-1 && style==='landform') {
+    area.trees.push({tile,x:m.x-w/2,y:m.y-h*anchor,w,h,flip:m.flip});
+    return;
+  }
   const el=document.createElement('span');
   el.className=style;
   if (m.id!==undefined) el.dataset.stamp=m.id;
@@ -2158,14 +2209,16 @@ function drawCurtain(ctx,segments,strip,stones,random,buildings) {
 }
 
 function drawEnclosures(ground,{enclosures,seed},project,decor,marks,width) {
-  const random=inkRandom(seed^0xb436);
+  const shared=inkRandom(seed^0xb436);
   const ramparts=prisonLayers(enclosures.rings,project,decor,6e6);
   const strip=ramparts.size && wallStrips($('wallArt'));
   const buildings=marks.filter(m=>m.rank===3 || (m.id>=96 && m.id<=99))
     .map(m=>({x:m.x,y:m.y,radius:m.width*width*.4}));
   ground.save();
-  for (const ring of enclosures.rings) {
+  for (const [index,ring] of enclosures.rings.entries()) {
+    const random=area ? inkRandom(seed^0xb436^Math.imul(index,401)):shared;
     const {rank,path}=ring,ctx=ramparts.get(ring) ?? ground;
+    if (area && (rank===3 && ctx===ground || rank===4 && !area.inside && !area.reveal)) continue;
     ctx.globalCompositeOperation='source-over';ctx.lineJoin='round';ctx.lineCap='round';
     const points=path.map(p=>({...project(p.u,p.v),open:p.open}));
     const rim=new Path2D(),segments=[];
@@ -2209,12 +2262,14 @@ function drawEnclosures(ground,{enclosures,seed},project,decor,marks,width) {
 // Petits traits par nappes sur le lavis. Les brins restent verticaux
 // en portrait, les rides du sable et du givre suivent le même vent local.
 function drawGround(layer,{biome,surface,influence,soil,distance,cols,res,factor,u0,v0,seed,floor},project,width,height,bank) {
-  const random=inkRandom(seed^0x5ca1),stride=cols/factor;
+  let random=inkRandom(seed^0x5ca1);
+  const stride=cols/factor;
   // Regrouper les hachures par encre et par secteur, sans élément DOM
   // par brin d'herbe. La lumière accroche seulement quelques arêtes.
   const strokes=new Map();
   for (let i=0;i<biome.length;i++) {
     const rank=biome[i];
+    if (area) random=inkRandom(seed^0x5ca1^Math.imul(i,401));
     if (!rank || rank===3 || random()>.72) continue;
     const textured=groundArt[surface[i]]?.naturalWidth;
     if (textured && (influence[i] || surface[i]!==rank)) continue;
@@ -2222,6 +2277,7 @@ function drawGround(layer,{biome,surface,influence,soil,distance,cols,res,factor
     const k=x+y*cols;
     if (distance[k]<.17*res || soil[k]<-5 || floor[k]>floorType.rock || bank[k]<6) continue;
     const p=project(u0+x/res,v0+y/res);
+    if (!nearby(p.x,p.y,width*.24)) continue;
     const stone=rank===4 || rank===10,sand=rank===8 || (rank===1 && influence[i]);
     const ice=rank===9,marsh=rank===6 || rank===7;
     if (rank===7 && influence[i]) continue;
@@ -2325,6 +2381,7 @@ function drawGeology(ctx,terrain,project,scenes) {
     }
   }
   function wash(u,v,r,color) {
+    if (area && !nearby(u*x.x,v*y.y,r*x.x)) return;
     const fill=ctx.createRadialGradient(u,v,0,u,v,r);
     fill.addColorStop(0,color);fill.addColorStop(1,color.slice(0,7)+'00');
     ctx.fillStyle=fill;ctx.fillRect(u-r,v-r,r*2,r*2);
@@ -2402,25 +2459,28 @@ function tintGroves(sheet) {
   return {day:tile,night};
 }
 
-function drawTerrain(terrain,project,width,height) {
-  const canvas=$('terrain'),sheet=$('engravings'),groves=$('groves'),scenery=$('scenery');
-  const towns=$('towns'),caverns=$('caverns'),ramparts=$('ramparts'),climates=$('climates');
+let area=null;
+function nearby(x,y,r=0) {
+  return !area || area.intersects(x-r,y-r,2*r,2*r);
+}
+function terrainBounds(terrain,project) {
   const {u0,v0,res,rows,cols}=terrain;
   const corners=[u0,u0+cols/res].flatMap(u=>[v0,v0+rows/res].map(v=>project(u,v)));
   const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
   const x0=Math.min(...xs),y0=Math.min(...ys);
-  const w=Math.ceil(Math.max(...xs)-x0),h=Math.ceil(Math.max(...ys)-y0);
-  terrain.bounds={x0,y0,w,h};
+  return {x0,y0,w:Math.ceil(Math.max(...xs)-x0),h:Math.ceil(Math.max(...ys)-y0)};
+}
+function *drawTerrain(terrain,project,width,height) {
+  const canvas=viewport ? document.createElement('canvas'):$('terrain');
+  const sheet=$('engravings'),groves=$('groves'),scenery=$('scenery');
+  const towns=$('towns'),caverns=$('caverns'),ramparts=$('ramparts'),climates=$('climates');
+  const {u0,v0,res,cols,bounds:{x0,y0,w,h}}=terrain;
   const districtArt=$('districtArt'),flowArt=$('flowArt'),reliefArt=$('reliefArt');
   // Ne télécharger les six anciennes planches que pour une copie incomplète
   // du prototype. Le même mécanisme d'attente sert aussi en ouverture locale.
   const peakArt=$('peakArt'),willows=$('zelenArt'),calcite=$('calciteArt');
-  const art=[reliefArt,peakArt,scenery,districtArt,flowArt,$('soilArt'),$('cliffArt'),willows,
-    $('trackArt'),$('stoneTracks'),$('earthTracks'),$('bridgeArt'),$('northBridgeArt'),$('footbridgeArt'),
-    $('viaductArt'),$('northViaductArt'),$('timberArt'),$('fringeArt'),$('fringeGround'),$('beltArt'),
-    $('riverArt'),$('coastArt'),$('seaArt'),
-    $('fractureArt'),$('impactArt'),$('wallArt'),$('pavingArt'),calcite,...groundArt.filter(Boolean)];
-  if ([reliefArt,scenery,districtArt].some(img=>img.complete && !img.naturalWidth)) {
+  const art=area ? area.images : [...sheets,...groundArt.filter(Boolean)];
+  if ([reliefArt,scenery,districtArt].some(img=>img.src && img.complete && !img.naturalWidth)) {
     for (const [img,file] of [[sheet,'gravures-campagne.png'],[groves,'gravures-forets.png'],
       [towns,'gravures-bourgs.png'],[caverns,'gravures-cavernes.png'],
       [ramparts,'gravures-enceintes.png'],[climates,'gravures-climats.png']]) {
@@ -2430,6 +2490,10 @@ function drawTerrain(terrain,project,width,height) {
   }
   const pending=art.find(image=>!image.complete);
   if (pending) {
+    if (area) {
+      yield waitForImages(art);
+      return yield* drawTerrain(terrain,project,width,height);
+    }
     pending.addEventListener('load',projectSites,{once:true});
     pending.addEventListener('error',projectSites,{once:true});
     return;
@@ -2439,23 +2503,31 @@ function drawTerrain(terrain,project,width,height) {
     map.style.backgroundImage='url("'+$('seaArt').src+'")';
     map.style.backgroundBlendMode='normal';
   }
-  // Une seule surface bornée, remplacée à la création ou au changement
-  // d'orientation. Panoramique, zoom, lumière et combats ne la redessinent pas.
+  // Garder le pas du lavis commun à deux fenêtres voisines. Les bornes
+  // sont arrondies dans le repère des pixels du continent entier.
   const scale=Math.min(1,4000/w,4000/h,Math.sqrt(9e6/(w*h)));
-  canvas.width=Math.floor(w*scale);canvas.height=Math.floor(h*scale);
-  Object.assign(canvas.style,{left:x0+'px',top:y0+'px',width:w+'px',height:h+'px'});
+  const sx=Math.floor(w*scale)/w,sy=Math.floor(h*scale)/h;
+  const dx=area ? Math.floor((area.left-x0)*sx):0;
+  const dy=area ? Math.floor((area.top-y0)*sy):0;
+  canvas.width=area ? Math.ceil((area.right-x0)*sx)-dx:Math.floor(w*scale);
+  canvas.height=area ? Math.ceil((area.bottom-y0)*sy)-dy:Math.floor(h*scale);
+  Object.assign(canvas.style,{left:(x0+dx/sx)+'px',top:(y0+dy/sy)+'px',
+    width:canvas.width/sx+'px',height:canvas.height/sy+'px'});
   const ctx=canvas.getContext('2d');
-  ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x0,-y0);
+  ctx.translate(-dx,-dy);ctx.scale(sx,sy);ctx.translate(-x0,-y0);
   const {bank}=terrain;
   const bankAt=(u,v)=>{
     const gap=bank[Math.round((u-u0)*res)+cols*Math.round((v-v0)*res)];
     return gap<6 ? gap/res:Infinity;
   };
   const {cuts,lava,grid}=drawCoasts(ctx,terrain,project,bank,flowArt);
+  if (area) yield;
   // Réduire les versants et les dunes à l'approche des failles et des
   // coulées. Le lavis et la gravure partagent la même emprise.
   const scenes=[];
   for (const p of terrain.scenes) {
+    if (area && (!nearby(p.u*width,p.v*height,p.width*width*1.4) ||
+        p.rank===4 && !area.inside && !area.reveal)) continue;
     if (p.rank===10) { scenes.push(p);continue; }
     const gap=cuts[Math.round((p.u-u0)*res)+cols*Math.round((p.v-v0)*res)]/res;
     if (gap>=p.width*.55) scenes.push(p);
@@ -2463,7 +2535,7 @@ function drawTerrain(terrain,project,width,height) {
   }
   drawGeology(ctx,terrain,project,scenes);
   const decor=document.createDocumentFragment();
-  const land=drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt});
+  const land=yield* drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt});
   ctx.save();
   ctx.clip(land);
   ctx.globalCompositeOperation='multiply';
@@ -2475,6 +2547,7 @@ function drawTerrain(terrain,project,width,height) {
   ctx.globalCompositeOperation='multiply';
   // Accorder les ombres proches des lieux à leurs décors de combat.
   for (const n of game.nodes) {
+    if (!nearby(n.x,n.y,width)) continue;
     const r=width*(n.extent==='enclave' ? .66:.95);
     const wash=ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,r);
     wash.addColorStop(0,regions[n.rank].wash+'30');
@@ -2490,13 +2563,24 @@ function drawTerrain(terrain,project,width,height) {
   const marks=terrain.marks.concat(terrain.forest.trees,scenes,details,entrances,
     reliefArt.naturalWidth ? terrain.abords:[])
     .map(m=>({layer:0,...m,...project(m.u,m.v)}));
+  // Au-delà de 18 secteurs (24 Mpx maximum au zoom 2), les vignettes
+  // natives évitent de conserver une canopée géante en mémoire.
+  if (area && !area.reveal && area.tiles.length<=18) area.trees=[];
+  function flushGrove() {
+    if (!area?.trees) return;
+    viewport.paintWoodland(area,decor,reliefArt,area.trees);
+    area.trees=null;
+  }
   let enclosed=false;
   // Les lieux de campagne restent lisibles au pied des grands massifs.
   for (const m of marks.sort((a,b)=>a.layer-b.layer || a.y-b.y)) {
+    if (m.layer>=0 && area?.trees) flushGrove();
     if (!enclosed && m.layer>0) {
       drawEnclosures(ctx,terrain,project,decor,marks,width);
       enclosed=true;
     }
+    if (area && (!nearby(m.x,m.y,m.width*width) ||
+        (m.rank===4 || m.id===4 || (m.id>=80 && m.id<=87)) && !area.inside && !area.reveal)) continue;
     if (m.id>=48 && m.id<=58 && bankAt(m.u,m.v)<m.width*.18) continue;
     const marsh=m.rank===6 || m.rank===7;
     if (m.rank && m.id>=64 && m.id<96 && bankAt(m.u,m.v)<m.width*(marsh ? -.05:.36)) continue;
@@ -2557,9 +2641,21 @@ function drawTerrain(terrain,project,width,height) {
     ctx.drawImage(source,(id%4)*sw,Math.floor(id%16/4)*sh,sw,sh,-w/2,-h/2,w,h);
     ctx.restore();
   }
+  flushGrove();
   if (!enclosed) drawEnclosures(ctx,terrain,project,decor,marks,width);
+  if (viewport) {
+    canvas.id='terrain';
+    canvas.setAttribute('aria-hidden','true');
+    $('terrain').replaceWith(canvas);
+    area.publish();
+    map.classList.remove('new-terrain');
+  }
   $('decor').replaceChildren(decor);
-  drawMassif(terrain,width);
+  if (!area || (!area.inside && !area.reveal && terrain.cave.points.some(p=>nearby(p.x,p.y,width)))) {
+    drawMassif(terrain,width);
+  } else {
+    $('massif').width=$('massif').height=0;
+  }
 }
 
 // Une grotte solitaire conserve le sol de son hôte. Seul un territoire de
@@ -2614,8 +2710,18 @@ function drawMassif({cave,seed},unit) {
   const left=Math.min(...xs)-unit,top=Math.min(...ys)-unit;
   const w=Math.ceil(Math.max(...xs)+unit-left),h=Math.ceil(Math.max(...ys)+unit-top);
   const scale=Math.min(1,4000/w,4000/h,Math.sqrt(4e6/(w*h)));
-  canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);
-  Object.assign(canvas.style,{left:left+'px',top:top+'px',width:w+'px',height:h+'px'});
+  // Conserver l'origine et le tirage de la chaîne entière même quand
+  // plusieurs grottes distantes partagent cette silhouette.
+  const sx=Math.ceil(w*scale)/w,sy=Math.ceil(h*scale)/h;
+  const dx=area ? Math.max(0,Math.floor((area.left-left)*sx)):0;
+  const dy=area ? Math.max(0,Math.floor((area.top-top)*sy)):0;
+  const right=area ? Math.min(w,area.right-left):w;
+  const bottom=area ? Math.min(h,area.bottom-top):h;
+  canvas.width=Math.max(0,Math.ceil(right*sx)-dx);
+  canvas.height=Math.max(0,Math.ceil(bottom*sy)-dy);
+  if (!canvas.width || !canvas.height) return;
+  Object.assign(canvas.style,{left:(left+dx/sx)+'px',top:(top+dy/sy)+'px',
+    width:canvas.width/sx+'px',height:canvas.height/sy+'px'});
   const ctx=canvas.getContext('2d'),random=inkRandom(seed^0xb491);
   const rock=$('peakArt'),art=$('reliefArt');
   const peaks=[];
@@ -2625,7 +2731,7 @@ function drawMassif({cave,seed},unit) {
     const size=unit*(.7+random()*.72);
     peaks.push({x:px,y:py,size,tile:Math.floor(random()*4),flip:random()<.5});
   }
-  ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-left,-top);
+  ctx.translate(-dx,-dy);ctx.scale(sx,sy);ctx.translate(-left,-top);
   ctx.fillStyle='#504b43';
   ctx.fill(shape);
   ctx.lineJoin='round';
@@ -2668,10 +2774,16 @@ function projectSites() {
   }
   for (const trail of game.terrain.trails) {
     const {a,b,c,d}=trail,p=project(c.u,c.v),q=project(d.u,d.v);
-    trail.ink={state:trail.ink?.state,d:`M${a.x} ${a.y} C${p.x} ${p.y} ${q.x} ${q.y} ${b.x} ${b.y}`};
+    const x=Math.min(a.x,b.x,p.x,q.x)-80,y=Math.min(a.y,b.y,p.y,q.y)-80;
+    trail.ink={state:trail.ink?.state,x,y,w:Math.max(a.x,b.x,p.x,q.x)-x+80,h:Math.max(a.y,b.y,p.y,q.y)-y+80,d:`M${a.x} ${a.y} C${p.x} ${p.y} ${q.x} ${q.y} ${b.x} ${b.y}`};
   }
   game.terrain.cave=cavePlan(game.terrain,project,width);
-  drawTerrain(game.terrain,project,width,height);
+  game.terrain.bounds=terrainBounds(game.terrain,project);
+  if (viewport) {
+    painter.clear();
+    map.classList.add('new-terrain');
+    projection={project,width,height};
+  } else drawTerrain(game.terrain,project,width,height).next();
   // Interrompre seulement l'encre du chemin dans le noir de la bouche.
   // Conserver les courbes et leurs extrémités pour la navigation.
   const {x0,y0,w,h}=game.terrain.bounds;
@@ -2751,7 +2863,7 @@ siteImage.src=atlasImage(siteAtlas.file);
 map.style.setProperty('--sites','url("'+siteImage.src+'")');
 function placeArt(el,{tile,key,sheet}) {
   const [cols,rows]=sheet ? extensionSheets[sheet]:[siteAtlas.cols,siteAtlas.rows];
-  if (sheet) el.style.setProperty('--sites','url("'+$(sheet).src+'")');
+  if (sheet) el.style.setProperty('--sites','url("'+atlasImage($(sheet).dataset.sheet)+'")');
   const col=tile%cols,row=Math.floor(tile/cols);
   el.dataset.poi=key;
   el.style.setProperty('--tile',`${100*col/(cols-1)}% ${100*row/(rows-1)}% / ${cols*100}% ${rows*100}%`);
@@ -2819,6 +2931,7 @@ function drawSurvey() {
   const origin=focusPoint();
   if (cave.surveyed===origin) return;
   cave.surveyed=origin;
+  cave.known=null;
   const {x0,y0,w,h}=bounds,canvas=$('uncharted');
   const scale=Math.min(.12,1536/w,1536/h);
   canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);
@@ -2955,7 +3068,10 @@ function drawPassages(shown) {
 }
 function drawRoutes() {
   $('mist').classList.remove('inspect');
-  drawSurvey();
+  if (!viewport || !overview) drawSurvey();
+  if (viewport && !overview && !game.terrain.cave.known) {
+    game.terrain.cave.known=viewport.revealedSectors($('uncharted'),game.terrain.bounds);
+  }
   const lights=[],paths=[],clearings=[],cards=document.createDocumentFragment();
   const nearby=document.createDocumentFragment();
   // La vue complète étend uniquement le dessin. Les déplacements et attaques
@@ -3094,6 +3210,16 @@ map.addEventListener('focusin',e=>inspectSite(e.target));
 map.addEventListener('focusout',e=>inspectSite(e.relatedTarget));
 const view={x:0,y:0,z:0};
 let overview=null;
+// L'inspection du jeu emprunte les symboles et les tracés de la vue du
+// laboratoire. Elle n'ajoute aucune découverte et ne déplace jamais l'armée.
+function inspectMap(mode) {
+  const saved=overview?.saved ?? {...view};
+  const complete=mode==='complete';
+  overview=mode ? {saved,complete,fit:complete ? 0:.28}:null;
+  map.classList.toggle('overview',!!overview);
+  if (!complete) Object.assign(view,saved);
+  render(complete);
+}
 if ($('overview')) $('overview').onclick=()=>{
   const previous=overview;
   overview=previous ? null : {saved:{...view},fit:0,recenter:false};
@@ -3107,6 +3233,9 @@ if ($('overview')) $('overview').onclick=()=>{
   else paintView();
 };
 function paintView() {
+  if (viewport && root.isConnected && !suspended) {
+    painter.update(viewport.sectorWindow(game.terrain,view,map,!!overview,!!overview?.complete));
+  }
   map.querySelector('.details:popover-open')?.hidePopover();
   const {x,y,z}=view;
   const compact=!!overview && z<.48;
@@ -3136,7 +3265,7 @@ function paintView() {
 }
 function center() {
   const {clientWidth:w,clientHeight:h}=map;
-  if (overview) {
+  if (overview && (!viewport || overview.complete)) {
     const bounds=game.terrain.bounds;
     const space=Math.max(1,h-64);
     overview.fit=Math.min((w-16)/bounds.w,space/bounds.h);
@@ -3270,6 +3399,7 @@ map.addEventListener('click',e=>{
   const place=e.target.closest('.place');
   if (place) {
     e.preventDefault();
+    if (viewport && overview) return;
     if (viewport) return controller.activate(game.nodes[Number(place.closest('.site').dataset.id)]);
     return inspectPlace(place);
   }
@@ -3279,6 +3409,75 @@ map.addEventListener('click',e=>{
   if (button.dataset.act==='travel') travel(n);
   else controller.battle(n,button.dataset.act);
 });
+let projection, suspended=false;
+function waitForImages(images) {
+  return Promise.all(images.filter(image=>!image.complete).map(image=>image.decode().catch(()=>{})));
+}
+function releaseSheets(keep=new Set(),ranks=new Set()) {
+  // Les textures en dehors de la fenêtre n'ont plus de propriétaire.
+  // Les requêtes suivantes peuvent être satisfaites par le cache HTTP.
+  for (const img of sheets) if (img.src && !keep.has(img.id)) {
+    img.removeAttribute('src');
+    if (img.id==='seaArt') map.style.backgroundImage='';
+    if (imageStyles[img.id]) $(img.id==='flowArt'?'lava':'decor').style.removeProperty(imageStyles[img.id]);
+  }
+  groundArt.forEach((img,rank)=>{
+    if (img?.src && !ranks.has(rank)) img.removeAttribute('src');
+  });
+}
+function clearTerrain() {
+  $('decor').replaceChildren();
+  $('lava').replaceChildren();
+  $('terrain').width=$('massif').width=0;
+  for (const trail of game.terrain.trails) trail.ink.canvas=null;
+}
+// Une projection est abandonnée par l'ordonnanceur si la caméra ou la
+// partie change avant la fin du décodage. Aucun dessin depuis un onload tardif.
+const painter=viewport?.createSectorRenderer(map,function* (selection) {
+  const {project,width,height}=projection,terrain=game.terrain;
+  area=selection;
+  try {
+    if (!area.tiles.length) {
+      clearTerrain();
+      area.publish();
+      return;
+    }
+    area.left=Math.min(...area.tiles.map(t=>t.x));
+    area.top=Math.min(...area.tiles.map(t=>t.y));
+    area.right=Math.max(...area.tiles.map(t=>t.x+t.w));
+    area.bottom=Math.max(...area.tiles.map(t=>t.y+t.h));
+    const assets=viewport.localMaterials(area,terrain,project,floorType);
+    // La même projection donne le revêtement des chemins et la planche
+    // exacte du pont. Ne pas charger ses cinq variantes par précaution.
+    const {res,u0,v0}=terrain;
+    const inverse=new DOMMatrix([res/width,0,0,res/height,-u0*res,-v0*res]);
+    area.tracks=area.trails.map(t=>projectTrack(t,terrain,project,inverse));
+    for (const {trail,points} of area.tracks) {
+      if (points.some(p=>[3,4,9,10,11,12].includes(p.rank) || p.belt===5))
+        assets.sheets.add('stoneTracks');
+      for (const span of terrain.bridges) if (span.trail===trail) {
+        const layout=bridgeLayout(span,project,points);
+        if (!layout) continue;
+        const {classe,north,short}=layout,model=bridgeModels[classe];
+        assets.sheets.add(model ? model.timber ? 'timberArt':north ? 'northViaductArt':'viaductArt'
+          :north ? 'northBridgeArt':short ? 'footbridgeArt':'bridgeArt');
+      }
+    }
+    for (const n of game.nodes) if (n.place.sheet && (overview || visible.has(n.id) || sheltered(n)))
+      assets.sheets.add(n.place.sheet);
+    area.ranks=assets.ranks;
+    area.images=requestSheets(assets.sheets);
+    releaseSheets(assets.sheets,area.ranks);
+    for (const rank of area.ranks) {
+      const img=groundArt[rank];
+      if (!img) continue;
+      if (!img.src) img.src=img.dataset.file;
+      area.images.push(img);
+    }
+    yield waitForImages(area.images);
+    yield* drawTerrain(terrain,project,width,height);
+  } finally { area=null; }
+});
 const paper=makePaper(),sketches=makeSketches(),bog=bogWater();
 makeMist();
 
@@ -3287,7 +3486,7 @@ function changeMap() {
   projectSites();
 }
 const controller=createController({root,$,map,game,model,changeMap,render,location,sheltered,inFog,
-  vision,travel,duration,access:()=>reachable,conquests,icon,isOverview:()=>!!overview,view});
+  vision,travel,duration,access:()=>reachable,conquests,icon,isOverview:()=>!!overview,view,inspectMap});
 controller.start();
 function resize(){
   if (overview) overview.recenter=true;
@@ -3303,7 +3502,14 @@ function resize(){
 const observer=new ResizeObserver(()=>{if (root.isConnected) resize();});
 if (viewport) observer.observe(map);
 else window.addEventListener('resize',resize);
-return {resume:()=>{ observer.observe(map); controller.resume(); },suspend:()=>{
+return {resume:()=>{ suspended=false;observer.observe(map); controller.resume(); },suspend:()=>{
+  suspended=true;
+  controller.suspend?.();
+  painter?.clear();
+  if (viewport) {
+    clearTerrain();
+    releaseSheets();
+  }
   observer.disconnect();pointers.clear();map.classList.remove('dragging');
 }};
 };

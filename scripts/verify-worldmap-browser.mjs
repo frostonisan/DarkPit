@@ -32,7 +32,17 @@ try {
     await page.waitForFunction(() => Number(getComputedStyle(document.getElementById('game-windows')).opacity) >= .99);
     await page.screenshot({path:resolve(output,name+'.jpg'),quality:92});
   };
-  const rendered = () => page.locator('.worldmap #decor .landform').first().waitFor({state:'attached'});
+  const ready = () => page.waitForSelector('.worldmap #map[data-pending="false"]');
+  const rendered = async () => {
+    await ready();
+    await page.locator('.worldmap #decor .landform').first().waitFor({state:'attached'});
+  };
+  const admin = on => page.evaluate(async enabled =>
+    (await import('/js/storage/playerState.js')).setAdminMode(enabled), on);
+  const sectors = () => page.locator('.worldmap #map').evaluate(map => ({
+    loaded: Number(map.dataset.sectors), total: Number(map.dataset.total),
+    grid: map.querySelectorAll('.map-sector').length, overview: map.classList.contains('overview')
+  }));
   const header = () => page.locator('.worldmap #biome').innerText();
   const gate = to => page.locator('.passage[data-to="'+to+'"]').click();
   await page.goto('http://127.0.0.1:'+server.address().port+'/index.html');
@@ -48,6 +58,12 @@ try {
   assert.equal(await page.locator('.worldmap .site[data-id="1"]').getAttribute('data-symbol'),'cross');
   assert.equal(await page.locator('.worldmap .site[data-id="3"] .pin').innerText(),'?');
   assert.equal(new Set(first.ids).size,first.ids.length);
+  const full = page.locator('#generate-all');
+  assert.equal(await full.isVisible(),false);
+  await full.evaluate(button => button.click());
+  const initial = await sectors();
+  assert.ok(!initial.overview && initial.loaded > 0 && initial.loaded < initial.total);
+  assert.ok(await page.locator('.worldmap img[data-sheet]:not([src])').count() > 0);
   await photo('camp');
   await page.evaluate(positionCampaign, {seed:4276970249,here:4,conquered:[1,4]});
   await page.reload();
@@ -56,7 +72,59 @@ try {
   const zoom = await page.locator('#scale').innerText();
   const entrance = await state();
   assert.equal(await header(),'Lande');
+  await rendered();
   await photo('lande');
+  const camera = () => page.locator('.worldmap #world').evaluate(el => el.style.transform);
+  const framing = await camera(), local = await sectors();
+  const saved = () => page.evaluate(() => localStorage.getItem('GameStages'));
+  const campaign = await saved();
+  await admin(true);
+  await page.locator('#sector-toggle').click();
+  assert.equal(local.grid,local.loaded);
+  assert.ok(local.loaded > 0 && local.loaded < local.total);
+  assert.ok(await page.locator('#sector-count').isVisible());
+  await photo('secteurs');
+  await page.locator('#sector-toggle').click();
+  // Pan beyond the explored land, then come back to the exact same framing.
+  const pan = key => page.locator('.worldmap #map').evaluate((map,key) => {
+    for (let i=0; i<120; i++) map.dispatchEvent(new KeyboardEvent('keydown', {key}));
+  }, key);
+  const localTerrain = await page.locator('#terrain').evaluate(canvas => canvas.toDataURL());
+  await pan('ArrowRight');
+  await ready();
+  assert.equal((await sectors()).loaded,0);
+  assert.equal(await page.locator('#decor canvas').count(),0);
+  await pan('ArrowLeft');
+  await rendered();
+  assert.deepEqual(await sectors(),local);
+  assert.ok(await page.locator('#terrain').evaluate((canvas,image) => canvas.toDataURL() === image, localTerrain),
+    'Returning to an explored sector must reproduce its terrain');
+  await full.click();
+  await rendered();
+  const all = await sectors();
+  assert.ok(all.overview && all.loaded === local.total);
+  assert.equal(await page.locator('.worldmap .site').count(), entrance.ids.length);
+  assert.equal(await page.locator('.worldmap .site button:enabled').count(),0);
+  await photo('entière');
+  await page.locator('#sample-map').click();
+  await rendered();
+  assert.equal((await sectors()).overview,true);
+  await photo('essai');
+  await page.locator('#leave-preview').click();
+  await rendered();
+  assert.deepEqual(await sectors(),local);
+  assert.equal(await camera(),framing);
+  assert.deepEqual(await state(),entrance);
+  // Interrupt a reveal before its jobs finish. Late callbacks must not
+  // publish an admin canvas after the permission is turned off.
+  await page.locator('#reveal-map').click();
+  assert.ok((await sectors()).overview);
+  assert.equal(await camera(),framing);
+  await admin(false);
+  await rendered();
+  assert.equal(await full.isVisible(),false);
+  assert.deepEqual(await sectors(),local);
+  assert.equal(await saved(),campaign);
   await gate(11);
   assert.equal(await header(),'Grotte');
   assert.equal(await page.locator('.worldmap .site').count(),3);
@@ -66,6 +134,8 @@ try {
     return ['x','y','width','height'].every(prop => Math.abs(rect[prop]-panel[prop]) < 1)
       && getComputedStyle(map).pointerEvents !== 'none';
   }), 'Cave viewport must fill the map and accept gestures');
+  await ready();
+  assert.ok((await sectors()).loaded < local.total);
   await photo('grotte');
   await gate(4);
   assert.deepEqual(await state(),entrance);
@@ -105,6 +175,7 @@ try {
   await page.locator('#out').tap();
   assert.notEqual(await page.locator('#scale').innerText(),zoom);
   await page.waitForFunction(()=>document.querySelector('.day-value').textContent.trim()===localStorage.getItem('gameDay'));
+  await ready();
   await photo('portrait');
 
   // The Throne is followed by optional points in the array. Conquering it
@@ -129,7 +200,7 @@ try {
   }),true);
   await page.locator('.overlay-victory').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS: campaign, real cave encounter, free gates, victory, three-day return, zoom, reload, mobile and Throne.');
+  console.log('PASS: campaign, sectors, admin previews, real cave encounter, free gates, victory, three-day return, zoom, reload, mobile and Throne.');
 } finally {
   await browser.close();
   server.close();

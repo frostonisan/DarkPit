@@ -1,3 +1,4 @@
+import { createSectorRenderer, localMaterials, paintWoodland, revealedSectors, sectorWindow } from './sectors.js';
 import { configureStageNavigation, launchLevel, createQuitButton, nextDay } from '../app/stages.js';
 import { gameStorage, beginAdminSession } from '../storage/sessionStorage.js';
 import { buildLevelHelper } from '../data/helpers.js';
@@ -148,7 +149,7 @@ function bindStageHelper(el, stage) {
 // Le trajet est mesuré par le graphe affiché. Seul nextDay gère
 // les soins et les ressources des entités réelles.
 function campaignController({ root, $, map, game, model, changeMap, render, location, sheltered, inFog,
-                              travel, duration, access, view }) {
+                              travel, duration, access, view, inspectMap, isOverview }) {
     const { regions, landscapeNames, makeTerrain } = model;
     const menu = root.querySelector('.route-menu');
     const ways = root.querySelector('.journey-choices');
@@ -174,7 +175,71 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         ways.hidden = false;
         $('returns').setAttribute('aria-expanded','true');
     };
+    // Les essais de l'administrateur n'appellent ni openCampaign ni le
+    // stockage. Une seule référence à la partie originale, même après
+    // plusieurs tirages. Les secteurs sont libérés en changeant de carte.
+    const tools = root.querySelector('.atlas-tools');
+    const full = $('generate-all'), reveal = $('reveal-map'), grid = $('sector-toggle');
+    let original = null;
+    function inspect(mode) {
+        close();
+        if (!mode && original) {
+            Object.assign(game, original.game);
+            map.dataset.landscape = original.landscape;
+            $('landscape').textContent = landscapeNames[original.landscape];
+            original = null;
+            changeMap();
+        }
+        root.classList.toggle('atlas-inspection', !!mode);
+        full.setAttribute('aria-pressed', String(mode === 'complete'));
+        reveal.setAttribute('aria-pressed', String(mode === 'reveal'));
+        $('leave-preview').hidden = !mode;
+        inspectMap(mode);
+    }
+    function showGrid(on) {
+        map.classList.toggle('sector-grid', on);
+        grid.setAttribute('aria-pressed', String(on));
+    }
+    function adminChanged() {
+        const enabled = isAdminMode();
+        tools.hidden = !enabled;
+        if (enabled) return;
+        showGrid(false);
+        if (isOverview()) inspect(null);
+    }
+    tools.onclick = event => {
+        if (!isAdminMode() || stageLaunchPending || !root.isConnected) return;
+        const button = event.target.closest('button');
+        if (button === full || button === reveal) {
+            inspect(button.getAttribute('aria-pressed') === 'true' ? null : button === full ? 'complete' : 'reveal');
+        } else if (button === grid) {
+            showGrid(!map.classList.contains('sector-grid'));
+        } else if (button === $('leave-preview')) {
+            inspect(null);
+        } else if (button === $('sample-map')) {
+            const seed = Math.floor(Math.random() * 4294967296);
+            const { nodes, world } = model.expedition(seed, map.dataset.landscape);
+            const terrain = makeTerrain(nodes, world, seed);
+            original ??= { game: { ...game }, landscape: map.dataset.landscape };
+            Object.assign(game, { terrain, nodes, here: 0, gate: null, discovered: new Set() });
+            map.dataset.landscape = world.template;
+            $('landscape').textContent = landscapeNames[world.template];
+            changeMap();
+            inspect('complete');
+        }
+    };
+    root.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && isOverview()) inspect(null);
+    });
+    function suspend() {
+        window.removeEventListener('adminModeChanged', adminChanged);
+        showGrid(false);
+        if (isOverview()) inspect(null);
+    }
     function resume() {
+        window.addEventListener('adminModeChanged', adminChanged);
+        adminChanged();
+        if (isOverview()) inspect(null);
         close();
         restoreProgress(game, view);
         render(true);
@@ -192,7 +257,11 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         const button = el.querySelector('.place');
         button.removeAttribute('popovertarget');
         button.type = 'button';
-        button.disabled = locked || (active && !n.id);
+        button.disabled = isOverview() || locked || (active && !n.id);
+        if (isOverview()) {
+            button.title = regions[n.environment].name + ' · ' + n.place.title;
+            return;
+        }
         if (!n.stage) return;
         const stage = n.stage;
         el.classList.add('LevelButton', stage.level_type);
@@ -207,7 +276,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         else if (!unknown && !locked) bindStageHelper(el, stage);
     }
     function activate(n) {
-        if (stageLaunchPending || !access().has(n.id) || !root.isConnected) return;
+        if (isOverview() || stageLaunchPending || !access().has(n.id) || !root.isConnected) return;
         if (n.cleared && n !== location()) return travel(n);
         if (!n.stage) return;
         return enterStage(n.stage.id, {
@@ -224,11 +293,16 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         writeStages(data);
     }
     function update(completed) {
+        if (isOverview()) {
+            $('biome').textContent = original ? 'Carte d’essai' : 'Carte de la partie';
+            $('progress').textContent = landscapeNames[map.dataset.landscape] + ' · ' + (game.nodes.length - 1) + ' cases';
+            return;
+        }
         $('progress').textContent = game.nodes.some(n => n.kind === 'boss' && n.cleared)
             ? 'Trône conquis' : completed + ' / ' + (game.nodes.length - 1) + ' conquis';
         $('sight').textContent = inFog() ? 'Soins de marche suspendus' : $('sight').textContent;
     }
-    return { start, resume, details, activate, arrive, update };
+    return { start, resume, suspend, details, activate, arrive, update };
 }
 
 function createSurface(parent, mapId) {
@@ -240,9 +314,19 @@ function createSurface(parent, mapId) {
         <div><h1 id="biome" aria-live="polite"></h1><small id="progress"></small></div></div>
         <button id="returns" aria-expanded="false" hidden><svg class="icon"><use href="#backtrack"/></svg>Retour</button>
         <div data-admin-power><button class="level-button admin route-admin" data-leveltype="admin">Atelier</button></div>
-        <div class="journey-choices" hidden></div></div>`;
+        <div class="journey-choices" hidden></div></div>
+        <div class="atlas-tools" data-admin-power hidden>
+            <button type="button" id="generate-all" aria-pressed="false">Générer la carte entière</button>
+            <button type="button" id="reveal-map" aria-pressed="false" title="Masquer les brouillards à l’échelle actuelle">Révéler la carte</button>
+            <button type="button" id="sector-toggle" aria-pressed="false">Secteurs</button>
+            <button type="button" id="sample-map" title="Carte d’essai indépendante de la partie">Nouvelle génération</button>
+            <button type="button" id="leave-preview" hidden>Retour à la partie</button>
+        </div>
+        <div class="map-status" role="status"><span>Génération du terrain…</span><output id="sector-count"></output></div>`;
     parent.prepend(root);
-    const atlas = mountCampaignMap(root, campaignController, { overlayPoint, overlayRect });
+    const atlas = mountCampaignMap(root, campaignController, {
+        overlayPoint, overlayRect, createSectorRenderer, localMaterials, paintWoodland, revealedSectors, sectorWindow
+    });
     return { root, atlas, mapId };
 }
 
