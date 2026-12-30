@@ -1402,7 +1402,13 @@ function *drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,s
   if (area) yield;
   if (!area || area.images.includes($('riverArt'))) drawRiverbanks(decor,terrain,grid,banks,cuts);
   if (area) yield;
-  drawWaters(decor,terrain,project,grid);
+  if (area?.batch) {
+    // Marquer la profondeur des chemins, sans modifier ceux de la vue
+    // encore à l'écran pendant que le worker assemble les deux plans.
+    const slot=document.createElement('div');
+    slot.id='tracks';
+    decor.append(slot);
+  } else drawWaters(decor,terrain,project,grid);
   return new Path2D(rim);
 }
 
@@ -1426,7 +1432,8 @@ function magmaLayer(ctx,grid,{cols,res}) {
       tile.style.transform='matrix('+[grid.a*sx*k,grid.b*sx*k,grid.c*sy*k,grid.d*sy*k,origin.x,origin.y]+')';
       layer.append(tile);
     }
-    $('lava').replaceChildren(layer);
+    if (area?.batch) area.lavaLayer=layer;
+    else $('lava').replaceChildren(layer);
     if (!tiles.size) return;
     ctx.save();ctx.resetTransform();
     ctx.globalCompositeOperation='destination-out';
@@ -1940,7 +1947,8 @@ function drawBiomeFloors(svg,defs,terrain,grid,solid,cuts) {
     const fade=etch(defs,'mask',{id:'fade-'+type,'mask-type':'alpha',maskUnits:'userSpaceOnUse',...box});
     const image=etch(fade,'image',{width:mask.width,height:mask.height,transform:matrix});
     // L'atelier peut lire les pixels directement, sans aller-retour par un PNG.
-    if (!controller.tiles?.captureMask?.(image,field)) {
+    if (area?.batch) area.batch.masks.set(image,createImageBitmap(field));
+    else if (!controller.tiles?.captureMask?.(image,field)) {
       ctx.putImageData(field,0,0);
       image.setAttribute('href',mask.toDataURL());
     }
@@ -2582,7 +2590,7 @@ function *drawTerrain(terrain,project,width,height) {
     .map(m=>({layer:0,...m,...project(m.u,m.v)}));
   // Au-delà de 18 secteurs (24 Mpx maximum au zoom 2), les vignettes
   // natives évitent de conserver une canopée géante en mémoire.
-  if (area && !area.reveal && area.tiles.length<=18) area.trees=[];
+  if (area && !area.batch && !area.reveal && area.tiles.length<=18) area.trees=[];
   function flushGrove() {
     if (!area?.trees) return;
     viewport.paintWoodland(area,decor,reliefArt,area.trees);
@@ -2660,8 +2668,18 @@ function *drawTerrain(terrain,project,width,height) {
   }
   flushGrove();
   if (!enclosed) drawEnclosures(ctx,terrain,project,decor,marks,width);
+  if (area?.batch) {
+    yield area.batch.paint({terrain:canvas,decor,lavaLayer:area.lavaLayer,images:art,byId:$});
+    return;
+  }
+  publishTerrain(canvas,decor,terrain,width);
+}
+function publishTerrain(canvas,decor,terrain,width) {
   publishSheets();
   if (viewport) {
+    map.dataset.render=area.batch ? 'tiles':'classic';
+    if (area.batch) map.dataset.cache=String(area.hits);
+    else delete map.dataset.cache;
     canvas.id='terrain';
     canvas.setAttribute('aria-hidden','true');
     $('terrain').replaceWith(canvas);
@@ -3522,9 +3540,10 @@ map.addEventListener('keydown',e=>{
   e.preventDefault();
 });
 const pointers=new Map();
-let dragged=false,touchDown=false;
+let dragged=false,touchDown=false,previewedOnRelease=false;
 root.addEventListener('pointerdown',e=>{
   touchDown=e.pointerType==='touch';
+  previewedOnRelease=false;
   if (touchPreview && (!touchDown || pointers.size || !touchPreview.site.contains(e.target))) clearTouchPreview();
 },true);
 map.addEventListener('pointerdown',e=>{
@@ -3557,10 +3576,29 @@ map.addEventListener('pointermove',e=>{
   }
   last.x=x;last.y=y;
 });
+function touchedPlace(target) {
+  return target.closest('.place') ?? target.closest('.site .art')?.parentElement.querySelector('.place');
+}
+function previewStage(place) {
+  if (!place || place.disabled || overview) return false;
+  const site=place.closest('.site'),n=game.nodes[Number(site.dataset.id)];
+  if (!n.stage || (touchPreview?.site===site && touchPreview.tip.isConnected)) return false;
+  clearTouchPreview();
+  site.classList.add('touch-selected');
+  inspectSite(site);
+  touchPreview={site,tip:controller.touchInfo(site,n)};
+  return true;
+}
 function release(e) {
   if (e.type==='pointercancel') clearTouchPreview();
-  pointers.delete(e.pointerId);
+  const tracked=pointers.delete(e.pointerId);
   if (!pointers.size) map.classList.remove('dragging');
+  // Après un glissement, le navigateur peut omettre le clic du premier
+  // appui. Montrer la fiche au lever du doigt. Si le clic arrive aussi,
+  // il appartient au même geste et ne doit jamais lancer le combat.
+  if (viewport && tracked && !dragged && e.type==='pointerup' && e.pointerType==='touch') {
+    previewedOnRelease=previewStage(touchedPlace(e.target));
+  }
 }
 root.addEventListener('pointerup',release);
 root.addEventListener('pointercancel',release);
@@ -3595,20 +3633,14 @@ function inspectPlace(button) {
 map.addEventListener('click',e=>{
   if (dragged && e.detail) return e.preventDefault();
   const touch=viewport && (e.pointerType==='touch' || (!e.pointerType && e.detail && touchDown));
-  const art=touch ? '.site .art':'.site.frontier .art';
-  const place=e.target.closest('.place') ?? e.target.closest(art)?.parentElement.querySelector('.place');
+  const place=touch ? touchedPlace(e.target) :
+    e.target.closest('.place') ?? e.target.closest('.site.frontier .art')?.parentElement.querySelector('.place');
   if (place) {
     e.preventDefault();
     if (!viewport) return inspectPlace(place);
     if (overview || place.disabled) return;
-    const site=place.closest('.site'),n=game.nodes[Number(site.dataset.id)];
-    if (touch && n.stage && (touchPreview?.site!==site || !touchPreview.tip.isConnected)) {
-      clearTouchPreview();
-      site.classList.add('touch-selected');
-      inspectSite(site);
-      touchPreview={site,tip:controller.touchInfo(site,n)};
-      return;
-    }
+    if (touch && (previewedOnRelease || previewStage(place))) return;
+    const n=game.nodes[Number(place.closest('.site').dataset.id)];
     clearTouchPreview();
     return controller.activate(n);
   }
@@ -3637,8 +3669,17 @@ function releaseSheets(keep=new Set(),ranks=new Set()) {
 function clearTerrain() {
   $('decor').replaceChildren();
   $('lava').replaceChildren();
+  $('terrain').replaceChildren();
   $('terrain').width=$('massif').width=0;
+  delete map.dataset.render;
+  delete map.dataset.cache;
   for (const trail of game.terrain.trails) trail.ink.canvas=null;
+}
+function extent(selection) {
+  selection.left=Math.min(...selection.tiles.map(t=>t.x));
+  selection.top=Math.min(...selection.tiles.map(t=>t.y));
+  selection.right=Math.max(...selection.tiles.map(t=>t.x+t.w));
+  selection.bottom=Math.max(...selection.tiles.map(t=>t.y+t.h));
 }
 // Une projection est abandonnée par l'ordonnanceur si la caméra ou la
 // partie change avant la fin du décodage. Aucun dessin depuis un onload tardif.
@@ -3652,11 +3693,14 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
       finishReturn();
       return;
     }
-    area.left=Math.min(...area.tiles.map(t=>t.x));
-    area.top=Math.min(...area.tiles.map(t=>t.y));
-    area.right=Math.max(...area.tiles.map(t=>t.x+t.w));
-    area.bottom=Math.max(...area.tiles.map(t=>t.y+t.h));
+    extent(area);
     const assets=viewport.localMaterials(area,terrain,project,floorType);
+    const live=new Set(['trackArt','earthTracks']);
+    if (assets.sheets.has('seaArt')) live.add('seaArt');
+    if (!area.inside && terrain.cave.points.some(p=>nearby(p.x,p.y,width))) {
+      live.add('peakArt');
+      live.add('reliefArt');
+    }
     // La même projection donne le revêtement des chemins et la planche
     // exacte du pont. Ne pas charger ses cinq variantes par précaution.
     const {res,u0,v0}=terrain;
@@ -3664,17 +3708,30 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
     area.tracks=area.trails.map(t=>projectTrack(t,terrain,project,inverse));
     for (const {trail,points} of area.tracks) {
       if (points.some(p=>[3,4,9,10,11,12].includes(p.rank) || p.belt===5))
-        assets.sheets.add('stoneTracks');
+        live.add('stoneTracks');
       for (const span of terrain.bridges) if (span.trail===trail) {
         const layout=bridgeLayout(span,project,points);
         if (!layout) continue;
         const {classe,north,short}=layout,model=bridgeModels[classe];
-        assets.sheets.add(model ? model.timber ? 'timberArt':north ? 'northViaductArt':'viaductArt'
+        live.add(model ? model.timber ? 'timberArt':north ? 'northViaductArt':'viaductArt'
           :north ? 'northBridgeArt':short ? 'footbridgeArt':'bridgeArt');
       }
     }
     for (const n of game.nodes) if (n.place.sheet && (overview || visible.has(n.id) || sheltered(n)))
-      assets.sheets.add(n.place.sheet);
+      live.add(n.place.sheet);
+    const batch=area.batch;
+    if (batch) {
+      // Priorité aux éléments qui restent interactifs. Sur une fenêtre
+      // déjà peinte, ne pas redécoder les textures de sol et de relief.
+      requestSheets(live);
+      yield batch.lookup;
+    }
+    const missing=batch?.missing();
+    if (batch && !batch.failed && !missing.length) {
+      assets.sheets.clear();
+      assets.ranks.clear();
+    }
+    for (const id of live) assets.sheets.add(id);
     area.ranks=assets.ranks;
     area.images=requestSheets(assets.sheets);
     area.images.push(siteImage);
@@ -3686,6 +3743,32 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
       area.images.push(img);
     }
     yield waitForImages(area.images);
+    if (batch) {
+      area.hits=area.tiles.length-missing.length;
+      if (area.images.some(img=>!img.naturalWidth) && missing.length) {
+        // Ne pas mémoriser une planche de secours en cas d'erreur réseau.
+        batch.stop();
+        area.saved.clear();
+      } else if (!batch.failed && missing.length) {
+        // Le même tracé sert à toute la fenêtre. Seuls les secteurs
+        // absents sont dessinés, sans toucher aux canevas déjà affichés.
+        area={...selection.selection(missing),batch,images:selection.images,ranks:selection.ranks,
+          canvas:(_key,layer,draw)=>layer.append(draw())};
+        extent(area);
+        yield* drawTerrain(terrain,project,width,height);
+        area=selection;
+      }
+      if (!batch.failed) {
+        const decor=document.createDocumentFragment();
+        drawWaters(decor,terrain,project,inverse.inverse());
+        const ground=batch.publish(decor);
+        $('lava').replaceChildren();
+        publishTerrain(ground,decor,terrain,width);
+        finishReturn();
+        return;
+      }
+      area.batch=null;
+    }
     yield* drawTerrain(terrain,project,width,height);
     finishReturn();
   } finally { area=null; }
@@ -3721,9 +3804,10 @@ return {resume:()=>{ suspended=false;observer.observe(map); controller.resume();
   // Conserver uniquement la dernière scène jouable, sans copier ses pixels.
   // Au-delà de 24 Mpx de canevas, libérer la surface avant le combat.
   const keep=viewport && !overview && !buffer && map.dataset.pending==='false' &&
-    !map.classList.contains('new-terrain') && $('terrain').width>0 &&
+    !map.classList.contains('new-terrain') && ($('terrain').width>0 || $('terrain').childElementCount>0) &&
     [...map.querySelectorAll('canvas')].reduce((n,c)=>n+c.width*c.height,0)<=24e6;
   controller.suspend?.();
+  painter?.suspend();
   if (!keep) painter?.clear();
   if (viewport) {
     map.classList.toggle('return-buffer',!!keep);
@@ -3739,7 +3823,7 @@ return {resume:()=>{ suspended=false;observer.observe(map); controller.resume();
     }
     // Les seules images nécessaires à l'ancienne vue sont les fonds CSS.
     // Les sources déjà gravées sur les canevas peuvent être libérées.
-    releaseSheets(keep ? new Set(['seaArt',...Object.keys(imageStyles)]):undefined);
+    releaseSheets(keep ? new Set(map.dataset.render==='tiles' ? ['seaArt']:['seaArt',...Object.keys(imageStyles)]):undefined);
     if (!keep) publishSheets();
   }
   observer.disconnect();pointers.clear();map.classList.remove('dragging');

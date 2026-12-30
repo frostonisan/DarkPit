@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.108.1-dev — 30 décembre 2026
+## Version actuelle : 0.108.2-dev — 31 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,19 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Carte de campagne — 0.108.2-dev — 31 décembre 2026
+
+Le jeu assemble les sols et les décors des secteurs visibles en deux plans
+autour des chemins. Il réutilise ces images au retour d’un combat et peut
+en conserver jusqu’à 24 paires dans le navigateur pour les rechargements.
+Les cases, les passages et les deux brouillards suivent la progression du
+joueur indépendamment de ce cache. La vue complète de l’administrateur et
+les navigateurs sans prise en charge du traitement en arrière-plan gardent
+le dessin classique.
+
+Sur écran tactile, le premier appui après un glissement ouvre la fiche du
+lieu même lorsque le navigateur omet le clic. Un second appui lance le combat.
 
 ### La boutique du Scribe — 0.108.1-dev — 30 décembre 2026
 

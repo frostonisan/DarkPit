@@ -1,4 +1,4 @@
-// Worker réservé à index-17. Une projection, une file remplaçable. Chaque
+// Dessin commun à la campagne et à l'atelier. Chaque
 // secteur contient un sol et un premier plan, sans piste ni état de jeu.
 let scene, bitmaps, queue=[], busy=false, waiting=false, id;
 const patterns=new Map();
@@ -142,17 +142,20 @@ function paint(tile,front) {
 // Une seule projection persistante pour le laboratoire. Une révision
 // différente invalide les images après modification du dessin ou des médias.
 // Aucun stockage en mode classique. Une erreur de quota ne bloque pas la carte.
-const revision='2/';
-const db=new Promise(resolve=>{
-  try {
-    const req=indexedDB.open('darkpit-index17-tiles',1);
-    req.onupgradeneeded=()=>req.result.createObjectStore('tiles');
-    req.onerror=req.onblocked=()=>resolve(null);
-    req.onsuccess=()=>resolve(req.result);
-  } catch {resolve(null);}
-});
+const revision='3/';
+let databaseReady;
+function openCache(campaign) {
+  return new Promise(resolve=>{
+    try {
+      const req=indexedDB.open(campaign?'darkpit-map-tiles':'darkpit-index17-tiles',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('tiles');
+      req.onerror=req.onblocked=()=>resolve(null);
+      req.onsuccess=()=>resolve(req.result);
+    } catch {resolve(null);}
+  });
+}
 async function store(key,content) {
-  const database=await db;
+  const database=await databaseReady;
   if(!database)return;
   return new Promise(resolve=>{
     try {
@@ -168,13 +171,17 @@ let source, replay, current, saved=0;
 // 24 secteurs au plus. Les coordonnées restent dans la valeur du slot
 // pour ne pas accumuler d'anciennes parties et de variantes de zoom.
 async function read(tile) {
-  if(tile.scale!==1)return;
   const value=await store(tile.slot);
   if(value?.id!==id || value.key!==tile.key)return;
-  try {return await Promise.all(value.images.map(blob=>createImageBitmap(blob)));}
+  try {
+    const images=await Promise.all(value.images.map(blob=>createImageBitmap(blob)));
+    if(images.length===2 && images.every(i=>i.width===tile.side*tile.scale && i.height===i.width))return images;
+    for(const image of images)image.close();
+  }
   catch {return;}
 }
 async function save(tile,canvases) {
+  if(!await databaseReady)return;
   const images=await Promise.all(canvases.map(c=>c.convertToBlob({type:'image/png'})));
   await store(tile.slot,{images,id,key:tile.key});
 }
@@ -198,7 +205,7 @@ async function pump() {
     while(queue.length) {
       current=queue.shift();
       const tile=current;
-      let layers=await read(tile);
+      let layers=tile.scale===1 ? await read(tile):null;
       if(!layers) {
         if(!scene) {
           queue.unshift(tile);waiting=true;
@@ -230,7 +237,49 @@ async function pump() {
     if(queue.length && !waiting) pump();
   }
 }
+// Dans la campagne, chaque lot est limité aux secteurs explorés à l'écran.
+// Le décor entier n'est jamais sérialisé. Renvoyer les manques en une fois
+// pour que l'atlas puisse limiter le lavis et ses masques à ces secteurs.
+async function campaignBatch(data) {
+  if(data.tasks) {
+    id=revision+data.id;
+    const hits=[],missing=[];
+    await Promise.all(data.tasks.map(async tile=>{
+      const layers=await read(tile);
+      if(layers) hits.push({key:tile.key,layers});
+      else missing.push(tile);
+    }));
+    queue=missing;
+    postMessage({hits},hits.flatMap(hit=>hit.layers));
+    if(!missing.length)postMessage({finished:true});
+    return;
+  }
+  scene=data.scene;
+  bitmaps=data.bitmaps;
+  prepare(scene);
+  const writes=[];
+  for(const tile of queue) {
+    const canvases=[paint(tile,false),paint(tile,true)];
+    const layers=await Promise.all(canvases.map(c=>createImageBitmap(c)));
+    postMessage({key:tile.key,layers},layers);
+    writes.push({tile,canvases});
+  }
+  for(const b of bitmaps)b.close();
+  scene=bitmaps=scratch=null;
+  patterns.clear();
+  // L'écran est complet avant l'encodage. Ne pas lancer tous les PNG
+  // simultanément sur un appareil à mémoire limitée.
+  while(writes.length) {
+    await Promise.all(writes.splice(0,3).map(({tile,canvases})=>save(tile,canvases).catch(()=>{})));
+  }
+  postMessage({finished:true});
+}
 self.onmessage=({data})=>{
+  databaseReady??=openCache(data.campaign);
+  if(data.campaign) {
+    campaignBatch(data).catch(e=>postMessage({error:e.message}));
+    return;
+  }
   if(data.scene) {
     source={scene:structuredClone(data.scene),sources:data.sources};
     scene=data.scene;bitmaps=data.bitmaps;prepare(scene);waiting=false;

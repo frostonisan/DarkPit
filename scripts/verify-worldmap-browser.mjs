@@ -36,7 +36,32 @@ try {
   const ready = () => page.waitForSelector('.worldmap #map[data-pending="false"]');
   const rendered = async () => {
     await ready();
-    await page.locator('.worldmap #decor .landform').first().waitFor({state:'attached'});
+    await page.locator('.worldmap #decor :is(.landform,.scenery-tile)').first().waitFor({state:'attached'});
+  };
+  // Vérifier les deux faces publiées, y compris les pixels transparents.
+  // Un simple contrôle du nombre de tuiles ne détecterait pas une mauvaise
+  // campagne en cache ou un décor disparu pendant un aller-retour.
+  const terrainPixels = () => page.locator('.worldmap #map').evaluate(async map => {
+    const terrain=map.querySelector('#terrain');
+    const layers=terrain instanceof HTMLCanvasElement ? [terrain] : map.querySelectorAll('.scenery-tile');
+    return Promise.all([...layers].map(async canvas => {
+      const copy=document.createElement('canvas');
+      copy.width=canvas.width;copy.height=canvas.height;
+      const ctx=copy.getContext('2d');
+      ctx.drawImage(canvas,0,0);
+      const pixels=ctx.getImageData(0,0,copy.width,copy.height).data;
+      const digest=await crypto.subtle.digest('SHA-256',pixels);
+      return [...new Uint8Array(digest)];
+    }));
+  });
+  const checkTiles = async () => {
+    const map=page.locator('.worldmap #map');
+    assert.equal(await map.getAttribute('data-render'),'tiles');
+    const count=Number(await map.getAttribute('data-sectors'));
+    assert.ok(count>0);
+    assert.equal(await map.locator('#terrain > .scenery-tile').count(),count);
+    assert.equal(await map.locator('#tracks ~ .scenery-tile').count(),count);
+    assert.equal(await map.locator('#engraving, #decor .landform').count(),0);
   };
   const admin = on => page.evaluate(async enabled =>
     (await import('/js/storage/playerState.js')).setAdminMode(enabled), on);
@@ -235,8 +260,9 @@ try {
             pending:map.dataset.pending==='true',
             camera:map.querySelector('#world').style.transform,
             sea:map.style.backgroundImage.includes('gravures-mer'),
-            land:terrain.width>0 && terrain.height>0 && getComputedStyle(terrain).visibility==='visible',
-            decor:!!map.querySelector('#decor .landform'),
+            land:(terrain.width>0 && terrain.height>0 || !!terrain.querySelector('canvas.scenery-tile')) &&
+              getComputedStyle(terrain).visibility==='visible',
+            decor:!!map.querySelector('#decor :is(.landform,.scenery-tile)'),
             covered:getComputedStyle(map,'::after').opacity==='1'
           });
           if (map.dataset.pending==='false') return resolve(frames);
@@ -269,6 +295,7 @@ try {
   await photo('lande');
   const camera = () => page.locator('.worldmap #world').evaluate(el => el.style.transform);
   const framing = await camera(), local = await sectors();
+  await checkTiles();
   const saved = () => page.evaluate(() => localStorage.getItem('GameStages'));
   const campaign = await saved();
   await admin(true);
@@ -282,7 +309,7 @@ try {
   const pan = key => page.locator('.worldmap #map').evaluate((map,key) => {
     for (let i=0; i<120; i++) map.dispatchEvent(new KeyboardEvent('keydown', {key}));
   }, key);
-  const localTerrain = await page.locator('#terrain').evaluate(canvas => canvas.toDataURL());
+  const localTerrain = await terrainPixels();
   await pan('ArrowRight');
   await ready();
   assert.equal((await sectors()).loaded,0);
@@ -290,11 +317,13 @@ try {
   await pan('ArrowLeft');
   await rendered();
   assert.deepEqual(await sectors(),local);
-  assert.ok(await page.locator('#terrain').evaluate((canvas,image) => canvas.toDataURL() === image, localTerrain),
-    'Returning to an explored sector must reproduce its terrain');
+  await checkTiles();
+  assert.ok(Number(await page.locator('#map').getAttribute('data-cache'))>0,'Secteurs retrouvés sur disque');
+  assert.deepEqual(await terrainPixels(),localTerrain,'Returning to an explored sector must reproduce its terrain');
   await full.click();
   await rendered();
   const all = await sectors();
+  assert.equal(await page.locator('#map').getAttribute('data-render'),'classic');
   assert.ok(all.overview && all.loaded === local.total);
   assert.equal(await golden.count(),0);
   assert.equal(await route.locator('*').count(),0);
@@ -331,6 +360,7 @@ try {
   }), 'Cave viewport must fill the map and accept gestures');
   await ready();
   assert.ok((await sectors()).loaded < local.total);
+  await checkTiles();
   await photo('grotte');
   assert.deepEqual(await directLinks(),['11-4'],'Seule la liaison du seuil est ouverte');
   await site(11).locator('.place').hover();
@@ -454,6 +484,17 @@ try {
   await page.touchscreen.tap(ground.x,ground.y);
   assert.equal(await preview.count(),0);
   assert.equal(await route.locator('*').count(),0);
+  // Chrome peut omettre le clic de compatibilité après un glissement.
+  // Le lever du doigt seul suffit à ouvrir la fiche, sans déplacer l'armée.
+  await site(8).locator('.art').evaluate(art=>{
+    for (const type of ['pointerdown','pointerup']) {
+      art.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:91}));
+    }
+  });
+  await checkTouchPreview(3,8,/^La Prison\nNon exploré\nCombat /);
+  assert.equal(await saved(),beforeSelection);
+  await page.touchscreen.tap(ground.x,ground.y);
+  assert.equal(await preview.count(),0);
   await prison.tap();
   const finger=await page.context().newCDPSession(page);
   const pin=await prison.boundingBox();

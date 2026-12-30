@@ -79,6 +79,7 @@ nav { gap:8px }
 }
 #mist,#world,#roads,#sites { position:absolute; inset:0; pointer-events:none }
 #terrain { position:absolute; pointer-events:none }
+#terrain > .scenery-tile { position:absolute; pointer-events:none }
 /* Le relief et le voile d'exploration restent ancrés à la carte.
    Seule la brume de progression (#mist) suit la lumière de l'armée. */
 #massif,#survey { position:absolute; pointer-events:none }

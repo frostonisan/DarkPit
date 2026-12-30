@@ -1,3 +1,5 @@
+import { createCampaignTiles } from './campaignTiles.js';
+
 // Une seule fenêtre de rendu pour l'atlas de la partie. Les pixels du voile
 // d'exploration donnent les secteurs découverts, même sur une côte ou à une
 // porte. On ne lit jamais les images du décor ni la brume de progression.
@@ -27,15 +29,31 @@ export function sectorWindow(terrain, view, map, reveal, complete) {
     const left = -view.x / view.z - MARGIN, top = -view.y / view.z - MARGIN;
     const right = left + map.clientWidth / view.z + 2 * MARGIN;
     const bottom = top + map.clientHeight / view.z + 2 * MARGIN;
-    const tiles = [], mask = new Set();
+    const tiles = [];
     for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
         const key = row * cols + col;
         const x = x0 + col * SIDE, y = y0 + row * SIDE;
         if (!complete && (!reveal && !cave.known.has(key) || x >= right || x + SIDE <= left ||
             y >= bottom || y + SIDE <= top)) continue;
-        mask.add(key);
-        tiles.push({ x, y, w: Math.min(SIDE, w - col * SIDE), h: Math.min(SIDE, h - row * SIDE) });
+        tiles.push({ key, col, row, x, y, w: Math.min(SIDE, w - col * SIDE), h: Math.min(SIDE, h - row * SIDE) });
     }
+    const inside = map.classList.contains('inside-cave') && !reveal;
+    const selection = subset => sectorSelection(subset, bounds, inside, complete, reveal);
+    const area = selection(tiles);
+    const trails = terrain.trails.filter(t => {
+        if (t.ink.state == null) return false;
+        if (complete) return true;
+        // Inclure les deux points de contrôle de la courbe de Bézier.
+        return area.intersects(t.ink.x, t.ink.y, t.ink.w, t.ink.h);
+    });
+    const key = [complete, reveal, inside, ...tiles.map(t=>t.key), '/', ...trails.map(t => t.a.id + '-' + t.b.id)].join(':');
+    return { ...area, key, selection, total: cols * rows, trails,
+        projection:[terrain.seed,x0,y0,w,h].join('/'), scale:view.z>1 ? 2:1 };
+}
+
+function sectorSelection(tiles, {x0,y0,w,h}, inside, complete, reveal) {
+    const cols = Math.ceil(w / SIDE), rows = Math.ceil(h / SIDE);
+    const mask = new Set(tiles.map(t=>t.key));
     function intersects(x, y, width = 0, height = 0) {
         const col = Math.max(0, Math.floor((x - x0) / SIDE));
         const last = Math.min(cols - 1, Math.floor((x + width - x0) / SIDE));
@@ -45,15 +63,7 @@ export function sectorWindow(terrain, view, map, reveal, complete) {
         }
         return false;
     }
-    const inside = map.classList.contains('inside-cave') && !reveal;
-    const trails = terrain.trails.filter(t => {
-        if (t.ink.state == null) return false;
-        if (complete) return true;
-        // Inclure les deux points de contrôle de la courbe de Bézier.
-        return intersects(t.ink.x, t.ink.y, t.ink.w, t.ink.h);
-    });
-    const key = [complete, reveal, inside, ...mask, '/', ...trails.map(t => t.a.id + '-' + t.b.id)].join(':');
-    return { key, tiles, intersects, inside, complete, reveal, total: cols * rows, trails, pixelRows };
+    return { tiles, intersects, inside, complete, reveal, pixelRows };
 
     // Les secteurs sont déjà rangés de gauche à droite. Fusionner les voisins
     // avant le lavis évite de calculer chaque pixel des trous entre deux bras
@@ -164,6 +174,7 @@ export function paintWoodland(area, decor, image, trees) {
 // clear() invalide tout à chaque changement de projection ou de campagne.
 // On abandonne aussi les travaux en cours au départ vers un combat.
 export function createSectorRenderer(map, paint) {
+    const tiles = createCampaignTiles(map, SIDE);
     const guide = document.createElement('div');
     guide.className = 'sector-guide';
     guide.setAttribute('aria-hidden','true');
@@ -175,6 +186,7 @@ export function createSectorRenderer(map, paint) {
         if (idle) window.cancelIdleCallback(idle);
         idle = frame = 0;
         job?.return();
+        tiles.cancel();
         job = null;
         target = null;
     }
@@ -197,7 +209,15 @@ export function createSectorRenderer(map, paint) {
             idle = window.requestIdleCallback(advance,{timeout:60});
         } else frame = requestAnimationFrame(advance);
     }
+    function* draw(area, tiled) {
+        // Déplacer ou zoomer plusieurs fois dans la même image ne doit
+        // démarrer que le dernier lot de travail.
+        if (tiled) area.batch = tiles.start(area, retained);
+        yield* paint(area);
+    }
     function update(area) {
+        const tiled = tiles.enabled(area);
+        if (tiled) area.key += '/tiles/' + area.scale;
         if (area.key === (target ?? active)?.key) return;
         cancel();
 
@@ -233,7 +253,7 @@ export function createSectorRenderer(map, paint) {
             }));
         };
         map.dataset.pending = 'true';
-        job = paint(area);
+        job = draw(area, tiled);
         frame = requestAnimationFrame(advance);
     }
     function clear() {
@@ -242,5 +262,5 @@ export function createSectorRenderer(map, paint) {
         retained = new Map();
         map.dataset.pending = 'false';
     }
-    return { update, clear };
+    return { update, clear, suspend:tiles.cancel };
 }
