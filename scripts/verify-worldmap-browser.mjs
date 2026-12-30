@@ -54,6 +54,20 @@ try {
   }).sort());
   const site = id => page.locator('.worldmap .site[data-id="'+id+'"]');
   const levelInfo = id => site(id).locator('.fightInfos').innerText();
+  // Tester le retour et la découverte sans rejouer les décisions du combat.
+  const returnFromLevel = async ({victory}) => {
+    await page.locator('.loading-h2.loaded').click();
+    await page.locator('.loading-screen').waitFor({state:'detached'});
+    await page.evaluate(async victory => {
+      const {QuitCurrentLevel}=await import('/js/app/stages.js');
+      if (victory) {
+        const {registerStageVictory}=await import('/js/storage/lootStorage.js');
+        registerStageVictory(window.currentStageId);
+      }
+      QuitCurrentLevel();
+    },victory);
+    await page.waitForFunction(()=>window.levelRunning==='worldmap' && !window.__QUIT_LEVEL_LOCK__);
+  };
   const marker = async id => {
     assert.equal(await page.locator('.worldmap .army-arrow').count(),1);
     assert.ok(await site(id).evaluate(async node => {
@@ -123,6 +137,39 @@ try {
   await page.locator('#map').focus();
   assert.equal(await route.locator('*').count(),0);
   assert.deepEqual(await state(),first,'Aperçu sans déplacement ni découverte');
+
+  // Depuis le refuge de la Lande, les deux routes de la Prison aboutissent
+  // à un repère dégagé. La sortie derrière ces deux entrées reste cachée.
+  await page.evaluate(positionCampaign, {seed:1218,here:4,conquered:[2,4]});
+  await page.reload();
+  await rendered();
+  const border = await state();
+  assert.equal(await header(),'Lande');
+  for (const id of [8,9]) {
+    assert.ok(await site(id).locator('.pin').isVisible() && await site(id).locator('.place').isEnabled());
+    assert.equal(await site(id).locator('.place').evaluate(button=>{
+      const canvas=document.querySelector('#uncharted'), area=canvas.getBoundingClientRect();
+      const pin=button.getBoundingClientRect();
+      const x=(pin.left+pin.width/2-area.left)*canvas.width/area.width;
+      const y=(pin.top+pin.height/2-area.top)*canvas.height/area.height;
+      return canvas.getContext('2d').getImageData(x,y,1,1).data[3];
+    }),0,'Le voile noir doit être transparent sur le repère');
+  }
+  assert.equal(await site(10).count(),0);
+  await photo('frontiere');
+  await site(8).locator('.place').hover();
+  await checkRoute(4,8);
+  assert.match(await levelInfo(8),/^La Prison\nNon exploré\nCombat /);
+  assert.deepEqual(await state(),border);
+  await page.screenshot({path:resolve(output,'frontiere.png')});
+  await site(8).locator('.place').click();
+  await page.locator('.loading-h2.loaded').waitFor();
+  assert.equal(await page.evaluate(()=>window.currentStageId),border.ids[8]);
+  await returnFromLevel({victory:true});
+  await rendered();
+  assert.equal(await header(),'Prison');
+  assert.equal((await state()).here,8);
+  assert.ok(await site(10).locator('.place').isEnabled());
 
   // A coastal victory changes the camera and extends visibility. Check
   // every frame, including the ones before data-pending becomes false.
@@ -259,16 +306,7 @@ try {
   assert.equal(await page.locator('.worldmap').count(),0);
   assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType('resource')
     .filter(r=>r.initiatorType==='fetch' && r.name.includes('/media/worldmap/')).map(r=>r.name)),[]);
-  await page.locator('.loading-h2.loaded').click();
-  await page.locator('.loading-screen').waitFor({state:'detached'});
-  // Cover the victory-to-map boundary without replaying combat decisions.
-  await page.evaluate(async () => {
-    const {registerStageVictory}=await import('/js/storage/lootStorage.js');
-    const {QuitCurrentLevel}=await import('/js/app/stages.js');
-    registerStageVictory(window.currentStageId);
-    QuitCurrentLevel();
-  });
-  await page.waitForFunction(()=>window.levelRunning==='worldmap' && !window.__QUIT_LEVEL_LOCK__);
+  await returnFromLevel({victory:true});
   await rendered();
   assert.equal((await state()).here,11);
   assert.equal((await state()).day,entrance.day+1);
@@ -293,12 +331,13 @@ try {
   await marker(0);
 
   // Dans le brouillard dense, le lieu sans plaque reste jouable au toucher.
-  await page.evaluate(async () => {
+  const extinguishLight = () => page.evaluate(async () => {
     const { readStages, writeStages } = await import('/js/worldmap/campaign.js');
     const data=readStages();
     data.campaign.light=0;
     writeStages(data);
   });
+  await extinguishLight();
   await page.reload();
   await rendered();
   await page.waitForSelector('#game-shell[data-rotated="true"]');
@@ -309,10 +348,24 @@ try {
   await fogSite.tap();
   await page.locator('.loading-h2.loaded').waitFor();
   assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).ids[2]);
-  await page.locator('.loading-h2.loaded').click();
-  await page.locator('.loading-screen').waitFor({state:'detached'});
-  await page.evaluate(async () => (await import('/js/app/stages.js')).QuitCurrentLevel());
-  await page.waitForFunction(()=>window.levelRunning==='worldmap' && !window.__QUIT_LEVEL_LOCK__);
+  await returnFromLevel({victory:false});
+
+  // Sans balise ni lumière, seule la frontière déroge à la règle des
+  // boutons masqués. Un appui sur la gravure ouvre le même combat.
+  await page.evaluate(positionCampaign, {seed:1,here:3,conquered:[1,3]});
+  await extinguishLight();
+  await page.reload();
+  await rendered();
+  await page.waitForSelector('#game-shell[data-rotated="true"]');
+  assert.equal(await site(9).getAttribute('data-symbol'),'unknown');
+  assert.ok(await site(9).locator('.pin').isHidden());
+  assert.ok(await site(8).locator('.pin').isVisible());
+  assert.equal(await site(10).count(),0);
+  await photo('frontiere-brume');
+  await site(8).locator('.art').tap();
+  await page.locator('.loading-h2.loaded').waitFor();
+  assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).ids[8]);
+  await returnFromLevel({victory:false});
 
   // The Throne is followed by optional points in the array. Conquering it
   // must still end the campaign, without needing to clear every side path.

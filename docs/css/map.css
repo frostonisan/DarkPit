@@ -287,7 +287,6 @@ nav { gap:8px }
 }
 .passage .icon { width:25px; height:25px }
 .passage.back { background:#ffcb4b; color:#231911 }
-.site.frontier .art { opacity:.52 }
 .details {
   position:fixed; inset:auto; margin:0; width:min(312px,calc(100vw - 16px));
   padding:15px; color:var(--paper); background:#142024; border:1px solid #ad9470;
@@ -528,4 +527,5 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 .worldmap .site.west .player-level-info { transform-origin:right center }
 .worldmap .player-level-info strong { color:#f9e4b7; font:bold 19px/1.5 Georgia,serif }
 .worldmap #map:not(.overview) .site:not(.current,.blocked) .art { pointer-events:auto }
+.worldmap .site.frontier .art { cursor:pointer }
 #game-container:has(> .entitylootContainer) > .worldmap :is(.LevelButton,.route-menu,#controls,.overlay,.place,.passage) { visibility:hidden }

@@ -2830,8 +2830,8 @@ function focusPoint() { return game.gate?.trail.threshold ?? location(); }
 function frontier(n) { return territory(n)!==territory(viewSite()); }
 function passage(n) { return underground(n)!==underground(viewSite()); }
 
-// À la frontière, seule la première destination directement reliée se
-// devine. Ne jamais prolonger la vue à travers une bouche de grotte.
+// À la frontière, seule la première destination directement reliée est
+// visible. Ne jamais prolonger la vue à travers une bouche de grotte.
 // Les retours, eux, suivent toujours tous les lieux conquis.
 function explore(movement=false,range=vision()) {
   const fromGate=!movement && game.gate;
@@ -2883,20 +2883,20 @@ function placeArt(el,{tile,key,sheet}) {
   el.style.setProperty('--tile',`${100*col/(cols-1)}% ${100*row/(rows-1)}% / ${cols*100}% ${rows*100}%`);
 }
 
-function drawSite(n) {
+function drawSite(n,entry) {
   const active=n===location() && (!game.gate || overview), locked=!reachable.has(n.id), remote=!visible.has(n.id);
   const el=document.createElement('article');
   el.className='site '+n.kind+(active?' current':n.cleared?' visited':locked?' blocked':'');
   if (sheltered(n)) el.classList.add('sheltered');
   if (remote) el.classList.add('remote');
   el.dataset.id=n.id;
-  const unknown=!overview && !n.cleared && n.enemyHP===100 && (locked || frontier(n) || inFog());
+  const unknown=!overview && !n.cleared && n.enemyHP===100 && (locked || (!entry && (frontier(n) || inFog())));
   const name=unknown ? 'Lieu inconnu':n.name;
   el.setAttribute('aria-label',name);
   el.style.left=n.x+'px';
   el.style.top=n.y+'px';
-  if (!overview && frontier(n) && !n.cleared) el.classList.add('frontier');
-  if (!overview && !active && !inFog() && !sheltered(n) && visible.get(n.id)===vision()) {
+  if (entry) el.classList.add('frontier');
+  if (!overview && !entry && !active && !inFog() && !sheltered(n) && visible.get(n.id)===vision()) {
     el.classList.add('fringe');
     const p=focusPoint();
     el.style.setProperty('--toward',(Math.atan2(n.y-p.y,n.x-p.x)+Math.PI/2)+'rad');
@@ -3013,7 +3013,8 @@ function drawSurvey() {
     if (!other || !frontier(other)) continue;
     const target=trail.threshold ?? other;
     uncover({x:(here.x+target.x)/2,y:(here.y+target.y)/2},235,.85);
-    uncover(target,trail.threshold ? 385:238,trail.threshold ? 1:.75);
+    // Dégager le repère sans inscrire le biome voisin dans les découvertes.
+    uncover(target,trail.threshold ? 385:285,1);
   }
 }
 
@@ -3136,15 +3137,19 @@ function drawRoutes() {
   else $('memory').replaceChildren();
   for (const id of shown) {
     const n=game.nodes[id];
-    if (!overview && sheltered(n)) {
+    // Après le franchissement d'un seuil, le premier lieu est déjà dans
+    // le territoire observé. Seule l'entrée choisie peut alors être jouée.
+    const entry=!overview && !game.ended && visible.has(id) && reachable.get(id)===1 &&
+      (game.gate ? n===game.gate.to:frontier(n));
+    if (!overview && (entry || sheltered(n))) {
       const radius=litBeacon(n) ? 320:255;
       clearings.push(`<circle cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
       if (litBeacon(n)) lights.push(`<circle class="halo" cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
     }
-    const card=drawSite(n);
+    const card=drawSite(n,entry);
     if (overview) {
       cards.append(card);
-    } else if (!game.light && !sheltered(n) && location().links.has(id) && !game.ended) {
+    } else if (!entry && !game.light && !sheltered(n) && location().links.has(id) && !game.ended) {
       nearby.append(card);
     } else cards.append(card);
   }
@@ -3511,7 +3516,7 @@ function inspectPlace(button) {
 }
 map.addEventListener('click',e=>{
   if (dragged && e.detail) return e.preventDefault();
-  const place=e.target.closest('.place');
+  const place=e.target.closest('.place') ?? e.target.closest('.site.frontier .art')?.parentElement.querySelector('.place');
   if (place) {
     e.preventDefault();
     if (viewport && overview) return;
