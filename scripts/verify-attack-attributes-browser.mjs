@@ -56,7 +56,8 @@ try {
       const red = 'red', blue = 'blue', yellow = 'yellow';
       const shell = see(spell('carapace', [red]));
       const [supportHelp, selfHelp, personalHelp] = describe(shell);
-      expect(supportHelp.includes('Support') && selfHelp.includes('Seul le lanceur') && personalHelp.includes('Personnelle'),
+      expect(supportHelp.includes('Support') && selfHelp.includes('Seul le lanceur') && personalHelp.includes('Personnelle')
+        && personalHelp.includes('immédiate') && personalHelp.includes('20 %') && shell.querySelector('.attack-range').textContent.includes('Corps à corps'),
         supportHelp + selfHelp + personalHelp);
       const icon = shell.querySelector('.attack-target-picto.domain-self');
       expect(icon?.offsetWidth && icon.offsetHeight && getComputedStyle(icon).backgroundImage.includes('picto-targeted-self.svg'),
@@ -64,6 +65,32 @@ try {
       const grant = shell.querySelector('[data-effect-name="armorGrant"][data-effect-target="self"]');
       expect(grant?.textContent.includes('60 points d’armure') && grant.querySelector('.picto-stat.physicalDamage'),
         'Carapace shows armor scaled from 100 physical power with its stat icon: ' + grant?.textContent);
+      for (const color of [red, blue]) {
+        const shot = see(spell('carapace', [color], { attackRange: ['range'] }));
+        const [, target, range] = describe(shot);
+        expect(shot.querySelector('.attack-range').textContent.includes('À distance') && target.includes('Seul le lanceur')
+          && range.includes('mi-parcours') && !range.includes('Essoufflement')
+          && range.includes(color === red ? 'sans affecter son remplaçant' : 'suit le lanceur'), target + range);
+      }
+      const { createAttackSubmenu } = await import('/js/ui/attacks.js');
+      const { setEntityAttackDefinitions } = await import('/js/combat/attackResolution.js');
+      for (const range of ['melee', 'range']) {
+        const caster = { ...owner, id: 987223, attacks: [], attackDetails: [], currentAttack: null };
+        const [attack] = setEntityAttackDefinitions(caster, [spell('carapace', [red], { attackRange: [range] })], attackDetails);
+        const contextHost = document.createElement('div');
+        const menu = createAttackSubmenu(caster, [attack], { contextHost, compact: false });
+        host.replaceChildren(menu, contextHost);
+        const modifiers = contextHost.querySelector('[data-attack-property-group="modifiers"]');
+        const immediate = modifiers?.querySelector('[data-stat="selfImmediate"]');
+        const exhaustion = modifiers?.querySelector('[data-stat="selfExhaustion"]');
+        if (range === 'melee') {
+          expect(immediate?.textContent.includes('Portée immédiate') && immediate.textContent.includes('0 s')
+            && immediate.dataset.helperText.includes('préparation') && !modifiers.querySelector('[data-stat="executionMelee"]')
+            && exhaustion?.textContent.includes('Essoufflement') && exhaustion.textContent.includes('+20 %')
+            && exhaustion.dataset.helperText.includes('réductions'), 'Self modifiers missing: ' + contextHost.textContent);
+        } else expect(!immediate && !exhaustion, 'No melee modifiers on a self projectile');
+        menu._dispose();
+      }
       const smash = see(spell('frappe-fracassante', [red]));
       expect(smash.textContent.includes('Suspend les actions pendant 3.5 s') && smash.textContent.includes('Bloque les déplacements pendant 3.5 s'),
         'Both control descriptions account for 30 strength: ' + smash.textContent);

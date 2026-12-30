@@ -135,12 +135,59 @@ try {
         move(snail, hexes[5]); move(goinfre, hexes[2]);
         await resolveAttackImpact(cast);
         check(snail.stats.armor.current === armor + 10, 'Carapace follows its caster after a cell replacement');
+        let impactAt;
+        window.addEventListener('combatImpactsSettled', () => { impactAt = combatNow(); }, { once: true });
         await executeAttack(snail, snail, { ...shell, preparationTime: 30, executionTime: 210, recoveryTime: 30 });
+        check(snail.currentAttack.executionTime === 0 && impactAt - snail.lastAttackTime < 200
+          && snail.maxRecoveryTime === 36 && !snail.projectiles.length,
+          'Self melee bypasses the melee minimum after preparation and adds 20% recovery');
         check(snail.armorLayers.spell.current === 20 && snail.stats.armor.current === armor + 20
           && snail.stats.HP.current === hp, 'A complete Carapace cast stacks armor without healing');
         consumeEntityArmor(snail, 13);
         recomputeEntityStats(snail, { equippedItems: [], persistEquipment: false });
         check(snail.stats.armor.current === armor + 7, 'Spent spell armor stays spent after a stat refresh');
+        const clock = await import('/js/combat/clock.js');
+        snail.controlEffects = {};
+        document.getElementById('sbire_' + snail.id).style.height = '70px';
+        for (const magical of [true, false]) {
+          const color = magical ? 'blue' : 'red';
+          // Leave the previous timeline batch before starting an independent cast.
+          await sleep(50);
+          const duration = 10000;
+          const ranged = { ...shell, attackRange: ['range'], essenceSlots: [{ color, active: true }],
+            essences: [color], attacknature: [magical ? 'magicalDamage' : 'physicalDamage'],
+            preparationTime: 30, executionTime: duration, recoveryTime: 30, cooldown: 30 };
+          const armorBefore = snail.stats.armor.current, replacementArmor = goinfre.stats.armor?.current ?? 0;
+          await executeAttack(snail, snail, ranged);
+          const shot = snail.projectiles.find(p => p.status === 'in-flight');
+          check(shot && snail.maxRecoveryTime === 30 && snail.stats.armor.current === armorBefore,
+            'Self range launches without exhaustion or premature armor');
+          await waitForVisual(() => shot.visual?.paintElapsed > 150);
+          const { selfArc, x, y, paintElapsed } = shot.visual;
+          const p = paintElapsed / duration;
+          check(p > 0 && p < 0.5 && Math.abs(selfArc.y - y - 4 * 180 * p * (1 - p)) < 0.01,
+            'Self range uses the same upward parabola for ' + color);
+          clock.freezeCombatClock();
+          try {
+            const saved = clock.captureCombatState().flights.active.find(r => r.flight.id === shot.id);
+            const pose = JSON.stringify(saved.visual.selfArc);
+            await sleep(60);
+            check(pose === JSON.stringify(shot.visual.selfArc) && shot.status === 'in-flight',
+              'Pause preserves the saved self arc and its guidance');
+          } finally { clock.resumeCombatClock(); }
+          const origin = magical ? hexes[5] : hexes[3];
+          move(snail, magical ? hexes[3] : hexes[5]);
+          move(goinfre, origin);
+          await waitForVisual(() => shot.visual.paintElapsed >= paintElapsed + 240);
+          check(magical ? shot.visual.x < x - 1 && shot.visual.x > shot.visual.paintedEndX : Math.abs(shot.visual.x - x) < 0.01,
+            magical ? 'Magic bends progressively towards the caster' : 'Physical stays over the launch cell');
+          await sleep(duration - shot.visual.paintElapsed);
+          await waitForVisual(() => shot.status !== 'in-flight');
+          check(shot.status === (magical ? 'hit' : 'miss') && snail.stats.armor.current === armorBefore + (magical ? 10 : 0)
+            && (goinfre.stats.armor?.current ?? 0) === replacementArmor,
+            'A moved caster receives only guided armor and the replacement receives none');
+          move(goinfre, hexes[2]);
+        }
       } finally {
         Math.random = savedRandom;
         for (const unit of [goinfre, victim, snail]) {

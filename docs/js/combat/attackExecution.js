@@ -35,7 +35,7 @@ import {
 import {
   createAttackStatView, calculateAmbidextryTotalChance, calculateAmbidextryDamageBonus,
   getFinalAttackCooldownReduc, getFinalAttackPreparationReduc, getFinalAttackExecutionReduc,
-  getFinalAttackRecoveryReduc, getFinalAttackProjectileSpeed, clampPercent, applyReducToMs,
+  getFinalAttackRecoveryReduc, getFinalAttackProjectileSpeed, clampPercent, applyReducToMs, getReducedAttackDurations,
   combineAttackExecutionReduction, calculateOccultismPreparationSpeedDebuff,
   totalPiercingRecupReductionWithAgi, totalTranspiercingRecupReductionWithAgi,
 } from './statCalculations.js';
@@ -252,12 +252,7 @@ function readAttackTimingsWithHaste(attacker, attack) {
       : 0;
   const totalRecoveryReducPct = clampPercent(recupReducPct + specificRecoveryReducPct);
 
-  const timings = {
-    preparationTime: applyReducToMs(preparationTime, prepReducPct),
-    executionTime: applyReducToMs(executionTime, totalExecutionReducPct),
-    recoveryTime: applyReducToMs(recoveryTime, totalRecoveryReducPct),
-    cooldown: applyReducToMs(cooldown, cdReducPct),
-  };
+  const timings = getReducedAttackDurations(attack, flags, prepReducPct, totalExecutionReducPct, totalRecoveryReducPct, cdReducPct);
 
   const hastePoints = getHastePoints(attacker);
 
@@ -531,20 +526,23 @@ async function launchAttackTransport(flight, options = {}, restored = null) {
   if (!restored && (!entites.includes(attacker) || !isAttackEntityAlive(attacker) || !acceptsSelectedTarget(caster, attack, target))) return 'cancelled-before-launch';
   if (!restored && !options.secondHit && !options.broken) awardAttackMastery(attacker, attack, { launch: true });
   if (!flags.isRange && !flags.isMelee) return 'unsupported-range';
-  const duration = flags.isRange ? attack.executionTime : Math.max(options.secondHit ? 120 : 200, attack.executionTime);
+  const timedMelee = flags.isMelee && !flags.isSelfMelee;
+  const duration = flags.isSelfMelee ? 0 : flags.isRange ? attack.executionTime
+    : Math.max(options.secondHit ? 120 : 200, attack.executionTime);
   const action = attacker._combatAction;
-  const execution = flags.isMelee ? { startedAt: options.actionStartedAt ?? combatNow(), duration: options.actionDuration ?? duration } : null;
+  const execution = timedMelee ? { startedAt: options.actionStartedAt ?? combatNow(), duration: options.actionDuration ?? duration } : null;
   // At most the primary and Ambidextry flights of this action. These clock
   // references survive F5 with the action and are released with each impact.
   if (execution && action) (action.executions ||= {})[flight.id] = execution;
+  const at = restored?.at ?? combatNow() + duration;
   const impact = resolveAttackImpact(flight, { ...options,
     ...(execution ? { actionStartedAt: execution.startedAt, actionDuration: execution.duration } : {}),
-    at: restored?.at ?? combatNow() + duration });
+    at });
   if (execution && action) {
     const release = () => { delete action.executions?.[flight.id]; };
     impact.then(release, release);
   }
-  return presentAttackTransport(flight, impact, { duration, isRange: flags.isRange, options, restored });
+  return presentAttackTransport(flight, impact, { duration, at, isRange: flags.isRange, options, restored });
 }
 
 function queueSecondFlight(data) {
@@ -660,7 +658,7 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
         if (isLord(attacker)) updateTargetStatut(attacker, target);
       }
       let secondDelay = applyReducToMs(500, debug.totalExecutionReducPct);
-      if (flags.isMelee) {
+      if (flags.isMelee && !flags.isSelfMelee) {
         const melee = attemptMeleeExecBonus(attacker, attack, debug.base.executionTime);
         attack.executionTime = melee.finalExecMs;
         attacker.executionTime = melee.finalExecMs;
@@ -680,7 +678,7 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
           state.backfireSources = buildScaledDamageSources(damageContext.totalDamageSources,
             Math.round(damageContext.totalDamage * broken.damagePct / 100));
           state.backfireAttack = { ...attack, launchContextId: `backfire-${crypto.randomUUID()}`,
-            isBrokenSpell: true, attackTarget: attack.combatFunction === 'Support' ? ['ally'] : ['enemy'], selfEffects: [] };
+            isBrokenSpell: true, attackTarget: flags.isSelfTarget ? ['self'] : attack.combatFunction === 'Support' ? ['ally'] : ['enemy'], selfEffects: [] };
           if (flags.isMelee) {
             const flight = createAttackFlight(attacker, target, state.backfireAttack, state.backfireSources);
             state.flights.push(flight.id);
@@ -707,7 +705,7 @@ export async function executeAttack(attacker, target, selectedAttack, { onStart 
       }
     }
     if (state.stage === 'transport') {
-      if (flags.noImpact) {
+      if (flags.noImpact && !flags.isSelfMelee) {
         // Keep the normal action clock and pause/resume, without launching a hit.
         const duration = Math.max(200, attack.executionTime);
         if (await runPhaseTimer(attacker, 'executionTime', duration, { canContinue: canAct }) === false) return;

@@ -39,7 +39,7 @@ import {
   calculateHindranceResistance, round1, calculateRangeRatio, calculateHasteIntelRatio,
   getFinalAttackCooldownReduc, getFinalAttackPreparationReduc, getFinalAttackExecutionReduc,
   getFinalAttackRecoveryReduc, getFinalAttackProjectileSpeed, calculateProjectilSpeedPercent, clampPercent,
-  applyReducToMs, getEffectiveAttackTimings, calculateExtraLifeResurrect, astralityResult,
+  applyReducToMs, applyRecoveryExhaustion, getEffectiveAttackTimings, calculateExtraLifeResurrect, astralityResult,
   calculateIntelAstralityRatio, calculateAstralityTotal, calculateAstralCooldown, calculateAstralReturn,
   calculateAstralBody, calculateHypercognitionRatio, calculateHypercognitionBonus,
   calculateCognitiveExplosionTotal, calculateMagicalTotal, calculatewillAwakeBonus, baseBrokenSpellChance,
@@ -1369,7 +1369,10 @@ if (timingDisplayConfigs[statKey]) {
   const bonus = clampPercent(groups.reduce((sum, group) => sum + (Number(group.value) || 0), 0));
   const baseMs = Number(statValue?.baseMs) || 0;
   const calculatedMs = applyReducToMs(baseMs, bonus);
-  const minimumMs = statKey === 'executionTimeDetail' && getAttackResolutionFlags(attack).isMelee ? 200 : 0;
+  const exhaustion = statValue?.reduc?.exhaustionPercent ?? timings.reduc.exhaustionPercent;
+  const instant = statKey === 'executionTimeDetail' && (statValue?.reduc?.isSelfMelee ?? timings.reduc.isSelfMelee);
+  const exhaustionPercent = statKey === 'recoveryTimeDetail' ? exhaustion : 0;
+  const minimumMs = statKey === 'executionTimeDetail' && !instant && getAttackResolutionFlags(attack).isMelee ? 200 : 0;
   // Attribute only the reduction actually applied, including the shared cap.
   const reductionSources = groups.flatMap(group => {
     if (group.sources) {
@@ -1406,7 +1409,8 @@ if (timingDisplayConfigs[statKey]) {
   sources.push({ category: 'fixed', stat, value: baseMs / 1000, unit: ' s', duration: true });
   result.helperDetails.timing = {
     stat, groups, sources, bonus, cap: ATTACK_TIME_REDUC_CAP, baseMs, calculatedMs, minimumMs,
-    effectiveMs: Math.max(minimumMs, calculatedMs),
+    instant, exhaustionPercent,
+    effectiveMs: instant ? 0 : applyRecoveryExhaustion(Math.max(minimumMs, calculatedMs), exhaustionPercent),
     preparation: statKey === 'preparationTimeDetail',
   };
 }

@@ -175,7 +175,7 @@ const startingProfiles = new Map([
   [22116, [35, 1, 2, 1, 3639, [['resurrection', 20]]]],
   [10, [56, 1, 3, 2, 4243, [['incineration', 15], ['boulassefeu', 21]]]],
   [666, [300, 1, 3, 1, 6503, [['venin', 0], ['quickAttack', 5]]]],
-  [12, [15, 1, 1, 1, 3077, [['venin', 0], ['carapace', 0]]]],
+  [12, [15, 1, 1, 1, 3078, [['venin', 0], ['carapace', 0]]]],
 ]);
 for (const serial of startingProfiles.keys()) {
   const template = entitesNest.find(e => e.serial === serial);
@@ -266,6 +266,12 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(shell.attackTarget, ['self']);
         assert.deepEqual([shell.preparationTime, shell.executionTime, shell.recoveryTime, shell.cooldown],
           [2500, 1000, 1500, 6000]);
+        const personal = getEffectiveAttackTimings(shell, e);
+        assert.deepEqual(personal.effective, { preparationTime: 2500, executionTime: 0, recoveryTime: 1800, cooldown: 6000 });
+        assert.equal(personal.impactExecutionTime, 0, 'No melee minimum on personal attacks');
+        const shot = getEffectiveAttackTimings({ ...shell, attackRange: ['range'] }, e);
+        assert.equal(shot.impactExecutionTime, 1000);
+        assert.equal(shot.effective.recoveryTime, 1500, 'No exhaustion on a self-targeted projectile');
         assert.equal(calculateAttackDamagePreview(e, shell).flags.canCrit, false);
         assert.equal(previewAttackEffects(shell, e)[0].effectAmount, 10);
         assert.equal(previewAttackEffects(shell, { stats: { physicalDamage: 15 } })[0].effectAmount, 18);
@@ -470,6 +476,7 @@ assert.equal(torch.durationMs, 26400);
 closeRate(torch.losses, 0.254 * (2 + 2 * 3) / 26.4);
 closeRate(rotationFor(24).damage, 5.104114689);
 assert.deepEqual(rotationFor(12).contributions.map(row => row.count), [1, 2], 'Carapace shares the action clock');
+assert.equal(rotationFor(12).durationMs, 10000 + 2 * (3000 + 2500 + 1800), 'Two instant Carapaces with exhaustion');
 assert.equal(rotationFor(17), undefined, 'Regard vide has no HP budget');
 assert.equal(rotationFor(3521), undefined, 'Profanation retains its separate summon price');
 console.log('PASS: shared rotation, periodic effects, overloads, healing and compatible Umbra sources.');
@@ -480,10 +487,14 @@ const benchmark = entitesNest.filter(t => isEntityAvailableInMode(t) && !t.name.
   return calculateEntityPower(entity, { equipment: [] });
 });
 assert.equal(benchmark.length, 24);
-assert.equal(benchmark.reduce((sum, p) => sum + p.score, 0), 58310);
+assert.equal(benchmark.reduce((sum, p) => sum + p.score, 0), 58311);
 const matches = benchmark.map(p => p.details.find(row => row.stat === 'opponentInteraction').matchup);
 assert.equal(matches.filter(m => m.neutral > 0).length, 18);
-for (const key of ['offense', 'protection']) closeRate(matches.reduce((sum, m) => sum + m[key], 0), 0);
+// The opponent tariff is frozen. Only Venin's frequency changes because the
+// snail's two self casts shorten its former 25.6 s cycle by one second.
+const snailOffenseDelta = 0.4106762890888771 * (25600 / 24600 - 1);
+closeRate(matches.reduce((sum, m) => sum + m.offense, 0), snailOffenseDelta);
+closeRate(matches.reduce((sum, m) => sum + m.protection, 0), 0);
 const opposed = (serial, bonus = {}) => {
   const template = entitesNest.find(t => t.serial === serial);
   const entity = createProfile({ ...template, baseStats: { ...template.baseStats, ...bonus } }, 1);

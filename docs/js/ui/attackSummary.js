@@ -366,18 +366,14 @@ function createAttackImageOrnament() {
 }
 
 function attackNatureRange(attack, entity = null, helperText = '') {
-  const toArr = (v) => (Array.isArray(v) ? v.filter(Boolean) : v ? [v] : []);
-  const rangeArr = toArr(attack?.attackRange);
+  const { isMelee, isRange } = getAttackResolutionFlags(attack);
   let rangeLabel = "—";
   let rangeKey = "unknownRange";
 
-  if (attack.attackTarget?.includes('self')) {
-    rangeLabel = 'Personnelle';
-    rangeKey = 'rangeAttack';
-  } else if (rangeArr.includes("melee")) {
+  if (isMelee) {
     rangeLabel = "Corps à corps";
     rangeKey = "meleeAttack";
-  } else if (rangeArr.includes("range") || rangeArr.includes("ranged") || rangeArr.includes("distance")) {
+  } else if (isRange) {
     rangeLabel = "À distance";
     rangeKey = "rangeAttack";
   }

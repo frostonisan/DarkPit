@@ -649,6 +649,20 @@ export const applyReducToMs = (baseMs, reducPercent) => {
   return Math.max(0, Math.round(ms * (1 - p / 100)));
 };
 
+// Exhaustion affects the remaining recovery after the ordinary reductions.
+export function applyRecoveryExhaustion(reducedMs, percent) {
+  return percent ? Math.round(reducedMs * (100 + percent) / 100) : reducedMs;
+}
+
+export function getReducedAttackDurations(base, flags, prep, exec, recovery, cooldown) {
+  return {
+    preparationTime: applyReducToMs(base.preparationTime, prep),
+    executionTime: flags.isSelfMelee ? 0 : applyReducToMs(base.executionTime, exec),
+    recoveryTime: applyRecoveryExhaustion(applyReducToMs(base.recoveryTime, recovery), flags.exhaustionPercent),
+    cooldown: applyReducToMs(base.cooldown, cooldown),
+  };
+}
+
 export function getEffectiveAttackTimings(attack, entite) {
   return withStatReadSnapshot(() => readEffectiveAttackTimings(attack, entite));
 }
@@ -664,14 +678,17 @@ const cdReduc   = clampPercent(getFinalAttackCooldownReduc(entite));
 const execReduc = clampPercent(getFinalAttackExecutionReduc(entite));
 const recReduc  = clampPercent(getFinalAttackRecoveryReduc(entite));
 
+  const flags = getAttackResolutionFlags(attack);
+  const { isMelee: isMeleeAttack, isRange: isRangeAttack, isSelfMelee, isTranspiercing } = flags;
+  // An in-progress action already carries its effective recovery. Reading it
+  // back for a card must not apply exhaustion a second time.
+  const raw = attack.baseTimings ?? attack;
   const base = {
-    cooldown:        Number(attack.cooldown) || 0,
-    preparationTime: Number(attack.preparationTime) || 0,
-    executionTime:   Number(attack.executionTime) || 0,
-    recoveryTime:    Number(attack.recoveryTime) || 0,
+    cooldown:        Number(raw.cooldown) || 0,
+    preparationTime: Number(raw.preparationTime) || 0,
+    executionTime:   Number(raw.executionTime) || 0,
+    recoveryTime:    Number(raw.recoveryTime) || 0,
   };
-
-  const { isMelee: isMeleeAttack, isRange: isRangeAttack } = getAttackResolutionFlags(attack);
 
   const attackNatures = getAttackNatureRules(attack).natures;
 
@@ -689,13 +706,11 @@ const hasPiercingNature =
   attackNatures.includes("piercingDamage") ||
   attackNatures.includes("transpiercingDamage");
 
-const isTranspiercing = getAttackResolutionFlags(attack).isTranspiercing;
-
 const isPiercing =
   hasEssence && hasPiercingNature &&
   !isTranspiercing;
-  const meleeExecBaseBonus = isMeleeAttack ? calculateMeleeExecBonus(entite, attack) : 0;
-  const meleeExecStrengthBonus = isMeleeAttack
+  const meleeExecBaseBonus = isMeleeAttack && !isSelfMelee ? calculateMeleeExecBonus(entite, attack) : 0;
+  const meleeExecStrengthBonus = isMeleeAttack && !isSelfMelee
     ? calculateExecStrengthRatio(Number(getSafe(entite, "strength", 0)) || 0)
     : 0;
   const projectileSpeedBonus = isRangeAttack
@@ -728,12 +743,7 @@ const totalRecoveryReduc = clampPercent(
   balanceData.attackTime.reductionCapPercent
 );
 
-  const effective = {
-    cooldown:        applyReducToMs(base.cooldown, cdReduc),
-    preparationTime: applyReducToMs(base.preparationTime, prepReduc),
-    executionTime:   applyReducToMs(base.executionTime, totalExecReduc),
-    recoveryTime:    applyReducToMs(base.recoveryTime, totalRecoveryReduc),
-  };
+  const effective = getReducedAttackDurations(base, flags, prepReduc, totalExecReduc, totalRecoveryReduc, cdReduc);
 
   const phase = {
     executionPhaseTime: isRangeAttack
@@ -744,9 +754,11 @@ const totalRecoveryReduc = clampPercent(
   return {
     base,
     effective,
-    impactExecutionTime: isMeleeAttack ? Math.max(200, effective.executionTime) : effective.executionTime,
+    impactExecutionTime: isMeleeAttack && !isSelfMelee ? Math.max(200, effective.executionTime) : effective.executionTime,
     phase,
     reduc: {
+      isSelfMelee,
+      exhaustionPercent: flags.exhaustionPercent,
       hasHaste,
       hastePoints,
       hasteBase,
@@ -797,12 +809,11 @@ function calculateDirectAttackRate(attack, entity) {
   const flags = getAttackResolutionFlags(attack);
   const view = createAttackStatView(entity, attack);
   const amount = Math.max(0, Number(calculateAttackDamagePreview(view, attack).totalDamage) || 0);
-  const { effective: timings, reduc } = getEffectiveAttackTimings(attack, view);
+  const { effective: timings, impactExecutionTime, reduc } = getEffectiveAttackTimings(attack, view);
   const speed = Math.max(1, Number(getSafe(view, 'speed', 1000)) || 1000);
   if (![amount, speed, ...Object.values(timings)].every(Number.isFinite)) return null;
   const prep = timings.preparationTime;
-  const execution = flags.isMelee ? Math.max(200, timings.executionTime)
-    : timings.executionTime > 0 ? timings.executionTime : 1000;
+  const execution = flags.isMelee ? impactExecutionTime : timings.executionTime > 0 ? timings.executionTime : 1000;
   const recovery = timings.recoveryTime;
   const cooldown = timings.cooldown;
   const baseCycle = Math.max(1, cooldown, prep + recovery + speed + (flags.isMelee ? execution : 0));
@@ -817,7 +828,7 @@ function calculateDirectAttackRate(attack, entity) {
     ? Math.min(1, Math.max(0, calculateAmbidextryTotalChance(view) / 100)) : 0;
   const secondAmount = Math.round(amount * calculateAmbidextryDamageBonus(view) / 100);
   const secondDelay = applyReducToMs(500, reduc.totalExecReduc);
-  const secondExecution = flags.isMelee ? Math.max(120, timings.executionTime) : 0;
+  const secondExecution = flags.isMelee && !flags.isSelfMelee ? Math.max(120, timings.executionTime) : 0;
   const doubleCycle = flags.isMelee
     ? Math.max(baseCycle, cooldown, prep + Math.max(execution, secondDelay + secondExecution) + recovery + speed)
     : baseCycle;

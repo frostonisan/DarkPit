@@ -1012,6 +1012,7 @@ const attackProjectileSpeedDetailLine = hasteLine('projectileTime', 'attackProje
 const timingHelper = () => {
   const timing = detail.timing;
   if (!timing) return '';
+  if (timing.instant) return 'Sur soi au corps à corps, l’effet s’applique dès la fin de la préparation.';
   const groups = timing.groups.filter(group => Number(group.value)).map(group => {
     const parts = group.parts.filter(part => Number(part.value)).map((part, index) => {
       const operator = part.operator || (part.value < 0 ? '−' : '+');
@@ -1023,10 +1024,12 @@ const timingHelper = () => {
   const bonus = percent(timing.stat, timing.bonus, groups.join('<br>') || figure(timing.stat, 0, ' %'));
   const durationDetail = product([
     figure(timing.stat, seconds(timing.baseMs), ' s'), figure(timing.stat, 100 - timing.bonus, ' %'),
+    ...(timing.exhaustionPercent ? [figure(timing.stat, 100 + timing.exhaustionPercent, ' %')] : []),
   ]) + (timing.minimumMs > timing.calculatedMs ? `<br>Minimum appliqué : ${figure(timing.stat, seconds(timing.minimumMs), ' s')}` : '');
   const duration = calculation(timing.stat, seconds(timing.effectiveMs), ' s', durationDetail,
     { rounded: timing.minimumMs <= timing.calculatedMs && Math.abs(timing.baseMs * (1 - timing.bonus / 100) - timing.calculatedMs) > 1e-6 });
-  return `Durée : ${duration}<br><br>Réduction : ${bonus}.${timing.preparation ? '<br><br>Une transe ou une invisibilité en cours peut encore modifier cette durée pendant le combat.' : ''}`;
+  const exhaustion = timing.exhaustionPercent ? `<br>Essoufflement : +${timing.exhaustionPercent} % après réduction.` : '';
+  return `Durée : ${duration}<br><br>Réduction : ${bonus}.${exhaustion}${timing.preparation ? '<br><br>Une transe ou une invisibilité en cours peut encore modifier cette durée pendant le combat.' : ''}`;
 };
 const cooldownTimeDetailHelper = `Temps nécessaire avant de pouvoir relancer l'attaque.<br><br>${timingHelper()}`;
 const preparationTimeDetailHelper = `Temps nécessaire avant le lancement.<br><br>${timingHelper()}`;
@@ -2222,10 +2225,11 @@ function attackOverloadLimit({ flags, chance, returned, support, isJarret, power
 function attackRangeHelp(nature, info) {
   const { flags, flightMode, terrain, range, direct, support } = info;
   const seconds = attackNumber.format((range?.executionMs ?? info.executionMs) / 1000);
-  if (flags.isSelfTarget) {
-    return attackHelpCard(attackHelpStat('rangeAttack', 'Personnelle'),
-      attackHelpStat('executionTime', `Exécution en ${seconds} s`),
-      ['Le sort reste sur le lanceur quand il se déplace.'], flags.canBrokenSpell ? [attackOverloadLimit(info)] : [], support);
+  if (flags.isSelfMelee) {
+    const limits = [`Essoufflement : récupération augmentée de ${flags.exhaustionPercent} %.`];
+    if (flags.canBrokenSpell) limits.push(attackOverloadLimit(info));
+    return attackHelpCard(attackHelpStat('meleeAttack', 'Personnelle au corps à corps'),
+      attackHelpStat('executionTime', 'Exécution immédiate après la préparation'), [], limits, support);
   }
   if (flags.isMelee) {
     const limits = ['Le lanceur doit atteindre sa cible. La récupération commence après le coup.'];
@@ -2235,14 +2239,16 @@ function attackRangeHelp(nature, info) {
   }
   const benefits = ['La récupération commence dès le tir.'];
   const limits = [];
+  if (flags.isSelfTarget) benefits.push('Le projectile monte au-dessus du lanceur puis redescend à mi-parcours.');
   if (flightMode === 'physical') {
     benefits.push(nature.key === 'physical-piercing' ? 'Le projectile, sans composante magique, persiste après la mort du lanceur.'
       : 'Le projectile persiste après la mort du lanceur.');
-    if (!terrain) limits.push('La case visée reste fixe. Si la cible se déplace, une autre entité peut être touchée à sa place.');
+    if (flags.isSelfTarget) limits.push('Si le lanceur quitte sa case, le projectile y retombe sans affecter son remplaçant.');
+    else if (!terrain) limits.push('La case visée reste fixe. Si la cible se déplace, une autre entité peut être touchée à sa place.');
   } else if (flightMode === 'triple') {
     benefits.push(terrain ? 'Le projectile persiste après la mort du lanceur.' : 'Le projectile suit sa cible même si le lanceur meurt.');
   } else {
-    if (!terrain) benefits.push('Projectile guidé vers la cible.');
+    if (!terrain) benefits.push(flags.isSelfTarget ? 'Le projectile suit le lanceur en déplacement.' : 'Projectile guidé vers la cible.');
     if (flightMode === 'magical') limits.push('Le projectile se dissipe si le lanceur meurt.');
     else limits.push(terrain ? 'La mort du lanceur dissipe la part magique.'
       : `Si le lanceur meurt, la magie se dissipe. La partie ${nature.profile.yellow ? 'perçante' : 'physique'} poursuit sa trajectoire vers la dernière case visée.`);

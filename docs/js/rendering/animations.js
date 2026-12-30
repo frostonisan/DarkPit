@@ -1,4 +1,5 @@
 import { screenEffectHost, screenEffectRect, ensureGameShell } from '../ui/viewport.js';
+import { createSelfArc, advanceSelfArc } from './selfProjectile.js';
 import { applyEnergyProjectile, applyProjectileCore, colorMeleeTrail, attackTone, createMagicProjectileTrail } from './attackAppearance.js';
 import { createProjectileTrail, createNatureTrail, showNatureImpact, removeProjectileTrail, updateMagicTrail, updatePhysicalTrail,
     scheduleProjectileFrame, cancelProjectileFrames, clearProjectileTrails } from './projectileTrails.js';
@@ -2610,7 +2611,9 @@ function orientProjectileHead(x, y) {
     const executionTime = Number.isFinite(configuredExecutionTime) && configuredExecutionTime > 0
         ? configuredExecutionTime
         : 1000;
-    let startTime = restoredVisual?.startTime ?? (impactPromise ? clockNow() : null);
+    let startTime = restoredVisual?.startTime ?? projectile.launchedAt ?? (impactPromise ? clockNow() : null);
+    const selfArc = restoredVisual?.selfArc ?? (flightContext?.attack?.attackTarget?.includes('self')
+        ? createSelfArc(posXStart, posYStart, executionTime) : null);
     let scheduledImpactSettled = false;
     impactPromise?.then(() => { scheduledImpactSettled = true; }, () => { scheduledImpactSettled = true; });
     let cachedTargetElement = null;
@@ -2623,8 +2626,8 @@ function orientProjectileHead(x, y) {
     let paintedY = restoredVisual?.paintedY ?? posYCurrent;
     let paintElapsed = restoredVisual?.paintElapsed ?? 0;
     let paintedEndX = null, paintedEndY = null;
-    let lastDirectionX = restoredVisual?.dx ?? 1;
-    let lastDirectionY = restoredVisual?.dy ?? 0;
+    let lastDirectionX = restoredVisual?.dx ?? (selfArc ? 0 : 1);
+    let lastDirectionY = restoredVisual?.dy ?? (selfArc ? -1 : 0);
     const targetTrackingId = targetPrefix === "hex"
         ? (targetObj.dataset?.position ?? targetObj.id ?? "hex")
         : targetObj.id;
@@ -2633,7 +2636,25 @@ function orientProjectileHead(x, y) {
     function paintProjectile(elapsedTime, directionX, directionY) {
         paintElapsed = elapsedTime; paintedEndX = cachedTargetX; paintedEndY = cachedTargetY;
         const progress = Math.min(1, Math.max(0, elapsedTime / executionTime));
-        if (curve) {
+        if (selfArc) {
+            const previous = selfArc.elapsed;
+            const lift = advanceSelfArc(selfArc, elapsedTime, executionTime, cachedTargetX, cachedTargetY);
+            const x = selfArc.x, y = selfArc.y - lift;
+            const dt = selfArc.elapsed - previous;
+            if (dt > 0) {
+                const distance = Math.hypot(x - paintedX, y - paintedY);
+                if (distance > 0) {
+                    lastDirectionX = (x - paintedX) / distance;
+                    lastDirectionY = (y - paintedY) / distance;
+                }
+                // Shorten the trail at the apex instead of flipping a full tail.
+                selfArc.tail = Math.min(96, distance * Math.min(180, selfArc.elapsed) / dt);
+            }
+            paintedX = posXCurrent = x;
+            paintedY = posYCurrent = y;
+            updateMagicTrail(trail, lastDirectionX, lastDirectionY, selfArc.tail + (sheet ? 16 : 0), elapsedTime);
+            orientProjectileHead(lastDirectionX, lastDirectionY);
+        } else if (curve) {
             const duration = Math.max(1, executionTime - curve.at);
             const p = Math.min(1, Math.max(0, (elapsedTime - curve.at) / duration));
             paintedX = curve.x + (cachedTargetX - curve.x) * p;
@@ -2655,6 +2676,7 @@ function orientProjectileHead(x, y) {
         // Only visual data. Logical movement and scheduled impacts stay intact.
         projectile.visual = { x: posXCurrent, y: posYCurrent, startTime, dx: lastDirectionX, dy: lastDirectionY,
             curve, travelDistance, paintedX, paintedY, paintElapsed, paintedEndX, paintedEndY };
+        if (selfArc) projectile.visual.selfArc = selfArc;
     }
 
     function getCurrentTargetElement() {
@@ -2671,12 +2693,23 @@ function orientProjectileHead(x, y) {
         if (!currentTarget) return false;
 
         const rect = readProjectileTargetRect(currentTarget, renderFrameStamp);
-        if (currentTarget === cachedTargetElement && rect === cachedTargetRect) return true;
+        if (currentTarget === cachedTargetElement && rect === cachedTargetRect
+            && !(selfArc?.lockedOffset && flightContext.targetMoved)) return true;
         const targetRect = screenEffectRect(rect);
         cachedTargetRect = rect;
         cachedTargetElement = currentTarget;
         cachedTargetX = targetRect.left + targetRect.width / 2;
         cachedTargetY = targetRect.top + targetRect.height / 2;
+        if (selfArc && flightContext.mode === 'physical') {
+            // Stay over the original cell even while dragging the caster. Keep
+            // the launch offset until it leaves, then land on the ground.
+            if (flightContext.targetMoved) selfArc.lockedOffset = null;
+            else {
+                selfArc.lockedOffset ??= { x: posXStart - cachedTargetX, y: posYStart - cachedTargetY };
+                cachedTargetX += selfArc.lockedOffset.x;
+                cachedTargetY += selfArc.lockedOffset.y;
+            }
+        }
         return true;
     }
 
@@ -2732,7 +2765,7 @@ function orientProjectileHead(x, y) {
             }, { preserveProjectile: true }).catch(() => undefined);
             convertMixedProjectileToRemnant(projectileParent, flight.remnantNature);
             refreshTargetPosition(timestamp, renderFrameStamp);
-            curve = { x: paintedX, y: paintedY, at: Math.max(0, timestamp - (startTime ?? timestamp)),
+            if (!selfArc) curve = { x: paintedX, y: paintedY, at: Math.max(0, timestamp - (startTime ?? timestamp)),
                 height: Math.min(60, Math.hypot(cachedTargetX - paintedX, cachedTargetY - paintedY) * .12) };
             useSpeedTrail([flight.remnantNature === 'piercing' ? 'piercingDamage' : 'physicalDamage']);
         }
@@ -2785,7 +2818,7 @@ function orientProjectileHead(x, y) {
 
         const distanceRestante = Math.sqrt(dx * dx + dy * dy);
 
-        if (impactPromise ? scheduledImpactSettled : distanceRestante < 5 || remainingTime <= 0) {
+        if (impactPromise ? scheduledImpactSettled : (!selfArc && distanceRestante < 5) || remainingTime <= 0) {
             if (sheet) trail.visual.classList.add('head-only');
             else removeProjectileTrail(trail);
             posXCurrent = posXEnd;
@@ -2823,7 +2856,9 @@ function orientProjectileHead(x, y) {
                 storedProjectile.impactTime = clockNow();
             }
 
-            if (impactResult === "miss" || impactResult === "dodged") {
+            // A missed personal shot lands on the ground, without overshoot.
+            const groundImpact = selfArc && impactResult === 'miss';
+            if (!groundImpact && (impactResult === "miss" || impactResult === "dodged")) {
                 const travelX = posXEnd - posXStart;
                 const travelY = posYEnd - posYStart;
                 const travelDistance = Math.hypot(travelX, travelY) || 1;
@@ -2865,7 +2900,7 @@ function orientProjectileHead(x, y) {
             }
             if (sheet) {
                 removeProjectileTrail(trail);
-                if (impactResult === 'hit') showNatureImpact(trail, projectileParent);
+                if (impactResult === 'hit' || groundImpact) showNatureImpact(trail, projectileParent);
             } else {
                 const impactDiv = document.createElement("div");
                 impactDiv.className = `projectile-impacte ${attackerPrefix}-impacte`.trim();
@@ -2887,17 +2922,17 @@ function orientProjectileHead(x, y) {
             return;
         }
 
-        const safeRemainingTime = Math.max(16, remainingTime);
-        const vitesse = distanceRestante / (safeRemainingTime / 16);
-
-        const directionX = distanceRestante > 0 ? dx / distanceRestante : lastDirectionX;
-        const directionY = distanceRestante > 0 ? dy / distanceRestante : lastDirectionY;
-        lastDirectionX = directionX;
-        lastDirectionY = directionY;
-
-        posXCurrent += directionX * vitesse;
-        posYCurrent += directionY * vitesse;
-        paintProjectile(elapsedTime, directionX, directionY);
+        if (!selfArc) {
+            const safeRemainingTime = Math.max(16, remainingTime);
+            const vitesse = distanceRestante / (safeRemainingTime / 16);
+            if (distanceRestante > 0) {
+                lastDirectionX = dx / distanceRestante;
+                lastDirectionY = dy / distanceRestante;
+            }
+            posXCurrent += lastDirectionX * vitesse;
+            posYCurrent += lastDirectionY * vitesse;
+        }
+        paintProjectile(elapsedTime, lastDirectionX, lastDirectionY);
 
         saveProjectilePose();
         scheduleProjectileFrame(animerProjectile);
@@ -2907,7 +2942,7 @@ function orientProjectileHead(x, y) {
     const initialDX = cachedTargetX - posXCurrent, initialDY = cachedTargetY - posYCurrent;
     const initialDistance = Math.hypot(initialDX, initialDY);
     travelDistance = restoredVisual?.travelDistance ?? initialDistance;
-    if (!curve && (!magicalFlight || flightContext?.guidanceLost)) {
+    if (!selfArc && !curve && (!magicalFlight || flightContext?.guidanceLost)) {
         curve = { x: posXStart, y: posYStart, at: 0, height: Math.min(60, initialDistance * .12) };
     }
     const currentEndX = cachedTargetX, currentEndY = cachedTargetY;

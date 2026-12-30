@@ -24,15 +24,17 @@ function showSummonCritical(attacker, attack) {
 }
 
 // The combat scheduler supplies the impact promise. Rendering only observes it.
-export async function presentAttackTransport(flight, impact, { duration, isRange, options, restored }) {
+export async function presentAttackTransport(flight, impact, { duration, at, isRange, options, restored }) {
   const { attacker, target, attack } = flight;
-  if (attack.attackTarget?.includes('self')) return impact;
+  const self = attack.attackTarget?.includes('self');
+  if (self && (!isRange || duration <= 0)) return impact;
   if (!restored && attack.summonCritical?.isCritical) showSummonCritical(attacker, attack);
   if (isRange) {
     // The visual follows the scheduled impact, never the other way round.
     void animationProjectile(attacker, target, () => impact, {
       id: flight.id, attackId: attack.attackId, attacknature: attack.attacknature,
       executionTime: duration, effectProjectileClasses: getProjectileEffectClasses(attack),
+      ...(self && Number.isFinite(at) ? { launchedAt: at - duration } : {}),
       isLaunchedUnderMysticism: Boolean(attack.isLaunchedUnderMysticism),
       aura: options.secondHit ? 'ambidextry' : undefined,
       flight, impactPromise: impact, restoredVisual: restored?.visual,

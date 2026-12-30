@@ -1236,6 +1236,7 @@ function readTimingReduction(timingReduc, key) {
 const ATTACK_SUBMENU_MAP = {
   melee: {
     common: (frag, entite, flags = {}, attack = null, timingReduc = {}) => {
+      if (flags.isSelfMelee) return;
 frag.appendChild(
   createFullStatDom({
     stat: "shortRange",
@@ -1523,6 +1524,18 @@ function buildAttackSubmenuFallbackAttack(rangeType, natureType) {
   };
 }
 
+function appendAttackProperty(frag, entite, attack, stat, label, value, key, helper, caption) {
+  const row = createFullStatDom({ stat, label, value, entite });
+  // The value and the label share one helper, including on touch.
+  row.removeAttribute('data-autonomous-helper');
+  const amount = row.querySelector('.entite-stat');
+  amount.removeAttribute('data-stat');
+  amount.removeAttribute('data-hover');
+  attachHelper(row, key, helper, entite, attack);
+  if (caption) row.dataset.propertyCaption = caption;
+  frag.appendChild(row);
+}
+
 function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   const frag = document.createDocumentFragment();
 
@@ -1533,6 +1546,13 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   const actualAttack = attack || buildAttackSubmenuFallbackAttack(rangeType, natureType);
   const flags = getAttackResolutionFlags(actualAttack);
   if (flags.noImpact) return frag;
+  if (flags.isSelfMelee) {
+    appendAttackProperty(frag, entite, actualAttack, 'executionTime', 'Portée immédiate', '0 s',
+      'selfImmediate', 'Au corps à corps sur soi, le sort prend effet dès la fin de la préparation.', 'Bonus d’exécution');
+    appendAttackProperty(frag, entite, actualAttack, 'recoveryTime', 'Essoufflement', `+${flags.exhaustionPercent} %`,
+      'selfExhaustion', `La récupération augmente de ${flags.exhaustionPercent} % après les réductions. Le délai de relance reste inchangé.`,
+      'Malus de récupération');
+  }
   if (flags.summonKind !== 'entity' && getAttackNatureRules(actualAttack).isInert) {
     frag.append(createAttackNatureSignature(entite, actualAttack));
     if (r === 'range') appendRangeDamageAdvantage(frag, createAttackStatView(entite, actualAttack));
@@ -1557,17 +1577,8 @@ function attackSubmenuInfos(rangeType, natureType, entite, attack = null) {
   const natureRules = getAttackNatureRules(actualAttack);
   if (flags.isRange && !flags.summonKind && flags.rangeImmunity > 0) {
     const physical = natureRules.key === 'red';
-    const row = createFullStatDom({
-      stat: 'rangeAttack', label: physical ? 'Projectile puissant' : 'Malus de distance évité',
-      value: physical ? 'Aucun malus' : `${formatStatNumber(flags.rangeImmunity * 100)} %`, entite,
-    });
-    // The value and the label share this nature helper, including on touch.
-    row.removeAttribute('data-autonomous-helper');
-    const value = row.querySelector('.entite-stat');
-    value.removeAttribute('data-stat');
-    value.removeAttribute('data-hover');
-    attachHelper(row, 'attackRangeImmunity', buildRangeImmunityHelper(natureRules), entite, actualAttack);
-    frag.appendChild(row);
+    appendAttackProperty(frag, entite, actualAttack, 'rangeAttack', physical ? 'Projectile puissant' : 'Malus de distance évité',
+      physical ? 'Aucun malus' : `${formatStatNumber(flags.rangeImmunity * 100)} %`, 'attackRangeImmunity', buildRangeImmunityHelper(natureRules));
   }
   appendSharedRangeAdvantages(frag, entite, flags, timingReduc);
 
@@ -1674,6 +1685,12 @@ function groupAttackPropertyRows(fragment, nature, support = false) {
         punctuation.hidden = true;
         punctuation.textContent = ' :';
         name.append(punctuation);
+      }
+      if (row.dataset.propertyCaption) {
+        const caption = document.createElement('small');
+        caption.className = 'attack-property-caption';
+        caption.textContent = row.dataset.propertyCaption;
+        name.append(caption);
       }
       if (row.dataset.stat === 'executionMelee') {
         row.querySelector('.stat-picto-valeur > .picto-stat').className = 'picto-stat shortRange';

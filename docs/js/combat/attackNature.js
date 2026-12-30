@@ -27,13 +27,13 @@ export function getAttackResolutionFlags(attack = {}) {
   const nature = getAttackNatureRules(attack);
   const natures = nature.natures;
 
-  // A personal action spends its execution time on the caster. It has no flight.
+  // Self selects the recipient. The range still determines the transport.
   const isSelfTarget = attack.attackTarget?.includes('self') === true;
-  const isRange = !isSelfTarget && (
-    ranges.includes("range") ||
+  const isRange = ranges.includes("range") ||
     ranges.includes("ranged") ||
-    ranges.includes("distance"));
-  const isMelee = isSelfTarget || ranges.includes("melee") || ranges.length === 0;
+    ranges.includes("distance");
+  const isMelee = isSelfTarget ? !isRange : ranges.includes("melee") || ranges.length === 0;
+  const isSelfMelee = isSelfTarget && isMelee;
 
   const hasPhysical = natures.includes("physicalDamage");
   const hasMagical = natures.includes("magicalDamage");
@@ -82,6 +82,8 @@ export function getAttackResolutionFlags(attack = {}) {
 
     isMelee,
     isRange,
+    isSelfMelee,
+    exhaustionPercent: isSelfMelee ? 20 : 0,
 
     hasPhysical,
     hasMagical,

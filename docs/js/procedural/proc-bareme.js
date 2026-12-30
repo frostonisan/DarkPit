@@ -684,23 +684,25 @@ export function createPowerRandom(seed) {
   };
 }
 
-export function buildPowerAction(attack, rate, timings, speed, { isMelee = true } = {}) {
+export function buildPowerAction(attack, rate, timings, speed, { isMelee = true, isSelfMelee = false } = {}) {
   const prep = Math.max(0, powerNumber(timings.preparationTime));
   const execution = Math.max(0, powerNumber(timings.executionTime));
   const recovery = Math.max(0, powerNumber(timings.recoveryTime));
   const cooldownMs = Math.max(0, powerNumber(timings.cooldown));
   const move = Math.max(1, powerNumber(speed, 1000));
-  const baseBusy = prep + recovery + move + (isMelee ? Math.max(200, execution) : 0);
+  const impact = isSelfMelee ? 0 : Math.max(isMelee ? 200 : 1, execution);
+  const baseBusy = prep + recovery + move + (isMelee ? impact : 0);
   let busyMs = baseBusy;
   if (rate?.ambidextryChance && isMelee) {
-    const repeatedBusy = prep + Math.max(Math.max(200, execution), rate.secondDelay + Math.max(120, execution)) + recovery + move;
+    const repeat = isSelfMelee ? 0 : Math.max(120, execution);
+    const repeatedBusy = prep + Math.max(impact, rate.secondDelay + repeat) + recovery + move;
     busyMs += (1 - (rate.brokenChance || 0)) * rate.ambidextryChance * (repeatedBusy - baseBusy);
   }
   return {
     key: attack.entityAttackId || attack.attackKey || attack.functionName || attack.attackId,
     priority: Math.max(0, powerNumber(attack.priority ?? attack.attackPriority)),
     cooldownMs, busyMs: Math.max(1, busyMs),
-    impactMs: move + prep + Math.max(isMelee ? 200 : 1, execution),
+    impactMs: move + prep + impact,
     damage: rate?.expectedDamage || 0, healing: rate?.expectedHealing || 0,
   };
 }

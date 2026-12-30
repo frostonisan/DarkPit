@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.3-dev — 30 décembre 2026
+## Version actuelle : 0.107.4-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Sorts sur soi — 0.107.4-dev — 30 décembre 2026
+
+Au corps à corps, un sort sur soi prend effet dès la fin de la préparation.
+La fiche affiche le bonus Portée immédiate et le malus Essoufflement dans
+Modificateurs. Ce malus augmente de 20 % la récupération après les réductions.
+À distance, le projectile monte puis redescend pendant le temps d’exécution.
+La magie et le physique suivent la même parabole, avec un sommet à mi-parcours.
+Si le lanceur se déplace, la magie le rejoint et le projectile physique
+retombe sur la case de départ sans toucher son nouvel occupant.
 
 ### Traînées de secours et cadavres — 0.107.3-dev — 30 décembre 2026
 

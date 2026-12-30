@@ -2,6 +2,33 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { createProjectileFixture } from './projectile-test-fixture.mjs';
+import { createSelfArc, advanceSelfArc } from '../docs/js/rendering/selfProjectile.js';
+
+for (const duration of [500, 1000, 3000, 5400, 10000, 15000]) {
+  const arc = createSelfArc(100, 400, duration);
+  const lift = ms => advanceSelfArc(arc, ms, duration, 100, 400);
+  const height = Math.min(180, duration / 30);
+  assert.equal(lift(0), 0);
+  assert.equal(lift(duration / 4), height * 0.75);
+  assert.equal(lift(duration / 2), height);
+  assert.equal(lift(duration * 0.75), height * 0.75);
+  assert.equal(lift(duration), 0);
+}
+assert.equal(createSelfArc(100, 60, 10000).height, 28, 'Headroom near the top edge');
+function guidedReturn(fps) {
+  let arc = createSelfArc(100, 400, 10000);
+  advanceSelfArc(arc, 5000, 10000, 100, 400);
+  for (let frame = 1; frame <= 4 * fps; frame++) {
+    advanceSelfArc(arc, 5000 + frame * 1000 / fps, 10000, 500, 420);
+    if (frame === 2 * fps) arc = JSON.parse(JSON.stringify(arc));
+  }
+  const x = arc.x;
+  assert.ok(x > 100 && x < 500);
+  assert.equal(advanceSelfArc(arc, 10000, 10000, 500, 420), 0);
+  assert.deepEqual([arc.x, arc.y], [500, 420]);
+  return x;
+}
+assert.ok(Math.abs(guidedReturn(30) - guidedReturn(144)) < 1e-8, 'Guidance survives save/load and frame rate changes');
 
 const output = resolve(process.env.CURVES_OUTPUT || 'outputs/projectile-static-20261124/functional');
 const fixture = await createProjectileFixture(output), reports = [];
