@@ -85,16 +85,19 @@ try {
     assert.equal(hitB.timeMs,expected,effect+': exact altered timing');
     reports.push({effect,impact:hitB.timeMs});await page.close();
   }
-  for(const [label,effects,overrides,stats,expected] of [
+  for(const [label,effects,overrides,stats,expected,seed=193] of [
     ['sleep ratio',['sommeil'],{sommeil:{effectDuration:{flat:1,ratios:[{stat:'intelligence',coefficient:.2}]}}},{},9100],
     ['sleep duration resistance',['sommeil'],{sommeil:{effectDuration:3}},{alterationResistance:50},7600],
-    ['sleep hindrance resistance',['sommeil'],{sommeil:{effectDuration:3}},{hindranceResistance:100},6100],
-    ['sleep total resilience',['sommeil'],{sommeil:{effectDuration:3}},{resilienceTotal:100},6100],
+    // Both chances are capped (50% and 25%). Exercise successful and failed rolls.
+    ['sleep hindrance resistance',['sommeil'],{sommeil:{effectDuration:3}},{hindranceResistance:100},6100,1],
+    ['sleep hindrance resistance miss',['sommeil'],{sommeil:{effectDuration:3}},{hindranceResistance:100},9100],
+    ['sleep total resilience',['sommeil'],{sommeil:{effectDuration:3}},{resilienceTotal:100},6100,4],
+    ['sleep total resilience miss',['sommeil'],{sommeil:{effectDuration:3}},{resilienceTotal:100},9100],
     ['Stun effect',['stun'],{stun:{effectDuration:3}},{},9100],
   ]) {
     const page=await fixture({A:{stats:{intelligence:10},magic:true,range:'range',preparation:200,execution:100,effects,effectOverrides:overrides},
       B:{stats,magic:true,range:'range',preparation:5000,execution:100,cooldown:1000}});
-    const trial=await page.evaluate(()=>Sim.simulateTrial(snapshot,{seed:193,durationMs:11000,trace:true}));
+    const trial=await page.evaluate(seed=>Sim.simulateTrial(snapshot,{seed,durationMs:11000,trace:true}),seed);
     const hit=hits(trial).find(e=>e.attacker.side==='B');assert.equal(hit?.timeMs,expected,label);
     reports.push({effect:label,impact:hit.timeMs});await page.close();
   }

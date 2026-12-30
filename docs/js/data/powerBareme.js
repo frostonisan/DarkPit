@@ -41,7 +41,7 @@ for (const stat of stats) {
 }
 
 export const POWER_BAREME = {
-  version: 11, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
+  version: 12, niveaux, facteurs, umbras, statistiques, champs_derives_exclus,
   // Calibration fixe sur les 24 profils de niveau 1 de la 0.105.57-dev.
   // Un changement de catalogue ne doit pas modifier le prix des autres profils.
   survie: { taux: 0.30, power_par_pv_effectif: 5550 / 1147.6708825228923 },
@@ -97,25 +97,25 @@ export const POWER_BAREME = {
     poison: { niveau: 1 },
     brulure: { niveau: 2 },
     grab: { niveau: 2, tarifs_parametres: { effectDistance: 5, effectMovementRecoilPercent: 0.5 } },
-    lourdeur: { niveau: 1, tarifs_parametres: { effectWeightPercent: 0.5, effectDuration: 0.5 } },
+    lourdeur: { niveau: 2, tarifs_parametres: { effectWeightPercent: 0.5, effectDuration: 0.5 } },
     immobilisation: { niveau: 2, tarifs_parametres: { effectDuration: 8 } },
-    stun: { niveau: 3, tarifs_parametres: { effectDuration: 20 } },
+    stun: { niveau: 2, tarifs_parametres: { effectDuration: 20 } },
     silence: { niveau: 3, tarifs_parametres: { effectDuration: 18 } },
     exaust: { niveau: 1 },
     dephasage: { niveau: 1, tarifs_parametres: { effectAmount: 1 } },
-    corruptionPrismatique: { niveau: 1, tarifs_parametres: { effectAmount: 1 } },
-    gigantisme: { niveau: 1, tarifs_parametres: { effectSize: 5, effectDuration: 0.5 } },
+    corruptionPrismatique: { niveau: 3, tarifs_parametres: { effectAmount: 1 } },
+    gigantisme: { niveau: 2, tarifs_parametres: { effectSize: 5, effectDuration: 0.5 } },
     interruption: { niveau: 2 },
     bafouillage: { niveau: 1, tarifs_parametres: { effectSlowPercent: 1, effectDuration: 2 } },
     lenteur: { niveau: 1, tarifs_parametres: { effectSlowPercent: 1, effectDuration: 2 } },
-    folie: { niveau: 2, tarifs_parametres: { effectDuration: 12 } },
+    folie: { niveau: 1, tarifs_parametres: { effectDuration: 6 } },
     // Changer l'activation d'une attaque a plus d'effet qu'échanger deux priorités.
     insolence: { niveau: 2, tarifs_parametres: { effectDuration: 6 },
       cadence: { priorite: 0.75, activation: 1.25 } },
-    confusion: { niveau: 2, tarifs_parametres: { effectDuration: 15, effectMovementRecoilPercent: 0.5 },
+    confusion: { niveau: 1, tarifs_parametres: { effectDuration: 7.5, effectMovementRecoilPercent: 0.5 },
       cadence: { intervalle: 'effectMoveInterval' } },
     charme: { niveau: 3, tarifs_parametres: { effectDuration: 30 } },
-    effroi: { niveau: 2, tarifs_parametres: { effectDuration: 12 } },
+    effroi: { niveau: 1, tarifs_parametres: { effectDuration: 6 } },
     // Deux situations équiprobables : perte de PV ou déplacement imposé.
     sommeil: { niveau: 3, tarifs_parametres: { effectDuration: 16 },
       reveil: { perte_pv_pourcent: 10, deplacements: 1, cout_par_point: 1 } },

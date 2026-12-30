@@ -214,7 +214,7 @@ const additions = [
   ['insolence', 'Insolence', ['alteration'], 'Modifie aléatoirement une priorité ou une activation à la fois pendant {effectDuration} secondes, toutes les {effectMinInterval} à {effectMaxInterval} secondes. Les actions manuelles restent possibles.'],
   ['confusion', 'Confusion', ['entrave'], 'Impose un déplacement aléatoire toutes les {effectMoveInterval} secondes pendant {effectDuration} secondes. Chaque déplacement fait reculer la préparation ou l’exécution de {effectMovementRecoilPercent} points de pourcentage.'],
   ['charme', 'Charme', ['alteration'], 'Change le camp de l’entité pendant {effectDuration} secondes.'],
-  ['effroi', 'Effroi', ['entrave'], 'Impose une fuite pendant {effectDuration} secondes.'],
+  ['effroi', 'Effroi', ['alteration'], 'Impose une fuite pendant {effectDuration} secondes.'],
   ['sommeil', 'Sommeil', ['alteration', 'entrave'], 'Suspend les actions, les déplacements volontaires, les cooldowns et les déclenchements aléatoires pendant {effectDuration} secondes. Les déplacements imposés restent possibles. Chance de réveil par impact : {effectWakeBase} % + {effectWakeRatio} × le pourcentage de HP perdus par rapport aux HP avant le dégât + {effectWakeMovement} points par déplacement subi, au maximum 100 %. Un seul jet après les dégâts et déplacements ; aucun jet sans perte de HP ni déplacement.'],
 ];
 for (const [effectName, effectDisplay, type, effectDescription] of additions) {

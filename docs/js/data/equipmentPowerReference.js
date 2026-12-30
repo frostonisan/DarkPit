@@ -14,7 +14,7 @@ export const EQUIPMENT_DELTAS = {
   "strength:flat:6": [121, 111, 0, 6, 3, 0],
   "intelligence:flat:1|strength:flat:1": [7, 5, 0, 2, 0, 0],
   "agility:flat:2|intelligence:flat:2|strength:flat:2": [17, 10, 0, 6, 0, 0],
-  "agility:flat:3|intelligence:flat:5|strength:flat:5": [189, 171, 0, 16, 0, 1],
+  "agility:flat:3|intelligence:flat:5|strength:flat:5": [188, 170, 0, 16, 0, 1],
   "bloodFury:flat:1|physicalDamage:flat:5": [185, 145, 0, 38, 0, 2],
   "bloodFury:flat:3|physicalDamage:flat:15": [565, 483, 0, 74, 7, 1],
   "bloodFury:flat:6|physicalDamage:flat:300": [11564, 10372, 0, 1047, 145, 0],

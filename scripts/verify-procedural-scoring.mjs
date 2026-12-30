@@ -83,7 +83,7 @@ try {
     const prices = {
       sneeze: 235, autoAttack: 530, impulsion: 530, piqure: 530, quickAttack: 400, asticoterie: 455, venin: 595, incineration: 1345,
       soin: 700, resurrection: 1470, lancedejarret: 465, profanation: 2235, deadshot: 605,
-      'morsure-goulue': 745, carapace: 310, 'frappe-fracassante': 785,
+      'morsure-goulue': 745, carapace: 310, 'frappe-fracassante': 650,
       boulassefeu: 895, 'regard-vide': 0, 'shot-p-r': 950, 'shot-p-c': 575, 'shot-m-c': 575,
       'shot-m-r': 540, 'shot-h-r': 1175, 'shot-h-c': 800, 'shot-b-r': 540,
     };
@@ -458,7 +458,7 @@ try {
     const report = JSON.parse(await readFile(await download.path(), 'utf8'));
     if (id === 'downloadSessionPower') {
       assert.equal(download.suggestedFilename(), 'PowerPartie.json');
-      assert.equal(report.bareme.version, 11);
+      assert.equal(report.bareme.version, 12);
       assert.equal(report.bareme.diversite.pourcent_par_ajout, 3);
       assert.equal(report.bareme.effet_temporaire.duree_reference_secondes, 60);
       assert.equal(report.bareme.adversaires.taux, 0.30);
@@ -468,10 +468,10 @@ try {
       assert.equal(report.entities.find(row => row.id === 'loot-one').power.score, 380);
     } else assert.equal(report.side, 'A');
   }
-  await mkdir('outputs/power-bareme-v11', { recursive: true });
-  await page.screenshot({ path: 'outputs/power-bareme-v11/desktop.png', fullPage: true });
+  await mkdir('outputs/power-bareme-v12', { recursive: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v12/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'outputs/power-bareme-v11/mobile.png', fullPage: true });
+  await page.screenshot({ path: 'outputs/power-bareme-v12/mobile.png', fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile overflow');
   assert.deepEqual(errors, [], 'Browser runtime errors');
   const combat = await page.evaluate(async () => {

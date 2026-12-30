@@ -176,7 +176,7 @@ const startingProfiles = new Map([
   [24, [16, 1, 3, 2, 2606, [['incineration', 15]]]],
   [25, [45, 1, 2, 1, 2812, [['autoAttack', 12], ['venin', 0]]]],
   [716, [25, 1, 3, 1, 2831, [['lancedejarret', 25]]]],
-  [23, [134, 1, 1, 1, 3757, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
+  [23, [134, 1, 1, 1, 3618, [['autoAttack', 15], ['frappe-fracassante', 13]]]],
   [22116, [35, 1, 2, 1, 3639, [['resurrection', 20]]]],
   [10, [56, 1, 3, 2, 4299, [['incineration', 15], ['boulassefeu', 21]]]],
   [666, [300, 1, 3, 1, 6532, [['venin', 0], ['quickAttack', 5]]]],
@@ -258,7 +258,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
         assert.deepEqual(control(e), [['stun', 2.6], ['immobilisation', 2.6]]);
         assert.deepEqual(control({ stats: { strength: 0 } }), [['stun', 2], ['immobilisation', 2]]);
         assert.deepEqual(control({ stats: { strength: 5 } }), [['stun', 2.25], ['immobilisation', 2.25]]);
-        assert.equal(calculateAttackPower(smash, e).score, 795);
+        assert.equal(calculateAttackPower(smash, e).score, 660);
       }
       if (template.serial === 12) {
         assert.deepEqual([e.stats.strength, e.stats.agility, e.stats.intelligence, e.stats.will], [1, 1, 12, 2]);
@@ -492,8 +492,8 @@ const benchmark = entitesNest.filter(t => isEntityAvailableInMode(t) && !t.name.
   return calculateEntityPower(entity, { equipment: [] });
 });
 assert.equal(benchmark.length, 24);
-assert.equal(benchmark.reduce((sum, p) => sum + (p.details.find(row => row.stat === 'attackDiversity')?.score ?? 0), 0), 231);
-assert.equal(benchmark.reduce((sum, p) => sum + p.score, 0), 58311 + 231);
+assert.equal(benchmark.reduce((sum, p) => sum + (p.details.find(row => row.stat === 'attackDiversity')?.score ?? 0), 0), 227);
+assert.equal(benchmark.reduce((sum, p) => sum + p.score, 0), 58176 + 227);
 const matches = benchmark.map(p => p.details.find(row => row.stat === 'opponentInteraction').matchup);
 assert.equal(matches.filter(m => m.neutral > 0).length, 18);
 // The opponent tariff is frozen. Only Venin's frequency changes because the
@@ -511,8 +511,8 @@ for (const [id, stats, expected] of [
   [11,{vigueur:5},938], [11,{esprit:5},886], [21,{brutality:5},2714], [21,{brutality:20},3015],
   [24,{inflexion:5},3007], [24,{inflexion:20},3309], [1,{finesse:5},1713], [1,{esprit:5},1679],
   [28,{vision:5},3118], [28,{vision:20},3271], [1,{criticalPower:5},1911], [1,{criticalPower:5,ambidextry:5},2712],
-  [23,{bloodFury:5},4557], [23,{bloodFury:20},5157], [20,{resilience:5},2661], [21,{resilience:20},3016],
-  [11,{adresse:5},886], [23,{integrite:5},3921], [24,{constitution:5},2759], [21,{robustness:5},2714],
+  [23,{bloodFury:5},4418], [23,{bloodFury:20},5018], [20,{resilience:5},2661], [21,{resilience:20},3016],
+  [11,{adresse:5},886], [23,{integrite:5},3782], [24,{constitution:5},2759], [21,{robustness:5},2714],
   [21,{vitality:5},2469], [24,{haste:5},2757], [11,{hypercognition:5},1573], [15,{weaponMastery:20},2026],
   [20,{esprit:5},2517],
 ]) assert.equal(opposed(id, stats).score, expected, `Opponent calibration ${id} ${JSON.stringify(stats)}`);

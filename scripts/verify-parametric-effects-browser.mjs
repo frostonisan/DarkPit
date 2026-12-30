@@ -164,13 +164,17 @@ try{
         ok(!Control.getControlState(resistant,name),name+': no effect state on cancellation');
       }
       Math.random=()=>.49;
-      for(const name of ['confusion','effroi','sommeil']){
+      for(const name of ['confusion','sommeil']){
         const resistant=actor('B',{hindranceResistance:100});
         eq(D.calculateHindranceResistance(resistant),50,name+': autonomous resistance respects the shared cap');
         ok(A.applyEffect(resistant,name,source)==='alteration_canceled',name+': hindrance cancellation after total resilience failure');
       }
+      const fearTarget=actor('B',{hindranceResistance:100});
+      apply(fearTarget,'effroi',source,4);
+      eq(Control.getControlState(fearTarget,'effroi').effect.effectDuration,4,'Hindrance resistance does not cancel Effroi');
+      Fx.clearControlEffects(fearTarget);
       Math.random=()=>.999999;
-      for(const name of ['folie','insolence','sommeil','bafouillage','lenteur','charme']){
+      for(const name of ['effroi','folie','insolence','sommeil','bafouillage','lenteur','charme']){
         const resistant=actor('B',{alterationResistance:50});apply(resistant,name,source,4);
         eq(Control.getControlState(resistant,name).effect.effectDuration,2,name+': alteration resistance halves duration');Fx.clearControlEffects(resistant);
       }

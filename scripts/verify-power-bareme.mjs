@@ -96,8 +96,8 @@ assert.equal(value('hybridalDamage', 900).score, 0);
 const old = B.umbras.bloodFury.deblocage;
 try { B.umbras.bloodFury.deblocage = 100; assert.equal(value('bloodFury', 10).score, 500); }
 finally { B.umbras.bloodFury.deblocage = old; }
-assert.equal(evaluatePowerEffect({ effectName: 'stun', effectDuration: 5 }).score, 200);
-assert.equal(evaluatePowerEffect({ effectName: 'stun', effectDuration: 10 }).score, 300);
+assert.equal(evaluatePowerEffect({ effectName: 'stun', effectDuration: 5 }).score, 100);
+assert.equal(evaluatePowerEffect({ effectName: 'stun', effectDuration: 10 }).score, 200);
 const temporary = (duration, value = 10) => ({ type: 'stat-buff', stat: 'physicalDamage', value, duration });
 const potion = (...effects) => evaluateItemPower({ itemType: ['consumable'], Stuffeffets: effects });
 for (const [seconds, score] of [[0, 0], [10, 17], [30, 50], [60, 100], [90, 150]]) {
@@ -151,9 +151,20 @@ assert.equal(variants.details.find(row => row.stat === 'attackDiversity').score,
 assert.equal(arsenal(attack('first'), duplicate, inert).details.some(row => row.stat === 'attackDiversity'), false);
 
 const control = (effectName, fields = {}) => evaluatePowerEffect({ effectName, ...fields }).score;
-assert.equal(control('insolence'), 100);
-assert.equal(control('confusion'), 100);
-assert.equal(control('sommeil'), 200);
+for (const [tier, price, names] of [
+  [1, 50, ['poison', 'exaust', 'dephasage', 'bafouillage', 'lenteur', 'effroi', 'confusion', 'folie']],
+  [2, 100, ['brulure', 'grab', 'immobilisation', 'interruption', 'insolence', 'stun', 'gigantisme', 'lourdeur']],
+  [3, 200, ['silence', 'charme', 'sommeil', 'corruptionPrismatique']],
+]) {
+  for (const name of names) {
+    assert.equal(B.effets[name].niveau, tier, name);
+    assert.equal(control(name), price, name);
+  }
+}
+for (const name of ['effroi', 'confusion', 'folie']) {
+  const short = control(name, { effectDuration: 2 });
+  assert.ok(short > 0 && short < 50, `${name} remains useful at two seconds`);
+}
 assert.ok(control('insolence', { effectMinInterval: 2 }) < 100);
 assert.ok(control('insolence', { effectMaxInterval: 2 }) > 100);
 assert.ok(control('insolence', { effectActivationWeight: 2 }) > 100);
@@ -161,8 +172,8 @@ assert.ok(control('insolence', { effectPriorityWeight: 2 }) < 100);
 assert.equal(control('insolence', { effectPriorityWeight: 4, effectActivationWeight: 4 }), 100);
 assert.equal(control('insolence', { effectPriorityWeight: 0, effectActivationWeight: 0 }), 0);
 assert.equal(control('insolence', { effectDuration: 1 }), 0);
-assert.ok(control('confusion', { effectMoveInterval: 0.5 }) > 100);
-assert.ok(control('confusion', { effectMoveInterval: 2 }) < 100);
+assert.ok(control('confusion', { effectMoveInterval: 0.5 }) > 50);
+assert.ok(control('confusion', { effectMoveInterval: 2 }) < 50);
 assert.equal(control('confusion', { effectMoveInterval: 5 }), 0);
 assert.equal(control('sommeil', { effectWakeBase: 15 }), 195);
 assert.equal(control('sommeil', { effectWakeRatio: 2 }), 195);
