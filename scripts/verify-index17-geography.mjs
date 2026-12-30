@@ -54,13 +54,26 @@ assert.equal(new Set(places.map(p => p.tile)).size, places.length, 'Gravure de l
 // Le jeu et le laboratoire en file:// partagent les mêmes médias.
 const media = new URL('../docs/media/worldmap/', import.meta.url);
 const artwork = readFileSync(new URL('../docs/js/worldmap/atlas.js', import.meta.url), 'utf8');
-const sheets = new Set([siteAtlas.file, ...Array.from(artwork.matchAll(/['"]([a-z-]+\.png)['"]/g), m=>m[1])]);
-assert.deepEqual([...sheets].sort(),readdirSync(media).filter(f=>f.endsWith('.png')).sort(),
+const sheets = new Set([siteAtlas.file, ...Array.from(artwork.matchAll(/['"]([a-z-]+\.(?:png|jpg))['"]/g), m=>m[1])]);
+assert.deepEqual([...sheets].sort(),readdirSync(media).filter(f=>/\.(?:png|jpg)$/.test(f)).sort(),
   'Planche de carte manquante ou inutilisée');
 const atlas = readFileSync(new URL(siteAtlas.file, media));
 assert.equal(atlas.readUInt32BE(16), siteAtlas.cols * 384);
 assert.equal(atlas.readUInt32BE(20), siteAtlas.rows * 384);
-assert.equal(atlas[25], 6, 'La planche des lieux doit préserver le canal alpha RGBA');
+// Le PNG optimisé conserve son détourage via la transparence de la palette.
+function transparentAtlas(png) {
+  if (png[25]===6) return true; // RGBA
+  if (png[25]!==3) return false;
+  for (let offset=8; offset+12<=png.length; ) {
+    const size=png.readUInt32BE(offset);
+    const type=png.toString('ascii',offset+4,offset+8);
+    if (type==='IDAT') break;
+    if (type==='tRNS') return png.subarray(offset+8,offset+8+size).includes(0);
+    offset+=size+12;
+  }
+  return false;
+}
+assert.ok(transparentAtlas(atlas), 'Le fond de la planche des lieux doit rester transparent');
 const firstTiles = [0,1,9,17,22,27,35,40,45,49,53,57,61,66];
 for (const [rank,{points}] of regions.entries()) {
   for (const {tile} of points) {

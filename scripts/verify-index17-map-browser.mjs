@@ -136,7 +136,7 @@ try {
         motifs: [...new Set(tiles.flatMap(t => [...(t.rocks || [])]))],
         rims: document.querySelectorAll('#banks path[stroke],#escarpments path:not([fill])').length,
         beds: [...document.querySelectorAll('#banks path')].map(p => p.getAttribute('fill')),
-        impacts: document.querySelectorAll('#engraving pattern image[href$="gravures-impact.png"]').length
+        impacts: document.querySelectorAll('#engraving pattern image[href$="gravures-impact.jpg"]').length
       };
     });
     assert.ok(info.order && info.painted && info.area > 0 && info.area <= 5e6);
@@ -159,7 +159,7 @@ try {
         passive: tiles.every(t => t.hasWash && getComputedStyle(t).pointerEvents === 'none'),
         area: tiles.reduce((sum,t) => sum+t.width*t.height,0),
         motifs: [...new Set(tiles.flatMap(t => [...(t.reefs || [])]))],
-        sea: getComputedStyle(document.getElementById('map')).backgroundImage.includes('gravures-mer.png'),
+        sea: getComputedStyle(document.getElementById('map')).backgroundImage.includes('gravures-mer.jpg'),
         clipped: getComputedStyle(document.getElementById('lava')).clipPath.includes('magmaClip')
           && document.querySelector('#magmaClip path')?.getTotalLength() > 0
       };
@@ -258,7 +258,7 @@ try {
         const k = rect.getAttribute('fill').match(/^url\(#fringe-ground-(\d)\)$/)?.[1];
         const sheet = document.querySelector('#fringe-ground-'+k+'-piece image');
         const mask = document.querySelector('#fade-verge-'+k+' image');
-        return sheet?.href.baseVal.endsWith('/gravures-confins-sol.png') &&
+        return sheet?.href.baseVal.endsWith('/gravures-confins-sol.jpg') &&
           rect.getAttribute('mask') === 'url(#fade-verge-'+k+')' &&
           mask?.href.baseVal.startsWith('data:image/png') && k;
       });
@@ -308,7 +308,7 @@ try {
           ['hatching', 'banks', 'soundings', 'escarpments'].every(id =>
             ink.querySelector('#'+id+' path[d]')?.getTotalLength() > 0) &&
           ['grain','strata'].every((id,i) => {
-            const file = 'gravures-'+(i ? 'falaise' : 'sol')+'.png';
+            const file = 'gravures-'+(i ? 'falaise' : 'sol')+'.jpg';
             return ink.querySelector('#'+id+' image')?.href.baseVal.endsWith(file) &&
               ink.querySelector('path[fill="url(#'+id+')"]');
           }),
@@ -326,7 +326,7 @@ try {
         native: blocks.every(el => getComputedStyle(el).backgroundImage.includes('gravures-quartiers.png')),
         original: document.querySelector('#terrain').stamps,
         walls: walls.map(el => [el.width,el.height,el.offsetWidth,el.offsetHeight]),
-        lava: lava.length && lava.every(el => getComputedStyle(el).backgroundImage.includes('coulees.png')),
+        lava: lava.length && lava.every(el => getComputedStyle(el).backgroundImage.includes('coulees.jpg')),
         passive: [...blocks,...walls,...lava,...relief].every(el => getComputedStyle(el).pointerEvents === 'none')
       };
     });
@@ -1230,13 +1230,13 @@ try {
   // vérifier aussi le cas du fichier HTML copié sans le dossier media.
   await page.route('**/gravures-sommets.png', route => route.abort());
   await page.route('**/gravures-remparts.png', route => route.abort());
-  await page.route('**/gravures-dallage.png', route => route.abort());
+  await page.route('**/gravures-dallage.jpg', route => route.abort());
   await page.route('**/gravures-pistes.png', route => route.abort());
   await page.route('**/gravures-sentiers.png', route => route.abort());
   await page.route('**/gravures-viaducs*.png', route => route.abort());
   await page.route('**/gravures-pontons.png', route => route.abort());
   await page.route('**/gravures-lisieres.png', route => route.abort());
-  await page.route('**/gravures-confins-sol.png', route => route.abort());
+  await page.route('**/gravures-confins-sol.jpg', route => route.abort());
   await page.route('**/gravures-ecotones.png', route => route.abort());
   await page.route('**/decors/glacier/ground.jpg', route => route.abort());
   await page.route('**/gravures-stalagmites.png', route => route.abort());
@@ -1273,7 +1273,7 @@ try {
   assert.ok(noForest.stamps.filter(id => id === 7 || id === 15).length >= groves.length);
   assert.ok(noForest.stamps.some(id => id >= 48 && id < 64));
   await page.route('**/gravures-quartiers.png', route => route.abort());
-  await page.route('**/coulees.png', route => route.abort());
+  await page.route('**/coulees.jpg', route => route.abort());
   await page.reload();
   const classic = await terrain();
   assert.deepEqual(classic.stamps, noForest.stamps, 'Le repli doit reprendre les mêmes dessins et emplacements');
@@ -1288,7 +1288,7 @@ try {
   assert.ok(noDistricts.stamps.every(id => id < 64));
   // Bloquer toutes les gravures, y compris la mer et le littoral, pour
   // simuler une copie sans planches, même si d'autres sont ajoutées.
-  await page.route('**/gravures-*.png', route => route.abort());
+  await page.route('**/gravures-*.{png,jpg}', route => route.abort());
   await page.route('**/decors/*/ground.jpg', route => route.abort());
   await page.reload({ waitUntil: 'domcontentloaded' });
   // Sans aucune planche, le navigateur redessine aussi les milliers de

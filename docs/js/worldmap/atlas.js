@@ -47,14 +47,14 @@ const atlasMarkup = `<svg width="0" height="0" style="position:absolute" aria-hi
 <img hidden id="caverns" alt="">
 <img hidden id="ramparts" alt="">
 <img hidden id="wallArt" data-sheet="gravures-remparts.png" alt="">
-<img hidden id="pavingArt" data-sheet="gravures-dallage.png" alt="">
+<img hidden id="pavingArt" data-sheet="gravures-dallage.jpg" alt="">
 <img hidden id="calciteArt" data-sheet="gravures-stalagmites.png" alt="">
 <img hidden id="climates" alt="">
 <img hidden id="districtArt" data-sheet="gravures-quartiers.png" alt="">
 <img hidden id="reliefArt" data-sheet="gravures-terroirs.png" alt="">
-<img hidden id="soilArt" data-sheet="gravures-sol.png" alt="">
+<img hidden id="soilArt" data-sheet="gravures-sol.jpg" alt="">
 <img hidden id="fringeArt" data-sheet="gravures-lisieres.png" alt="">
-<img hidden id="fringeGround" data-sheet="gravures-confins-sol.png" alt="">
+<img hidden id="fringeGround" data-sheet="gravures-confins-sol.jpg" alt="">
 <img hidden id="beltArt" data-sheet="gravures-ecotones.png" alt="">
 <img hidden id="trackArt" data-sheet="gravures-chemins.png" alt="">
 <img hidden id="stoneTracks" data-sheet="gravures-pistes.png" alt="">
@@ -68,12 +68,12 @@ const atlasMarkup = `<svg width="0" height="0" style="position:absolute" aria-hi
 <img hidden id="riverArt" data-sheet="gravures-berges.png" alt="">
 <img hidden id="coastArt" data-sheet="gravures-littoral.png" alt="">
 <img hidden id="fractureArt" data-sheet="gravures-fractures.png" alt="">
-<img hidden id="impactArt" data-sheet="gravures-impact.png" alt="">
-<img hidden id="seaArt" data-sheet="gravures-mer.png" alt="">
-<img hidden id="cliffArt" data-sheet="gravures-falaise.png" alt="">
+<img hidden id="impactArt" data-sheet="gravures-impact.jpg" alt="">
+<img hidden id="seaArt" data-sheet="gravures-mer.jpg" alt="">
+<img hidden id="cliffArt" data-sheet="gravures-falaise.jpg" alt="">
 <img hidden id="zelenArt" data-sheet="gravures-zelen.png" alt="">
 <img hidden id="peakArt" data-sheet="gravures-sommets.png" alt="">
-<img hidden id="flowArt" data-sheet="coulees.png" alt="">
+<img hidden id="flowArt" data-sheet="coulees.jpg" alt="">
 <main id="map" aria-label="Carte de campagne" tabindex="0">
   <div id="world">
     <div id="lava" aria-hidden="true"></div>
@@ -1507,7 +1507,7 @@ function drawCoasts(ctx,terrain,project,bank,flowArt) {
           const kind=inner ? Math.max(floor[i],floor[i+1],floor[i+cols],floor[i+cols+1]):0;
           if (inner) {
             water=0;
-            // Sous-couche continue, aussi visible sans les planches PNG.
+            // Sous-couche continue, aussi visible sans les textures.
             const rim=1/(1-z*.48),grain=soil[i]*.66;
             if (kind===floorType.lava) {
               hot=textured && z<-.26;
