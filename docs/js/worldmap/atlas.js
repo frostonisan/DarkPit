@@ -15,7 +15,7 @@ const atlasMarkup = `<svg width="0" height="0" style="position:absolute" aria-hi
     </radialGradient>
     <clipPath id="tunnels"><path id="tunnelOpenings" clip-rule="evenodd"/></clipPath>
     <mask id="refugeMask" x="0" y="0" width="1" height="1" mask-type="luminance">
-      <rect width="100vw" height="100vh" fill="white"/>
+      <rect style="width:var(--game-width,100vw);height:var(--game-height,100vh)" fill="white"/>
       <g id="clearings" fill="url(#clearing)"></g>
     </mask>
     <symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 0v3m0 18v3M0 12h3m18 0h3M16 7l-2.5 6.5L7 17l3-7Z"/></symbol>
@@ -2943,15 +2943,16 @@ function drawSite(n,entry) {
 
 // Brouillard de guerre fixe. L'exploration dépend des positions atteintes,
 // jamais de la lumière, du survol ou du mode de contrôle « Vue complète ».
-// La toile suit le monde au zoom. Refaire le masque seulement à l'arrivée
-// sur une autre case ou quand projectSites remplace la projection.
-function drawSurvey() {
+// La toile suit le monde au zoom. La projection conserve un seul masque,
+// renouvelé quand la position ou les tronçons praticables changent.
+function drawSurvey(roads) {
   const {cave,bounds,surface,cols,rows,factor}=game.terrain;
   const here=viewSite(),inside=underground(here);
   map.classList.toggle('inside-cave',inside);
   const origin=focusPoint();
-  if (cave.surveyed===origin) return;
+  if (cave.surveyed===origin && cave.roads===roads) return;
   cave.surveyed=origin;
+  cave.roads=roads;
   cave.known=null;
   // Le voile de la position précédente reste sur la carte en tampon.
   // Le nouveau sert immédiatement à choisir les secteurs à préparer.
@@ -2965,6 +2966,16 @@ function drawSurvey() {
   ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x0,-y0);
   ctx.globalCompositeOperation='destination-out';
+  // Le voile fixe sert aussi au chargement des secteurs. Suivre la piste
+  // jusque sur les ponts sans ajouter de lieu à la mémoire d'exploration.
+  if (roads) {
+    ctx.save();
+    ctx.lineWidth=88;
+    ctx.lineCap=ctx.lineJoin='round';
+    ctx.filter=`blur(${10*scale}px)`;
+    ctx.stroke(new Path2D(roads));
+    ctx.restore();
+  }
   if (inside) {
     // Estomper uniquement le contour de l'union. Un trait appliqué à
     // chaque arc des galeries assombrirait aussi les salles centrales.
@@ -2999,8 +3010,7 @@ function drawSurvey() {
     ctx.drawImage(field,0,0,h,w);
   } else ctx.drawImage(field,x0,y0,w,h);
   ctx.restore();
-  // Dégager les lieux à cheval sur une lisière et ménager une ouverture
-  // plus étroite dans l'axe de chaque départ accessible depuis cette case.
+  // Dégager les lieux à cheval sur une lisière et les entrées de grotte.
   function uncover(p,r,alpha) {
     const wash=ctx.createRadialGradient(p.x,p.y,r*.36,p.x,p.y,r);
     wash.addColorStop(0,'rgba(0,0,0,'+alpha+')');wash.addColorStop(1,'transparent');
@@ -3012,7 +3022,6 @@ function drawSurvey() {
     const other=here===trail.a ? trail.b:here===trail.b ? trail.a:null;
     if (!other || !frontier(other)) continue;
     const target=trail.threshold ?? other;
-    uncover({x:(here.x+target.x)/2,y:(here.y+target.y)/2},235,.85);
     // Dégager le repère sans inscrire le biome voisin dans les découvertes.
     uncover(target,trail.threshold ? 385:285,1);
   }
@@ -3113,6 +3122,36 @@ function directDestination(trail) {
   return (trail.threshold && !game.gate) || reachable.get(to.id)===1 ? to:null;
 }
 
+// Une porte sépare deux tronçons d'une même courbe. L'éclaircie et les
+// flèches s'arrêtent au même seuil, quel que soit le sens de la marche.
+function routeSection(trail,gate) {
+  const here=location(),to=trail.a===here ? trail.b:trail.a;
+  const curve=document.createElementNS('http://www.w3.org/2000/svg','path');
+  curve.setAttribute('d',trail.ink.d);
+  const length=curve.getTotalLength();
+  const point=d=>curve.getPointAtLength(trail.a===here ? d:length-d);
+  let start=0,end=length;
+  if (trail.threshold) {
+    const distance=n=>Math.hypot(n.x-trail.threshold.x,n.y-trail.threshold.y);
+    const threshold=length*distance(here)/(distance(here)+distance(to));
+    if (gate) end=threshold;
+    else start=threshold;
+  }
+  return {point,start,end};
+}
+
+function roadOpening(trail) {
+  if (!trail.threshold) return trail.ink.d;
+  const {point,start,end}=routeSection(trail,!game.gate);
+  const steps=Math.max(1,Math.ceil((end-start)/16));
+  let d='';
+  for (let i=0;i<=steps;i++) {
+    const {x,y}=point(start+(end-start)*i/steps);
+    d+=(i?'L':'M')+x+' '+y;
+  }
+  return d;
+}
+
 function drawRoutes() {
   clearRoutePreview();
   if (buffer && (overview || buffer.inside!==underground(viewSite()))) {
@@ -3120,11 +3159,7 @@ function drawRoutes() {
     map.classList.add('new-terrain');
   }
   $('mist').classList.remove('inspect');
-  if (!viewport || !overview) drawSurvey();
-  if (viewport && !overview && !game.terrain.cave.known) {
-    game.terrain.cave.known=viewport.revealedSectors(game.terrain.cave.survey,game.terrain.bounds);
-  }
-  const lights=[],paths=[],clearings=[],cards=document.createDocumentFragment();
+  const lights=[],paths=[],clearings=[],openings=[],cards=document.createDocumentFragment();
   const nearby=document.createDocumentFragment();
   // La vue complète étend uniquement le dessin. Les déplacements et attaques
   // continuent de dépendre de visible et reachable.
@@ -3166,7 +3201,9 @@ function drawRoutes() {
     const taken=a.cleared && b.cleared;
     const open=!!threshold || a.cleared && reachable.has(b.id) || b.cleared && reachable.has(a.id);
     const style=taken ? 'taken':open ? 'open':'';
-    const state=!show ? null:directDestination(trail) ? style+' direct':style;
+    const direct=show && directDestination(trail);
+    const state=!show ? null:direct ? style+' direct':style;
+    if (direct) openings.push(roadOpening(trail));
     if (ink.state!==state) {
       ink.state=state;
       if (ink.canvas) {
@@ -3183,6 +3220,15 @@ function drawRoutes() {
       clearings.push(`<ellipse transform="${middle}" rx="${Math.hypot(dx,dy)/2+100}" ry="175"/>`);
     }
     paths.push(`<path class="trail ${state}" d="${ink.d}"/>`);
+  }
+  // Une même bande étroite dans les deux voiles. La brume de progression
+  // conserve un léger voile sur le sol quand toute la lumière est perdue.
+  const roads=openings.join(' ');
+  if (roads) clearings.push(`<path d="${roads}" fill="none" stroke="black" stroke-width="76"
+    stroke-linecap="round" stroke-linejoin="round" opacity=".94" style="filter:blur(9px)"/>`);
+  if (!viewport || !overview) drawSurvey(roads);
+  if (viewport && !overview && !game.terrain.cave.known) {
+    game.terrain.cave.known=viewport.revealedSectors(game.terrain.cave.survey,game.terrain.bounds);
   }
   $('neighbors').hidden=!nearby.childElementCount;
   $('landmarks').replaceChildren($('memory'),routePreview,nearby,passages);
@@ -3264,21 +3310,10 @@ function previewRoute(target) {
   if (id===routePreview.dataset.to) return;
   clearRoutePreview();
   if (!site || game.ended || overview || map.classList.contains('dragging')) return;
-  const here=location(),to=game.nodes[id],gate=site.classList.contains('passage');
+  const to=game.nodes[id],gate=site.classList.contains('passage');
   const trail=game.terrain.trails.find(t=>t.ink.state && directDestination(t)===to);
   if (!trail) return;
-  const curve=document.createElementNS('http://www.w3.org/2000/svg','path');
-  curve.setAttribute('d',trail.ink.d);
-  const length=curve.getTotalLength();
-  const point=d=>curve.getPointAtLength(trail.a===here ? d:length-d);
-  let start=0,end=length;
-  // Ne jamais prolonger l'aperçu derrière la porte d'une grotte.
-  if (trail.threshold) {
-    const distance=n=>Math.hypot(n.x-trail.threshold.x,n.y-trail.threshold.y);
-    const threshold=length*distance(here)/(distance(here)+distance(to));
-    if (gate) end=threshold;
-    else start=threshold;
-  }
+  let {point,start,end}=routeSection(trail,gate);
   const inset=Math.min(68,(end-start)*.28);
   start+=inset;
   end-=inset;

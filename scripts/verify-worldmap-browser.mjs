@@ -52,6 +52,43 @@ try {
     if (node.hidden || !getComputedStyle(node).filter.includes('drop-shadow')) return 'missing glow';
     return node.dataset.link.split('-').sort().join('-');
   }).sort());
+  // Isoler les deux voiles sur du blanc et vérifier les pixels réellement
+  // affichés le long des pistes, avant tout survol, même en écran tourné.
+  const checkGoldenRoads = async () => {
+    assert.ok(await page.locator('#refugeMask rect').evaluate(rect=>{
+      const box=rect.getBBox(),map=document.querySelector('#map');
+      return box.width>=map.clientWidth && box.height>=map.clientHeight;
+    }),'La brume doit couvrir toute la carte même après rotation');
+    const png=await page.screenshot({style:`
+      #map {background:white !important}
+      #map > :not(#mist,#survey) {visibility:hidden}
+      #clouds {background:black}
+      #clouds::before,#clouds::after {display:none}`});
+    const minima=await page.evaluate(async data=>{
+      const image=new Image();
+      image.src='data:image/png;base64,'+data;
+      await image.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=image.width;
+      canvas.height=image.height;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(image,0,0);
+      const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      return [...document.querySelectorAll('#roads .trail.direct')].map(path=>{
+        const transform=path.getScreenCTM(),length=path.getTotalLength();
+        const steps=Math.ceil(length/8);
+        let min=255;
+        for (let i=0;i<=steps;i++) {
+          const p=path.getPointAtLength(length*i/steps).matrixTransform(transform);
+          const pixel=Math.floor(p.x)+Math.floor(p.y)*canvas.width;
+          min=Math.min(min,pixels[4*pixel]);
+        }
+        return min;
+      });
+    },png.toString('base64'));
+    assert.equal(minima.length,await golden.count());
+    assert.ok(minima.length && minima.every(v=>v>210),'Brouillard sur une route dorée, minima '+minima);
+  };
   const site = id => page.locator('.worldmap .site[data-id="'+id+'"]');
   const levelInfo = id => site(id).locator('.fightInfos').innerText();
   // Tester le retour et la découverte sans rejouer les décisions du combat.
@@ -157,6 +194,7 @@ try {
   }
   assert.equal(await site(10).count(),0);
   await photo('frontiere');
+  await checkGoldenRoads();
   await site(8).locator('.place').hover();
   await checkRoute(4,8);
   assert.match(await levelInfo(8),/^La Prison\nNon exploré\nCombat /);
@@ -361,7 +399,10 @@ try {
   assert.ok(await site(9).locator('.pin').isHidden());
   assert.ok(await site(8).locator('.pin').isVisible());
   assert.equal(await site(10).count(),0);
+  assert.deepEqual(await directLinks(),['1-3','2-3','3-4','3-5','3-8','3-9']);
+  await page.locator('#mist').evaluate(mist=>Promise.all(mist.getAnimations().map(anim=>anim.finished)));
   await photo('frontiere-brume');
+  await checkGoldenRoads();
   await site(8).locator('.art').tap();
   await page.locator('.loading-h2.loaded').waitFor();
   assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).ids[8]);
