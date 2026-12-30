@@ -1934,12 +1934,16 @@ function drawBiomeFloors(svg,defs,terrain,grid,solid,cuts) {
   drawFringeMarks(transitions,defs,patches,'ecotones',$('beltArt'));
 
   function publish(layer,type,fill,opacity,x0,y0,x1,y1) {
-    ctx.putImageData(field,0,0);
     const p=grid.transformPoint({x:x0*factor,y:y0*factor});
     const q=grid.transformPoint({x:x1*factor,y:y1*factor});
     const box={x:Math.min(p.x,q.x),y:Math.min(p.y,q.y),width:Math.abs(q.x-p.x),height:Math.abs(q.y-p.y)};
     const fade=etch(defs,'mask',{id:'fade-'+type,'mask-type':'alpha',maskUnits:'userSpaceOnUse',...box});
-    etch(fade,'image',{href:mask.toDataURL(),width:mask.width,height:mask.height,transform:matrix});
+    const image=etch(fade,'image',{width:mask.width,height:mask.height,transform:matrix});
+    // L'atelier peut lire les pixels directement, sans aller-retour par un PNG.
+    if (!controller.tiles?.captureMask?.(image,field)) {
+      ctx.putImageData(field,0,0);
+      image.setAttribute('href',mask.toDataURL());
+    }
     etch(layer,'rect',{...box,fill,'fill-opacity':opacity,mask:'url(#fade-'+type+')'});
   }
 }
@@ -2797,6 +2801,19 @@ function projectSites() {
     painter.clear();
     map.classList.add('new-terrain');
     projection={project,width,height};
+  } else if (controller.tiles?.prepare) {
+    // L'atelier peut réutiliser le décor. Les pistes, les seuils et le toit
+    // restent ceux de la projection courante, même sur une carte mémorisée.
+    const terrain=game.terrain;
+    controller.tiles.prepare({terrain,view,images:[...sheets,...groundArt.filter(Boolean)],
+      paint:()=>drawTerrain(terrain,project,width,height).next(),
+      restore:()=>{
+        const {res,u0,v0}=terrain;
+        const a=project(1/res,0),b=project(0,1/res),p=project(u0,v0);
+        publishSheets();
+        drawWaters($('decor'),terrain,project,new DOMMatrix([a.x,a.y,b.x,b.y,p.x,p.y]));
+        drawMassif(terrain,width);
+      }});
   } else drawTerrain(game.terrain,project,width,height).next();
   // Interrompre seulement l'encre du chemin dans le noir de la bouche.
   // Conserver les courbes et leurs extrémités pour la navigation.
@@ -3391,6 +3408,7 @@ if ($('overview')) $('overview').onclick=()=>{
   else paintView();
 };
 function paintView() {
+  controller.tiles?.move?.();
   if (viewport && root.isConnected && !suspended) {
     painter.update(viewport.sectorWindow(game.terrain,view,map,!!overview,!!overview?.complete));
     if (buffer && map.dataset.pending==='false') return finishReturn();

@@ -4,6 +4,8 @@ const createPreview = ({ $, map, game, model, changeMap, render, location, shelt
 const { clamp, settings, regions, landscapes, expedition, landscapeNames, makeTerrain }=model;
 const modal=$('modal');
 const outcomes = {win:'Victoire', lose:'Défaite', flee:'Fuite'};
+const options=new URL(document.URL).searchParams;
+const tiles=createPreviewTiles(map,options);
 function reportSettingsError(error) {
   $('event').textContent='Réglages de la carte';
   $('message').textContent=error.message;
@@ -15,16 +17,19 @@ function record(title,text) {
   if (game.events.length>100) game.events.length=100;
 }
 function start() {
-  const seed=Math.floor(Math.random()*4294967296);
+  const replay=!game.nodes && /^\d{1,10}$/.test(options.get('graine')??'');
+  const seed=replay ? Number(options.get('graine'))>>>0:Math.floor(Math.random()*4294967296);
   // Épuiser les sept familles avant de remélanger, sans doubler à la jonction.
   const deck=game.remaining?.length ? game.remaining:Object.keys(landscapes);
   let campaign;
-  try { campaign=expedition(seed,game?.form,deck); }
+  const template=replay && options.get('forme');
+  try { campaign=expedition(seed,game?.form,deck.includes(template)?[template]:deck); }
   catch (error) { reportSettingsError(error); }
   const {world,nodes}=campaign;
   Object.assign(game,{form:world.template,remaining:deck.filter(t=>t!==world.template),nodes,here:0,day:1,hp:100,anima:1,light:Math.min(settings.initialLight,settings.maxLight),xp:0,
     restore:null,ended:false,gate:null,events:[],discovered:new Set(),terrain:makeTerrain(nodes,world,seed)});
   map.dataset.landscape=world.template;
+  tiles?.describe(seed,world.template);
   $('landscape').textContent=landscapeNames[world.template];
   changeMap();
   record('Départ du camp','Cliquez sur une case voisine pour consulter sa fiche et choisir une issue.');
@@ -309,6 +314,6 @@ function update(completed) {
   $('event').textContent=game.ended ? game.ended==='victory'?'Trône conquis':'Expédition terminée' : event.title;
   $('message').textContent=event.text;
 }
-return { start, update, details, battle, arrive };
+return { start, update, details, battle, arrive, tiles };
 };
 mountCampaignMap(document.body,createPreview);

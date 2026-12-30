@@ -6,11 +6,28 @@
 <meta name="theme-color" content="#101619">
 <title>DarkPit — Carte de campagne</title>
 <link rel="stylesheet" href="./css/map.css">
-<style>body.campaign-map {height:100vh;height:100dvh}</style>
+<style>
+body.campaign-map {height:100vh;height:100dvh}
+#tiles-link {color:var(--gold);text-decoration:none}
+#tiles-link:hover {text-decoration:underline}
+.brand .label:has(#tiles-link) {display:block}
+@media(max-width:900px) {
+  #tiles-link span {display:none}
+  #tiles-link {font-size:9px}
+}
+#map[data-bake="busy"]:not([data-tiles])::after {
+  position:absolute;inset:0;content:"Préparation des secteurs…";display:grid;
+  place-items:center;background:#10191f;color:#f3cf92;pointer-events:auto;
+}
+#map[data-bake="busy"]:not([data-tiles]) #world {visibility:hidden}
+#map[data-bake] .baked {position:absolute;inset:0;pointer-events:none}
+#map[data-bake] .baked canvas {position:absolute}
+</style>
 <script defer src="./js/worldmap/locationNest.js"></script>
 <script defer src="./js/worldmap/mapSettings.js"></script>
 <script defer src="./js/worldmap/geography.js"></script>
 <script defer src="./js/worldmap/atlas.js"></script>
+<script defer src="./js/worldmap/previewTiles.js"></script>
 <script defer src="./js/worldmap/preview.js"></script>
 </head>
 <body class="campaign-map">
