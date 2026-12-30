@@ -127,30 +127,34 @@ function launchAdmin() {
     return enterStage(id);
 }
 
-function bindStageHelper(el, { stage, threat }, region) {
+function createStageHelper({ stage, threat }, region) {
+    const tip = document.createElement('div');
+    tip.className = 'fightInfos';
+    if (isAdminMode()) {
+        const { level_type: levelType, biome_serial: biome, id: storageId, statut, reward, permanentReward, difficulty } = stage;
+        tip.innerHTML = buildLevelHelper({ levelType, biome, statut, reward, permanentReward,
+            infosDisponibles: levelType === 'randomized', isAdminMode, ...difficulty, storageId });
+        tip.appendChild(createArmyPowerSummary(() =>
+            loadFromLocalStorage('ArmyB', { armies: {} }).armies?.['ArmyB_' + storageId]?.entities,
+            'Power du niveau'));
+    } else {
+        tip.classList.add('player-level-info');
+        const title = document.createElement('strong');
+        const feminine = ['lande', 'prison', 'grotte', 'forest', 'citadelle'].includes(region.classe);
+        const article = region.classe === 'zelen' ? '' : feminine ? 'La ' : 'Le ';
+        title.textContent = article + region.name;
+        const status = stage.victory || stage.statut === 'finished' ? 'Conquis'
+            : stage.statut === 'visited' ? 'Exploré' : 'Non exploré';
+        const difficulty = threat === 0 ? 'facile' : threat === 1 ? 'moyen' : 'difficile';
+        tip.append(title, `\n${status}\nCombat ${difficulty}`);
+    }
+    return tip;
+}
+
+function bindStageHelper(el, n, region) {
     const show = () => {
-        if (el.querySelector('.fightInfos')) return;
-        const tip = document.createElement('div');
-        tip.className = 'fightInfos';
-        if (isAdminMode()) {
-            const { level_type: levelType, biome_serial: biome, id: storageId, statut, reward, permanentReward, difficulty } = stage;
-            tip.innerHTML = buildLevelHelper({ levelType, biome, statut, reward, permanentReward,
-                infosDisponibles: levelType === 'randomized', isAdminMode, ...difficulty, storageId });
-            tip.appendChild(createArmyPowerSummary(() =>
-                loadFromLocalStorage('ArmyB', { armies: {} }).armies?.['ArmyB_' + storageId]?.entities,
-                'Power du niveau'));
-        } else {
-            tip.classList.add('player-level-info');
-            const title = document.createElement('strong');
-            const feminine = ['lande', 'prison', 'grotte', 'forest', 'citadelle'].includes(region.classe);
-            const article = region.classe === 'zelen' ? '' : feminine ? 'La ' : 'Le ';
-            title.textContent = article + region.name;
-            const status = stage.victory || stage.statut === 'finished' ? 'Conquis'
-                : stage.statut === 'visited' ? 'Exploré' : 'Non exploré';
-            const difficulty = threat === 0 ? 'facile' : threat === 1 ? 'moyen' : 'difficile';
-            tip.append(title, `\n${status}\nCombat ${difficulty}`);
-        }
-        el.appendChild(tip);
+        if (el.classList.contains('touch-selected') || el.querySelector('.fightInfos')) return;
+        el.appendChild(createStageHelper(n, region));
     };
     const hide = () => el.querySelector('.fightInfos')?.remove();
     el.addEventListener('mouseenter', show);
@@ -160,7 +164,7 @@ function bindStageHelper(el, { stage, threat }, region) {
 }
 
 // La distance sert à classer les destinations. Un retour ne coûte aucun jour.
-function campaignController({ root, $, map, game, model, changeMap, render, location, sheltered, inFog,
+function campaignController({ root, $, map, game, model, changeMap, render, location, sheltered, inFog, clearTouchPreview,
                               travel, access, view, inspectMap, isOverview }) {
     const { regions, landscapeNames, makeTerrain } = model;
     const menu = root.querySelector('.route-menu');
@@ -213,6 +217,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         grid.setAttribute('aria-pressed', String(on));
     }
     function adminChanged() {
+        clearTouchPreview();
         root.querySelectorAll('.fightInfos').forEach(tip => tip.remove());
         const enabled = isAdminMode();
         tools.hidden = !enabled;
@@ -288,6 +293,21 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         if (n.cleared && !active) button.title = 'Rejoindre gratuitement';
         else if (!unknown && !locked) bindStageHelper(el, n, regions[n.environment]);
     }
+    // Au toucher, garder la fiche hors des voiles et à taille fixe, même
+    // après rotation du téléphone. Laisser le repère libre pour confirmer.
+    function touchInfo(site, n) {
+        const tip = site.querySelector('.fightInfos') ?? createStageHelper(n, regions[n.environment]);
+        tip.classList.add('touch-level-info');
+        map.appendChild(tip);
+        const area = overlayRect(map, map), pin = overlayRect(map, site.querySelector('.place'));
+        const width = tip.offsetWidth, height = tip.offsetHeight;
+        const left = pin.left - area.left - width - 12, right = pin.right - area.left + 12;
+        const west = left >= 8 && (site.classList.contains('west') || right + width > area.width - 8);
+        const top = pin.top - area.top + (pin.height - height) / 2;
+        tip.style.left = (west ? left : right) + 'px';
+        tip.style.top = Math.max(8, Math.min(top, area.height - height - 8)) + 'px';
+        return tip;
+    }
     function activate(n) {
         if (isOverview() || stageLaunchPending || !access().has(n.id) || !root.isConnected) return;
         if (n.cleared && n !== location()) return travel(n);
@@ -313,7 +333,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
             ? 'Trône conquis' : completed + ' / ' + (game.nodes.length - 1) + ' conquis';
         if (inFog()) $('sight').textContent = 'Récupération quotidienne suspendue';
     }
-    return { start, resume, suspend, details, activate, arrive, update };
+    return { start, resume, suspend, details, touchInfo, activate, arrive, update };
 }
 
 function createSurface(parent, mapId) {

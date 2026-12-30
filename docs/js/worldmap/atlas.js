@@ -3153,6 +3153,7 @@ function roadOpening(trail) {
 }
 
 function drawRoutes() {
+  clearTouchPreview();
   clearRoutePreview();
   if (buffer && (overview || buffer.inside!==underground(viewSite()))) {
     finishReturn();
@@ -3346,10 +3347,25 @@ function inspectSite(target) {
   mist.style.setProperty('--dx',(n.x-p.x)+'px');
   mist.style.setProperty('--dy',(n.y-p.y)+'px');
 }
-map.addEventListener('pointerover',e=>{ if (e.pointerType!=='touch') inspectSite(e.target); });
-map.addEventListener('pointerleave',()=>inspectSite(null));
+// Le focus natif et le survol simulé peuvent précéder le premier clic
+// tactile. Seul un appui terminé sur la même case confirme la sélection.
+let touchPreview=null;
+function clearTouchPreview() {
+  if (!touchPreview) return;
+  touchPreview.site.classList.remove('touch-selected');
+  touchPreview.tip.remove();
+  touchPreview=null;
+  inspectSite(null);
+}
+map.addEventListener('pointerover',e=>{
+  if (e.pointerType==='touch') return;
+  clearTouchPreview();
+  inspectSite(e.target);
+});
+map.addEventListener('pointerleave',e=>{ if (e.pointerType!=='touch') inspectSite(null); });
 map.addEventListener('focusin',e=>inspectSite(e.target));
-map.addEventListener('focusout',e=>inspectSite(e.relatedTarget));
+map.addEventListener('focusout',e=>{ if (!touchPreview) inspectSite(e.relatedTarget); });
+root.addEventListener('keydown',clearTouchPreview);
 const view={x:0,y:0,z:0};
 let overview=null;
 // L'inspection du jeu emprunte les symboles et les tracés de la vue du
@@ -3453,6 +3469,7 @@ function center() {
   paintView();
 }
 function zoom(factor,x=map.clientWidth/2,y=map.clientHeight/2) {
+  clearTouchPreview();
   const next=clamp(view.z*factor,overview?.fit ?? .28,2);
   view.x=x+(view.x-x)*next/view.z;
   view.y=y+(view.y-y)*next/view.z;
@@ -3487,7 +3504,11 @@ map.addEventListener('keydown',e=>{
   e.preventDefault();
 });
 const pointers=new Map();
-let dragged=false;
+let dragged=false,touchDown=false;
+root.addEventListener('pointerdown',e=>{
+  touchDown=e.pointerType==='touch';
+  if (touchPreview && (!touchDown || pointers.size || !touchPreview.site.contains(e.target))) clearTouchPreview();
+},true);
 map.addEventListener('pointerdown',e=>{
   if (e.button!==0 || e.target.closest('#controls')) return;
   if (!pointers.size) dragged=false;
@@ -3500,7 +3521,10 @@ map.addEventListener('pointermove',e=>{
   const {x,y}=point(e);
   const dx=x-last.x,dy=y-last.y;
   if (!dragged && Math.hypot(dx,dy)<6) return;
-  if (!map.classList.contains('dragging')) inspectSite(null);
+  if (!map.classList.contains('dragging')) {
+    clearTouchPreview();
+    inspectSite(null);
+  }
   dragged=true;
   map.setPointerCapture(e.pointerId);
   map.classList.add('dragging');
@@ -3516,6 +3540,7 @@ map.addEventListener('pointermove',e=>{
   last.x=x;last.y=y;
 });
 function release(e) {
+  if (e.type==='pointercancel') clearTouchPreview();
   pointers.delete(e.pointerId);
   if (!pointers.size) map.classList.remove('dragging');
 }
@@ -3551,12 +3576,23 @@ function inspectPlace(button) {
 }
 map.addEventListener('click',e=>{
   if (dragged && e.detail) return e.preventDefault();
-  const place=e.target.closest('.place') ?? e.target.closest('.site.frontier .art')?.parentElement.querySelector('.place');
+  const touch=viewport && (e.pointerType==='touch' || (!e.pointerType && e.detail && touchDown));
+  const art=touch ? '.site .art':'.site.frontier .art';
+  const place=e.target.closest('.place') ?? e.target.closest(art)?.parentElement.querySelector('.place');
   if (place) {
     e.preventDefault();
-    if (viewport && overview) return;
-    if (viewport) return controller.activate(game.nodes[Number(place.closest('.site').dataset.id)]);
-    return inspectPlace(place);
+    if (!viewport) return inspectPlace(place);
+    if (overview || place.disabled) return;
+    const site=place.closest('.site'),n=game.nodes[Number(site.dataset.id)];
+    if (touch && n.stage && (touchPreview?.site!==site || !touchPreview.tip.isConnected)) {
+      clearTouchPreview();
+      site.classList.add('touch-selected');
+      inspectSite(site);
+      touchPreview={site,tip:controller.touchInfo(site,n)};
+      return;
+    }
+    clearTouchPreview();
+    return controller.activate(n);
   }
   const button=e.target.closest('button[data-act]');
   if (!button) return;
@@ -3644,7 +3680,7 @@ function changeMap() {
   projectSites();
 }
 const controller=createController({root,$,map,game,model,changeMap,render,location,sheltered,inFog,
-  vision,travel,duration,access:()=>reachable,conquests,icon,isOverview:()=>!!overview,view,inspectMap});
+  vision,travel,duration,access:()=>reachable,conquests,icon,isOverview:()=>!!overview,view,inspectMap,clearTouchPreview});
 controller.start();
 function resize(){
   if (overview) overview.recenter=true;
@@ -3662,6 +3698,7 @@ if (viewport) observer.observe(map);
 else window.addEventListener('resize',resize);
 return {resume:()=>{ suspended=false;observer.observe(map); controller.resume(); },suspend:()=>{
   suspended=true;
+  clearTouchPreview();
   clearRoutePreview();
   // Conserver uniquement la dernière scène jouable, sans copier ses pixels.
   // Au-delà de 24 Mpx de canevas, libérer la surface avant le combat.

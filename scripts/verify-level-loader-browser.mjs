@@ -75,6 +75,10 @@ async function checkMobileSpriteRecovery() {
   await phone.route(sprite, route => ++attempts === 1
     ? route.fulfill({ status: 503, body: 'Temporary outage' }) : route.continue());
   await stage.tap();
+  await phone.locator('.worldmap .touch-level-info').waitFor();
+  assert.equal(await phone.locator('.loading-screen').count(), 0);
+  assert.equal(attempts, 0, 'Previewing a stage must not start loading the encounter');
+  await stage.tap();
   const ready = phone.locator('.loading-h2.loaded');
   const fallback = phone.locator('.side-B[data-sprite-fallback="portrait"]');
   await ready.waitFor();

@@ -276,7 +276,7 @@ nav { gap:8px }
 .site[data-symbol="unknown"]:not(.blocked) .place {
   width:128px; height:126px; top:54%; scale:1; border-radius:30%;
 }
-.site .place:is(:hover,:focus-visible)::before,.site:has(:popover-open) .place::before {
+.site .place:is(:hover,:focus-visible)::before,.site:is(.touch-selected,:has(:popover-open)) .place::before {
   outline:2px solid #fff3cb; outline-offset:3px; filter:brightness(1.23);
 }
 .passage {
@@ -518,14 +518,16 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 .worldmap .place:disabled { opacity:1; cursor:default }
 .worldmap .site .place { text-shadow:none }
 .worldmap .site .place .icon { color:inherit; background:none }
-.worldmap .site .fightInfos { width:225px; left:128px; top:52px; border:1px solid #9a8562; font-size:16px; background:#11191df5 }
+.worldmap .fightInfos { width:225px; left:128px; top:52px; border:1px solid #9a8562; font-size:16px; background:#11191df5 }
 .worldmap .site.west .fightInfos { left:auto; right:128px }
-.worldmap .site .player-level-info {
+.worldmap .player-level-info {
   width:max-content; white-space:pre-line; line-height:1.45; padding:9px 14px;
   color:#e4e6df; scale:var(--plate-scale,1); transform-origin:left center;
 }
 .worldmap .site.west .player-level-info { transform-origin:right center }
 .worldmap .player-level-info strong { color:#f9e4b7; font:bold 19px/1.5 Georgia,serif }
+.worldmap .touch-level-info.player-level-info { scale:1; font-size:21px; padding:12px 18px }
+.worldmap .touch-level-info.player-level-info strong { font-size:25px }
 .worldmap #map:not(.overview) .site:not(.current,.blocked) .art { pointer-events:auto }
 .worldmap .site.frontier .art { cursor:pointer }
 #game-container:has(> .entitylootContainer) > .worldmap :is(.LevelButton,.route-menu,#controls,.overlay,.place,.passage) { visibility:hidden }

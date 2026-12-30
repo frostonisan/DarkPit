@@ -387,10 +387,28 @@ try {
   await rendered();
   await page.waitForSelector('#game-shell[data-rotated="true"]');
   const fogSite=site(2).locator('.place');
+  const preview=page.locator('.worldmap .touch-level-info');
+  const checkTouchPreview=async (from,to,info)=>{
+    await checkRoute(from,to);
+    assert.equal(await page.locator('.worldmap .fightInfos').count(),1);
+    assert.match(await preview.innerText(),info);
+    assert.ok(await preview.evaluate((tip,id)=>{
+      const map=document.querySelector('#map').getBoundingClientRect();
+      const button=document.querySelector('.site[data-id="'+id+'"] .place').getBoundingClientRect();
+      const box=tip.getBoundingClientRect();
+      return box.left>=map.left && box.top>=map.top && box.right<=map.right && box.bottom<=map.bottom &&
+        (box.right<=button.left || box.left>=button.right || box.bottom<=button.top || box.top>=button.bottom);
+    },to),'La fiche doit rester dans la carte et laisser la cible libre');
+  };
   assert.ok(await fogSite.isEnabled() && await site(2).locator('.pin').isHidden());
   assert.equal(await fogSite.evaluate(el=>getComputedStyle(el,'::before').display),'none');
   await photo('brume');
   const beforeVisit = await state();
+  const beforeTap=await saved();
+  await fogSite.tap();
+  await checkTouchPreview(0,2,/^La Lande\nNon exploré\nCombat /);
+  assert.equal(await saved(),beforeTap);
+  assert.ok(await site(2).locator('.pin').isHidden());
   await fogSite.tap();
   await page.locator('.loading-h2.loaded').waitFor();
   assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).ids[2]);
@@ -415,7 +433,36 @@ try {
   await page.locator('#mist').evaluate(mist=>Promise.all(mist.getAnimations().map(anim=>anim.finished)));
   await photo('frontiere-brume');
   await checkGoldenRoads();
+  const beforeSelection=await saved();
+  const prison=site(8).locator('.place');
+  await prison.tap();
+  await checkTouchPreview(3,8,/^La Prison\nNon exploré\nCombat /);
+  await site(4).locator('.place').tap();
+  await checkTouchPreview(3,4,/^Le Village\nNon exploré\nCombat /);
+  await page.screenshot({path:resolve(output,'apercu-tactile.png')});
+  const ground=await page.locator('#map').evaluate(map=>{
+    const r=map.getBoundingClientRect();
+    for (let x=r.left+40;x<r.right;x+=20) for (let y=r.top+60;y<r.bottom;y+=20) {
+      if (document.elementFromPoint(x,y)===map) return {x,y};
+    }
+  });
+  await page.touchscreen.tap(ground.x,ground.y);
+  assert.equal(await preview.count(),0);
+  assert.equal(await route.locator('*').count(),0);
+  await prison.tap();
+  const finger=await page.context().newCDPSession(page);
+  const pin=await prison.boundingBox();
+  for (const [type,dx] of [['touchStart',0],['touchMove',32],['touchEnd',null]]) {
+    const touchPoints=dx===null?[]:[{x:pin.x+pin.width/2+dx,y:pin.y+pin.height/2}];
+    await finger.send('Input.dispatchTouchEvent',{type,touchPoints});
+  }
+  await finger.detach();
+  assert.equal(await preview.count(),0);
+  assert.equal(await route.locator('*').count(),0);
   await site(8).locator('.art').tap();
+  await checkTouchPreview(3,8,/^La Prison\nNon exploré\nCombat /);
+  assert.equal(await saved(),beforeSelection);
+  await prison.tap();
   await page.locator('.loading-h2.loaded').waitFor();
   assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).ids[8]);
   await returnFromLevel({victory:false});
