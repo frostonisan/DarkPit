@@ -64,6 +64,9 @@ export const balanceData = {
   },
 
   regeneration: {
+    // Régénération journalière des PV des alliés non déployés lors du combat.
+    restHpMultiplier: 5,
+
     // Pilote ensureExtraLifeRegen/ensureEternalLifeRegen :
     // cadence de régénération journalière progressive des charges de résurrection.
     extraLife: {

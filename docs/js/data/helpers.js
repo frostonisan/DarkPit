@@ -1,6 +1,6 @@
 // Helper content by theme. Edit descriptions here, not in combat or UI modules.
 // Values and read-only providers are supplied by callers on each render.
-import { getStatEffectMaximum } from './balanceData.js';
+import { balanceData, getStatEffectMaximum } from './balanceData.js';
 
 // No gameplay imports: catalogs can use these texts without an import cycle.
 // UI modules retain event binding, positioning, refresh and dismissal.
@@ -354,7 +354,8 @@ export const HELPER_TEXT = {
   statRoundedValue: 'La stat est arrondie.',
   umbraMayBeRounded: 'La caractéristique peut être arrondie.',
   improvedStatistic: "L'Umbra accorde une version améliorée de cette caractéristique qui lui permet de bénéficier de ratios d'amélioration.",
-  dayStart: "Après chaque visite d'une zone, une nouvelle journée commence. À chaque nouvelle journée, des actions se produisent. Les ennemis progressent, la vie devient plus chère, certaines entités pansent leurs blessures, d'autres non, etc.",
+  dayStart: "Le premier combat dans un niveau coûte un jour, même en cas de fuite. Les trajets et les retours ne coûtent aucun jour. Dans le brouillard, seule l’armée ennemie récupère au changement de jour.",
+  dailyRecovery: `Vos alliés déployés récupèrent au rythme normal. Au repos, ils récupèrent ${balanceData.regeneration.restHpMultiplier} fois leur régénération journalière de PV. Le brouillard suspend cette récupération pour toute votre armée.`,
   restrictedUmbra: 'L’entité doit être éveillée pour utiliser les Umbras.',
   destroyedChest: "Ce coffre est détruit. Il n'y a plus rien a en tirer.",
   destroyedCorpse: "Ces restes ont été complétement broyés. Ils ne sont bon qu'a nourrir les rats...",
@@ -438,7 +439,7 @@ export const STAT_HELPER_DESCRIPTIONS = {
   bloodExecution: "Au corps à corps, chaque attaque a une chance d’infliger des dégâts supplémentaires si la cible est au seuil de HP indiqué ou en dessous. Une exécution réussie ne garantit pas sa mort.",
   bloodCrazy: "Tuer une cible par exécution permet à la prochaine attaque d’ignorer le seuil de HP requis. La chance d’exécution reste nécessaire ; une attaque incompatible consomme aussi cet effet.",
   bloodGlutony: "Une exécution mortelle avec un overkill restaure tous les HP de l’entité. Les surdégâts doivent atteindre au moins 150 % des HP que la cible possédait avant le coup.",
-  solarArmor: "Au début de chaque journée, restaure entièrement l’armure accordée par Robustesse si l’entité est vivante. Les réserves des équipements, sorts et bonus autonomes ne sont pas rechargées.",
+  solarArmor: "Au début de chaque journée, restaure entièrement l’armure accordée par Robustesse si l’entité est vivante. Le brouillard suspend cette recharge pour vos alliés. Les réserves des équipements, sorts et bonus autonomes ne sont pas rechargées.",
   "indestructibility": "Permet d’annuler des dégâts, de les atténuer et de régénérer des HP en combat.",
   indestructibilityTotal: 'Lorsque l’armure est épuisée, peut annuler les dégâts restants d’un impact. Les effets associés restent appliqués. Une réussite déclenche le cooldown d’Indestructibilité.',
   indestructibleSkin: 'Réduit les dégâts reçus sur les HP lorsque l’armure est épuisée.',
@@ -536,7 +537,7 @@ export const STAT_HELPER_DESCRIPTIONS = {
   "trailer": "Chance de générer une charge de déplacement supplémentaire lors de la récupération de mouvement.",
   "marathon": "Chance de ne pas consommer de charge de déplacement lors d'un mouvement.",
   "hpBattleRegen": "Restaure un pourcentage des HP maximum au début du tour de l’entité, à partir du deuxième tour, dans la limite des HP manquants.",
-  "dayHpRegen": "Restaure des HP au début de chaque nouvelle journée, si l’entité est vivante, dans la limite de ses HP maximum.",
+  "dayHpRegen": `Restaure des HP au début de chaque nouvelle journée, si l’entité est vivante, dans la limite de ses HP maximum. ${HELPER_TEXT.dailyRecovery}`,
   "shift": "Nombre de charges de déplacement disponibles.",
   "bloodFuryExecutionChance": "Chance de déclencher une exécution sur une cible vulnérable.",
   "bloodFuryExecutionDamage": "Dégâts supplémentaires infligés lors d'une exécution.",
@@ -1104,6 +1105,7 @@ const movementRefillRule = `La récupération naturelle, ${effectTitle('trailer'
 const shiftDetailHelper = `Déplacements disponibles : ${figure('shift', result.shiftCurrent)}.<br>
 ${helperEffectTitle('shift', 'Déplacements max')} : ${autonomous(figure('shift', result.shiftMax), { icon: null })}.${result.shiftSupplementalCharges > 0 ? `<br>Dont ${helperEffectTitle('shift', 'Déplacements sup.')} : ${figure('shift', result.shiftSupplementalCharges)}.` : ''}<br><br>
 À chaque nouvelle journée, sa réserve revient à ${umbra('shiftStartingCharges', figure('shift', result.shiftStartingCharges))} déplacements disponibles${result.shiftEquipmentCharges > 0 ? `, dont ${figure('shift', result.shiftEquipmentCharges)} ${helperEffectTitle('shift', 'Déplacements sup.')} restants du stuff équipé` : ''}.<br><br>
+Dans le brouillard, vos alliés conservent leurs charges sans recharge quotidienne.<br><br>
 ${movementRefillRule}<br><br>
 ${movementWeightLine(result)}`;
 const chargeNaturalSlots = Math.max(0, result.chargeEquipmentSlots - result.weaponMasteryChargeBonus);
@@ -1234,7 +1236,7 @@ recoveryTimeDetail: recoveryTimeDetailHelper,
   projectileTime: `Les projectiles de l'entité sont ${autonomous(attackProjectileSpeedDetailLine)} plus rapides.`,
   piercingDamage: `Renforce les dégâts des attaques qui utilisent la puissance perçante de ${autonomous(calculation('piercingDamage', safe('piercingDamage', 0)))}.<br><br>${piercingDefenseText(balanceData)}`,
   transpiercingDamage: `Réduction de récupération : ${percent('recuperationTime', result.transpiercingRecupTotalReduc, [percentPart('transpiercingDamage', result.transpiercingRecupBaseBonus), percentPart('agility', result.transpiercingRecupAgiBonus)])}.`,
-  dayHpRegen: `L'entité récupère ${autonomous(calculation('dayHpRegen', result.dayHpRegenTotal, '', [contribution('dayHpRegen', result.dayHpRegenBase), contribution('vitality', result.dayHpRegenFromVitality)]))} HP au début de chaque nouvelle journée.`,
+  dayHpRegen: `L'entité récupère ${autonomous(calculation('dayHpRegen', result.dayHpRegenTotal, '', [contribution('dayHpRegen', result.dayHpRegenBase), contribution('vitality', result.dayHpRegenFromVitality)]))} HP au début de chaque nouvelle journée.<br>${HELPER_TEXT.dailyRecovery}`,
   dodge: `Chance d’esquive : ${helperFigure('dodge', result.calculateTotalDodgeBonus, ' %', { precise: true })}.<br><br>Score d’esquive total : ${helperFigure('dodge', result.statSystem?.value ?? result.dodgeValue, '', { precise: true })} points.<br>Conversion : 99 × score / (score + 98).<br>La Précision adverse réduit cette chance. Les dégâts magiques sont inesquivables, y compris dans une attaque composite.`,
   precision: `${helperStatIntroduction('precision')}<br><br>Réduction de l’esquive adverse : ${helperFigure('precision', result.statSystem?.chancePercent ?? result.precisionBonus, ' %', { precise: true })}.<br>Score de Précision : ${helperFigure('precision', result.statSystem?.value ?? statValue ?? safe('precision', 0), '', { precise: true })} points.<br>Contre la dernière cible admissible invisible : 50 % d’évitement × (1 − Précision / 100). Les attaques magiques pures sont exemptées.`,
   bullsEye: `${helperStatIntroduction('bullsEye')}<br><br>Réduction du malus à distance : ${helperFigure('bullsEye', result.statSystem?.value ?? result.bullsEyePercent, ' %')}.<br>L’Agilité améliore la progression de Bull’s Eye.<br><br>Le malus dépend de la durée d’exécution effective, après Hâte et vitesse de projectile.<br>Bull’s Eye réduit le malus restant après la protection de la nature.<br>${RANGE_EXEMPTIONS}`,
@@ -1285,7 +1287,7 @@ const ambianceContent = {
 const umbraAbilities = {
   vitality: [
     ['vitalityBonus', 'HP max', `Augmente les ${umbraHealthMaximum('points de vie maximum')} de l’entité.`, 'HP', null, true],
-    ['HpRegenAmount', 'Régénération journalière', `Restaure ces HP au ${umbraContextLink('day-start', 'début de chaque nouvelle journée', 'Régénération journalière', 'Cette régénération se déclenche au changement de journée du jeu, si l’entité est vivante.')}, si l’entité est vivante.`, 'dayHpRegen', null, true],
+    ['HpRegenAmount', 'Régénération journalière', `Restaure ces HP au ${umbraContextLink('day-start', 'début de chaque nouvelle journée', 'Régénération journalière', HELPER_TEXT.dailyRecovery)}, si l’entité est vivante.`, 'dayHpRegen', null, true],
   ],
   haste: [
     ['hastePreparation', 'Préparation hâtive', "Réduit la durée de préparation des attaques.", 'attackPreparationReduc', 'preparation-haste', true],
@@ -1625,7 +1627,7 @@ export function buildLifeSlotHelper({ stat, source, position, current, duration,
   return `${helperEffectTitle(stat, label)} : ${isReady ? 'prête' : 'en recharge'}.<br>`
     + `Recharge : ${helperFigure(stat, `${current}/${duration}`, ' j')}.<br>`
     + (next ? 'Prochaine vie consommée.<br>' : '')
-    + `Les vies se rechargent toutes en parallèle.${!alive ? " Recharge suspendue : l'entité est morte." : ''}`
+    + `Les vies se rechargent toutes en parallèle.${!alive ? " Recharge suspendue : l'entité est morte." : " Le brouillard suspend la recharge de vos alliés."}`
     + (source === 'stuff' ? "<br>Déséquiper suspend la recharge. Le transfert conserve sa progression." : '')
     + `<div class="separation-line golden"></div><small class="life-equipment-source"><i>Source : ${origin}</i></small>`;
 }

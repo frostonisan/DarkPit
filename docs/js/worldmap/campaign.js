@@ -88,18 +88,24 @@ export function journeyState(game, zoom) {
     return { here: game.here, discovered: [...game.discovered], zoom };
 }
 
-// Un clic n'est pas une victoire. La résolution du moteur, y compris
-// après reprise d'un combat, précède l'unique changement de jour.
-export function resolveArrival(stageId) {
+// Une première exploration coûte un jour, même en cas de fuite. La victoire
+// est déjà enregistrée à la sortie, y compris après un rechargement du plateau.
+export function resolveArrival(stageId, fought) {
     const data = readStages(), state = data.campaign;
-    if (!state?.pending || state.ids[state.pending.point] !== String(stageId)) return 1;
+    if (!state?.pending || state.ids[state.pending.point] !== String(stageId)) return null;
     const { point, refuge, replay } = state.pending;
     delete state.pending;
-    const won = data.stages.some(stage => String(stage.id) === String(stageId) && stage.victory);
-    if (!replay) {
-        if (won) state.here = point;
-        state.light = Math.min(state.maxLight, Math.max(0, state.light + (won ? 2 : -1)));
+    const stage = data.stages.find(stage => String(stage.id) === String(stageId));
+    // Un lieu déjà conquis ne s'ouvre que depuis la position courante.
+    const conquered = stage?.victory && state.here !== point;
+    if (conquered) {
+        state.here = point;
+        state.light = Math.min(state.maxLight, state.light + 2);
+    } else if (fought && stage && !stage.victory) {
+        stage.statut = 'visited';
+        state.light = Math.max(0, state.light - 1);
     }
     writeStages(data);
-    return state.light || refuge || won ? 1 : 0;
+    if (replay || !stage || (!fought && !conquered)) return null;
+    return { healingDays: state.light || refuge || conquered ? 1 : 0 };
 }

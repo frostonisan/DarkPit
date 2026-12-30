@@ -2110,7 +2110,7 @@ try {
   await robustCard.locator('[data-helper-effect="day"][data-helper-picto-stat="day"]').dispatchEvent('mouseover');
   assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Caractéristique : Début de la journée');
   assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(),
-    "Après chaque visite d'une zone, une nouvelle journée commence. À chaque nouvelle journée, des actions se produisent. Les ennemis progressent, la vie devient plus chère, certaines entités pansent leurs blessures, d'autres non, etc.");
+    "Le premier combat dans un niveau coûte un jour, même en cas de fuite. Les trajets et les retours ne coûtent aucun jour. Dans le brouillard, seule l’armée ennemie récupère au changement de jour.");
   await robustCard.locator('[data-helper-picto-stat="solarArmor"]').first().focus();
   assert.equal(await page.locator('[data-umbra-detail] .umbra-description').innerText(), 'Caractéristique : Armure de l’aube');
   assert.equal(await page.locator('[data-umbra-detail] .stat-hover-body').innerText(), 'Armure de l’aube', 'Unmapped calculation effects have a named fallback');

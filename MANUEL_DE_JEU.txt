@@ -23,10 +23,10 @@ REPÈRES
 
 À RETENIR AVANT DE PARTIR
 
+  • Le premier combat dans un stage coûte un jour. Les trajets et les
+    nouvelles tentatives dans un stage exploré sont gratuits.
   • Une victoire dans le brouillard vous en fait sortir immédiatement.
-    Votre armée récupère dès la fin de cette même journée.
-  • Passer la nuit laisse aussi les ennemis récupérer et gagner de l’XP.
-    Le brouillard se rapproche légèrement.
+    Si un jour s’écoule, votre armée récupère dès cette victoire.
   • Un réserviste peut entrer en combat. Une entité au repos ne le peut
     pas, mais elle récupère cinq fois sa régénération journalière de PV.
   • Dans le brouillard, toute régénération quotidienne s’arrête pour
@@ -64,7 +64,7 @@ Avant chaque départ
   4. Préparez les équipements, les essences et la sacoche de combat.
      Vérifiez votre compteur d’Anima avant d’engager vos meilleures unités.
   5. Après la rencontre, examinez les pertes et les nouvelles voies.
-     Avancez, faites un détour ou choisissez de passer la nuit.
+     Avancez ou revenez gratuitement sur vos pas.
 
 Un stage est un lieu sur la carte. Un biome est un territoire qui réunit
 plusieurs stages. Une connexion est un chemin direct entre deux stages.
@@ -171,7 +171,7 @@ monde se déplace avec vous. Son étendue évolue au fil de vos décisions.
 
   Conquérir un nouveau stage    Le brouillard recule et révèle les chemins.
   Perdre une bataille           Le brouillard gagne du terrain.
-  Passer la nuit                Le brouillard se rapproche légèrement.
+  Passer la nuit (prévu)        Le brouillard se rapproche légèrement.
   Revenir sur un lieu conquis   Le trajet seul ne libère aucun nouveau lieu.
 
 Lorsque le brouillard atteint votre position, vous êtes englouti. Vous
@@ -182,8 +182,8 @@ Sortir du brouillard
 
 Une victoire obtenue en étant englouti vous en fait toujours sortir.
 L’ordre est important. Vous prenez le stage, le brouillard recule, puis
-la récupération de fin de journée s’applique. Vous récupérez donc dès
-cette victoire, même si vous avez commencé le combat dans le brouillard.
+la récupération s’applique si un jour s’est écoulé. Une victoire lors
+d’une nouvelle tentative libère le stage sans déclencher de nouveau soin.
 
 Les balises
 
@@ -202,9 +202,15 @@ libérer une seule.
 5. LES JOURS ET LES NUITS
 ========================================================================
 
-Une bataille engagée fait passer une journée. Le temps écoulé reste acquis
-même si vous perdez et restaurez votre armée. Le jour de campagne est
-distinct du tour d’une entité pendant un combat.
+Explorer un stage pour la première fois coûte une journée. Elle s’écoule
+à la sortie du premier combat, même en cas de fuite ou de défaite. Ouvrir
+le stage et repartir sans combattre ne le marque pas comme exploré.
+
+Revenir dans un stage exploré, y compris pour y combattre à nouveau,
+ne coûte aucun jour. Vous pouvez aussi traverser plusieurs lieux conquis
+gratuitement. Dans les deux cas, ni vos troupes ni les ennemis ne
+bénéficient d’une récupération quotidienne. Les blessures et les dépenses
+du combat restent acquises.
 
 À chaque changement de jour
 
@@ -217,21 +223,17 @@ distinct du tour d’une entité pendant un combat.
   • Si votre position est dégagée au moment de la récupération, vos
     entités vivantes récupèrent selon leur affectation et leurs capacités.
 
-Passer la nuit
+Passer la nuit (projet)
 
-Sur la carte, choisissez « Passer la nuit » pour attendre sur place.
-Une journée s’écoule sans combat. Le brouillard se rapproche légèrement,
-les ennemis récupèrent et gagnent leur XP. Votre armée peut récupérer si
-elle est à l’abri du brouillard. Vous ne conquérez aucun stage.
-
-Dans le brouillard, attendre ne permet pas de se soigner. Cherchez une
-victoire à portée, rejoignez un refuge accessible ou utilisez un Anima.
+Pour l’instant, le temps ne passe pas sans combat. L’action « Passer la
+nuit » reste à l’étude.
 
 Ce que le brouillard suspend
 
   • La régénération journalière des PV, y compris les bonus de repos.
   • La restauration quotidienne de l’armure solaire.
   • La recharge des vies supplémentaires et des vies éternelles.
+  • La remise à niveau quotidienne des charges de déplacement.
   • Toute autre régénération liée au changement de jour.
 
 Le brouillard ne retire pas les ressources que vous possédez déjà.
@@ -651,8 +653,8 @@ de survie sont résolus avant le verdict. Une élimination simultanée des
 deux camps sans survivant ni renfort produit un match nul.
 
 Vous prenez le stage, recevez les récompenses prévues et repoussez le
-brouillard. Les blessures et les pertes comptent pour la suite. La
-récupération quotidienne s’applique après la sortie du brouillard.
+brouillard. Les blessures et les pertes comptent pour la suite. Si un
+jour s’écoule, la récupération s’applique après la sortie du brouillard.
 La victoire contre le boss du Trône termine l’expédition avec succès,
 même si des stages restent inconnus.
 
@@ -669,9 +671,9 @@ Si vos unités engagées tombent, le réserviste disponible entre en combat.
 Si les derniers combattants tombent à leur tour, la bataille est perdue.
 Les entités restées au repos ne sont pas envoyées au combat.
 
-Vous retrouvez votre point de départ sur la carte. Le brouillard avance
-et la journée s’écoule. Si vous avez encore des troupes, vous pouvez
-continuer sans dépenser d’Anima.
+Vous retrouvez votre point de départ sur la carte. Le brouillard avance.
+Seule la première exploration coûte un jour. Si vous avez encore des
+troupes, vous pouvez continuer sans dépenser d’Anima.
 
   « Votre détachement est tombé. Des troupes vous attendent encore
     au camp. Voulez-vous dépenser 1 Anima pour restaurer votre armée
@@ -844,13 +846,12 @@ moitié de leurs PV. Vous voulez tenter le combat à pleine puissance.
   5. Vous pouvez réessayer ou choisir un autre chemin. Il ne vous reste
      plus d’Anima. L’ennemi a pu monter de niveau entre les tentatives.
 
-UNE NUIT AVANT LE TRÔNE
+UN RETOUR AVANT LE TRÔNE
 
-Votre armée est blessée et vous occupez le refuge d’une balise libérée.
-Passer la nuit permet de récupérer sans engager de bataille. Le brouillard
-se rapproche alentour et les ennemis, y compris ceux du Trône, gagnent
-de l’XP. Si vous possédez un Anima, une Vitalisation permet de soigner
-immédiatement vos troupes, au prix d’une éventuelle seconde tentative.
+Au jour 7, vous traversez trois stages conquis pour revenir au refuge.
+Vous êtes toujours au jour 7. Ni vos blessés ni les ennemis ne récupèrent.
+Retourner combattre dans un stage dont vous avez déjà fui reste gratuit.
+Le premier combat dans un stage encore inexploré vous fera passer au jour 8.
 
 
 RÉGLAGES DE CAMPAGNE ENCORE OUVERTS
@@ -864,8 +865,7 @@ restent à fixer avant de pouvoir prédire chaque situation au chiffre près.
   • Étendue de la visibilité, rayon du refuge et distance parcourue par
     le brouillard après une victoire, une défaite ou une nuit.
   • Quantité d’XP quotidienne des ennemis et rythme de montée en niveau.
-  • Traitement des fractions de PV au repos et affectation retenue pour
-    une journée entière passée sans combat.
+  • Traitement des fractions de PV au repos.
   • Ordre exact entre rapprochement du brouillard et soin si une nuit
     fait basculer le stage occupé dans le brouillard.
   • Effet précis d’une fuite ou d’un match nul sur le brouillard.

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.107.13.1-dev — 30 décembre 2026
+## Version actuelle : 0.107.14-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,21 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Repos et brouillard — 0.107.14-dev — 30 décembre 2026
+
+Le premier combat dans un niveau coûte un jour, même en cas de fuite.
+Les trajets, les visites sans combat et les nouvelles tentatives sont
+gratuits. Aucun de ces retours ne déclenche de récupération quotidienne.
+
+Au changement de jour, les alliés déployés, y compris ceux qui ont fui,
+récupèrent leurs PV au rythme normal. Les autres alliés vivants récupèrent
+cinq fois leur régénération journalière, sans dépasser leurs PV maximum.
+
+Dans le brouillard, les alliés conservent leurs ressources sans récupérer
+de PV, d’armure solaire, de vies supplémentaires ou éternelles ni de charges
+de déplacement au changement de jour. Les ennemis récupèrent normalement.
+Une victoire dès la première exploration permet de récupérer le jour même.
 
 ### Chemins dorés dans le brouillard — 0.107.13.1-dev — 30 décembre 2026
 

@@ -20,6 +20,8 @@ import { syncEntityAuras } from "../rendering/auras.js";
 import { getSafe } from '../entities/statAccess.js';
 
 import { entites } from '../entities/battleRoster.js';
+import { isEntiteAlive } from '../entities/identity.js';
+import { getOriginalCombatSide } from '../combat/control.js';
 import {
   applyArmorLayersToEquippedItems,
   resetEntityRegenerableArmor,
@@ -672,18 +674,16 @@ export function saveEntityArmorState(entite) {
   );
 }
 
-export function resetStoredArmorCurrentToMax() {
-  const aliveAtDayStart = entite => Number(entite?.stats?.HP?.current) > 0
-    && entite?.isDEAD !== true
-    && ![entite?.statut].flat().includes('dead');
-  const selectedArmyA = loadFromLocalStorage("selectedArmyA", []);
-
-  selectedArmyA.forEach(entite => {
-    if (!entite?.stats?.armor || !aliveAtDayStart(entite)) return;
-    resetEntityRegenerableArmor(entite);
-  });
-
-  saveToLocalStorage("selectedArmyA", selectedArmyA);
+export function resetStoredArmorCurrentToMax({ recoverAllies = true } = {}) {
+  const restoreArmor = entite => {
+    if (!entite?.stats?.armor || !(Number(entite.stats.HP?.current) > 0)) return;
+    if (entite.isDEAD !== true && isEntiteAlive(entite)) resetEntityRegenerableArmor(entite);
+  };
+  if (recoverAllies) {
+    const selectedArmyA = loadFromLocalStorage("selectedArmyA", []);
+    selectedArmyA.forEach(restoreArmor);
+    saveToLocalStorage("selectedArmyA", selectedArmyA);
+  }
 
   const armyBData = loadFromLocalStorage("ArmyB", { armies: {} });
 
@@ -691,10 +691,7 @@ export function resetStoredArmorCurrentToMax() {
     const entities = armyContainer?.entities;
     if (!Array.isArray(entities)) return;
 
-    entities.forEach(entite => {
-      if (!entite?.stats?.armor || !aliveAtDayStart(entite)) return;
-      resetEntityRegenerableArmor(entite);
-    });
+    entities.forEach(restoreArmor);
   });
 
   saveToLocalStorage("ArmyB", armyBData);
@@ -755,7 +752,7 @@ export function saveEntityMovementState(entite) {
   }
   if (changed.length) saveCombatArmyUpdate('ArmyB', armyBData, changed, ['stats', 'resourceStocks']);
 }
-export function resetStoredShiftCurrentToStartingCharges() {
+export function resetStoredShiftCurrentToStartingCharges({ recoverAllies = true } = {}) {
   const equipped = loadEquippedItems();
   const resetShift = entite => {
     if (!entite?.stats?.shift) return;
@@ -763,11 +760,12 @@ export function resetStoredShiftCurrentToStartingCharges() {
     resetDailyMovement(entite, calculateShiftDailyStartingCharges(entite));
   };
 
-  const selectedArmyA = loadFromLocalStorage("selectedArmyA", []);
-
-  if (Array.isArray(selectedArmyA)) {
-    selectedArmyA.forEach(resetShift);
-    saveToLocalStorage("selectedArmyA", selectedArmyA);
+  if (recoverAllies) {
+    const selectedArmyA = loadFromLocalStorage("selectedArmyA", []);
+    if (Array.isArray(selectedArmyA)) {
+      selectedArmyA.forEach(resetShift);
+      saveToLocalStorage("selectedArmyA", selectedArmyA);
+    }
   }
 
   const armyBData = loadFromLocalStorage("ArmyB", { armies: {} });
@@ -783,6 +781,7 @@ export function resetStoredShiftCurrentToStartingCharges() {
   const liveCopies = new Set([entites, window.selectedArmyA, window.selectedArmyB]
     .flatMap(list => Array.isArray(list) ? list : []));
   for (const entity of liveCopies) {
+    if (!recoverAllies && getOriginalCombatSide(entity) === 'A') continue;
     resetShift(entity);
     updateMovementDisplay(entity);
   }

@@ -21,6 +21,7 @@ import {
   helperDisplay,
 } from '../ui/display.js';
 import { toNonNegInt } from '../entities/lifeReserve.js';
+import { balanceData } from '../data/balanceData.js';
 import {
   screenLoadOptions,
   collectLevelResources,
@@ -38,6 +39,8 @@ import {
 import { setStageInterfaceLoading, hasSideBThreat, isStagePassive } from './stageAccess.js';
 import { gameStarted, isBattleFinished, setOrderSide } from '../combat/battleState.js';
 import { launchOrderCycleForSide, getPlayerOrderType } from "../combat/orders.js";
+import { fledEntities } from "../combat/orderState.js";
+import { getOriginalCombatSide } from "../combat/control.js";
 import { advanceLifeRegen } from "../items/resourceStocks.js";
 import {
   resetStoredArmorCurrentToMax, resetStoredShiftCurrentToStartingCharges, persistEquippedResourceStocks,
@@ -83,8 +86,8 @@ const battleVerdicts = new Set(['battle_escape', 'battle_defeat', 'battle_draw',
 
 function isReturnAfterEscape(stage) {
     if (!['scripted', 'randomized'].includes(stage?.level_type) || window.__combatSimulation) return false;
-    // « visited » est posé dès l'entrée. Seul le verdict de l'armée A confirme
-    // la fuite. Un rechargement peut intercaler un rapport sans verdict.
+    // Seul le verdict de l'armée A confirme la fuite. Un rechargement
+    // peut intercaler un rapport sans verdict.
     const logs = getBattleLogsIndex()?.logs;
     if (!Array.isArray(logs)) return false;
     const stageId = String(stage.id);
@@ -917,7 +920,7 @@ function setGameDay(day) {
   localStorage.setItem('gameDay', String(day));
 }
 
-export function nextDay(increment = 1, { animate = true, healingDays = increment } = {}) {
+export function nextDay(increment = 1, { animate = true, healingDays = increment, deployedIds = null } = {}) {
   const previousDay = getGameDay();
   const deltaDays = Math.max(0, Math.floor(Number(increment) || 0));
   const newDay = previousDay + deltaDays;
@@ -931,12 +934,15 @@ export function nextDay(increment = 1, { animate = true, healingDays = increment
       const entity = entites.find(candidate => String(candidate.id) === String(stored.id)) || stored;
       recordEntityDays(entity, previousDay, newDay);
     }
-    resetStoredArmorCurrentToMax();
-    resetStoredShiftCurrentToStartingCharges();
-    bumpExtraLifeRegenInStorage(deltaDays, newDay);
-    bumpEternalLifeRegenInStorage(deltaDays, newDay); 
-    const daysWithRegen = Math.min(deltaDays, Math.max(0, Math.floor(healingDays)));
-    if (daysWithRegen) bumpDayHpRegenInStorage(daysWithRegen);
+    // Seules les recharges de l'armée du joueur dépendent du brouillard.
+    const allyDays = Math.min(deltaDays, toNonNegInt(healingDays));
+    resetStoredArmorCurrentToMax({ recoverAllies: allyDays > 0 });
+    resetStoredShiftCurrentToStartingCharges({ recoverAllies: allyDays > 0 });
+    bumpExtraLifeRegenInStorage(deltaDays, newDay, allyDays);
+    bumpEternalLifeRegenInStorage(deltaDays, newDay, allyDays);
+    bumpDayHpRegenInStorage(deltaDays, { allyDays, deployedIds });
+    // Les menus de la carte peuvent réenregistrer toute l’armée depuis cette copie.
+    window.selectedArmyA = loadFromLocalStorage('selectedArmyA', []);
   }
 
   if (animate) updateDayDisplayAnimated(newDay, previousDay);
@@ -991,8 +997,8 @@ export function updateDayDisplayAnimated(newDay, previousDay) {
   }, 2000);
 }
 
-function bumpExtraLifeRegenOnEntity(entite, deltaDays, dayNow) {
-  const changed = advanceLifeRegen(entite, 'extraLife', deltaDays, dayNow, isEntiteAlive(entite));
+function bumpLifeRegenOnEntity(entite, key, deltaDays, dayNow) {
+  const changed = advanceLifeRegen(entite, key, deltaDays, dayNow, isEntiteAlive(entite));
   if (changed) persistEquippedResourceStocks(entite);
   return changed;
 }
@@ -1020,8 +1026,8 @@ function syncLiveLifeCopies(armyA, armyB, key) {
   }
 }
 
-export function bumpExtraLifeRegenInStorage(deltaDays = 1, dayNow = 1) {
-  const d = Math.max(0, toNonNegInt(deltaDays));
+function bumpLifeRegenInStorage(key, deltaDays, dayNow, allyDays) {
+  const d = toNonNegInt(deltaDays);
   if (d <= 0) return { changedA: false, changedB: false };
 
   // --- Army A ---
@@ -1030,7 +1036,8 @@ export function bumpExtraLifeRegenInStorage(deltaDays = 1, dayNow = 1) {
 
   if (Array.isArray(selectedArmyA)) {
     for (const e of selectedArmyA) {
-      if (bumpExtraLifeRegenOnEntity(e, d, dayNow)) changedA = true;
+      // Même à zéro jour de recharge, avancer la date pour éviter tout rattrapage.
+      if (bumpLifeRegenOnEntity(e, key, allyDays, dayNow)) changedA = true;
     }
     if (changedA) saveToLocalStorage("selectedArmyA", selectedArmyA);
   }
@@ -1046,14 +1053,13 @@ export function bumpExtraLifeRegenInStorage(deltaDays = 1, dayNow = 1) {
       if (!Array.isArray(entities)) continue;
 
       for (const e of entities) {
-        if (bumpExtraLifeRegenOnEntity(e, d, dayNow)) changedB = true;
+        if (bumpLifeRegenOnEntity(e, key, d, dayNow)) changedB = true;
       }
     }
     if (changedB) saveToLocalStorage("ArmyB", armyBData);
   }
 
-  // Optionnel : si tu veux aussi “tamponner” PlayerSave / gameData après le tick
-  syncLiveLifeCopies(selectedArmyA, armyBData, 'extraLife');
+  syncLiveLifeCopies(selectedArmyA, armyBData, key);
   if (changedA || changedB) {
     saveCurrentGameData();
   }
@@ -1061,56 +1067,17 @@ export function bumpExtraLifeRegenInStorage(deltaDays = 1, dayNow = 1) {
   return { changedA, changedB };
 }
 
-function bumpEternalLifeRegenOnEntity(entite, deltaDays, dayNow) {
-  const changed = advanceLifeRegen(entite, 'eternalLife', deltaDays, dayNow, isEntiteAlive(entite));
-  if (changed) persistEquippedResourceStocks(entite);
-  return changed;
+export function bumpExtraLifeRegenInStorage(deltaDays = 1, dayNow = 1, allyDays = deltaDays) {
+  return bumpLifeRegenInStorage('extraLife', deltaDays, dayNow, allyDays);
 }
 
-export function bumpEternalLifeRegenInStorage(deltaDays = 1, dayNow = 1) {
-  const d = Math.max(0, toNonNegInt(deltaDays));
-  if (d <= 0) return { changedA: false, changedB: false };
-
-  // --- Army A ---
-  const selectedArmyA = loadFromLocalStorage("selectedArmyA", []);
-  let changedA = false;
-
-  if (Array.isArray(selectedArmyA)) {
-    for (const e of selectedArmyA) {
-      if (bumpEternalLifeRegenOnEntity(e, d, dayNow)) changedA = true;
-    }
-    if (changedA) saveToLocalStorage("selectedArmyA", selectedArmyA);
-  }
-
-  // --- Army B ---
-  const armyBData = loadFromLocalStorage("ArmyB", { armies: {} });
-  let changedB = false;
-
-  if (armyBData && typeof armyBData === "object" && armyBData.armies && typeof armyBData.armies === "object") {
-    for (const armyKey of Object.keys(armyBData.armies)) {
-      const army = armyBData.armies[armyKey];
-      const entities = army?.entities;
-      if (!Array.isArray(entities)) continue;
-
-      for (const e of entities) {
-        if (bumpEternalLifeRegenOnEntity(e, d, dayNow)) changedB = true;
-      }
-    }
-    if (changedB) saveToLocalStorage("ArmyB", armyBData);
-  }
-
-  syncLiveLifeCopies(selectedArmyA, armyBData, 'eternalLife');
-  if (changedA || changedB) {
-    saveCurrentGameData();
-  }
-
-  return { changedA, changedB };
+export function bumpEternalLifeRegenInStorage(deltaDays = 1, dayNow = 1, allyDays = deltaDays) {
+  return bumpLifeRegenInStorage('eternalLife', deltaDays, dayNow, allyDays);
 }
-function bumpDayHpRegenOnEntity(entite, deltaDays = 1) {
-  if (!entite || !entite.stats) return false;
 
-  // ⛔️ pas de heal si morte
-  if (!isEntiteAlive(entite)) return false;
+function bumpDayHpRegenOnEntity(entite, deltaDays = 1, multiplier = 1) {
+  const d = toNonNegInt(deltaDays);
+  if (!d || !entite?.stats || entite.isDEAD || !isEntiteAlive(entite)) return false;
 
   const hpObj = entite.stats.HP;
   if (!hpObj || typeof hpObj !== "object") return false;
@@ -1123,10 +1090,7 @@ function bumpDayHpRegenOnEntity(entite, deltaDays = 1) {
   const perDay = toNonNegInt(getSafe(entite, "dayHpRegen", 0));
   if (perDay <= 0) return false;
 
-  const d = Math.max(0, toNonNegInt(deltaDays));
-  if (d <= 0) return false;
-
-  const heal = perDay * d;
+  const heal = perDay * d * multiplier;
   const nextHP = Math.min(maxHP, curHP + heal);
 
   if (nextHP !== curHP) {
@@ -1139,14 +1103,14 @@ function bumpDayHpRegenOnEntity(entite, deltaDays = 1) {
   return false;
 }
 
-export function bumpDayHpRegenInStorage(deltaDays = 1) {
+export function bumpDayHpRegenInStorage(deltaDays = 1, { allyDays = deltaDays, deployedIds = null } = {}) {
   const d = Math.max(0, toNonNegInt(deltaDays));
   if (d <= 0) return { changedA: false, changedB: false };
   const liveEntities = new Map(entites.map(entity => [String(entity.id), entity]));
-  const updateEntity = stored => {
+  const updateEntity = (stored, days, multiplier = 1) => {
     const entity = liveEntities.get(String(stored.id)) || stored;
     liveEntities.delete(String(stored.id));
-    const changed = bumpDayHpRegenOnEntity(entity, d);
+    const changed = bumpDayHpRegenOnEntity(entity, days, multiplier);
     if (entity !== stored && changed) {
       stored.stats.HP.current = entity.stats.HP.current;
       stored.combatDetails = structuredClone(entity.combatDetails);
@@ -1160,7 +1124,8 @@ export function bumpDayHpRegenInStorage(deltaDays = 1) {
 
   if (Array.isArray(selectedArmyA)) {
     for (const e of selectedArmyA) {
-      if (updateEntity(e)) changedA = true;
+      const resting = deployedIds !== null && !deployedIds.has(String(e.id));
+      if (updateEntity(e, allyDays, resting ? balanceData.regeneration.restHpMultiplier : 1)) changedA = true;
     }
     if (changedA) saveToLocalStorage("selectedArmyA", selectedArmyA);
   }
@@ -1176,13 +1141,15 @@ export function bumpDayHpRegenInStorage(deltaDays = 1) {
       if (!Array.isArray(entities)) continue;
 
       for (const e of entities) {
-        if (updateEntity(e)) changedB = true;
+        if (updateEntity(e, d)) changedB = true;
       }
     }
     if (changedB) saveToLocalStorage("ArmyB", armyBData);
   }
 
-  for (const entity of liveEntities.values()) bumpDayHpRegenOnEntity(entity, d);
+  for (const entity of liveEntities.values()) {
+    bumpDayHpRegenOnEntity(entity, getOriginalCombatSide(entity) === 'A' ? allyDays : d);
+  }
 
   if (changedA || changedB) saveCurrentGameData();
 
@@ -1202,6 +1169,11 @@ export function QuitCurrentLevel() {
 
   try {
     console.log("🚪 Le joueur quitte le niveau...");
+    // La formation peut changer après la victoire. Se fier au détachement
+    // du plateau, y compris les fuyards que StopGame va retirer.
+    const fought = gameStarted || isBattleFinished();
+    const deployedIds = new Set([...entites, ...fledEntities]
+      .filter(e => getOriginalCombatSide(e) === 'A').map(e => String(e.id)));
     StopGame();
     if (wasAdmin) {
         restorePersistentSession();
@@ -1285,8 +1257,8 @@ export function QuitCurrentLevel() {
       previousDay = parseInt(localStorage.getItem("gameDay"), 10) || 1;
 
       if (!wasAdmin) {
-        const healingDays = resolveMapArrival?.(window.currentStageId) ?? 1;
-        nextDay(1, { healingDays });
+        const day = resolveMapArrival?.(window.currentStageId, fought);
+        if (day) nextDay(1, { animate: false, healingDays: day.healingDays, deployedIds });
         purgeStatPreview();
       }
 
@@ -1328,7 +1300,7 @@ Promise.all([
 
   newgame.rebuildWorldMapLevelButtons();
 
-  updateDayDisplayAnimated(newDay, previousDay);
+  if (newDay !== previousDay) updateDayDisplayAnimated(newDay, previousDay);
 })
 .catch(err => {
   console.error("❌ Erreur lors du rebuild World Map :", err);

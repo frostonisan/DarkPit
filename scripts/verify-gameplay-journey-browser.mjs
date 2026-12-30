@@ -330,14 +330,16 @@ try {
     const { actor, S, Gear, R, check } = window.__journey;
     const owner = actor(995702), recipient = actor(995701);
     const { items } = JSON.parse(sessionStorage.getItem('journeyFixture'));
-    check(R.getEquipmentResourceCurrent(owner, 'shift') === 0, 'Second new day does not restore exhausted gear');
+    check(Number(localStorage.getItem('gameDay')) === 2, 'A second fight in the explored stage costs no day');
+    check(owner.stats.shift.current === 0, 'No daily movement refill on a retry');
+    check(R.getEquipmentResourceCurrent(owner, 'shift') === 0, 'Retry does not restore exhausted gear');
     check(Gear.equip({ item: S.getEquippedItemById(items.DevMovementCurrentFive), sourceEntity: owner,
       targetEntity: recipient, slotId: `slot1-${recipient.id}` }), 'Swap empty equipment back to efficient owner');
     check(recipient.resourceStocks.shift.stuff[items.DevMovementCurrentFive].current === 0, 'Efficiency cannot refill a depleted item after two combats');
-    check(owner.resourceStocks.extraLife.stuff[items.DevExtraLifeSixDays].regen['001'].currentRegen === 2, 'Transferred life advances once to 2/6 days');
+    check(owner.resourceStocks.extraLife.stuff[items.DevExtraLifeSixDays].regen['001'].currentRegen === 1, 'Transferred life stays at 1/6 on a retry');
     sessionStorage.setItem('journeyEmptyReload', JSON.stringify(window.__journey.snapshot().items));
   });
-  await checkpoint('empty-equipment-second-day');
+  await checkpoint('empty-equipment-free-retry');
   await page.reload();
   await installProbe();
   await page.waitForFunction(() => document.querySelector('.level-button.scripted'));
@@ -345,7 +347,7 @@ try {
     const { snapshot, check } = window.__journey;
     check(JSON.stringify(snapshot().items) === sessionStorage.getItem('journeyEmptyReload'), 'Second reload retains empty stock and transferred recharge progress');
   });
-  await checkpoint('empty-equipment-second-day-and-reload');
+  await checkpoint('empty-equipment-free-retry-and-reload');
   assert.deepEqual(report.errors, []);
   const recoveries = report.diagnostics.filter(entry => /CombatTurnStart/.test(entry.text));
   assert.equal(recoveries.length, injectMissingStart ? 1 : 0, 'Only the injected missed start needs one recovery');

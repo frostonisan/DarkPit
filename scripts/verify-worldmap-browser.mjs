@@ -355,10 +355,17 @@ try {
   await rendered();
   assert.equal(await header(),'Grotte');
   assert.equal((await state()).here,11);
+  const beforeReturn = await state();
+  const armies = () => page.evaluate(() => ['selectedArmyA', 'ArmyB'].map(key => localStorage.getItem(key)));
+  const beforeTravel = await armies();
   await page.locator('#returns').click();
+  assert.match(await page.locator('[data-return="0"]').innerText(), /Gratuit/i);
   await page.locator('[data-return="0"]').click();
-  assert.equal((await state()).day,entrance.day+4);
+  assert.equal((await state()).day,entrance.day+1, 'A three-step return is free');
+  assert.equal((await state()).light, beforeReturn.light);
+  assert.deepEqual(await armies(), beforeTravel, 'No army updates while travelling');
   assert.equal(await header(),'Homecamp');
+  await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
   await page.setViewportSize({width:390,height:844});
   await page.waitForSelector('#game-shell[data-rotated="true"]');
   await page.locator('#out').tap();
@@ -383,10 +390,15 @@ try {
   assert.ok(await fogSite.isEnabled() && await site(2).locator('.pin').isHidden());
   assert.equal(await fogSite.evaluate(el=>getComputedStyle(el,'::before').display),'none');
   await photo('brume');
+  const beforeVisit = await state();
   await fogSite.tap();
   await page.locator('.loading-h2.loaded').waitFor();
   assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).ids[2]);
   await returnFromLevel({victory:false});
+  assert.equal((await state()).day,beforeVisit.day, 'Leaving before combat is free');
+  assert.equal((await state()).light,beforeVisit.light);
+  assert.equal(await page.evaluate(id=>JSON.parse(localStorage.getItem('GameStages')).stages
+    .find(stage=>stage.id===id).statut,beforeVisit.ids[2]),'unknown', 'Preview is not exploration');
 
   // Sans balise ni lumière, seule la frontière déroge à la règle des
   // boutons masqués. Un appui sur la gravure ouvre le même combat.
@@ -410,6 +422,7 @@ try {
 
   // The Throne is followed by optional points in the array. Conquering it
   // must still end the campaign, without needing to clear every side path.
+  await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
   await page.setViewportSize({width:1536,height:864});
   await page.evaluate(positionCampaign, {seed:4276970249,here:36});
   await page.reload();
@@ -430,7 +443,7 @@ try {
   }),true);
   await page.locator('.overlay-victory').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS: campaign, sectors, admin previews, real cave encounter, free gates, victory, three-day return, zoom, reload, mobile and Throne.');
+  console.log('PASS: campaign, sectors, admin previews, real cave encounter, free gates, victory, free return, zoom, reload, mobile and Throne.');
 } finally {
   await browser.close();
   server.close();

@@ -1,5 +1,5 @@
 import { createSectorRenderer, localMaterials, paintWoodland, revealedSectors, sectorWindow } from './sectors.js';
-import { configureStageNavigation, launchLevel, createQuitButton, nextDay } from '../app/stages.js';
+import { configureStageNavigation, launchLevel, createQuitButton } from '../app/stages.js';
 import { gameStorage, beginAdminSession } from '../storage/sessionStorage.js';
 import { buildLevelHelper } from '../data/helpers.js';
 import { getStageChests, getOrCreateStageChest, stageHasRewardChest } from '../storage/lootStorage.js';
@@ -93,7 +93,6 @@ async function enterStage(id, journey = null) {
     try {
         if (stage.level_type === 'admin') beginAdminSession();
         else cleanupAdminLevel();
-        if (!stage.victory) stage.statut = 'visited';
         if (journey) Object.assign(data.campaign, journey);
         writeStages(data);
         surface?.atlas.suspend();
@@ -160,10 +159,9 @@ function bindStageHelper(el, { stage, threat }, region) {
     el.addEventListener('focusout', hide);
 }
 
-// Le trajet est mesuré par le graphe affiché. Seul nextDay gère
-// les soins et les ressources des entités réelles.
+// La distance sert à classer les destinations. Un retour ne coûte aucun jour.
 function campaignController({ root, $, map, game, model, changeMap, render, location, sheltered, inFog,
-                              travel, duration, access, view, inspectMap, isOverview }) {
+                              travel, access, view, inspectMap, isOverview }) {
     const { regions, landscapeNames, makeTerrain } = model;
     const menu = root.querySelector('.route-menu');
     const ways = root.querySelector('.journey-choices');
@@ -182,7 +180,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         ways.replaceChildren(...destinations.map(n => {
             const button = document.createElement('button');
             button.dataset.return = n.id;
-            button.textContent = regions[n.rank].name + ' · ' + n.place.title + ' · ' + duration(distance.get(n.id));
+            button.textContent = regions[n.rank].name + ' · ' + n.place.title + ' · Gratuit';
             button.onclick = () => { close(); travel(n); };
             return button;
         }));
@@ -287,7 +285,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         });
         if (stage.reward) button.dataset.reward = stage.reward;
         if (stage.permanentReward) button.dataset.permanentReward = 'true';
-        if (n.cleared && !active) button.title = 'Rejoindre · ' + duration(access().get(n.id));
+        if (n.cleared && !active) button.title = 'Rejoindre gratuitement';
         else if (!unknown && !locked) bindStageHelper(el, n, regions[n.environment]);
     }
     function activate(n) {
@@ -296,13 +294,11 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         if (!n.stage) return;
         return enterStage(n.stage.id, {
             ...journeyState(game, view.z),
-            pending: { point: n.id, replay: n.cleared, refuge: sheltered(location()) }
+            pending: { point: n.id, replay: n.cleared || n.stage.statut === 'visited', refuge: sheltered(location()) }
         });
     }
-    function arrive(n, path) {
-        const healingDays = game.light ? path.length : path.filter(id => sheltered(game.nodes[id])).length;
+    function arrive(n) {
         game.here = n.id;
-        nextDay(path.length, { healingDays });
         const data = readStages();
         Object.assign(data.campaign, journeyState(game, view.z));
         writeStages(data);
@@ -315,7 +311,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         }
         $('progress').textContent = game.nodes.some(n => n.kind === 'boss' && n.cleared)
             ? 'Trône conquis' : completed + ' / ' + (game.nodes.length - 1) + ' conquis';
-        $('sight').textContent = inFog() ? 'Soins de marche suspendus' : $('sight').textContent;
+        if (inFog()) $('sight').textContent = 'Récupération quotidienne suspendue';
     }
     return { start, resume, suspend, details, activate, arrive, update };
 }
