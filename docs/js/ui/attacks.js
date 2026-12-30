@@ -56,6 +56,8 @@ import { applyAttackEssenceSocketChoice, applyAdminAttackCardChange } from "./es
 import { createFullStatDom, createEntityStatsTitleNode } from "./statistics/components.js";
 import { removeCombatVisualAfter } from "../combat/clock.js";
 import { gameStarted } from '../combat/battleState.js';
+import { getStageAccess } from '../app/stageAccess.js';
+import { applyCommanderBadge } from '../rendering/combatProfile.js';
 import { CreateATBEntity } from '../rendering/timers.js';
 import { createLifeBars } from '../rendering/lifeBars.js';
 
@@ -2151,6 +2153,10 @@ function resolveEntity(entityId = activeEntityId) {
   return entites.find(entity => String(entity?.id) === String(entityId)) || null;
 }
 
+function canControlAttacks(entity) {
+  return entity?.side === 'A' && (gameStarted || getStageAccess().preparingBattle);
+}
+
 function definitionsFor(entity) {
   return readAttackDefinitionsForEntity(entity, attackDetails);
 }
@@ -2265,6 +2271,7 @@ function createAttackCard(entity, attack, attackCount) {
   cooldownShade.className = 'combat-attack-control-cooldown-shade';
   const cooldownRing = document.createElement('div');
   cooldownRing.className = 'combat-attack-control-cooldown-ring';
+  cooldownRing.hidden = true;
   const cooldownValue = document.createElement('span');
   cooldownValue.className = 'combat-attack-control-cooldown-value';
   cooldownRing.append(cooldownValue);
@@ -2313,6 +2320,7 @@ function createIdentityView(entity) {
 
   const portrait = document.createElement('div');
   portrait.className = `combat-attack-control-portrait ${entity.type || 'sbire'}`;
+  applyCommanderBadge(portrait, entity);
   const image = document.createElement('img');
   image.className = 'combat-attack-control-portrait-image';
   image.alt = '';
@@ -2465,7 +2473,7 @@ function animateRealtime() {
 
 function refreshStructure() {
   const entity = resolveEntity();
-  if (!gameStarted || !entity || entity.side !== 'A' || !root?.isConnected) {
+  if (!root?.isConnected || !canControlAttacks(entity)) {
     hideCombatAttackControlPanel();
     return;
   }
@@ -2517,12 +2525,12 @@ function refreshStructure() {
       requestAnimationFrame(positionPriorityEditor);
     }
   }
-  updateRealtime();
+  if (gameStarted) updateRealtime();
 }
 
 function showCombatAttackControlPanel(entityId) {
   const entity = resolveEntity(entityId);
-  if (!gameStarted || !entity || entity.side !== 'A') {
+  if (!canControlAttacks(entity)) {
     hideCombatAttackControlPanel();
     return null;
   }
@@ -2532,7 +2540,7 @@ function showCombatAttackControlPanel(entityId) {
   if (changed) definitionSignature = '';
   ensureRoot(entity);
   refreshStructure();
-  if (!animationFrame) animationFrame = requestAnimationFrame(animateRealtime);
+  if (gameStarted && root && !animationFrame) animationFrame = requestAnimationFrame(animateRealtime);
   return root;
 }
 
@@ -2645,6 +2653,20 @@ export function initializeAttackInterface() {
 
   window.addEventListener('combatActionCommitted', () => {
     if (root?.isConnected) refreshStructure();
+  });
+
+  window.addEventListener('battleStarted', () => {
+    if (root?.isConnected) showCombatAttackControlPanel(activeEntityId);
+  });
+
+  window.addEventListener('stageAccessChanged', ({ detail }) => {
+    if (root && !gameStarted && !detail?.preparingBattle) hideCombatAttackControlPanel();
+  });
+
+  window.addEventListener('entitySceneCreated', ({ detail }) => {
+    if (!isCombatAttackControlPanelOpenFor(detail?.entity?.id)) return;
+    hideCombatAttackControlPanel();
+    showCombatAttackControlPanel(detail.entity.id);
   });
 
   window.addEventListener('battleStopped', hideCombatAttackControlPanel);

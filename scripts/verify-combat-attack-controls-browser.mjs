@@ -59,7 +59,18 @@ try {
 
     panel.showCombatAttackControlPanel(entity.id);
     check(!document.querySelector('.combat-attack-control-panel'),
-      'Side-A selection cannot open attack controls outside battle');
+      'Side-A selection cannot open attack controls on the map');
+    window.levelRunning = 'scripted';
+    const preparation = panel.showCombatAttackControlPanel(entity.id);
+    const first = [...preparation.querySelectorAll('.combat-attack-control-rank')].find(rank => rank.textContent === '1');
+    const preparedKey = first.closest('[data-attack-key]').dataset.attackKey;
+    first.click();
+    preparation.querySelector('.combat-attack-priority-down').click();
+    const { loadFromLocalStorage } = await import('/js/storage/valueStorage.js');
+    check(first.textContent === '2' && loadFromLocalStorage('selectedArmyA', [])[0].attackSelection.priorities[preparedKey] === 2,
+      'A manual priority change during placement updates the card and the saved army');
+    check(!panel.showCombatAttackControlPanel(enemy.id) && !preparation.isConnected,
+      'An enemy cannot be configured during placement');
     // This fixture drives each ATB phase explicitly. Autonomous turns would
     // overwrite recoveryTime while the display mirror is updating.
     updateBattleState({ gameStarted: true });
@@ -85,6 +96,9 @@ try {
     panel.showCombatAttackControlPanel(entity.id);
     await paint();
     let root = document.querySelector('.combat-attack-control-panel');
+    check(entity.attackSelection.priorities[preparedKey] === 2
+      && !root.querySelector('[data-deployment=commander]'),
+      'Reopening during battle retains the prepared order and grants no crown without a formation');
     const surface = getComputedStyle(root);
     check(surface.borderTopWidth === '0px' && surface.borderRightWidth === '0px'
       && surface.borderBottomWidth === '0px' && surface.borderLeftWidth === '0px'

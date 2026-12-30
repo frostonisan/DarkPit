@@ -43,7 +43,7 @@ export function HideGenerateLevelButton() {
 
 // AFFICHAGE MASQUAGE HELPER DISPLAY
 // Fonction pour remplacer les anciens écouteurs et ajouter les nouveaux
-const eventListenersMap = new Map();
+const eventListenersMap = new WeakMap();
 const ENTITY_FOCUS_HOLD_MS = 2000;
 const ENTITY_FOCUS_MOVE_TOLERANCE = 10;
 let outsideEntityClickBound = false;
@@ -84,8 +84,12 @@ function applyBattlefieldFocus(element, entityId) {
     checkFocused();
 }
 
-export function toggleScanEntityListener() {
-    document.querySelectorAll('[id^="spriteContainer_"]').forEach(element => {
+export function toggleScanEntityListener(event) {
+    const createdId = event?.detail?.entity?.id;
+    const sprites = createdId == null ? document.querySelectorAll('[id^="spriteContainer_"]')
+        : [document.getElementById(`spriteContainer_${createdId}`)];
+    sprites.forEach(element => {
+        if (!element) return;
         if (eventListenersMap.has(element)) {
             const {
                 clickHandler,
@@ -176,6 +180,7 @@ export function toggleScanEntityListener() {
             clearTimeout(clickTimeout);
 
             clickTimeout = setTimeout(() => {
+                if (!element.isConnected) return;
                 const entityId = entityIdFromElement();
                 if (!entityId) return;
 

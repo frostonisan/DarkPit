@@ -6,6 +6,15 @@ import { setDOMAttribute, setDOMText, replaceDOMClassGroup } from './displayBatc
 import { attackDetails } from '../data/attackList.js';
 import { isNonLordCombatant } from '../entities/identity.js';
 import { readEntityCombatProfile } from '../combat/attackResolution.js';
+import { loadArmyComposition } from '../storage/gameSession.js';
+
+// Les créations groupées partagent l'identifiant de la formation. Une vue
+// isolée (portrait ou résurrection) le relit uniquement à sa création.
+export function applyCommanderBadge(element, entity, commanderId = loadArmyComposition()?.lordId) {
+    if (commanderId == null || String(commanderId) !== String(entity.id)) return;
+    element.dataset.deployment = 'commander';
+    element.title = 'Commandant';
+}
 
 export function updateRoleInDOM(entite) {
     if (!isNonLordCombatant(entite)) {

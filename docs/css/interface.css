@@ -1015,6 +1015,11 @@ p{margin : 3px;}
   bottom: calc(var(--player-menu-height) + 12px);
 }
 
+/* Garder le lancement accessible pendant le réglage des attaques. */
+#game-shell:has(> .combat-attack-control-panel) .launch-combat-button {
+  inset: 3% 5% auto auto;
+}
+
 .runaway-button{top:3%; right:5%;}
 
 .cancelrunaway-button{top: 5px;
@@ -1770,6 +1775,9 @@ background-repeat: no-repeat;
   max-width: min(calc(var(--game-width) * .32), 460px);
 }
 
+.battle-satchel--combat[data-preview] { opacity: .5; }
+.battle-satchel--combat[data-preview] .battle-satchel-item { cursor: not-allowed; }
+
 .battle-satchel-title { text-align: right; font-size: 13px; margin: 0 6px 6px; }
 
 .Game-UI:has(> :where(.player-bar) > .menu-player-icons) > .battle-satchel--combat { bottom: var(--player-menu-height); }
@@ -1885,6 +1893,29 @@ body :where(#game-shell):has(> :where(#game-windows) > :where(#game-container) >
   bottom: 0;
   width: var(--combat-portrait-size);
   height: var(--combat-portrait-size);
+}
+
+:is(.role-img-container, .combat-attack-control-portrait)[data-deployment=commander]::before {
+  content: '';
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  background: url('../media/assets/ui/picto-crown.svg') center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.role-img-container[data-deployment=commander]::before {
+  width: 25px;
+  height: 25px;
+  right: calc(50% + 16px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.role-img-container.lord[data-deployment=commander]::before { right: calc(50% + 34px); }
+.combat-attack-control-portrait[data-deployment=commander]::before {
+  width: 36px;
+  height: 36px;
+  top: -4px;
+  right: 2px;
 }
 
 .combat-attack-control-portrait-image {

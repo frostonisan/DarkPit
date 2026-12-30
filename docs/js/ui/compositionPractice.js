@@ -218,7 +218,7 @@ async function startPractice({ army, draft, targets }) {
     // the units before starting the clock, even on a cold connection.
     const [missingSheets, draws] = await Promise.all([
         loader.preloadPracticeProjectiles(army),
-        Promise.all(entites.map(unit => renderer.createEntiteInDOM(unit).spriteReady))
+        Promise.all(entites.map(unit => renderer.createEntiteInDOM(unit, { commanderId: draft.lordId }).spriteReady))
     ]);
     if (!window.frameElement) return;
     if (draws.some(result => !result?.loaded)) throw new Error('Sprite indisponible');

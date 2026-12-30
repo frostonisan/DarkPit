@@ -180,15 +180,42 @@ try {
     return !document.querySelector('.loading-screen') && hud
       && hud.style.opacity === '1' && hud.style.transition === '';
   });
-  assert.equal(await page.locator('.battle-satchel--combat').count(), 0, 'Satchel stays hidden until combat starts');
-  assert.equal(await page.evaluate(() => window.satchelAppearance), null);
-  await page.evaluate(() => document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove()));
-  await page.locator('#startButton').click();
   await page.waitForFunction(() => window.satchelAppearance !== null);
   assert.deepEqual(await page.evaluate(() => window.satchelAppearance), {
-    correctParent: true, hasStartButton: false, loadingScreen: false,
+    correctParent: true, hasStartButton: true, loadingScreen: false,
   });
-  console.log('PASS: satchel appears inside Game-UI after starting combat, never during loading or placement');
+  const satchel = page.locator('.Game-UI > .battle-satchel--combat');
+  assert.equal(await satchel.evaluate(node => getComputedStyle(node).opacity), '0.5');
+  await page.evaluate(() => document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove()));
+  const commander = page.locator('#roleContainer_987124');
+  const hasCrown = async node => {
+    const { cachedResourceUrl } = await import('/js/data/loaderList.js');
+    const icon = cachedResourceUrl('./media/assets/ui/picto-crown.svg');
+    return getComputedStyle(node, '::before').backgroundImage.includes(new URL(icon, document.baseURI).href);
+  };
+  assert.ok(await commander.evaluate(hasCrown));
+  assert.equal(await page.locator('.role-img-container[data-deployment=commander]').count(), 1);
+  await page.locator('#Box_Entite_987124 .sprite').click();
+  const controls = page.locator('.combat-attack-control-panel');
+  await controls.waitFor();
+  assert.ok(await controls.locator('.combat-attack-control-portrait').evaluate(hasCrown));
+  assert.equal(await page.locator('.headsup-container.A').count(), 0);
+  const toggle = controls.locator('.combat-attack-control-toggle').first();
+  const key = await toggle.evaluate(node => node.closest('[data-attack-key]').dataset.attackKey);
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await mkdir('outputs/battle-inventory', { recursive: true });
+  await page.screenshot({ path: 'outputs/battle-inventory/real-level-preparation.png' });
+  await page.locator('#startButton').click();
+  assert.equal(await satchel.evaluate(node => getComputedStyle(node).opacity), '1');
+  assert.ok(await commander.evaluate(hasCrown));
+  assert.ok(await page.evaluate(async key => {
+    const { entites } = await import('/js/entities/battleRoster.js');
+    const { loadFromLocalStorage } = await import('/js/storage/valueStorage.js');
+    return [entites, loadFromLocalStorage('selectedArmyA', [])].every(army =>
+      army.find(entity => entity.id === 987124)?.attackSelection.disabled[key] === true);
+  }, key), 'Pre-combat settings persist in both the active roster and the saved army');
+  console.log('PASS: commander, satchel preview, attack configuration and unobstructed combat start on the loaded board');
   await page.evaluate(async () => {
     const state = await import("/js/app/state.js");
     const items = await import('/js/items/itemManager.js');
@@ -217,7 +244,6 @@ try {
   await ground.waitFor({ state: 'visible' });
   const groundBounds = await ground.boundingBox();
   assert.ok(groundBounds.x >= 0 && groundBounds.y >= 0 && groundBounds.x + groundBounds.width <= 1536 && groundBounds.y + groundBounds.height <= 900);
-  await mkdir('outputs/battle-inventory', { recursive: true });
   await page.screenshot({ path: 'outputs/battle-inventory/real-level-ground.png' });
   const groundItemId = await ground.getAttribute('data-drag-item-id');
   // The loot floats continuously; a native drag must not wait for a stable animation frame.

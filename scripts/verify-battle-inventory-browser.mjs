@@ -154,7 +154,17 @@ try {
     store.setCurrentLevel('satchel-test-stage');
     window.currentStageId = 'satchel-test-stage';
     state.setStageInterfaceLoading(false);
-    check(!state.getStageAccess().menusAllowed && !state.getStageAccess().battleActive && !document.querySelector('.menu-player-icons') && !document.querySelector('.battle-satchel--combat'), 'Hostile standby locks normal menus without exposing the combat satchel');
+    const preview = document.querySelector('.Game-UI > .battle-satchel--combat');
+    check(!state.getStageAccess().menusAllowed && !state.getStageAccess().battleActive && !document.querySelector('.menu-player-icons')
+      && preview && getComputedStyle(preview).opacity === '0.5', 'Hostile standby locks menus and shows the half-opacity satchel');
+    const potion = preview.querySelector(`[data-drag-item-id="${potions[1].itemId}"]`);
+    const previewTransfer = new DataTransfer();
+    check(potion && !potion.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: previewTransfer }))
+      && !previewTransfer.types.length && !items.getLastDraggedItemId() && !document.body.classList.contains('drag-drop-active')
+      && !potion.classList.contains('using') && items.getBattleInventoryState().battleSlots[1] === potions[1].itemId
+      && document.querySelector('.inventory-transfer-confirm-text')?.textContent === 'Le combat doit être lancé pour utiliser des consommables.',
+      'Dragging a preview item warns without starting a drag, moving the item or leaving drag feedback active');
+    popup.dismissGamePopups();
     _init.createInventory();
     check(!document.querySelector('.inventory-interface') && document.querySelector('.inventory-transfer-confirm-text').textContent.includes('menace'), 'Direct inventory opening is denied under threat');
     popup.dismissGamePopups();
@@ -171,7 +181,12 @@ try {
     check(!standbyEnemyUse.ok && enemy.stats.HP.current === 20 && ownership(potions[1].itemId) === 1, 'A satchel consumable cannot target an idle enemy before combat starts');
     popup.dismissGamePopups();
     state.startGame();
-    check(state.getStageAccess().battleActive && document.querySelectorAll('.battle-satchel--combat [data-battle-slot]').length === 4, 'Starting combat reveals the satchel on the right');
+    check(state.getStageAccess().battleActive && preview.isConnected && getComputedStyle(preview).opacity === '1'
+      && document.querySelectorAll('.battle-satchel--combat [data-battle-slot]').length === 4, 'Starting combat activates the same satchel on the right');
+    const activeTransfer = new DataTransfer();
+    check(potion.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: activeTransfer }))
+      && activeTransfer.getData('application/x-game-item') === potions[1].itemId, 'The same item can be dragged immediately on combat start');
+    potion.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: activeTransfer }));
     check(document.querySelector('.Game-UI > .battle-satchel--combat') && !document.querySelector('body > .battle-satchel--combat'), 'Combat satchel belongs directly to Game-UI, never to body');
     const usedEnemy = await items.useConsumableItem(potions[1].itemId, enemy);
     check(usedEnemy.ok && enemy.stats.HP.current === 25, 'A satchel consumable can target an enemy after combat starts');

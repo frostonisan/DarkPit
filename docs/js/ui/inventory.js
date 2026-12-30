@@ -39,6 +39,7 @@ import {
 import { calculateItemPower } from '../items/items.js';
 import { glitterStuff } from '../biome/meteo.js';
 import { beginDragHelperCleanup, endDragHelperCleanup } from "./drag.js";
+import { showGamePopupMessage } from './popups.js';
 import {
   calculateEntityLinkedEssenceAvailability, createEssenceSpriteHTML, createLinkedEssenceHelperHTML,
   createUniversalEssenceHelperHTML, getLinkedEssenceHelperClass, getUniversalEssenceHelperClass,
@@ -63,6 +64,16 @@ function createBattleSatchelView(combat = false) {
     const bag = document.createElement('section');
     bag.className = `battle-satchel battle-satchel--${combat ? 'combat' : 'inventory'}`;
     bag.setAttribute('aria-label', 'Sacoche de bataille');
+    if (combat) bag.addEventListener('dragstart', event => {
+        if (!bag.hasAttribute('data-preview')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        // Un glissement natif annulé au départ ne produit pas de dragend.
+        endDragHelperCleanup();
+        setLastDraggedItemId(null);
+        showGamePopupMessage({ mode: 'auto', tone: 'warning', key: 'satchel-preview',
+            message: 'Le combat doit être lancé pour utiliser des consommables.' });
+    }, true);
     const title = document.createElement('div');
     title.className = 'battle-satchel-title';
     title.textContent = 'Inventaire de combat';

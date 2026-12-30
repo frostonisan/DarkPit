@@ -1084,6 +1084,7 @@ export function rez(target, options = {}) {
             oldBox.remove();
             const { element } = createEntiteInDOM(target);
             hex.appendChild(element);
+            window.dispatchEvent(new CustomEvent('entitySceneCreated', { detail: { entity: target } }));
             syncEntityFootprints(hex.closest('.hex-grid, #hexGrid') || hex.parentElement);
             hex.classList.add('occupied');
             hex.dataset.occupiedBy = target.id;

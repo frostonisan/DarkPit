@@ -43,8 +43,11 @@ export function getStageAccess() {
     const threatened = inStage && (unavailable || hasSideBThreat() || (gameStarted && !battleOutcome));
     const finished = isBattleFinished();
     const battleActive = inStage && gameStarted && !finished;
+    const passive = isStagePassive();
+    // Une nouvelle menace peut rouvrir le placement sur le plateau d'une victoire.
+    const preparingBattle = passive && !gameStarted && (threatened || (admin && !finished));
     const menusAllowed = !eventBoardLocked && (admin || !threatened);
-    return { inStage, admin, loading, unavailable, finished, battleActive, threatened, menusAllowed, passive: isStagePassive() };
+    return { inStage, admin, loading, unavailable, finished, battleActive, preparingBattle, threatened, menusAllowed, passive };
 }
 
 export function refreshStageAccess() {

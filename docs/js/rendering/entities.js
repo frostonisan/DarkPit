@@ -5,7 +5,7 @@ import { createLifeBars } from './lifeBars.js';
 import { createMovementCounter } from './resourceCounters.js';
 import { flushCombatDisplay } from "./displayBatch.js";
 import { getBattleTargetAttack, updateEntityAttackTargetDisplay } from './hud.js';
-import { updateRoleInDOM, applyCombatProfileView } from './combatProfile.js';
+import { updateRoleInDOM, applyCombatProfileView, applyCommanderBadge } from './combatProfile.js';
 
 import { entitySizeInCells } from '../board/model.js';
 import { applyEntitySizeVisual } from './footprints.js';
@@ -185,7 +185,7 @@ function drawPortraitBadge(ctx, image) {
     } finally { ctx.restore(); }
 }
 
-export function createEntiteInDOM(entite, { spriteImage = null, loadingLevel = false } = {}) {
+export function createEntiteInDOM(entite, { spriteImage = null, loadingLevel = false, commanderId } = {}) {
     entite.sizeInCells = entitySizeInCells(entite);
     // console.log('// EXEC createEntiteInDOM');
 
@@ -407,6 +407,7 @@ const spriteReady = paintSprite();
 	let roleContainer = document.createElement('div');
     roleContainer.id = `roleContainer_${entite.id}`;
     roleContainer.className = `role-img-container ${roleTypeClasses} ${entite.side}`;
+    if (layoutSide === 'A' && !entite.summonOrigin) applyCommanderBadge(roleContainer, entite, commanderId);
     hudIngame.appendChild(roleContainer);
 		
     let roleImg = document.createElement('div');

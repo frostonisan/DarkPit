@@ -221,13 +221,14 @@ function syncStagePlayerInterface() {
     syncMapRecovery(access);
     const host = document.querySelector('.Game-UI');
     const existingBag = document.querySelector('.battle-satchel--combat');
-    const bagWasRevealedInStage = Boolean(existingBag && access.inStage);
+    const bagWasRevealedInStage = existingBag && access.inStage && !existingBag.hasAttribute('data-preview');
     const showBag = host && !access.unavailable && !document.getElementById('loadingScreen')
-        && (access.battleActive || bagWasRevealedInStage);
+        && (access.preparingBattle || access.battleActive || bagWasRevealedInStage);
     if (showBag) {
         const bag = existingBag || createBattleSatchelView(true);
+        bag.toggleAttribute('data-preview', access.preparingBattle);
         if (bag.parentElement !== host) host.appendChild(bag);
-        if (!existingBag) bag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2000, easing: 'ease' });
+        if (!existingBag && access.battleActive) bag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2000, easing: 'ease' });
     } else existingBag?.remove();
     if (!host) return;
     const bar = playerBar(host);

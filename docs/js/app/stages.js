@@ -27,7 +27,7 @@ import {
   prepareLevelResources,
   resourceKey,
 } from "../data/loaderList.js";
-import { saveCurrentGameData, getVisibleHexes } from '../storage/gameSession.js';
+import { saveCurrentGameData, getVisibleHexes, loadArmyComposition } from '../storage/gameSession.js';
 import { setCurrentLevel, getCurrentLevel } from '../storage/gameSession.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { loadFromLocalStorage, saveToLocalStorage, purgeStatPreview } from '../storage/valueStorage.js';
@@ -642,9 +642,10 @@ entites.forEach(ent => {
 // peut ainsi ajouter .surprised directement à leur propre img-container.
 attackSurprise(selectedSurpriseAttack);
 
+const commanderId = loadArmyComposition()?.lordId ?? null;
 const spriteDraws = entites.map(entite => {
   try {
-    return createEntiteInDOM(entite, { loadingLevel: true }).spriteReady;
+    return createEntiteInDOM(entite, { loadingLevel: true, commanderId }).spriteReady;
   } catch (err) {
     console.error(
       `Erreur createEntiteInDOM pour ${entite?.name ?? entite?.id}:`,
