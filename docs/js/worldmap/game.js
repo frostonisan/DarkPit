@@ -293,11 +293,18 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         if (n.cleared && !active) button.title = 'Rejoindre gratuitement';
         else if (!unknown && !locked) bindStageHelper(el, n, regions[n.environment]);
     }
+    const isReturn = n => n.cleared && n !== location();
     // Au toucher, garder la fiche hors des voiles et à taille fixe, même
     // après rotation du téléphone. Laisser le repère libre pour confirmer.
     function touchInfo(site, n) {
         const tip = site.querySelector('.fightInfos') ?? createStageHelper(n, regions[n.environment]);
         tip.classList.add('touch-level-info');
+        if (!isReturn(n)) {
+            const hint = document.createElement('small');
+            hint.className = 'touch-combat-hint';
+            hint.textContent = 'Appuyer à nouveau pour combattre';
+            tip.appendChild(hint);
+        }
         map.appendChild(tip);
         const area = overlayRect(map, map), pin = overlayRect(map, site.querySelector('.place'));
         const width = tip.offsetWidth, height = tip.offsetHeight;
@@ -310,7 +317,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
     }
     function activate(n) {
         if (isOverview() || stageLaunchPending || !access().has(n.id) || !root.isConnected) return;
-        if (n.cleared && n !== location()) return travel(n);
+        if (isReturn(n)) return travel(n);
         if (!n.stage) return;
         return enterStage(n.stage.id, {
             ...journeyState(game, view.z),

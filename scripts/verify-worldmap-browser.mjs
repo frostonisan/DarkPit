@@ -392,6 +392,7 @@ try {
     await checkRoute(from,to);
     assert.equal(await page.locator('.worldmap .fightInfos').count(),1);
     assert.match(await preview.innerText(),info);
+    assert.equal(await preview.locator('.touch-combat-hint').innerText(),'Appuyer à nouveau pour combattre');
     assert.ok(await preview.evaluate((tip,id)=>{
       const map=document.querySelector('#map').getBoundingClientRect();
       const button=document.querySelector('.site[data-id="'+id+'"] .place').getBoundingClientRect();
@@ -434,6 +435,10 @@ try {
   await photo('frontiere-brume');
   await checkGoldenRoads();
   const beforeSelection=await saved();
+  await site(1).locator('.place').tap();
+  await checkRoute(3,1);
+  assert.match(await preview.innerText(),/Conquis/);
+  assert.equal(await preview.locator('.touch-combat-hint').count(),0,'Un retour ne lance pas de combat');
   const prison=site(8).locator('.place');
   await prison.tap();
   await checkTouchPreview(3,8,/^La Prison\nNon exploré\nCombat /);
