@@ -42,7 +42,8 @@ async function fixture(config = {}) {
     const E = await import("/js/entities/runtime.js");
     const C = await import("/js/rendering/entities.js");
     const S = await import("/js/storage/gameStorage.js");
-    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
+    // Both armies must survive the switch from the editor to player mode.
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 11);
     U.createGameContainer(); U.GameUi(); S.setAdminMode(true); window.levelRunning = 'admin';
     document.querySelector('.worldmap')?.remove();
     const store = await import("/js/storage/sessionStorage.js");
@@ -144,6 +145,8 @@ try {
   // Real controls in the scaled game stacking context; commands stay immediate.
   const page = await fixture({ speed: 50000 }); await startPlayerBattle(page);
   await page.evaluate(() => P.pauseCombat()); await ready(page);
+  assert.equal(await page.evaluate(() => G.canRecoverWorldMap()), false);
+  assert.equal(await page.locator('.stage-return-map, .quit-level-button').count(), 0);
   assert.equal(await page.locator('[data-order="runaway"]').count(), 1);
   assert.equal(await page.locator('[data-order="cancelrunaway"]').count(), 0);
   await page.evaluate(async () => (await import("/js/ui/attacks.js")).showCombatAttackControlPanel(E.entites[0].id));

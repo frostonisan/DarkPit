@@ -2,7 +2,7 @@ import { clearAllGameData } from '../storage/gameSession.js';
 import { getOrCreateGameID, getOrCreateWorldMapID, resetCurrentLevel, setCurrentLevel } from '../storage/gameSession.js';
 import { initializeArmyConfig, ResetGameStages, ResetEntitesB, ResetXp, ResetGameDay } from '../ui/armySetup.js';
 import { configureBattleResolution } from "../combat/battleState.js";
-import { refreshStageAccess, hasSideBThreat } from './stageAccess.js';
+import { getStageAccess, refreshStageAccess, hasSideBThreat } from './stageAccess.js';
 import { updateBattleState } from '../combat/battleState.js';
 import { setOrderSide, gameStarted, stopAllIntervals, battleOutcome, isBattleFinished } from '../combat/battleState.js';
 import { setPowerCombatActive } from '../procedural/proc-bareme.js';
@@ -965,8 +965,11 @@ export { OrderEntity } from '../combat/orderState.js';
 
 configureBattleResolution(checkGameOver);
 
-export function canRecoverWorldMap() {
-    return ['scripted', 'randomized', 'admin'].includes(window.levelRunning)
+// Le secours est réservé à un échec du chargement. Sur un plateau jouable,
+// seule la résolution normale du combat permet de quitter sous la menace.
+export function canRecoverWorldMap(access = getStageAccess()) {
+    return access.unavailable && !access.loading && !gameStarted
+        && ['scripted', 'randomized', 'admin'].includes(window.levelRunning)
         && !(battleOutcome === 'defeat' && sessionStorage.getItem('globalGameOverScreen') === 'true');
 }
 
@@ -976,7 +979,6 @@ export function canRecoverWorldMap() {
 export function recoverWorldMap() {
     if (!canRecoverWorldMap()) return;
     if (hasBlockedWrites()) throw new Error('Une sauvegarde est encore en attente.');
-    if (gameStarted) StopGame();
     window.dispatchEvent(new Event('stageInterfaceClosing'));
     // Un niveau admin est temporaire. Le rechargement retrouve la carte
     // persistante sans y copier les données de la session de test.

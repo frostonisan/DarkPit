@@ -500,19 +500,7 @@ function createAbandonMessage(text = 'Partie abandonnée', delay = 1500) {
     setTimeout(() => abandonMsg.remove(), delay + 4500);
 }
 
-async function requestMapRecovery(event) {
-    const button = event.currentTarget;
-    const menu = button.closest('.settings-menu');
-    if (menu) {
-        const confirmed = await showGamePopupMessage({
-            mode: 'manual', key: 'stage-recovery', tone: 'warning',
-            title: 'Niveau bloqué ?',
-            message: 'Revenir à la carte interrompra le niveau. Les actions non sauvegardées seront perdues.',
-            actions: [{ label: 'Annuler', value: false }, { label: 'Retour à la carte', value: true, primary: true }],
-            focusSelector: 'button',
-        });
-        if (!confirmed || !button.isConnected) return;
-    }
+function requestMapRecovery() {
     try {
         recoverWorldMap();
     } catch (error) {
@@ -521,26 +509,21 @@ async function requestMapRecovery(event) {
     }
 }
 
-// Un échec explicite expose directement le bouton, même sans écran de
-// chargement. Un blocage silencieux reste récupérable dans les réglages.
 function syncMapRecovery(access) {
     const master = document.querySelector('#game-shell > .master-menu');
     if (!master) return;
-    let button = master.querySelector('.stage-return-map');
-    if (!canRecoverWorldMap()) {
-        button?.remove();
+    const existing = master.querySelector(':scope > .stage-return-map');
+    if (!canRecoverWorldMap(access)) {
+        existing?.remove();
         return;
     }
-    const parent = access.unavailable && !access.loading ? master : master.querySelector('.settings-menu');
-    if (!parent) return;
-    if (!button) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'stage-return-map';
-        button.textContent = 'Retour à la carte';
-        button.addEventListener('click', requestMapRecovery);
-    }
-    if (button.parentElement !== parent) parent.append(button);
+    if (existing) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'stage-return-map';
+    button.textContent = 'Retour à la carte';
+    button.addEventListener('click', requestMapRecovery);
+    master.append(button);
 }
 
 function createSettingsMenu() {
@@ -599,7 +582,6 @@ function createSettingsMenu() {
     settingsIcon.onclick = () => {
         closeAttackEssenceSocketPopups();
         const currentMenu = masterMenu.querySelector(':scope > .settings-menu') || createSettingsMenu();
-        syncMapRecovery(getStageAccess());
         currentMenu.style.display = currentMenu.style.display === 'none' ? 'flex' : 'none';
     };
     return settingsMenu;

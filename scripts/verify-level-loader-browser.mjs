@@ -34,6 +34,7 @@ async function checkSettings(view) {
       document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === node;
   }), 'The settings wheel stays above the loading artwork even after the initial fade');
   await wheel.click();
+  assert.equal(await view.locator('.settings-menu .stage-return-map').count(), 0);
   await view.locator('.settings-menu-close').click();
 }
 
@@ -96,6 +97,7 @@ async function checkMobileSpriteRecovery() {
   await phone.locator('.settings-menu-close').tap();
   await ready.tap();
   await phone.locator('#startButton').waitFor();
+  assert.equal(await phone.locator('.stage-return-map').count(), 0);
   assert.equal(await fallback.count(), 1);
   assert.equal(await phone.evaluate(async () => {
     const { entites } = await import('/js/entities/battleRoster.js');
@@ -367,17 +369,26 @@ try {
   await firstVisit.locator('.loading-h2.loaded').click();
   await firstVisit.locator('#loadingScreen').waitFor({ state: 'detached' });
   await firstVisit.locator('#startButton').waitFor();
-  // Simulate an unresponsive level whose regular controls are no longer available.
-  await firstVisit.evaluate(() => document.querySelector('.Game-UI').remove());
-  await firstVisit.locator('.settings-icon').click();
-  const recovery = firstVisit.locator('.settings-menu > .stage-return-map');
-  const dialog = firstVisit.locator('[data-popup-key="stage-recovery"]');
-  await recovery.click();
-  await dialog.getByText('Annuler').click();
-  assert.equal(await firstVisit.locator('#hexGrid').count(), 1);
-  await recovery.click();
-  await checkMapRecovery(firstVisit, dialog.locator('button.primary'));
-  console.log('PASS: settings during loading, at 100%, on reload and in the level, recovery from errors and missing controls');
+  // A playable level never offers the loading error shortcut, even if a stale
+  // handler invokes recovery directly or the player opens settings in battle.
+  const checkNoShortcut = async () => {
+    await checkSettings(firstVisit);
+    assert.equal(await firstVisit.locator('.stage-return-map, .quit-level-button').count(), 0);
+    assert.ok(await firstVisit.evaluate(async () => {
+      const { canRecoverWorldMap, recoverWorldMap } = await import('/js/app/state.js');
+      const level = localStorage.getItem('currentLevel');
+      recoverWorldMap();
+      return !canRecoverWorldMap() && localStorage.getItem('currentLevel') === level;
+    }));
+  };
+  await checkNoShortcut();
+  await firstVisit.locator('#startButton').click();
+  const flee = firstVisit.locator('[data-order="runaway"]');
+  await flee.waitFor();
+  await checkNoShortcut();
+  await flee.click();
+  await firstVisit.locator('[data-order="cancelrunaway"]').waitFor();
+  console.log('PASS: settings without free exit, recovery only on loading errors, flee order in battle');
   assert.deepEqual(visitErrors, []);
   await firstVisit.close();
   await checkMobileSpriteRecovery();
