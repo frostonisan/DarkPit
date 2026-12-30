@@ -64,12 +64,20 @@ try {
           score: calculateEntityPower(ally, { equipment: [] }).score };
       });
       assert.ok(!fixture.before.includes('venin'));
-      const shop = page.locator('.scroll-shop');
-      const open = async () => {
-        await page.locator('.essenceur-icon').click();
-        await page.locator('button[data-essenceur-tab="scrolls"]').click();
-      };
-      await open();
+      const shop = page.locator('.menu-map-container > .scroll-shop');
+      const shortcut = page.getByRole('button', { name: 'Boutique d’attaques', exact: true });
+      await page.locator('.essenceur-icon').click();
+      assert.deepEqual(await page.locator('.essenceur-tab-button').evaluateAll(tabs => tabs.map(t => t.dataset.essenceurTab)), ['infuse', 'purchase']);
+      await shortcut.click();
+      assert.equal(await page.locator('.essenceur-interface').count(), 0);
+      await shop.locator('.close-button').click();
+      assert.equal(await shop.count(), 0);
+      await shortcut.click();
+      await shop.locator('.scroll-scribe').evaluate(image => image.decode());
+      assert.equal(await shop.locator('.seller, .seller-animation, .essenceur-panel').count(), 0);
+      assert.ok(await shop.locator('.scroll-scribe').isVisible());
+      assert.ok(await shop.locator('.scroll-scribe').evaluate(img => img.src.includes('scroll-scribe') || img.src.startsWith('blob:')));
+      await capture('shop');
       assert.equal(await shop.locator('.scroll-offers button').count(), fixture.count);
       await shop.locator('input').fill('zzzz');
       assert.ok(await shop.locator('.scroll-empty').isVisible());
@@ -115,17 +123,32 @@ try {
       };
       await drag(shop.locator('.scroll-owned img'), ally);
       await page.waitForFunction(() => !document.querySelector('.scroll-owned img'));
+      assert.equal(await shop.locator('.scroll-status').textContent(), 'Parchemin utilisé.');
       const learned = await stats();
       assert.deepEqual(learned.attacks, [...fixture.before, 'venin']);
       assert.equal(learned.owned, learned.attacks.length);
       assert.notEqual(learned.score, fixture.score);
       assert.deepEqual(learned.other, fixture.before);
       assert.equal(learned.items.length, 0);
-      assert.equal(await page.locator('[data-essenceur-attack]').inputValue(), 'venin');
       await dismissFeedback();
       // Touch release suppresses the following synthetic click for 600 ms.
       if (mobile) await page.waitForTimeout(650);
+      await page.locator('.essenceur-icon').click();
+      assert.equal(await shop.count(), 0);
+      assert.equal(await page.locator('[data-essenceur-attack] option[value="venin"]').count(), 1);
+      await shortcut.click();
+      await shop.locator('input').fill('venin');
+      const merchant = page.locator('.shop-interface .shop-right');
+      if (!mobile) {
+        await page.locator('.shop-icon').click({ modifiers: ['Control'] });
+        await merchant.evaluate(el => el.addEventListener('shopPurchase', () => { el.dataset.sold = 'true'; }));
+        await capture('both-shops');
+      }
       await buy.click();
+      if (!mobile) {
+        assert.equal(await merchant.getAttribute('data-sold'), null);
+        await page.locator('.shop-icon').click();
+      }
       const second = await stats();
       assert.equal(second.xp, 0);
       assert.notEqual(second.items[0], bought.items[0]);

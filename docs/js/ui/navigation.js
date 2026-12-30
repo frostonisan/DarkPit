@@ -193,7 +193,7 @@ function activeIndex1Based(parent, itemSelector, activeClass='active') {
   return i0 >= 0 ? i0 + 1 : 1;
 }
 
-const stackablePanels = ['shop-interface', 'inventory-interface', 'essenceur-interface'];
+const stackablePanels = ['shop-interface', 'scroll-shop', 'inventory-interface', 'essenceur-interface'];
 
 // La cible appartient au bouton de la barre courante. Une fiche ouverte
 // (y compris en comparaison) reste prioritaire sur toute autre sélection.
@@ -267,7 +267,7 @@ export function closeCodexCards(container, entityId = null) {
     syncCodexShortcut();
 }
 
-// La liste de l'armée est indépendante. Seuls les trois panneaux de gestion
+// La liste de l'armée est indépendante. Seuls les panneaux de gestion
 // peuvent partager l'écran avec Ctrl. Le Codex gère sa comparaison avec Maj.
 export function preparePlayerMenu(target, ctrlKey = false) {
     if (target === 'army-codex-list') return;
@@ -281,7 +281,7 @@ export function preparePlayerMenu(target, ctrlKey = false) {
     const stackable = stackablePanels.includes(target);
     const panels = [...container.children].filter(node => stackablePanels.some(cls => node.classList.contains(cls)));
     // Au troisième Ctrl+clic, conserver le dernier panneau ouvert, même après
-    // le tri visuel Boutique / Inventaire / Essences.
+    // le tri visuel des boutiques, de l'inventaire et des essences.
     const keep = stackable && ctrlKey
         ? panels.find(node => node.classList.contains(container.dataset.lastPanel)) || panels[0]
         : null;

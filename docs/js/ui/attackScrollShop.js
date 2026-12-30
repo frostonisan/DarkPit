@@ -3,9 +3,10 @@ import { cachedResourceUrl } from '../data/loaderList.js';
 import { getAvailablePlayerExperience, isAdminMode } from '../storage/playerState.js';
 import { getStageAccess } from '../app/stageAccess.js';
 import { BuyItems, getBattleInventoryState, getIngameItemById, setupDragAndDropItem } from '../items/itemManager.js';
-import { animateShopMerchant } from '../rendering/codexPortrait.js';
-import { merchantPortrait } from '../rendering/portraits/catalog.js';
+import { createPlayerMenuButton } from './playerMenu.js';
+import { toggleWindowInMenuMap, reorderMenuMapChildren, MenuContainerDisplayRules } from './navigation.js';
 
+const scrollIcon = './media/assets/ui/picto-attack-scroll.svg';
 const formatXP = cost => cost.toLocaleString('fr-FR') + ' XP';
 const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 
@@ -19,6 +20,7 @@ function refreshStock(panel) {
     bag.hidden = !owned.length;
     const previous = bag.querySelector('img');
     if (!owned.length) {
+        if (previous) panel.querySelector('.scroll-status').textContent = 'Parchemin utilisé.';
         previous?.remove();
         return;
     }
@@ -38,25 +40,52 @@ function refreshStock(panel) {
 // Only the visible shop has a stock preview. The inventory owns every copy.
 for (const name of ['inventoryItemsUpdated', 'playerWalletChanged']) {
     window.addEventListener(name, () => {
-        const panel = document.querySelector('.scroll-shop[data-selection]:not(.is-hidden)');
+        const panel = document.querySelector('.scroll-shop[data-selection]');
         if (panel) refreshStock(panel);
     });
 }
 
-export function openScrollShop(panel) {
-    if (panel.dataset.selection) return refreshStock(panel);
+function closeScrollShop(panel) {
+    const container = panel.parentElement;
+    panel.remove();
+    if (container && !container.childElementCount) container.remove();
+    MenuContainerDisplayRules();
+}
+
+window.addEventListener('adminModeChanged', () => {
+    const panel = document.querySelector('.scroll-shop');
+    if (panel) closeScrollShop(panel);
+});
+
+export function mountAttackShopButton(icons) {
+    const button = createPlayerMenuButton('attack-shop-icon', 'Attaques', scrollIcon, 'Boutique d’attaques');
+    button.addEventListener('click', event => toggleWindowInMenuMap('scroll-shop', openScrollShop, event.ctrlKey));
+    icons.append(button);
+}
+
+function openScrollShop(container) {
+    const panel = document.createElement('section');
+    panel.className = 'scroll-shop';
+    panel.setAttribute('aria-label', 'Boutique d’attaques');
     panel.innerHTML = `
-      <div class="scroll-stock essenceur-panel">
+      <header class="scroll-heading">
+        <img alt="" draggable="false">
+        <h1>Parchemins d’attaque</h1>
+        <span class="scroll-wallet"></span>
+      </header>
+      <button type="button" class="window-close close-button" aria-label="Fermer la boutique d’attaques"></button>
+      <div class="scroll-stock">
         <div class="scroll-toolbar">
           <input type="search" aria-label="Chercher une attaque" placeholder="Chercher une attaque…">
-          <span class="scroll-wallet"></span>
+          <span class="scroll-count"></span>
         </div>
         <div class="scroll-offers"></div>
         <p class="scroll-empty" hidden>Aucune attaque trouvée.</p>
       </div>
-      <section class="scroll-detail essenceur-panel">
+      <section class="scroll-detail" aria-label="Le Scribe">
         <div class="scroll-stage">
-          <div class="sellerimg-container"><img class="seller" alt="Marchand de parchemins"></div>
+          <img class="scroll-scribe" alt="Le Scribe, marchand de parchemins" draggable="false">
+          <span class="scroll-vendor">Le Scribe</span>
           <header><small class="scroll-kind"></small><h2></h2></header>
         </div>
         <div class="scroll-sheet">
@@ -75,8 +104,12 @@ export function openScrollShop(panel) {
     const status = panel.querySelector('.scroll-status');
     const search = panel.querySelector('input');
     const detail = panel.querySelector('.scroll-detail');
-    stage.querySelector('.seller').src = cachedResourceUrl(merchantPortrait.sources[0]);
-    animateShopMerchant(stage.querySelector('.sellerimg-container'), stage);
+    panel.querySelector('.scroll-heading img').src = cachedResourceUrl(scrollIcon);
+    stage.querySelector('.scroll-scribe').src = cachedResourceUrl('./media/assets/misc/scroll-scribe.png');
+    panel.querySelector('.close-button').addEventListener('click', () => closeScrollShop(panel));
+    container.append(panel);
+    reorderMenuMapChildren();
+    MenuContainerDisplayRules();
     let selected;
     function select(scroll, button) {
         selected = scroll;
@@ -91,8 +124,8 @@ export function openScrollShop(panel) {
         detail.querySelector('.scroll-kind').textContent = attack.combatFunction + ' · ' + range;
         detail.querySelector('.scroll-summary').textContent = scroll.itemDescription;
         buy.textContent = isAdminMode() ? 'Obtenir gratuitement' : 'Acheter · ' + formatXP(scroll.itemCost);
-        status.textContent = 'À glisser sur un allié vivant hors combat.';
         refreshStock(panel);
+        status.textContent = 'À glisser sur un allié vivant hors combat.';
     }
     for (const scroll of attackScrolls) {
         const attack = getScrollAttack(scroll);
@@ -109,16 +142,19 @@ export function openScrollShop(panel) {
         button.addEventListener('dblclick', () => buy.click());
         list.append(button);
     }
-    list.firstElementChild.click();
-    search.addEventListener('input', () => {
+    function filterOffers() {
         const query = normalize(search.value);
         for (const button of list.children) button.hidden = !button.dataset.search.includes(query);
-        const first = list.querySelector('button:not([hidden])');
+        const visible = list.querySelectorAll('button:not([hidden])');
+        const first = visible[0];
+        panel.querySelector('.scroll-count').textContent = visible.length + (visible.length === 1 ? ' attaque' : ' attaques');
         panel.querySelector('.scroll-empty').hidden = !!first;
         detail.hidden = !first;
         if (first && !list.querySelector('[aria-pressed="true"]:not([hidden])')) first.click();
         list.scrollTop = 0;
-    });
+    }
+    search.addEventListener('input', filterOffers);
+    filterOffers();
     buy.addEventListener('click', () => {
         if (detail.hidden || !selected || !panel.isConnected) return;
         if (getStageAccess().battleActive) {
@@ -129,7 +165,11 @@ export function openScrollShop(panel) {
             status.textContent = 'Achat impossible. Vérifiez votre solde en XP.';
             return;
         }
-        stage.dispatchEvent(new Event('shopPurchase'));
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            stage.querySelector('.scroll-scribe').animate([
+                { filter: 'brightness(1.6) drop-shadow(0 0 14px #51fff0)' }, { filter: 'none' },
+            ], { duration: 540, easing: 'ease-out' });
+        }
         status.textContent = 'Parchemin ajouté à l’inventaire.';
         refreshStock(panel);
     });

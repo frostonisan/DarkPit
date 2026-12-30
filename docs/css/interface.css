@@ -3038,8 +3038,8 @@ position: fixed;
 .menu-player-icons {
   --menu-gold: brightness(0) invert(81%) sepia(33%) saturate(862%) hue-rotate(344deg) brightness(103%) contrast(99%) drop-shadow(0 0 4px #bf812f75);
   display: grid;
-  /* Le cadre SVG sépare les infos, les trois commandes de gestion et les quatre raccourcis de droite. */
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* Le cadre SVG sépare les infos et les deux groupes de quatre raccourcis. */
+  grid-template-columns: repeat(4, minmax(0, 3fr)) repeat(4, minmax(0, 4fr));
   padding-left: var(--player-info-width);
   background: #100e0b url("../media/assets/ui/menu-player-frame.svg") center / 100% 100% no-repeat;
   box-shadow: inset 0 0 0 1px #b3975c, inset 0 0 0 3px #100d0b, inset 0 0 0 4px #574324, 0 -3px 8px #000b;
@@ -3105,6 +3105,20 @@ position: fixed;
 .menu-player-icons > button:enabled:is(:focus-visible, :active) { --active-icon: var(--menu-gold); color: #ffd47d; }
 @media (hover: hover) {
   .menu-player-icons > button:enabled:hover { --active-icon: var(--menu-gold); color: #ffd47d; }
+}
+.menu-player-icons > .attack-shop-icon {
+  --icon-size: 27px;
+  color: #a7e8e8;
+}
+.menu-player-icons > .attack-shop-icon > img { filter: drop-shadow(0 1px 2px #001c29); }
+.menu-player-icons > .attack-shop-icon:enabled:is(:hover, :focus-visible, :active) {
+  color: #73fff2;
+  outline-color: #73fff2;
+}
+.Game-UI:has(.scroll-shop) .attack-shop-icon {
+  color: #91fff8;
+  background: linear-gradient(to top, #09283a50, #12757a85);
+  box-shadow: inset 0 3px #68eee2;
 }
 
 /* Les compteurs reprennent leur emplacement de combat lorsque les menus
@@ -3206,7 +3220,7 @@ position: fixed;
   /* Les deux séparateurs du cadre sont à 486 et 936 px dans le jeu. */
   & .menu-player-icons {
     padding-left: 86px;
-    grid-template-columns: repeat(2, 200px) repeat(2, 225px) repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, 200px) repeat(3, 150px) repeat(3, minmax(0, 1fr));
     pointer-events: auto;
   }
   & .admin-commands > .admin-toggle-button { margin-left: 17px; }
@@ -3278,13 +3292,13 @@ position: fixed;
   justify-content: center;
 }
 
-.inventory-interface, .army-codex-list, .shop-interface, .essenceur-interface{position: relative;
+.inventory-interface, .army-codex-list, .shop-interface, .scroll-shop, .essenceur-interface{position: relative;
   background-color: rgba(0, 0, 0, 0.78);
   color: rgb(255, 255, 255);
   border: 1px solid var(--codex-gold, #c9ab7a); justify-content: center;
    margin-left: auto;}
 
-.inventory-interface, .shop-interface, .essenceur-interface {
+.inventory-interface, .shop-interface, .scroll-shop, .essenceur-interface {
   width: 60%;
   padding: 2%;
   margin: var(--player-window-margin) auto;
@@ -3297,7 +3311,7 @@ position: fixed;
  }
 
 /* La fenêtre se centre dans la largeur laissée libre par la liste à droite. */
-.menu-map-container > :is(.inventory-interface, .shop-interface, .essenceur-interface) + .army-codex-list {
+.menu-map-container > :is(.inventory-interface, .shop-interface, .scroll-shop, .essenceur-interface) + .army-codex-list {
   margin-left: 0;
 }
 
@@ -7916,7 +7930,7 @@ margin: auto;}
 .menu-map-container.three-menus .codex-entity-scan {font-size: 75%;}
 
 /* Deux fenêtres et la liste d'armée partagent une hauteur plus grande. */
-.menu-map-container.three-menus > :is(.inventory-interface, .shop-interface, .essenceur-interface) {
+.menu-map-container.three-menus > :is(.inventory-interface, .shop-interface, .scroll-shop, .essenceur-interface) {
   width: 38%;
   margin: 24px 0;
 }
@@ -9457,38 +9471,72 @@ display: flex;
 }
 
 /* Boutique de parchemins */
-.essenceur-interface[data-essenceur-tab="scrolls"] { grid-template-columns: minmax(0, 1fr); }
 .scroll-shop {
+  --scroll-accent: #65f0df;
+  --scroll-rule: #477388;
+  --scroll-silver: #c0d7e5;
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(230px, 1fr);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1.6fr) minmax(245px, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 12px;
+  padding: 18px 2% 22px;
   container-type: inline-size;
+  border-color: #649caa;
+  background: radial-gradient(ellipse at 92% 0, #16435acf, transparent 52%),
+    linear-gradient(132deg, #0b1c31fa, #050c1cf7 68%);
+  box-shadow: 0 10px 38px #000b, inset 0 0 0 4px #081529, inset 0 0 0 5px #346070;
 }
+.menu-map-container.two-menus .scroll-shop { width: 70%; }
+.scroll-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 28px 11px 3px;
+  border-bottom: 1px solid var(--scroll-rule);
+}
+.scroll-heading img { width: 38px; height: 42px; }
+.scroll-heading h1 {
+  margin: 0;
+  color: #bcfff5;
+  font: normal 23px/1.1 'EB Garamond', serif;
+  text-transform: uppercase;
+  letter-spacing: .13em;
+  text-shadow: 0 0 13px #51fff04d;
+}
+.scroll-wallet { margin-left: auto; font-size: 19px; white-space: nowrap; }
+.scroll-shop .window-close { color: var(--scroll-silver); }
 .scroll-shop .scroll-stock, .scroll-shop .scroll-detail {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  color: #f4e3bf;
-  background: linear-gradient(160deg, #261816d9, #10090ae6);
+  min-height: 0;
+  border: 1px solid #33586f;
+  color: #e9f4ff;
+  background: #060f20c4;
+  overflow: hidden;
 }
 .scroll-toolbar, .scroll-owned {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px;
-  background: #1007079c;
+  background: #11253aab;
 }
-.scroll-toolbar { border-bottom: 1px solid #e8ad5240; }
+.scroll-toolbar { border-bottom: 1px solid #365166; }
+.scroll-count { color: var(--scroll-silver); font-size: 15px; }
 .scroll-toolbar input {
   min-width: 0;
   flex: 1;
   padding: 9px;
-  background: #120d0b;
-  color: #ffeed0;
-  border: 1px solid #7e5939;
+  background: #060f20;
+  color: #f0f9ff;
+  border: 1px solid var(--scroll-rule);
 }
-.scroll-toolbar input::placeholder { color: #c4a98b; }
-.scroll-wallet, .scroll-offers small { color: #ffcf69; font-variant-numeric: tabular-nums; }
+.scroll-toolbar input::placeholder { color: #a8c0d5; }
+.scroll-wallet, .scroll-offers small { color: var(--scroll-accent); font-variant-numeric: tabular-nums; }
+.scroll-shop :focus-visible { outline: 1px solid var(--scroll-accent); outline-offset: 2px; }
 .scroll-offers {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
@@ -9497,12 +9545,12 @@ display: flex;
   padding: 9px;
   min-height: 0;
   overflow: auto;
-  scrollbar-color: #825932 #1b1010;
+  scrollbar-color: #437991 #0b172b;
 }
-.scroll-shop button {
+.scroll-shop button:where(:not(.window-close)) {
   color: inherit;
-  background: #2b1915;
-  border: 1px solid #92693887;
+  background: #102b41;
+  border: 1px solid #355870;
   cursor: pointer;
   font: inherit;
 }
@@ -9513,15 +9561,15 @@ display: flex;
   align-items: center;
   text-align: left;
   padding: 6px;
-  background: linear-gradient(115deg, #49271777, #241713bd);
+  background: linear-gradient(115deg, #142f45, #0c1a30);
 }
 .scroll-offers strong { align-self: end; font-size: 15px; line-height: 1.12; }
 .scroll-offers small { align-self: start; font-size: 13px; margin-top: 4px; }
-.scroll-shop button:hover, .scroll-shop button:focus-visible { border-color: #ffc55b; color: #ffecad; }
+.scroll-shop button:hover, .scroll-shop button:focus-visible { border-color: var(--scroll-accent); color: #abfff5; }
 .scroll-offers button[aria-pressed="true"] {
-  background: linear-gradient(100deg, #794113ad, #392312);
-  border-color: #ffc45a;
-  box-shadow: inset 3px 0 #ffc45a;
+  background: linear-gradient(110deg, #175459, #0e2d41);
+  border-color: var(--scroll-accent);
+  box-shadow: inset 3px 0 var(--scroll-accent);
 }
 .scroll-emblem {
   grid-row: span 2;
@@ -9535,7 +9583,7 @@ display: flex;
   height: 30px;
   object-fit: cover;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px #461b04, 0 0 0 2px #f4cd76;
+  box-shadow: 0 0 0 1px #061828, 0 0 0 2px #7febe5;
 }
 .scroll-emblem img { margin-bottom: 6px; }
 .scroll-shop [hidden] { display: none; }
@@ -9543,8 +9591,8 @@ display: flex;
 .scroll-shop .scroll-detail { overflow-y: auto; }
 .scroll-stage {
   position: relative;
-  flex: 1 0 110px;
-  max-height: 210px;
+  flex: 1 0 150px;
+  border-bottom: 1px solid var(--scroll-rule);
   background-size: cover;
   background-position: center;
   isolation: isolate;
@@ -9554,33 +9602,48 @@ display: flex;
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, #21120f, transparent 70%), linear-gradient(105deg, #110b07de, #19080322);
+  background: linear-gradient(90deg, #050e22f0, #0822418c 60%, #053f50bd),
+    linear-gradient(0deg, #0a162f, transparent 70%);
 }
-.scroll-stage .sellerimg-container {
+.scroll-scribe {
   position: absolute;
-  width: auto;
-  height: 100%;
-  max-height: none;
-  right: 3%;
+  width: 61%;
+  height: 96%;
+  object-fit: contain;
+  object-position: right bottom;
+  right: 0;
   bottom: 0;
-  --seller-size: 100%;
 }
-.scroll-stage header { position: absolute; inset: auto 32% 10px 12px; text-shadow: 0 1px 5px #000; }
-.scroll-sheet { padding: 8px 12px; }
-.scroll-detail h2 { font-size: 24px; color: #ffce75; margin: 4px 0; line-height: 1.1; }
-.scroll-kind { color: #d3b480; letter-spacing: .07em; text-transform: uppercase; }
+.scroll-vendor {
+  position: absolute;
+  inset: 14px auto auto 14px;
+  color: #a8fff3;
+  font-size: 19px;
+  letter-spacing: .1em;
+}
+.scroll-stage header {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 22px 14px 12px;
+  background: linear-gradient(0deg, #041025f2, #041025b0 62%, transparent);
+  text-shadow: 0 1px 5px #000;
+}
+.scroll-sheet { padding: 13px; }
+.scroll-detail h2 { font-size: 25px; color: #ecf8ff; margin: 4px 0; line-height: 1.05; }
+.scroll-kind { color: var(--scroll-silver); letter-spacing: .05em; text-transform: uppercase; font-size: 12px; }
 .scroll-summary { font-size: 15px; line-height: 1.35; margin: 0 0 9px; }
 .scroll-shop .scroll-buy {
   width: 100%;
   padding: 10px 4px;
-  border-color: #d9a64e;
-  color: #fff0bc;
-  background: linear-gradient(#884315, #451b0d);
+  border-color: var(--scroll-accent);
+  color: #e1fffc;
+  background: linear-gradient(#17636e, #093343);
   font-weight: bold;
 }
-.scroll-status, .scroll-owned span { font-size: 13px; line-height: 1.35; color: #d6bd9d; }
+.scroll-shop .scroll-buy:hover { background: linear-gradient(#227e85, #115066); }
+.scroll-status, .scroll-owned span { font-size: 13px; line-height: 1.35; color: var(--scroll-silver); }
 .scroll-status { margin: 8px 0 0; }
-.scroll-owned { margin-top: auto; border-top: 1px solid #e8ad5240; }
+.scroll-owned { margin-top: auto; border-top: 1px solid var(--scroll-rule); }
 .scroll-owned strong, .scroll-owned span { display: block; }
 .scroll-owned button { padding: 7px; margin-left: auto; }
 .scroll-owned img { width: 46px; height: 46px; flex: none; cursor: grab; touch-action: none; }
@@ -9596,6 +9659,11 @@ display: flex;
   pointer-events: none;
 }
 @container (max-width: 530px) {
+  .scroll-heading { gap: 8px; }
+  .scroll-heading h1 { font-size: 17px; }
+  .scroll-wallet { font-size: 15px; }
+  .scroll-stage header { padding: 16px 10px 6px; }
+  .scroll-detail h2 { font-size: 20px; }
   .scroll-toolbar, .scroll-owned { flex-wrap: wrap; gap: 6px; padding: 6px; }
   .scroll-toolbar input { flex-basis: 100%; }
   .scroll-offers button { grid-template-columns: 38px 1fr; column-gap: 5px; }

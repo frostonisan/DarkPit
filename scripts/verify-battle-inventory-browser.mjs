@@ -62,8 +62,8 @@ try {
     store.saveToLocalStorage('selectedArmyA', [actor]);
     init.createGameContainer(); init.GameUi();
     document.querySelectorAll('.entitylootContainer, #black-overlay').forEach(node => node.remove());
-    check(document.querySelectorAll('.menu-player-icons > button').length === 7 &&
-      document.querySelectorAll('.menu-player-icons img').length === 5, 'Safe map creates seven shortcuts with five image assets');
+    check(document.querySelectorAll('.menu-player-icons > button').length === 8 &&
+      document.querySelectorAll('.menu-player-icons img').length === 6, 'Safe map creates eight shortcuts with six image assets');
     _init.createInventory();
     check(document.querySelectorAll('.inventory-interface [data-battle-slot]').length === 4, 'Inventory contains four stable hexagonal satchel slots');
 

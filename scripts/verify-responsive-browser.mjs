@@ -131,7 +131,7 @@ try {
     }));
     await assertFitsGame('.menu-player-icons');
     assert.deepEqual(await shortcuts.evaluateAll(nodes => nodes.map(node => node.dataset.label)),
-      ['Boutique', 'Inventaire', 'Essences', 'Journal', 'Formation', 'Codex', 'Vos Entités']);
+      ['Boutique', 'Inventaire', 'Essences', 'Attaques', 'Journal', 'Formation', 'Codex', 'Vos Entités']);
     assert.ok(await menu.evaluate(async nav => {
       const { screenEffectRect } = await import('/js/ui/viewport.js');
       const box = node => screenEffectRect(node.getBoundingClientRect());
@@ -146,18 +146,18 @@ try {
         && Math.abs(box(nav.querySelector('.essenceur-icon')).left - 486) <= 1
         && Math.abs(box(nav.querySelector('.battle-book-icon')).right - 936) <= 1
         && Math.abs(box(nav.querySelector('.army-codex-icon')).right - box(nav).right) <= 1;
-    }), 'Settings and counters clear of map controls above, admin and all seven shortcuts aligned below');
+    }), 'Settings and counters clear of map controls above, admin and all eight shortcuts aligned below');
     const codexButton = menu.getByRole('button', { name: 'Codex', exact: true });
     const codexActive = () => codexButton.evaluate(button =>
       button.getAttribute('aria-pressed') === 'true' && getComputedStyle(button).boxShadow !== 'none');
     assert.ok(await codexButton.isDisabled());
     const initialMenu = await positions();
-    assert.equal(initialMenu.length, 21);
+    assert.equal(initialMenu.length, 23);
     const labelsVisible = () => shortcuts.evaluateAll(nodes => nodes.every(node => {
       const label = getComputedStyle(node, '::after');
       return label.content === '"' + node.dataset.label + '"' && label.display !== 'none';
     }));
-    assert.ok(await labelsVisible(), 'The seven labels stay visible without hover');
+    assert.ok(await labelsVisible(), 'The eight labels stay visible without hover');
     await assertFitsGame('#game-version');
     assert.equal(await page.locator('#game-version').textContent(), `The Dark Pit v${gameVersion}`);
     const assertDock = async (label, panel) => {
@@ -171,7 +171,7 @@ try {
         const rotated = shell.dataset.rotated === 'true';
         const game = shell.getBoundingClientRect(), box = bar.getBoundingClientRect();
         const side = rotated ? 'left' : 'right';
-        const floating = '.inventory-interface, .shop-interface, .essenceur-interface, .battle-book-window, .settings-menu';
+        const floating = '.inventory-interface, .shop-interface, .scroll-shop, .essenceur-interface, .battle-book-window, .settings-menu';
         const panel = selector && document.querySelector(selector);
         const edge = panel && !panel.matches(floating) && panel.getBoundingClientRect();
         const roster = document.querySelector('.menu-map-container > .army-codex-list')?.getBoundingClientRect();
@@ -204,7 +204,7 @@ try {
         const right = Math.min(...margins.map(m => m.right));
         assert.ok(left > -1 && Math.abs(left - right) < 1, `${name}/${label}: left ${left}, right ${right}`);
       }
-      assert.ok(reachable, `${name}/${label}: all seven shortcuts, settings and admin remain unobstructed`);
+      assert.ok(reachable, `${name}/${label}: all eight shortcuts, settings and admin remain unobstructed`);
     };
     await assertDock('map', '.worldmap');
     assert.ok(await page.locator('.level-button').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length)
@@ -284,10 +284,14 @@ try {
       assert.equal(await page.locator('.inventory-interface').count(), 0);
     }
     if (!mobile || name === 'portrait') {
-      for (const [shortcut, panel] of [['.shop-icon', '.shop-interface'], ['.essenceur-icon', '.essenceur-interface']]) {
+      for (const [shortcut, panel] of [['.shop-icon', '.shop-interface'], ['.essenceur-icon', '.essenceur-interface'], ['.attack-shop-icon', '.scroll-shop']]) {
         await activate(menu.locator(shortcut));
         await page.locator(panel).waitFor();
         await assertDock(shortcut, panel);
+        if (panel === '.scroll-shop') {
+          await page.locator('.scroll-scribe').evaluate(image => image.decode());
+          await page.screenshot({ path: resolve(output, `${name}-scribe.png`), scale: 'css' });
+        }
         await activate(menu.locator(shortcut));
         await page.locator(panel).waitFor({ state: 'detached' });
       }
@@ -390,6 +394,9 @@ try {
         await open('essenceur', true);
         await panels('shop-interface', 'essenceur-interface');
         await assertClose('.essenceur-close');
+        await open('attack-shop', true);
+        await panels('scroll-shop', 'essenceur-interface');
+        await assertClose('.scroll-shop .close-button');
       } else await open('essenceur');
       await open('battle-book', !mobile);
       await panels('battle-book-window');

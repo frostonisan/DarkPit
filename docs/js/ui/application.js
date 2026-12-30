@@ -32,6 +32,7 @@ import { getStageAccess, refreshStageAccess, requireSafeMenuAccess } from '../ap
 import { createBattleSatchelView, PlayerInventory, MapShop } from './inventory.js';
 
 import { PlayerEssenceur } from "./essences.js";
+import { mountAttackShopButton } from './attackScrollShop.js';
 import { mountEntityCodexButton, PlayerArmyCodex } from './codex/index.js';
 
 import { updateDayValue, updateExperienceDisplay } from '../rendering/playerCounters.js';
@@ -191,7 +192,7 @@ function GameUi() {
     syncStagePlayerInterface();
 }
 
-const restrictedMenuSelectors = '.inventory-interface, .shop-interface, .essenceur-interface, .army-codex-list, .codex-entity-scan, #battle-book-window, .attack-essence-popup';
+const restrictedMenuSelectors = '.inventory-interface, .shop-interface, .scroll-shop, .essenceur-interface, .army-codex-list, .codex-entity-scan, #battle-book-window, .attack-essence-popup';
 
 function closeStagePlayerMenus() {
     closeComposition();
@@ -247,6 +248,7 @@ function syncStagePlayerInterface() {
         if (!icons.querySelector('.shop-icon')) MapShop(icons);
         if (!icons.querySelector('.player-inventory-icon')) PlayerInventory(icons);
         if (!icons.querySelector('.essenceur-icon')) PlayerEssenceur(icons);
+        if (!icons.querySelector('.attack-shop-icon')) mountAttackShopButton(icons);
         if (!icons.querySelector('.battle-book-icon')) createBattleBook(icons);
         if (!icons.querySelector('.composition-icon')) mountCompositionButton(icons);
         if (!icons.querySelector('.entity-codex-icon')) mountEntityCodexButton(icons);

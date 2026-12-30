@@ -1,6 +1,5 @@
 // Essence menu and attack-card editing connected to the existing transactions.
 import { createPlayerMenuButton } from './playerMenu.js';
-import { openScrollShop } from './attackScrollShop.js';
 import { attackDetails } from '../data/attackList.js';
 import { isEntityAvailableInMode } from '../data/entityNest.js';
 import { isAdminMode } from '../storage/playerState.js';
@@ -489,7 +488,6 @@ function openEssenceurInterface(MenuMapContainer = null) {
 
     const army = loadEssenceurArmyA().filter(entity => isEntityAvailableInMode(entity, isAdminMode()));
     const essenceurInterface = createEssenceurInterface({
-        openScrollShop,
         targets: createEssenceurTargetOptions(army, attackDetails),
         onApply: applyEssenceurPatchToSelectedArmy,
         onClose: (node) => {
