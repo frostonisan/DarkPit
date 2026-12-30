@@ -916,7 +916,7 @@ function setGameDay(day) {
   localStorage.setItem('gameDay', String(day));
 }
 
-export function nextDay(increment = 1, { animate = true } = {}) {
+export function nextDay(increment = 1, { animate = true, healingDays = increment } = {}) {
   const previousDay = getGameDay();
   const deltaDays = Math.max(0, Math.floor(Number(increment) || 0));
   const newDay = previousDay + deltaDays;
@@ -934,7 +934,8 @@ export function nextDay(increment = 1, { animate = true } = {}) {
     resetStoredShiftCurrentToStartingCharges();
     bumpExtraLifeRegenInStorage(deltaDays, newDay);
     bumpEternalLifeRegenInStorage(deltaDays, newDay); 
-	  bumpDayHpRegenInStorage(deltaDays); 
+    const daysWithRegen = Math.min(deltaDays, Math.max(0, Math.floor(healingDays)));
+    if (daysWithRegen) bumpDayHpRegenInStorage(daysWithRegen);
   }
 
   if (animate) updateDayDisplayAnimated(newDay, previousDay);
@@ -1283,7 +1284,8 @@ export function QuitCurrentLevel() {
       previousDay = parseInt(localStorage.getItem("gameDay"), 10) || 1;
 
       if (!wasAdmin) {
-        nextDay();
+        const healingDays = resolveMapArrival?.(window.currentStageId) ?? 1;
+        nextDay(1, { healingDays });
         purgeStatPreview();
       }
 
@@ -1361,8 +1363,9 @@ export { isEntiteAlive } from '../entities/identity.js';
 configureTurnControls({ createOrderButton, createQuitButton });
 configureBattleActionManager({ exitStage: QuitCurrentLevel });
 
-let rebuildWorldMapLevelButtons;
-export function configureStageNavigation(rebuild) {
+let rebuildWorldMapLevelButtons, resolveMapArrival;
+export function configureStageNavigation(rebuild, resolveArrival) {
   if (typeof rebuild !== 'function') throw new TypeError('Missing world map navigation.');
   rebuildWorldMapLevelButtons = rebuild;
+  resolveMapArrival = resolveArrival;
 }

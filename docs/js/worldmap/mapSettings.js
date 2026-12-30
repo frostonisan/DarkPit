@@ -1,4 +1,4 @@
-// Réglages communs à index-17. Modifiez les valeurs, enregistrez puis rechargez
+// Réglages communs au jeu et à index-17. Modifiez les valeurs, enregistrez puis rechargez
 // la page. « Générer » tire une nouvelle carte avec les réglages déjà chargés.
 // Les autorisations propres à un lieu sont dans locationNest.js.
 // Fabrique sans état partagé pour permettre aussi l'ouverture directe en file://.
@@ -65,7 +65,7 @@ const mapSettings = () => ({
     humidite: 0.66           // Pluie minimale pour les prairies humides hors rivière.
   },
 
+  initialLight: 4, maxLight: 6, fogBand: 2.25, // Lumière initiale, plafond et largeur de brume.
   // Simulation du laboratoire uniquement. Les PV et les XP sont des valeurs par jour.
-  regen: 6, nightRegen: 30, enemyRegen: 10, dailyXP: 25,
-  initialLight: 4, maxLight: 6, fogBand: 2.25 // Lumière initiale, plafond et largeur de brume.
+  regen: 6, nightRegen: 30, enemyRegen: 10, dailyXP: 25
 });

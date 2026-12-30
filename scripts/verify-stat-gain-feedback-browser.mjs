@@ -29,7 +29,7 @@ try {
     const UI = await import("/js/ui/display.js"), U = await import("/js/entities/progression.js"), _U = await import("/js/ui/codex/stats.js");
     const P = await import('/js/items/permanentItems.js'), I = await import('/js/items/itemEffectMecanics.js');
     const Rules = await import("/js/entities/rules.js"), State = await import("/js/app/state.js");
-    const N = await import("/js/app/worldMap.js"), H = await import('/js/data/helpers.js');
+    const N = await import("/js/worldmap/game.js"), H = await import('/js/data/helpers.js');
     const Gear = await import('/js/items/equipement.js');
     const checks = [], check = (ok, label) => { if (!ok) throw Error(label); checks.push(label); };
     const clear = () => document.querySelectorAll('.stat-gain-feedback').forEach(node => node.remove());
@@ -116,7 +116,7 @@ try {
       'Confirmed level-up announces the actual attribute gain');
     clear(); form.remove();
     const levelHost = document.createElement('div'); levelHost.id = 'game-windows'; document.body.appendChild(levelHost);
-    N.determineAndGenerateButtons(); N.initializeTooltips();
+    N.rebuildWorldMapLevelButtons();
     const button = [...document.querySelectorAll('.level-button')].find(node => node.dataset.permanentReward === 'true');
     check(button && button.dataset.leveltype === 'scripted', 'Only scripted stage exposes the permanent reward');
     button.closest('.LevelButton').dispatchEvent(new MouseEvent('mouseenter'));

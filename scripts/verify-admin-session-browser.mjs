@@ -31,7 +31,7 @@ try {
     const S = await import("/js/storage/gameStorage.js");
     const E = await import("/js/entities/runtime.js");
     const UI = await import("/js/ui/application.js"), _UI = await import("/js/ui/codex/index.js");
-    const N = await import("/js/app/worldMap.js");
+    const N = await import("/js/worldmap/game.js");
     const { entitesNest } = await import("/js/data/entityNest.js");
     window.levelRunning = 'worldmap'; S.setAdminMode(true);
     const template = entitesNest.find(entity => entity.serial === 900013);

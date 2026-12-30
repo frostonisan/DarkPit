@@ -6,7 +6,7 @@ import { getOrCreateGameID, setCurrentLevel } from '../storage/gameSession.js';
 import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
 import { migrateEntityAcquisitions } from '../entities/acquisitions.js';
 import { AdminButtons } from "../debug/admin.js";
-import { launchCurrentLevelFromStorage, initializeWorldMapInterface } from "./worldMap.js";
+import { launchCurrentLevelFromStorage, initializeWorldMapInterface } from "../worldmap/game.js";
 import { sanitizeItemId } from "../items/itemManager.js";
 import { createGameContainer, GameUi, triggerAnimation, initializePlayerMenus } from '../ui/application.js';
 import { initializeArmyConfig } from '../ui/armySetup.js';

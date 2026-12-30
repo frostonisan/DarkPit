@@ -29,7 +29,7 @@ const tests = candidates.filter(name => {
 if (!tests.length) throw new Error('No test matched the requested selection.');
 console.log(`Running ${tests.length} scripts; reports: ${directory}`);
 const results = [];
-const longScenarios = new Set(['verify-combat-simulation-browser.mjs',
+const longScenarios = new Set(['verify-combat-simulation-browser.mjs', 'verify-index17-map-browser.mjs',
   'verify-sleep-passives-browser.mjs', 'verify-sprite-drops-browser.mjs']);
 let reportWrite = Promise.resolve();
 async function run(name) {

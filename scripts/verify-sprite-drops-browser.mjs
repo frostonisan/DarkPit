@@ -253,7 +253,7 @@ try {
         check(M.moveBattleItem(incoming.itemId, 0), 'Prepare real battle pouch');
         for (let index = 1; index < 4; index++) check(M.moveBattleItem(acquire('MovementCharge').itemId, index), 'Fill real battle pouch');
         _UI2.initializeArmyConfig();
-        const MapUI = await import("/js/app/worldMap.js");
+        const MapUI = await import("/js/worldmap/game.js");
         MapUI.rebuildWorldMapLevelButtons();
         const stageId = document.querySelector('.level-button.scripted').dataset.storageid;
         S.saveToLocalStorage('ArmyB', { armies: { [`ArmyB_${stageId}`]: { entities: [enemy], ArmyB_id: `ArmyB_${stageId}` } } });

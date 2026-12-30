@@ -294,18 +294,18 @@ try {
     const { enrichEntityStats } = await import("/js/entities/runtime.js");
     const actor = enrichEntityStats({ ...structuredClone(entitesNest.find(entity => entity.serial === 900013)), id: 987126, side: 'A', level: 1 });
     localStorage.setItem('selectedArmyA', JSON.stringify([actor]));
-    const map = await import("/js/app/worldMap.js");
+    const map = await import("/js/worldmap/game.js");
     map.rebuildWorldMapLevelButtons();
     const button = document.querySelector('.level-button.scripted');
     const stageId = button.dataset.storageid;
     const data = JSON.parse(localStorage.getItem('GameStages'));
-    const other = data.stages.find(stage => stage.id !== stageId && stage.biome_serial === 'prison');
+    const other = data.stages.find(stage => stage.id !== stageId && stage.biome_serial === button.dataset.biome);
     data.stages = [other, ...data.stages.filter(stage => stage !== other)];
     localStorage.setItem('GameStages', JSON.stringify(data));
     const otherDifficulty = JSON.stringify(other.difficulty);
-    map.initializeButtonClicks();
-    map.initializeButtonClicks();
-    button.click();
+    map.rebuildWorldMapLevelButtons();
+    map.rebuildWorldMapLevelButtons();
+    document.querySelector('.level-button.scripted').click();
     document.querySelector('.level-button.admin').click();
     return { stageId, otherId: other.id, otherDifficulty };
   });
@@ -323,7 +323,7 @@ try {
       runtimeB: entites.filter(entity => entity.side === 'B').map(entity => ({ id: entity.id, level: entity.level.current, hp: entity.stats.HP.current })),
       spriteReady: [...document.querySelectorAll('.sprite-canvas.side-B')].some(canvas => canvas.width > 0 && canvas.height > 0),
       otherDifficulty: JSON.stringify(other.difficulty),
-      mapFetch: performance.getEntriesByType('resource').some(entry => entry.initiatorType === 'fetch' && entry.name.endsWith('/media/worldmap.jpg')),
+      mapFetch: performance.getEntriesByType('resource').some(entry => entry.initiatorType === 'fetch' && (entry.name.endsWith('/media/worldmap.jpg') || entry.name.includes('/js/worldmap/media/'))),
       loaders: document.querySelectorAll('.loading-screen').length,
     };
   }, fixture);

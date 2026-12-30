@@ -959,7 +959,7 @@ try {
   assert.equal(await light(),2);
   for (let i = 0; i < 2; i++) await page.click('#night');
   assert.equal(await light(),0);
-  assert.equal(await page.locator('#map.underground .site:not(.passage)').count(),2);
+  assert.equal(await page.locator('#map.inside-cave .site:not(.passage)').count(),2);
   assert.equal(await page.locator('#memory path').count(),0);
   assert.equal(await page.locator('[data-id="0"]').count(), 0);
   const landscape = await terrain();
@@ -977,7 +977,7 @@ try {
   await checkMaterials(true);
   await checkDecor();
   assert.deepEqual(await memories(), [], 'Un souvenir de surface fuit dans la grotte en portrait');
-  assert.equal(await page.locator('#map.underground .passage[data-to="7"]').count(),1);
+  assert.equal(await page.locator('#map.inside-cave .passage[data-to="7"]').count(),1);
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.waitForSelector('#map:not(.portrait)', generation);
   assert.deepEqual(await terrain(), { ...landscape, renders: landscape.renders + 2 });

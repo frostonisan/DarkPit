@@ -1,0 +1,454 @@
+@property --reach { syntax:"<number>"; initial-value:2.9; inherits:false }
+@property --far { syntax:"<number>"; initial-value:5.15; inherits:true }
+@property --clear { syntax:"<number>"; initial-value:1; inherits:false }
+@scope (.campaign-map) {
+* { box-sizing:border-box }
+:scope {
+  color-scheme:dark; --paper:#edf0e9; --dim:#acb9bc; --line:#364248;
+  --gold:#f3cf92; --green:#92e0bb; --red:#ffaaa1; --violet:#d9bdff;
+  font:14px/1.4 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+}
+:scope { margin:0; color:var(--paper); background:#0d1417; height:100%;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden }
+h1,h2,h3,p { margin:0 }
+button { font:inherit; color:inherit; cursor:pointer; background:#1b2529; border:1px solid var(--line);
+  border-radius:7px; padding:9px 13px; display:inline-flex; align-items:center;
+  justify-content:center; gap:8px; white-space:nowrap; touch-action:manipulation }
+button:not(:disabled):hover { filter:brightness(1.24); border-color:currentColor }
+button:active:not(:disabled):not(.site) { transform:translateY(1px) }
+button:disabled { cursor:default; opacity:.5 }
+button:focus-visible, summary:focus-visible { outline:2px solid white; outline-offset:3px }
+svg.icon { width:19px; height:19px; stroke:currentColor; stroke-width:1.75; stroke-linecap:round;
+  stroke-linejoin:round; fill:none; flex:none; vertical-align:middle }
+.row, header, footer, nav { display:flex; align-items:center; gap:10px }
+.label { font-size:11px; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:var(--dim) }
+small { color:var(--dim) }
+.purple { color:var(--violet) }
+header,footer { position:relative; background:#11191d; padding:15px clamp(14px,2.2vw,40px); z-index:1 }
+header { border-bottom:1px solid var(--line); gap:clamp(12px,2.4vw,48px) }
+.brand { margin-right:auto; min-width:155px }
+.brand .icon { width:35px; height:35px; color:var(--gold) }
+h1 { font: bold 24px/1.08 Georgia,serif; letter-spacing:.02em }
+.brand .label { font-size:10px; margin-top:3px; display:block }
+.day { font-size:17px; white-space:nowrap; font-weight:650 }
+.day .icon { color:var(--gold) }
+.health { width:clamp(140px,16vw,240px) }
+.health .row { justify-content:space-between; margin-bottom:6px; gap:7px }
+.health .icon { color:#f99793 }
+#hp { margin-right:auto; font-size:15px }
+#regen { color:var(--green); font-size:12px }
+.track { height:6px; background:#344044; border-radius:6px; overflow:hidden }
+#life { width:100%; height:100%; background:#db7870; transition:width .25s }
+#anima { background:#272138; color:var(--violet); border-color:#56486b }
+#count { font-size:16px }
+#night,.primary { background:var(--gold); color:#251f15; border-color:var(--gold); font-weight:650 }
+#night { min-height:42px; line-height:1.2 }
+#night small { display:block; font-size:11px; font-weight:550; color:#5f4627 }
+nav { gap:8px }
+.square { width:40px; height:40px; padding:0 }
+#overview,#restart { height:40px; padding:0 10px; font-size:13px }
+#overview[aria-pressed=true] { color:#251f15; background:var(--gold); border-color:var(--gold) }
+#map { position:relative; isolation:isolate; overflow:hidden; background:#395f6a; background-blend-mode:multiply;
+  touch-action:none; user-select:none; cursor:grab; outline-offset:-3px }
+#map.dragging { cursor:grabbing }
+/* Conserver les enluminures en marge de la carte d'origine. Le centre
+   reste entièrement réservé à la géographie de cette expédition. */
+#map.compact .margins,#map.compact .margins::before {
+  position:absolute; inset:0; pointer-events:none
+}
+#map.compact .margins {
+  box-shadow:inset 0 0 7px 3px #201913c4,inset 0 0 64px 10px #24170db3;
+  background:radial-gradient(ellipse at center,transparent 46%,#2f211426 80%,#140d0644);
+}
+#map.compact .margins::before {
+  content:""; background:var(--atlas) center/100% 100% no-repeat;
+  mix-blend-mode:multiply;
+  mask-image:radial-gradient(ellipse 16% 38% at 0 0,black 54%,transparent 100%),
+    radial-gradient(ellipse 16% 38% at 100% 0,black 54%,transparent 100%),
+    radial-gradient(ellipse 20% 28% at 0 100%,black 50%,transparent 100%),
+    radial-gradient(ellipse 20% 28% at 100% 100%,black 50%,transparent 100%),
+    linear-gradient(black 1.3%,transparent 4% 96%,black 99%),
+    linear-gradient(90deg,black .6%,transparent 2.4% 97.6%,black 99.4%);
+}
+/* Rose des vents de l'atlas, dans la marge libre à droite du continent. */
+#map.compact::before {
+  content:""; position:absolute; pointer-events:none; top:43%; right:calc(var(--margin) / 2);
+  width:clamp(0px,calc(var(--margin) - 96px),min(10vw,21vh)); aspect-ratio:1;
+  transform:translate(50%,-50%); background:var(--atlas) 92.7% 40.7%/865% auto no-repeat;
+  mix-blend-mode:multiply; mask-image:radial-gradient(closest-side,black 77%,transparent);
+}
+#mist,#world,#roads,#sites { position:absolute; inset:0; pointer-events:none }
+#terrain { position:absolute; pointer-events:none }
+/* Le relief et le voile d'exploration restent ancrés à la carte.
+   Seule la brume de progression (#mist) suit la lumière de l'armée. */
+#massif,#survey { position:absolute; pointer-events:none }
+#survey { inset:0 }
+#uncharted { position:absolute; transform-origin:0 0 }
+#survey::after {
+  content:""; position:absolute; inset:0; background:#0b1118;
+  clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,
+    var(--l) var(--t),var(--r) var(--t),var(--r) var(--b),var(--l) var(--b),var(--l) var(--t),0 0);
+}
+#map.inside-cave #survey::after { background:black }
+#map.inside-cave #massif { opacity:0 }
+#map:not(.overview,.inside-cave) #decor :is(.stalagmite,.cavern) { visibility:hidden }
+#map.overview :is(#survey,#massif) { display:none }
+/* Les gravures gardent leur définition native au zoom. Cette couche
+   appartient au terrain et ne reçoit ni les clics ni le survol des boutons. */
+#decor,#lava { position:absolute; inset:0; pointer-events:none }
+#decor > *,#lava > * { position:absolute; pointer-events:none }
+#engraving { inset:0; width:1px; height:1px; overflow:visible; fill:none; stroke-linejoin:round; stroke-linecap:round }
+#decor .building {
+  background:var(--districts) var(--cut) / 400% 600% no-repeat;
+  filter:saturate(.67) brightness(.77) drop-shadow(1px 2px 1px #21170d79);
+}
+#decor .masonry {
+  filter:saturate(.58) brightness(.8) drop-shadow(1px 2px 1px #1c18208c);
+}
+/* L'ombre de contact est commune. Les teintes de nuit sont déjà peintes
+   sur la planche, sans filtre CSS individuel sur les milliers de houppiers. */
+#decor .landform {
+  background:var(--features) var(--cut) / 800% 800% no-repeat,
+    radial-gradient(ellipse 49% 16% at 51% 79%,#21160f88,transparent);
+}
+#decor .underbrush { --features:var(--plants); background-size:400% 400%,auto }
+#decor .summit { --features:var(--peaks); background-size:200% 200%,auto }
+#decor .sand { background-image:var(--features); opacity:.91 }
+#decor .cavern { filter:brightness(.76) saturate(.72) }
+#decor .stalagmite {
+  --features:var(--calcite);
+  background-size:400% 400%,auto;
+  filter:brightness(.85) saturate(.76);
+}
+#decor .bog { filter:brightness(.81) saturate(.63) }
+#decor .zelen {
+  background:var(--willows) var(--cut) / 300% 300% no-repeat;
+}
+#decor .zelen::after {
+  content:""; position:absolute; inset:0; background:inherit; opacity:.52;
+  transform-origin:center var(--waterline); transform:scaleY(-.58) skewX(4deg);
+  mask-image:linear-gradient(transparent 15%,#000 var(--waterline),transparent 96%);
+}
+#decor .jungle { filter:brightness(.85) saturate(.78) }
+#decor .court { filter:brightness(.83) saturate(.8) }
+#lava > * {
+  width:1002px; height:1002px; transform-origin:0 0;
+  background:linear-gradient(#39170e23,#39170e23),var(--magma) center / 100% 100% no-repeat;
+}
+#mist {
+  overflow:hidden; opacity:.91; --clear:1;
+  --horizon:radial-gradient(ellipse calc(var(--unit-x) * var(--z) * var(--reach))
+    calc(var(--unit-y) * var(--z) * var(--reach)) at var(--x) var(--y),
+    rgb(0 0 0 / calc(1 - var(--clear))) 23%,
+    rgb(0 0 0 / calc(1 - .94 * var(--clear))) 43%,
+    rgb(0 0 0 / calc(1 - .60 * var(--clear))) 67%,
+    rgb(0 0 0 / calc(1 - .18 * var(--clear))) 88%, black 100%);
+  mask-image:var(--peek,linear-gradient(black,black)),var(--horizon);
+  mask-composite:intersect;
+  transition:--reach .85s ease-in-out, --far .85s ease-in-out, --clear .85s ease-in-out, opacity .85s;
+}
+#clouds { position:absolute; inset:0; overflow:hidden; background:#35434d }
+#mist.refuges #clouds { mask:url(#refugeMask) }
+#deepFog {
+  position:absolute; inset:0; z-index:1;
+  background:radial-gradient(ellipse calc(var(--unit-x) * var(--z) * var(--far))
+    calc(var(--unit-y) * var(--z) * var(--far)) at var(--x) var(--y),
+    transparent 68%, #09131d15 83%, #08131d94 100%, #070f17ba 121%);
+}
+#clouds::before,#clouds::after {
+  content:""; position:absolute; inset:0 -512px -512px 0;
+  background-image:var(--clouds); background-position:var(--drift);
+  animation:wind 46s linear infinite;
+}
+#clouds::after { opacity:.46; background-size:384px; animation:crosswind 32s linear infinite }
+@keyframes wind { to { transform:translateX(-512px) } }
+@keyframes crosswind { from { transform:translateX(-384px) } to { transform:translateY(-384px) } }
+#map.lost #mist { --clear:0; opacity:.72 }
+#mist.inspect {
+  --peek:radial-gradient(ellipse calc(185px * var(--z)) calc(107px * var(--z))
+    at calc(var(--x) + var(--dx) * var(--z)) calc(var(--y) + var(--dy) * var(--z)),
+    #0003 22%, #0006 62%, black 100%);
+}
+@media(prefers-reduced-motion:reduce) {
+  #mist { transition:none }
+  #clouds::before,#clouds::after { animation:none }
+}
+#world,#landmarks { transform-origin:0 0; width:0; height:0 }
+#landmarks { position:absolute; inset:0; pointer-events:none }
+#memory { position:absolute; inset:0; overflow:visible; width:1px; height:1px; opacity:.29 }
+#memory path { fill:none; stroke:#d4dfdc; stroke-width:2; stroke-dasharray:4 8 }
+#memory rect { fill:#142025; stroke:#c2d6d2; stroke-dasharray:4 4 }
+#landmarks .site { opacity:.9 }
+#map:not(.locating) #landmarks .site:not(.passage,:hover,:focus-within) { opacity:.38 }
+#roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
+#roads .refuge { stroke:#b6dfcf; stroke-width:34; opacity:.09 }
+#roads .halo { fill:url(#beaconGlow) }
+#map.overview #mist,#map.overview .overlay,#map.overview #landmarks { display:none }
+#streams,#littoral,#fractures,#paving { inset:0 }
+#streams canvas,#littoral canvas,#fractures canvas,#paving canvas { position:absolute; pointer-events:none }
+#lava { clip-path:url(#magmaClip) }
+#tracks { inset:0; clip-path:url(#tunnels) }
+#tracks canvas { position:absolute; transform-origin:0 0; pointer-events:none; opacity:.9 }
+#tracks .open { opacity:1; filter:brightness(1.11) }
+#tracks .taken { opacity:1; filter:saturate(.77) brightness(1.04) }
+/* À l'échelle du continent seulement, rehausser la piste sous les repères. */
+#map.compact #roads .trail { stroke:#ffdfaa; stroke-width:var(--road-width); opacity:.37 }
+#map.compact #roads .open { stroke:#ffedc8; opacity:.64 }
+#map.compact #roads .taken { stroke:#a1e2c7; opacity:.58 }
+.site {
+  position:absolute; transform:translate(-50%,-50%); pointer-events:none;
+  width:178px; height:174px; --ink:#fff5da; --plaque:#a81e16; --edge:#f4d79a;
+}
+.site.fringe:not(:hover,:focus-within) {
+  mask-image:linear-gradient(var(--toward),black 0%,var(--fade) 97%);
+}
+.site[data-extent="enclave"] { --edge:#99e5d6 }
+.site[data-extent="solo"] { --edge:#ffd678 }
+.details .origin { margin-top:8px; padding-top:7px; border-top:1px solid #405057; font-size:12px; line-height:1.55; color:#bcd3d2 }
+.details .origin strong { color:#b5eade }
+.site[data-extent="solo"] .origin strong { color:var(--gold) }
+.site[data-symbol="unknown"] { --ink:#e7efef; --plaque:#24353d; --edge:#adc2c7 }
+.site[data-symbol="event"] { --ink:#ffeab3; --plaque:#814611 }
+.site.visited { --ink:#ebffd8; --plaque:#29732b }
+.site.current { --ink:#362110; --plaque:#ffcb4b; --edge:#fff1b7 }
+.site:hover,.site:focus-within,.site:has(:popover-open) { z-index:1 }
+/* Le pied des gravures est aligné dans chaque case de la planche.
+   L'ombre au sol reste sous le dessin, y compris au zoom maximal. */
+.site::before {
+  content:""; position:absolute; inset:73% 2% -7%;
+  background:radial-gradient(ellipse,#24160c94,transparent 70%);
+}
+.site .art {
+  position:absolute; width:190px; height:190px;
+  left:50%; bottom:-8px; translate:-50% 0; pointer-events:none;
+}
+.site .art,#map.compact .details::before {
+  background:var(--sites) var(--tile) no-repeat;
+  filter:var(--pigment,saturate(.77)) drop-shadow(1px 3px 2px #27180488);
+}
+.art .icon { display:none }
+.sites-missing .site .art {
+  background:radial-gradient(closest-side,#302b22 55%,transparent 100%);
+  display:grid; place-items:center; color:var(--gold);
+}
+.sites-missing .site .art .icon { display:block; width:50px; height:50px }
+/* Comme dans le jeu, seul le fond du repère est tourné à 45°.
+   La cible reste carrée et le pictogramme reste droit. */
+.site .place {
+  position:absolute; left:50%; top:76%; translate:-50% -50%; scale:var(--plate-scale,1);
+  width:52px; height:52px; padding:0; display:grid; place-items:center;
+  pointer-events:auto; touch-action:none; color:var(--ink); background:transparent;
+  border:0; font:bold 26px/1 Georgia,serif;
+}
+.site .place::before {
+  content:""; position:absolute; width:36px; height:36px; border-radius:3px; z-index:-1;
+  rotate:45deg; background:linear-gradient(135deg,#fff3,transparent 55%,#0003),var(--plaque);
+  border:3px solid #100c08;
+  box-shadow:inset 0 0 0 1px #ffffff40,0 0 0 1.5px var(--edge),2px 3px 6px #000b;
+}
+.place .icon { width:21px; height:21px; stroke-width:2 }
+.place .pin { display:grid; place-items:center }
+.site.current .place::before { box-shadow:inset 0 0 0 1px #fff9,0 0 0 2px var(--edge),0 0 16px 3px #fbb84599 }
+.site .place:is(:hover,:focus-visible)::before,.site:has(:popover-open) .place::before {
+  outline:2px solid #fff3cb; outline-offset:3px; filter:brightness(1.23);
+}
+.passage {
+  position:absolute; translate:-50% -50%; scale:var(--plate-scale,1);
+  width:46px; height:46px; padding:0; border-radius:50%;
+  color:#ffe7b0; background:#1b201e; border:2px solid #e0be82;
+  box-shadow:0 0 0 3px #1e1612,0 3px 9px #000b; pointer-events:auto;
+}
+.passage .icon { width:25px; height:25px }
+.passage.back { background:#ffcb4b; color:#231911 }
+.site.frontier .art { opacity:.52 }
+.details {
+  position:fixed; inset:auto; margin:0; width:min(312px,calc(100vw - 16px));
+  padding:15px; color:var(--paper); background:#142024; border:1px solid #ad9470;
+  border-radius:10px; box-shadow:0 9px 28px #130a0580; pointer-events:auto;
+}
+.details .title { color:var(--gold); font:bold 21px/1.25 Georgia,serif; padding-right:21px }
+.details .close { position:absolute; top:5px; right:5px; background:none; padding:0; width:32px; height:32px;
+  border:none; font-size:21px; color:#d5c9b0 }
+.details .level { color:#eee2cb; font-weight:600; margin-top:4px; gap:6px }
+.details .icon { width:16px; height:16px }
+.rank { margin-left:auto; font-size:12px; white-space:nowrap; color:#bccbce }
+.site.beacon .kind { color:var(--gold) }
+.details .desc { display:flex; justify-content:space-between; font-size:13px; color:#c1cdcf; margin-top:8px }
+.kind { font-weight:600 }
+.outcomes { display:grid; gap:5px; grid-template-columns:1.12fr 1fr .8fr; margin-top:12px }
+.outcomes button { padding:8px 1px; flex-direction:column; gap:1px; font-size:14px;
+  line-height:1.3; font-weight:650; border-radius:5px }
+.outcomes button small { font-size:12px; font-weight:500; color:inherit }
+.details [data-act=travel] { width:100%; margin-top:12px; color:var(--green); background:#173930 }
+[data-act=win] { background:#173930; color:var(--green); border-color:#315f51 }
+[data-act=lose] { background:#40272b; color:var(--red); border-color:#714448 }
+[data-act=flee] { background:#263443; color:#c6d9f5; border-color:#485970 }
+.overlay { position:absolute; left:18px; right:18px; top:16px; pointer-events:none;
+  display:flex; justify-content:space-between; align-items:flex-start }
+.readout, .tools { background:#10191ef2; border:1px solid #36434a; border-radius:8px }
+.readout { padding:10px 13px; font-size:13px }
+.readout .row { gap:8px; margin-bottom:5px }
+.readout .icon { color:var(--dim); width:17px; height:17px }
+.readout small { font-size:12px }
+#forecast { display:flex; gap:3px; margin-left:6px }
+#forecast i { width:11px; height:6px; border-radius:1px; background:#3a474b }
+#forecast i.on { background:#99d2bb }
+#map.lost #weather,#map.lost #sight { color:var(--red) }
+#neighbors { pointer-events:auto; margin-right:auto; border-color:#c3b38a; color:var(--gold);
+  font-size:13px; font-weight:600; background:#141f24 }
+#returns[hidden],#neighbors[hidden],#neighbors:not([hidden]) + .hint { display:none }
+#neighbors[aria-pressed="true"] { background:#433725 }
+@media(max-width:390px) {
+  #neighbors { padding:5px 8px; max-width:calc(100% - 174px); white-space:normal; font-size:12px }
+}
+#controls { position:absolute; bottom:16px; right:18px; left:18px; display:flex;
+  align-items:center; justify-content:space-between; pointer-events:none }
+.tools { pointer-events:auto; display:flex; align-items:center; padding:2px; gap:1px }
+.tools button { padding:0; width:36px; height:34px; background:transparent; border-color:transparent }
+.tools button:hover { color:var(--gold) }
+#scale { min-width:52px; text-align:center; font-size:12px }
+.hint { color:#c7d2d3; font-size:12px; text-shadow:0 1px 3px #000; background:#0d151ac9; padding:7px 10px; border-radius:5px }
+.legend { display:none }
+#landscape { color:var(--gold); padding-right:11px; margin-right:4px; border-right:1px solid var(--line); font:700 15px Georgia,serif }
+@media(min-width:800px) {
+  #map.compact .hint { display:none }
+  #map.compact .legend { display:flex; align-items:center; gap:7px; color:var(--paper);
+    background:#10191ef2; padding:10px 14px; border-radius:8px; margin-right:auto; font-size:12px }
+  .legend .icon { width:16px; height:16px }
+  .legend .icon:not(:first-child) { margin-left:9px }
+  .legend .icon:first-of-type,.legend .flame { color:var(--gold) }
+  .legend .icon:last-of-type { color:var(--red) }
+}
+footer { border-top:1px solid var(--line); gap:16px; padding-block:12px; min-height:73px }
+footer .label { color:var(--gold) }
+#summary { flex:1; min-width:0 }
+#message { font-size:14px; margin-top:2px }
+#progress { color:var(--dim); font-size:13px; white-space:nowrap }
+dialog { color:inherit; padding:22px; background:#141f24; border:1px solid #506066; border-radius:12px;
+  width:min(490px,94vw); max-height:90dvh; overflow:auto }
+dialog::backdrop { background:#03080bc4 }
+dialog h2 { font: bold 24px/1.2 Georgia,serif; color:var(--gold); margin:0 0 14px }
+dialog p { color:#cfdbdc; margin:10px 0; font-size:14px; line-height:1.5 }
+dialog h3 { font-size:14px; margin:17px 0 4px }
+.actions { margin-top:18px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap }
+.choice { display:block; text-align:left; width:100%; white-space:normal; margin:10px 0 }
+.choice small { display:block; margin-top:4px; font-size:13px }
+.records { list-style:none; padding:0; margin:0; max-height:58dvh; overflow:auto }
+.records li { padding:10px 0; border-top:1px solid var(--line) }
+.records strong { display:block; margin-bottom:4px }
+@media(max-width:900px) {
+  header { gap:12px; padding:10px 12px }
+  .brand .label,.brand .icon,#progress,.hint { display:none }
+  .brand h1 { font-size:21px }
+  .health { flex:1; max-width:220px }
+  #controls { justify-content:flex-end }
+  .overlay { top:9px; left:10px; right:10px }
+  #controls { bottom:9px; right:10px }
+  footer { padding:8px 12px; min-height:60px }
+}
+@media(max-width:720px) {
+  header { gap:8px; flex-wrap:wrap }
+  .brand { max-width:30% }
+  nav { width:100% }
+  #night { flex:1 }
+  .day { font-size:15px; gap:5px }
+  .health { max-width:none; min-width:102px }
+  #anima,#night { padding:7px 9px; min-height:36px }
+  #anima .word { display:none }
+  nav { gap:5px }
+  .square { width:34px; height:36px }
+  .readout { padding:7px 9px; font-size:12px }
+  .readout .row { margin-bottom:2px; gap:5px }
+  .readout small { font-size:11px }
+  #forecast i { width:6px }
+  #forecast { margin-left:0 }
+  #message { font-size:12px }
+  #returns,#history { padding:9px }
+  #returns span,#history span { display:none }
+}
+@media(max-width:540px) {
+  nav { width:100% }
+  #anima .word { display:inline }
+  #night { flex:1 }
+  header { padding:8px 12px }
+  .health .row { margin-bottom:3px }
+  .readout { max-width:55% }
+  .readout .row { flex-wrap:wrap }
+}
+@media(max-width:370px) {
+  #anima .word { display:none }
+  #night { padding-inline:5px; gap:4px; font-size:13px }
+  .readout { padding-inline:5px }
+  .readout .icon { display:none }
+}
+#map.compact .details::before {
+  content:""; float:left; width:75px; height:75px; margin-right:12px;
+}
+#map.compact .details .title { font-size:18px }
+#map.compact .details .desc { flex-wrap:wrap; gap:3px }
+#map.compact .details .outcomes { clear:both }
+#map.compact .place { top:50%; width:32px; height:32px; font-size:21px; scale:var(--pin-scale) }
+#map.compact .place::before { width:26px; height:26px; border-width:2px }
+#map.compact .place .icon { width:16px; height:16px }
+.legend .islet,.legend .solitary { width:13px; height:13px; margin-left:9px; border:2px solid #92d8ce; border-radius:3px }
+.legend .solitary { rotate:45deg; border-color:var(--gold) }
+@media(max-width:1090px) {
+  #overview span,#restart span { display:none }
+  #overview,#restart { padding:0; width:38px; height:36px }
+}
+@media(max-width:780px) {
+  .brand { min-width:0; max-width:104px }
+  .brand h1 { font-size:16px }
+  #overview,#restart { width:34px }
+  #anima .word { display:none }
+}
+@media(max-width:370px) {
+  #night .icon { display:none }
+}
+@media(max-height:520px) {
+  header { padding-block:5px }
+  .readout small,.hint,#progress { display:none }
+  .readout { padding:4px 8px; font-size:11px }
+  .readout .row { margin:0 }
+  footer { min-height:42px; padding:5px 12px; gap:8px }
+  #message { font-size:11px }
+  #returns,#history { padding:5px 9px }
+  #returns span,#history span { display:none }
+  #controls { bottom:5px; right:8px }
+}
+
+}
+
+/* L'écran de jeu est déjà ajusté et orienté par #game-shell. */
+.worldmap.campaign-map {
+  position:absolute; inset:0 0 auto; width:100%; height:var(--map-height);
+  display:block; isolation:isolate; text-align:left; font:16px/1.35 system-ui,sans-serif;
+}
+.worldmap #map { width:100%; height:100% }
+.worldmap .route-menu {
+  position:absolute; top:16px; left:18px; z-index:2; display:flex; align-items:center;
+  gap:10px; padding:9px 14px; color:#f9e4b7; background:#141a1df5;
+  border:1px solid #705f46; box-shadow:0 4px 14px #0005; border-radius:8px;
+}
+.worldmap .route-title { display:flex; gap:11px; align-items:center }
+.worldmap .route-title h1 { font:bold 24px/1.15 Georgia,serif; color:inherit }
+.worldmap .route-title small { font-size:14px; color:#bdc6c7 }
+.worldmap .route-title .icon { width:32px; height:32px; color:#e7c182 }
+.worldmap .journey-choices:not([hidden]) {
+  position:absolute; top:calc(100% + 6px); left:0; width:max-content; max-width:80vw;
+  display:grid; gap:5px; padding:8px;
+  max-height:calc(var(--game-height) - var(--player-menu-height) - 164px);
+  overflow:auto; background:#0f171bfa; border:1px solid #705f46; border-radius:8px;
+}
+.worldmap .journey-choices button { justify-content:start; }
+.worldmap .overlay { left:auto; right:18px; top:16px; }
+.worldmap .readout { font-size:16px }
+.worldmap .readout small { font-size:14px }
+.worldmap .readout:last-child,.worldmap .hint { display:none }
+.worldmap .tools { margin-left:auto }
+.worldmap #controls { bottom:14px; right:20px; left:20px }
+.worldmap .place:disabled { opacity:1; cursor:default }
+.worldmap .site .place { text-shadow:none }
+.worldmap .site .place .icon { color:inherit; background:none }
+.worldmap .site .fightInfos { width:225px; left:128px; top:52px; border:1px solid #9a8562; font-size:16px; background:#11191df5 }
+#game-container:has(> .entitylootContainer) > .worldmap :is(.LevelButton,.route-menu,#controls,.overlay,.place,.passage) { visibility:hidden }

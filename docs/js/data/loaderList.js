@@ -502,10 +502,10 @@ export async function prepareLevelResources(sources, options = {}) {
     cssSources.set(style, originals);
   };
   visitStyles(collectStyle);
-  document.querySelectorAll('[style]').forEach(element => collectStyle(element.style, document.baseURI));
+  document.querySelectorAll('[style]:not(.worldmap, .worldmap *)').forEach(element => collectStyle(element.style, document.baseURI));
   if (!retryOnly) document.querySelectorAll('img[src]').forEach(image => {
     // Map and starter-selection artwork cannot be used on the loaded board.
-    if (image.matches('.worldmap') || image.closest('.LevelButton, .entitylootContainer')) return;
+    if (image.closest('.worldmap, .LevelButton, .entitylootContainer')) return;
     if (!/^(?:data:|blob:)/.test(image.src)) sources.add(image.src);
   });
   // Pin the full manifest, including later summons, until this level is closed.

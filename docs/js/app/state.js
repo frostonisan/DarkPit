@@ -652,11 +652,11 @@ function GameStatut() {
     const allStages = loadFromLocalStorage('GameStages', { stages: [] });
     const stages = Array.isArray(allStages?.stages) ? allStages.stages : [];
     const stageId = window.currentStageId || localStorage.getItem('currentStageId');
-    // An absent world is not a completed world (every() is true for an empty list).
-    // A test outside that world's stages must not complete it either.
-    const allStagesFinished = window.levelRunning !== 'admin' && stages.length > 0
-        && stages.some(stage => stage?.id != null && String(stage.id) === String(stageId))
-        && stages.every(stage => stage?.statut === 'finished');
+    // Les branches secondaires restent facultatives pour atteindre le Trône.
+    const throneId = allStages.campaign?.throneId;
+    const currentStage = stages.find(stage => stage?.id != null && String(stage.id) === String(stageId));
+    const campaignWon = window.levelRunning !== 'admin' && currentStage?.statut === 'finished'
+        && (throneId ? String(stageId) === throneId : stages.every(stage => stage?.statut === 'finished'));
 
     if (allDead) {
         GameWon = false;
@@ -665,7 +665,7 @@ function GameStatut() {
 		afficherEchecGlobal(); 
 
 }
-    else if (!allDead && allStagesFinished) {
+    else if (!allDead && campaignWon) {
         GameWon = true;
         GameLost = false;
         updateBattleState({ isGameOverHandled: true });

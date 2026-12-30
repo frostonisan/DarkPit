@@ -87,15 +87,6 @@ function createGameContainer() {
         }
     }
 
-    // Une seule worldmap, uniquement dans #game-container.
-    let worldmap = gameContainer.querySelector(':scope > .worldmap');
-    if (!worldmap) {
-        worldmap = document.createElement('img');
-        worldmap.src = cachedResourceUrl('./media/worldmap.jpg');
-        worldmap.classList.add('worldmap');
-        gameContainer.prepend(worldmap);
-    }
-
     layoutGameShell();
     return gameContainer;
 }

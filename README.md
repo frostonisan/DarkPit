@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.105.65-dev — 28 décembre 2026
+## Version actuelle : 0.106.0-dev — 30 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,20 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Carte de campagne — 0.106.0-dev — 30 décembre 2026
+
+La carte générée relie les lieux aux combats de la partie. Les losanges
+indiquent les combats, les balises et les rencontres inconnues. Le biome
+courant apparaît en haut à gauche. Les grottes comprennent au moins trois
+salles et leurs seuils sont gratuits. Des biomes peuvent atteindre dix
+cases. Le retour par des lieux conquis coûte un jour par liaison.
+La victoire au Trône termine la campagne, même s’il reste des branches à explorer.
+
+Le moteur et les gravures de carte sont dans `docs/js/worldmap/`.
+Les réglages se trouvent dans `mapSettings.js` et les lieux dans
+`locationNest.js`. Le laboratoire `index-17.html` utilise le même rendu
+avec ses commandes de simulation, sans écrire dans la partie.
 
 ### Zones de saisie des créatures — 0.105.65-dev — 28 décembre 2026
 

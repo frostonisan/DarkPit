@@ -30,7 +30,7 @@ try {
     const E = await import("/js/entities/runtime.js");
     const A = await import("/js/debug/admin.js");
     const UI = await import("/js/ui/application.js"), _UI = await import("/js/ui/codex/index.js");
-    const N = await import("/js/app/worldMap.js");
+    const N = await import("/js/worldmap/game.js");
     S.setAdminMode(true);
     window.levelRunning = 'worldmap';
     A.initializeAdminLevel(E.entitesNestUp);

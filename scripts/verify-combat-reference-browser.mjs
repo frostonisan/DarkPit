@@ -1,3 +1,4 @@
+import { positionCampaign } from './worldmap-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { resolve, relative, extname, sep } from 'node:path';
@@ -103,7 +104,7 @@ async function pageForCase() {
   return { page, context, errors, failed, requests };
 }
 async function enterDesert(page) {
-  await page.locator('.level-button[data-biome="desert"]').click({ force: true });
+  await page.locator('[data-id="25"] .level-button[data-biome="desert"]').click({ force: true });
   await page.locator('.loading-h2.loaded').waitFor();
 }
 const metrics = data => Object.fromEntries(data.metrics.map(e => [e.name, e.value]));
@@ -185,6 +186,7 @@ async function runDesert(reference, total, repeat) {
   console.log('START', id);
   const { page, context, errors, failed, requests } = await pageForCase();
   try {
+    await page.evaluate(positionCampaign, { seed: 2, here: 20 });
     const army = await page.evaluate(installDesertArmy, { reference, total });
     const armyHash = hash(JSON.stringify(army));
     if (armyHashes.has(total)) assert.equal(armyHash, armyHashes.get(total), 'The army changed between passes');
@@ -294,6 +296,7 @@ try {
     await assert.rejects(fs.access(fixture), 'Existing reference must not be silently regenerated');
     const { page, context, errors, failed } = await pageForCase();
     console.log('Generating reference through the production Desert stage');
+    await page.evaluate(positionCampaign, { seed: 2, here: 20 });
     const roster = await page.evaluate(makeReferenceArmies, { seed: 231126 });
     await enterDesert(page);
     const reference = await page.evaluate(finishReferenceArmies);

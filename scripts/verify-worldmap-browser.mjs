@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { chromium } from 'playwright';
+import { positionCampaign } from './worldmap-fixture.mjs';
+
+const root = resolve('docs'), output = resolve('outputs/worldmap');
+await mkdir(output, { recursive: true });
+const mime = { '.js':'text/javascript', '.html':'text/html', '.css':'text/css', '.svg':'image/svg+xml', '.webp':'image/webp',
+  '.png':'image/png', '.gif':'image/gif', '.jpg':'image/jpeg', '.mp3':'audio/mpeg' };
+const server = createServer(async (req, res) => {
+  const path = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
+  if (!path.startsWith(root + sep)) return res.writeHead(403).end();
+  try { res.setHeader('Content-Type', mime[extname(path)] || 'application/octet-stream'); res.end(await readFile(path)); }
+  catch { res.writeHead(404).end(); }
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const browser = await chromium.launch({ channel: process.env.VERIFY_BROWSER || 'chrome', headless: true });
+try {
+  const page = await browser.newPage({ viewport: {width:1536,height:864}, hasTouch:true });
+  page.setDefaultTimeout(45000);
+  const errors = [];
+  page.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.url()); });
+  const state = () => page.evaluate(() => ({
+    ...JSON.parse(localStorage.getItem('GameStages')).campaign,
+    day: Number(localStorage.getItem('gameDay') || 1)
+  }));
+  const photo = async name => {
+    await page.mouse.move(2,2);
+    await page.waitForFunction(() => Number(getComputedStyle(document.getElementById('game-windows')).opacity) >= .99);
+    await page.screenshot({path:resolve(output,name+'.jpg'),quality:92});
+  };
+  const rendered = () => page.locator('.worldmap #decor .landform').first().waitFor({state:'attached'});
+  const header = () => page.locator('.worldmap #biome').innerText();
+  const gate = to => page.locator('.passage[data-to="'+to+'"]').click();
+  await page.goto('http://127.0.0.1:'+server.address().port+'/index.html');
+  await page.locator('.entity-loot').first().click();
+  await page.locator('.starter-select-button:not([hidden])').first().click();
+  await rendered();
+  const first = await state();
+  await page.reload();
+  await rendered();
+  assert.deepEqual(await state(),first);
+  assert.equal(await page.locator('.worldmap .outcomes, .worldmap .levelname, #restart, #overview').count(),0);
+  assert.equal(await page.locator('.worldmap .site[data-id="2"] .pin').innerText(),'!');
+  assert.equal(await page.locator('.worldmap .site[data-id="1"]').getAttribute('data-symbol'),'cross');
+  assert.equal(await page.locator('.worldmap .site[data-id="3"] .pin').innerText(),'?');
+  assert.equal(new Set(first.ids).size,first.ids.length);
+  await photo('camp');
+  await page.evaluate(positionCampaign, {seed:4276970249,here:4,conquered:[1,4]});
+  await page.reload();
+  await rendered();
+  await page.locator('#out').click();
+  const zoom = await page.locator('#scale').innerText();
+  const entrance = await state();
+  assert.equal(await header(),'Lande');
+  await photo('lande');
+  await gate(11);
+  assert.equal(await header(),'Grotte');
+  assert.equal(await page.locator('.worldmap .site').count(),3);
+  assert.equal(await page.locator('.worldmap .site .level-button:enabled').count(),1);
+  assert.ok(await page.locator('#map.inside-cave').evaluate(map => {
+    const rect = map.getBoundingClientRect(), panel = map.parentElement.getBoundingClientRect();
+    return ['x','y','width','height'].every(prop => Math.abs(rect[prop]-panel[prop]) < 1)
+      && getComputedStyle(map).pointerEvents !== 'none';
+  }), 'Cave viewport must fill the map and accept gestures');
+  await photo('grotte');
+  await gate(4);
+  assert.deepEqual(await state(),entrance);
+  await gate(11);
+  await page.locator('.site[data-id="11"] .level-button').click();
+  await page.locator('.loading-h2.loaded').waitFor();
+  assert.equal(await page.evaluate(()=>window.currentStageId),entrance.ids[11]);
+  assert.equal(await page.locator('.worldmap').count(),0);
+  assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType('resource')
+    .filter(r=>r.initiatorType==='fetch' && r.name.includes('/worldmap/media/')).map(r=>r.name)),[]);
+  await page.locator('.loading-h2.loaded').click();
+  await page.locator('.loading-screen').waitFor({state:'detached'});
+  // Cover the victory-to-map boundary without replaying combat decisions.
+  await page.evaluate(async () => {
+    const {registerStageVictory}=await import('/js/storage/lootStorage.js');
+    const {QuitCurrentLevel}=await import('/js/app/stages.js');
+    registerStageVictory(window.currentStageId);
+    QuitCurrentLevel();
+  });
+  await page.waitForFunction(()=>window.levelRunning==='worldmap' && !window.__QUIT_LEVEL_LOCK__);
+  await rendered();
+  assert.equal((await state()).here,11);
+  assert.equal((await state()).day,entrance.day+1);
+  assert.equal(await header(),'Grotte');
+  assert.equal(await page.locator('#scale').innerText(),zoom);
+  await photo('galeries');
+  await page.reload();
+  await rendered();
+  assert.equal(await header(),'Grotte');
+  assert.equal((await state()).here,11);
+  await page.locator('#returns').click();
+  await page.locator('[data-return="0"]').click();
+  assert.equal((await state()).day,entrance.day+4);
+  assert.equal(await header(),'Homecamp');
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForSelector('#game-shell[data-rotated="true"]');
+  await page.locator('#out').tap();
+  assert.notEqual(await page.locator('#scale').innerText(),zoom);
+  await page.waitForFunction(()=>document.querySelector('.day-value').textContent.trim()===localStorage.getItem('gameDay'));
+  await photo('portrait');
+
+  // The Throne is followed by optional points in the array. Conquering it
+  // must still end the campaign, without needing to clear every side path.
+  await page.setViewportSize({width:1536,height:864});
+  await page.evaluate(positionCampaign, {seed:4276970249,here:36});
+  await page.reload();
+  await rendered();
+  const finale = await state();
+  assert.equal(finale.throneId, finale.ids[38]);
+  assert.notEqual(finale.throneId, finale.ids.at(-1));
+  await page.locator('.site[data-id="38"] .level-button[data-biome="throne"]').click();
+  await page.locator('.loading-h2.loaded').click();
+  await page.locator('.loading-screen').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(async () => {
+    const {resolveBattleOutcome} = await import('/js/app/state.js');
+    const {entites} = await import('/js/entities/battleRoster.js');
+    const enemies = entites.filter(entity=>entity.side==='B');
+    if (!enemies.length || !entites.some(entity=>entity.side==='A')) return false;
+    for (const enemy of enemies) enemy.isDEAD = true;
+    return resolveBattleOutcome();
+  }),true);
+  await page.locator('.overlay-victory').waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('PASS: campaign, real cave encounter, free gates, victory, three-day return, zoom, reload, mobile and Throne.');
+} finally {
+  await browser.close();
+  server.close();
+}

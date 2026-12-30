@@ -52,6 +52,48 @@ export const levelBiome = [
 	meteo: "snowstorm, sunray ",
 	sound:"./media/sound/ambiant/artic.mp3"
   },{
+    name: 'Forêt',
+    classe: 'forest',
+    serial: 5,
+    foreground: "./media/decors/forest/foreground.png",
+    foreground_color: "#45555",
+    ground: "./media/decors/forest/ground.jpg",
+	background: "./media/decors/forest/background.jpg",
+	meteo: "sunray ",
+	sound:"./media/sound/ambiant/artic.mp3"
+  },{
+    name: 'Village',
+    classe: 'village',
+    serial: 6,
+    foreground: "./media/decors/village/foreground.png",
+    foreground_color: "#45555",
+    ground: "./media/decors/village/ground.jpg",
+	background: "./media/decors/village/background.jpg",
+	meteo: "rain",
+	ground_fx: "droplet",
+	sound:"./media/sound/ambiant/artic.mp3"
+   },{
+    name: 'Grotte',
+    classe: 'grotte',
+    serial: 7,
+    foreground: "./media/decors/grotte/foreground.png",
+    foreground_color: "#45555",
+    ground: "./media/decors/grotte/ground.jpg",
+	background: "./media/decors/grotte/background.jpg",
+	ground_fx: "droplet",
+	meteo: "waterDrop",
+	sound:"./media/sound/ambiant/artic.mp3"
+   },{
+    name: 'Lande',
+    classe: 'lande',
+    serial: 8,
+    foreground: "./media/decors/lande/foreground.png",
+    foreground_color: "#45555",
+    ground: "./media/decors/lande/ground.jpg",
+	background: "./media/decors/lande/background.jpg",
+	meteo: "sunray,autumnLeaves ",
+	sound:"./media/sound/ambiant/artic.mp3"
+   },{
     name: 'Magma',
     classe: 'magma',
     serial: 9,
@@ -62,6 +104,25 @@ export const levelBiome = [
 	borderGround: "./media/decors/magma/borderGround.png",
 	underground: "./media/decors/magma/underground.jpg",
 	meteo: "magma-smoke",
+	sound:"./media/sound/ambiant/artic.mp3"
+   },{
+    name: 'Citadelle',
+    classe: 'citadelle',
+    serial: 10,
+    foreground_color: "#45555",
+    ground: "./media/decors/citadelle/ground.jpg",
+	background: "./media/decors/citadelle/background.jpg",
+	meteo: "citadelle-reflect",
+	sound:"./media/sound/ambiant/artic.mp3"
+  },{
+    name: 'Zelen',
+    classe: 'zelen',
+    serial: 11,
+    foreground_color: "#45555",
+	foreground: "./media/decors/zelen/foreground.png",
+    ground: "./media/decors/zelen/ground.jpg",
+	background: "./media/decors/zelen/background.jpg",
+	ground_fx: "swamp-mist",
 	sound:"./media/sound/ambiant/artic.mp3"
    },{
     name: 'Trône',

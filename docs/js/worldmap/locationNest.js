@@ -1,7 +1,7 @@
-// Catalogue de la carte d'index-17. Chaque fiche regroupe les illustrations d'une
+// Catalogue de la carte de campagne. Chaque fiche regroupe les illustrations d'une
 // famille. Pour ajouter un lieu, copiez une ligne de « points » dans la famille
 // voulue, donnez-lui une clé unique, un titre et sa case dans une planche.
-// Rechargez la page après modification. Seul index-17 lit ce catalogue.
+// Rechargez la page après modification. Le jeu et index-17 lisent le même catalogue.
 //
 // serial : rang sur la carte et niveau d'origine. Conserver les numéros 0 à 12.
 // classe : identifiant de level.js. Le camp et le Trône sont des étapes fixes.
@@ -37,14 +37,14 @@
 // biome: false pour l'en retirer, ou poids: 0 pour désactiver la gravure.
 // poids: 2 donne deux fois le poids par défaut à chaque tirage sans remise.
 // combat: 'grotte' peut remplacer la classe de rencontre d'une illustration.
-// Ce lien est fourni à la fiche du prototype, les combats restent simulés.
+// Le moteur de combat utilise cette classe pour choisir le décor du combat.
 // Exemple : pour empêcher un moulin isolé, retirez « lieu: true » au moulin.
 // Pour retirer tous les villages isolés, mettez le poids « lieu » du Village à 0.
 //
 // La planche contient 9 colonnes et 8 lignes de 384 px. Pour un nouveau dessin,
 // utilisez la première case libre (66), augmentez count de 1 et ajoutez sa fiche.
 // Les six emplacements de fin sont réservés aux prochains lieux.
-const siteAtlas = Object.freeze({file: './media/gravures-sites.png', cols: 9, rows: 8, count: 66});
+const siteAtlas = Object.freeze({file: 'gravures-sites.png', cols: 9, rows: 8, count: 66});
 
 // Une grande région peut épuiser ses lieux. Pour les cases supplémentaires,
 // choisir des vignettes dans les planches déjà utilisées par la carte.

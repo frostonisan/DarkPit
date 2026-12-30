@@ -1,3 +1,4 @@
+import { positionCampaign } from './worldmap-fixture.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -20,6 +21,9 @@ const browser = await chromium.launch({ channel: process.env.VERIFY_BROWSER || '
 // Only prepare the player's roster. The map generates the opposing army, places
 // the units and starts its own combat through the ordinary level controls.
 async function equipArmy() {
+  // Both ranged profiles are reserved for the editor, including after reload.
+  const { setAdminMode } = await import('/js/storage/playerState.js');
+  setAdminMode(true);
   const { entitesNest } = await import('/js/data/entityNest.js');
   const { enrichEntityStats } = await import('/js/entities/model.js');
   const { updateEntityAttackDefinition } = await import('/js/combat/attackResolution.js');
@@ -60,8 +64,9 @@ try {
     await page.goto('http://127.0.0.1:' + server.address().port + '/index.html');
     await page.locator('.entity-loot').first().waitFor();
     await page.evaluate(equipArmy);
+    await page.evaluate(positionCampaign, { seed: 41, here: 3 });
     await page.reload();
-    await page.locator('.level-button[data-biome="prison"][data-totalpoints="15"]').click();
+    await page.locator('[data-id="9"] .level-button[data-biome="prison"][data-totalpoints="15"]').click();
     await page.locator('.loading-h2.loaded').click();
     await page.waitForFunction(() => {
       const hud = document.querySelector('.hud-ingame');

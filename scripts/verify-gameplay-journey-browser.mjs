@@ -95,7 +95,7 @@ try {
     const { E, S, G, State, M, Gear, UI, check } = window.__journey;
     const { entitesNest } = await import("/js/data/entityNest.js");
     const { ItemDetails } = await import('/js/data/itemList.js');
-    const Map = await import("/js/app/worldMap.js");
+    const Map = await import("/js/worldmap/game.js");
     S.setAdminMode(false);
     window.levelRunning = 'worldmap'; State.refreshStageAccess();
     localStorage.setItem('gameDay', '1');

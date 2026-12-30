@@ -110,9 +110,12 @@
     #startup-diagnostic-copy { padding: 6px 12px; background: #303a43; color: #fff; border: 1px solid #92a4b2; cursor: pointer; }
     #startup-diagnostic[data-error-count]:not([data-error-count="0"]) { border-color: #ff7575; }
   </style>
+  <script defer src="./js/worldmap/locationNest.js"></script>
+  <script defer src="./js/worldmap/mapSettings.js"></script>
+  <script defer src="./js/worldmap/geography.js"></script>
+  <script defer src="./js/worldmap/atlas.js"></script>
   <script type="module" src="./js/app/startup.js"></script>
   <script type="module" src="./js/debug/admin.js"></script>
-  <script type="module" src="./js/app/worldMap.js"></script>
 </head>
 <body>
   <section id="startup-diagnostic" aria-label="Diagnostic du demarrage">

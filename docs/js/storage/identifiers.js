@@ -2,12 +2,21 @@
 import { gameStorage as localStorage } from './sessionStorage.js';
 
 export function generateUniqueID() {
-    const existing = getStoredGameIDs();
-    let id;
-    do { id = Math.floor(Math.random() * 1_000_000); } while (existing.includes(id));
-    existing.push(id);
-    saveGameIDs(existing);
-    return id;
+    return reserveGameIDs(1)[0];
+}
+
+// Une carte réserve toutes ses cases en une seule écriture.
+export function reserveGameIDs(count) {
+    const existing = new Set(getStoredGameIDs());
+    const ids = [];
+    for (let i = 0; i < count; i++) {
+        let id = 1 + Math.floor(Math.random() * 999_999);
+        while (existing.has(id)) id++;
+        existing.add(id);
+        ids.push(id);
+    }
+    saveGameIDs([...existing]);
+    return ids;
 }
 
 function getStoredGameIDs() {

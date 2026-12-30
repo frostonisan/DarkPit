@@ -1,20 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { runInThisContext } from 'node:vm';
 
 // Le laboratoire doit aussi fonctionner en file://. Exécuter le même modèle
 // autonome que le navigateur sans charger son interface ni les images.
-const html = readFileSync(new URL('../docs/index-17.html', import.meta.url), 'utf8');
-const data = readFileSync(new URL('../docs/js/data/locationNest.js', import.meta.url), 'utf8') +
-  readFileSync(new URL('../docs/js/data/mapSettings.js', import.meta.url), 'utf8');
-const model = html.slice(html.indexOf('const clamp ='), html.indexOf('function drawWaters('));
-const catalogs = runInThisContext('(() => {' + data + '\nreturn {locationNest, mapSettings, siteAtlas}; })()');
-const createMap = runInThisContext('((locationNest, mapSettings, siteAtlas) => { "use strict";' + model +
-  '\nvalidateLocations(); return {expedition, landscapes, makeTerrain, climateBelts, belt, pointOnTrail, riverBanks, floorType, regions, settings, permission}; })');
+const {locationNest, mapSettings, siteAtlas, createGeography} = runInThisContext(
+  "(() => {"+ ["locationNest","mapSettings","geography"].map(name =>
+    readFileSync(new URL("../docs/js/worldmap/"+name+".js", import.meta.url), "utf8")).join("\n") +
+  "\nreturn {locationNest,mapSettings,siteAtlas,createGeography}; })()");
 function loadModel(configure) {
-  const regions = catalogs.locationNest(), settings = catalogs.mapSettings();
+  const regions = locationNest(), settings = mapSettings();
   configure?.(regions, settings);
-  return createMap(() => regions, () => settings, catalogs.siteAtlas);
+  return createGeography(() => regions, () => settings, siteAtlas);
 }
 const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType, regions, settings, permission } = loadModel();
 
@@ -49,19 +46,25 @@ const { expedition, landscapes, makeTerrain, pointOnTrail, riverBanks, floorType
 
 const places = regions.flatMap(biome => biome.points);
 assert.ok(places.length >= 66);
-assert.equal(places.length, catalogs.siteAtlas.count);
+assert.equal(places.length, siteAtlas.count);
 assert.equal(new Set(places.map(p => p.key)).size, places.length, 'Identifiant de lieu en double');
 assert.equal(new Set(places.map(p => p.tile)).size, places.length, 'Gravure de lieu en double');
 // Le même atlas sert à toutes les tailles de lieux. Le décor des quartiers
 // doit rester indépendant de cette planche de 9 × 8 cases de 384 pixels.
-const atlas = readFileSync(new URL('../docs/media/gravures-sites.png', import.meta.url));
-assert.equal(atlas.readUInt32BE(16), catalogs.siteAtlas.cols * 384);
-assert.equal(atlas.readUInt32BE(20), catalogs.siteAtlas.rows * 384);
+// Les planches sont chargées depuis le dossier de l'atlas, même en file://.
+const mapDirectory = new URL('../docs/js/worldmap/', import.meta.url);
+const artwork = readFileSync(new URL('atlas.js', mapDirectory), 'utf8');
+const sheets = new Set([siteAtlas.file, ...Array.from(artwork.matchAll(/['"]([a-z-]+\.png)['"]/g), m=>m[1])]);
+assert.deepEqual([...sheets].sort(),readdirSync(new URL('media/',mapDirectory)).filter(f=>f.endsWith('.png')).sort(),
+  'Planche de carte manquante ou inutilisée');
+const atlas = readFileSync(new URL('media/'+siteAtlas.file, mapDirectory));
+assert.equal(atlas.readUInt32BE(16), siteAtlas.cols * 384);
+assert.equal(atlas.readUInt32BE(20), siteAtlas.rows * 384);
 assert.equal(atlas[25], 6, 'La planche des lieux doit préserver le canal alpha RGBA');
 const firstTiles = [0,1,9,17,22,27,35,40,45,49,53,57,61,66];
 for (const [rank,{points}] of regions.entries()) {
   for (const {tile} of points) {
-    assert.ok(Number.isInteger(tile) && tile < catalogs.siteAtlas.count);
+    assert.ok(Number.isInteger(tile) && tile < siteAtlas.count);
     if (tile < 66) assert.ok(tile >= firstTiles[rank] && tile < firstTiles[rank + 1], 'Gravure hors biome');
   }
 }

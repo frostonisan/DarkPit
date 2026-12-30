@@ -654,14 +654,14 @@ export function getOrCreateGameData() {
     return gameData;
 }
 
-export function saveStageConfig(biomeId, difficulty, storageId, selectedEntitiesB, levelType) {
+export function saveStageConfig(biomeId, difficulty, storageId, selectedEntitiesB, levelType, collection) {
     if (!storageId) {
         console.error("Aucun storageId fourni !");
         return null;
     }
 
     // Charger les GameStages existants
-    const existingStages = loadFromLocalStorage('GameStages', { stages: [] });
+    const existingStages = collection ?? loadFromLocalStorage('GameStages', { stages: [] });
 
     // Vérifier si le stage existe déjà
     const existingIndex = existingStages.stages.findIndex(stage => String(stage.id) === String(storageId));
@@ -691,13 +691,8 @@ export function saveStageConfig(biomeId, difficulty, storageId, selectedEntities
         console.log("Nouveau stage ajouté :", stageConfig);
     }
 
-    // Sauvegarde finale
-    saveToLocalStorage('GameStages', existingStages);
-
-    // ArmyB non gérée ici pour l'instant
-    if (selectedEntitiesB) {
-        // À implémenter selon tes besoins
-    }
+    // Pour une carte complète, le propriétaire enregistre la collection en une seule fois.
+    if (!collection) saveToLocalStorage('GameStages', existingStages);
 
     return storageId;
 }

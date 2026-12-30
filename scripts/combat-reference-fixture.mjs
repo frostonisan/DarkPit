@@ -2,14 +2,14 @@
 export async function makeReferenceArmies({ seed = 231126 } = {}) {
   const E = await import('/js/entities/runtime.js');
   const S = await import('/js/storage/gameStorage.js');
-  const MapUI = await import('/js/app/worldMap.js');
+  const MapUI = await import('/js/worldmap/game.js');
   const { entitesNest, isEntityAvailableInMode } = await import('/js/data/entityNest.js');
   const { cloneCombatSnapshot } = await import('/js/combat/snapshot.js');
   let random = seed >>> 0;
   Math.random = () => ((random = (Math.imul(1664525, random) + 1013904223) >>> 0) / 4294967296);
   S.setAdminMode(false);
   MapUI.rebuildWorldMapLevelButtons();
-  const button = document.querySelector('.level-button[data-biome="desert"]');
+  const button = document.querySelector('[data-id="25"] .level-button[data-biome="desert"]');
   if (!button) throw Error('The production Desert stage is missing');
   const stage = S.loadFromLocalStorage('GameStages', { stages: [] }).stages
     .find(entry => String(entry.id) === button.dataset.storageid);
@@ -46,10 +46,10 @@ export async function finishReferenceArmies() {
 
 export async function installDesertArmy({ reference, total }) {
   const S = await import('/js/storage/gameStorage.js');
-  const MapUI = await import('/js/app/worldMap.js');
+  const MapUI = await import('/js/worldmap/game.js');
   S.setAdminMode(false);
   MapUI.rebuildWorldMapLevelButtons();
-  const button = document.querySelector('.level-button[data-biome="desert"]');
+  const button = document.querySelector('[data-id="25"] .level-button[data-biome="desert"]');
   const stageId = button?.dataset.storageid;
   if (!stageId) throw Error('Desert stage button is missing');
   const armyA = structuredClone(reference.armyA.slice(0, total - reference.armyB.length));

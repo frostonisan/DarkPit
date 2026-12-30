@@ -1,3 +1,4 @@
+@import url('../js/worldmap/map.css');
 /* Interface : menus, dialogues, Codex, inventaire, boutique et administration.
  * Ordre des declarations conserve dans chaque theme. Voir le README pour le chargement.
  */
@@ -2427,58 +2428,6 @@ font-size: 60px;
 }
 
 #game-windows { --map-height: calc(100% - var(--player-menu-height)); }
-.worldmap {position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: var(--map-height);
-  object-fit: fill;
-  box-sizing: border-box;
-}
-
-.level-name{
-background: #000000a6;
-  font-size: 12px;
-  margin: 5px;
-  padding-left: 8px;
-  padding-right: 8px;
-  text-transform: uppercase;
-  font-weight: bold;
-  text-shadow: 2px 2px 4px #000;
-  border: 2px solid #ff9b00;}
-
-/* Seul le repère tourne. La cible de clic et l'ancrage du nom restent fixes. */
-.level-button {
-  --level-color: #b60000;
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.level-button.finished { --level-color: #12d401; }
-.level-button.visited, .level-button.in_progress { --level-color: #f2b500; }
-.level-button::before {
-  content: '';
-  width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  transform: rotate(45deg);
-  border: 3px solid #100c08;
-  background-color: var(--level-color);
-  box-shadow: inset 0 0 0 1px #ffffff40, 0 0 0 1px #f4d79a, 1px 1px 4px #000b;
-  pointer-events: none;
-  transition: background-color .15s, transform .15s;
-}
-.level-button:hover::before {
-  background-color: #ee7a00;
-  transform: rotate(45deg) scale(1.1);
-}
-.level-button:active::before {
-  background-color: #3e8e41;
-  transform: rotate(45deg) scale(1.05);
-}
-
 #loading-screen {
     position: fixed;
     top: 0;
@@ -2799,7 +2748,6 @@ width: 100%;
 #game-container:has(> .entitylootContainer) > .Game-UI { display: none; }
 
 #game-windows:has(> :where(#game-container) > .entitylootContainer) { --map-height: 100%; }
-#game-windows:has(> :where(#game-container) > .entitylootContainer) > .LevelButton { visibility: hidden; }
 
 .entitylootContainer .entity-loot-colomne > .entity-loot { flex-basis: auto; height: auto; padding-bottom: 14px; }
 
@@ -6259,7 +6207,6 @@ body.admin-level-active .player-bar:has(> .menu-player-icons) #admin-reset-level
   position: absolute;
   left: 52px;}
 
-.LevelButton{z-index:9;}
 
 .attack-details{background-color: #00000038;}
 
