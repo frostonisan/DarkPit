@@ -83,6 +83,20 @@ nav { gap:8px }
 }
 #mist,#world,#roads,#sites { position:absolute; inset:0; pointer-events:none }
 #terrain { position:absolute; pointer-events:none }
+/* Le relief et le voile d'exploration restent ancrés à la carte.
+   Seule la brume de progression (#mist) suit la lumière de l'armée. */
+#massif,#survey { position:absolute; pointer-events:none }
+#survey { inset:0 }
+#uncharted { position:absolute; transform-origin:0 0 }
+#survey::after {
+  content:""; position:absolute; inset:0; background:#0b1118;
+  clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,
+    var(--l) var(--t),var(--r) var(--t),var(--r) var(--b),var(--l) var(--b),var(--l) var(--t),0 0);
+}
+#map.underground #survey::after { background:black }
+#map.underground #massif { opacity:0 }
+#map:not(.overview,.underground) #decor :is(.stalagmite,.cavern) { visibility:hidden }
+#map.overview :is(#survey,#massif) { display:none }
 /* Les gravures gardent leur définition native au zoom. Cette couche
    appartient au terrain et ne reçoit ni les clics ni le survol des boutons. */
 #decor,#lava { position:absolute; inset:0; pointer-events:none }
@@ -173,7 +187,7 @@ nav { gap:8px }
 #memory rect { fill:#142025; stroke:#c2d6d2; stroke-dasharray:4 4 }
 #memory text { fill:#e7f2ef; font-size:16px; font-weight:600; text-anchor:middle }
 #landmarks .site { opacity:.9 }
-#map:not(.locating) #landmarks .site:not(:hover,:focus-within) { opacity:.38 }
+#map:not(.locating) #landmarks .site:not(.passage,:hover,:focus-within) { opacity:.38 }
 #roads { overflow:visible; width:1px; height:1px; fill:none; stroke-linecap:round }
 #roads .refuge { stroke:#b6dfcf; stroke-width:34; opacity:.09 }
 #roads .halo { fill:url(#beaconGlow) }
@@ -236,6 +250,10 @@ nav { gap:8px }
   box-shadow:0 3px 7px #2216046b; font:bold 17px/1.2 Georgia,serif;
 }
 .place .icon { width:18px; height:18px }
+.site.passage { width:106px; height:42px; --ink:#f4dfbb; --plaque:#282420 }
+.site.passage::before { display:none }
+.site.passage .place { top:50%; font-size:15px; padding:5px 8px; scale:1 }
+.site.frontier .art { opacity:.52 }
 .current .place { box-shadow:0 0 0 2px #ffda90,0 4px 13px #48280699 }
 .site .place:focus-visible,.site:has(:popover-open) .place {
   outline:2px solid #fff3cb; outline-offset:2px;
@@ -502,9 +520,12 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
     <div id="lava" aria-hidden="true"></div>
     <canvas id="terrain" aria-hidden="true"></canvas>
     <div id="decor" aria-hidden="true"></div>
-    <svg id="roads" aria-hidden="true"></svg><div id="sites"></div>
+    <svg id="roads" aria-hidden="true"></svg>
+    <canvas id="massif" aria-hidden="true"></canvas>
+    <div id="sites"></div>
   </div>
   <div id="mist" aria-hidden="true"><div id="clouds"><div id="deepFog"></div></div></div>
+  <div id="survey" aria-hidden="true"><canvas id="uncharted"></canvas></div>
   <div id="landmarks"><svg id="memory" aria-hidden="true"></svg></div>
   <div class="overlay">
     <div class="readout"><div class="row"><svg class="icon"><use href="#mistIcon"/></svg>
@@ -2084,8 +2105,15 @@ function caveEntrances(rings,trails,coast) {
           u=r.u;v=r.v;
         }
         // Deux chemins très proches partagent la même arche.
-        if (coast(u,v)<=0 || doors.some(d=>Math.hypot(u-d.u,v-d.v)<.24)) continue;
-        doors.push({u,v,id:4,width:.55,aspect:.78,layer:.75,alpha:1,flip:dx<0});
+        if (coast(u,v)<=0) continue;
+        let door=doors.find(d=>Math.hypot(u-d.u,v-d.v)<.24);
+        if (!door) {
+          door={u,v,id:4,width:.55,aspect:.78,layer:.75,alpha:1,flip:dx<0};
+          doors.push(door);
+        }
+        // Garder le seuil le plus proche de la salle en cas de traversées
+        // multiples du même contour. La liaison et ses coûts restent intacts.
+        if ((trail.a.rank===4)!==(trail.b.rank===4) && (trail.b.rank===4 || !trail.door)) trail.door=door;
       }
       a=b;
     }
@@ -5090,6 +5118,94 @@ function drawTerrain(terrain,project,width,height) {
   }
   if (!enclosed) drawEnclosures(ctx,terrain,project,decor,marks,width);
   $('decor').replaceChildren(decor);
+  drawMassif(terrain,width);
+}
+
+// Une grotte solitaire conserve le sol de son hôte. Seul un territoire de
+// grotte a deux faces, dont les coordonnées et les liaisons sont communes.
+function underground(n) { return n.rank===4; }
+function cavePlan(terrain,project,width) {
+  const {enclosures,trails}=terrain;
+  const shape=new Path2D(),points=[];
+  function add(p) { points.push(p);return p; }
+  function room(p,r) {
+    add(p);
+    shape.moveTo(p.x+r,p.y);
+    shape.arc(p.x,p.y,r,0,Math.PI*2);
+  }
+  for (const {rank,path} of enclosures.rings) if (rank===4) {
+    for (const [i,{u,v}] of path.entries()) {
+      const {x,y}=add(project(u,v));
+      if (!i) shape.moveTo(x,y);
+      else shape.lineTo(x,y);
+    }
+    shape.closePath();
+  }
+  // Les ouvertures dans les stalagmites, les côtes et les petits massifs
+  // sans enceinte ne doivent jamais couper une salle ou un chemin interne.
+  for (const n of game.nodes) if (underground(n)) room(n,Math.max(145,width*.51));
+  const doors=enclosures.entrances.map(d=>({...d,...project(d.u,d.v)}));
+  for (const trail of trails) {
+    if (underground(trail.a)!==underground(trail.b)) {
+      const {u,v}=trail.door ?? pointOnTrail(trail,.5);
+      const p=project(u,v);
+      if (!trail.door) doors.push({u,v,...p,width:.52});
+      trail.threshold=p;
+      room(p,width*.18);
+    }
+    if (underground(trail.a) && underground(trail.b)) {
+      for (let k=1;k<16;k++) {
+        const {u,v}=pointOnTrail(trail,k/16);
+        room(project(u,v),width*.29);
+      }
+    }
+  }
+  return {shape,points,doors};
+}
+
+// Peindre le toit une seule fois par projection dans le rectangle du massif.
+// Les sommets débordent de la ligne des parois pour fondre les contreforts.
+function drawMassif({cave,seed},unit) {
+  const canvas=$('massif'),{shape,points,doors}=cave;
+  canvas.hidden=!points.length;
+  if (!points.length) { canvas.width=canvas.height=0;return; }
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  const left=Math.min(...xs)-unit,top=Math.min(...ys)-unit;
+  const w=Math.ceil(Math.max(...xs)+unit-left),h=Math.ceil(Math.max(...ys)+unit-top);
+  const scale=Math.min(1,4000/w,4000/h,Math.sqrt(4e6/(w*h)));
+  canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);
+  Object.assign(canvas.style,{left:left+'px',top:top+'px',width:w+'px',height:h+'px'});
+  const ctx=canvas.getContext('2d'),random=inkRandom(seed^0xb491);
+  const rock=$('peakArt'),art=$('reliefArt');
+  const peaks=[];
+  for (let y=top;y<top+h;y+=unit*.26) for (let x=left;x<left+w;x+=unit*.32) {
+    const px=x+random()*unit*.26,py=y+random()*unit*.19;
+    if (!ctx.isPointInPath(shape,px,py)) continue;
+    const size=unit*(.7+random()*.72);
+    peaks.push({x:px,y:py,size,tile:Math.floor(random()*4),flip:random()<.5});
+  }
+  ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-left,-top);
+  ctx.fillStyle='#504b43';
+  ctx.fill(shape);
+  ctx.lineJoin='round';
+  for (const radius of [68,38,19]) {
+    ctx.strokeStyle='#36322d55';ctx.lineWidth=radius;ctx.stroke(shape);
+  }
+  function print(sheet,cols,tile,x,y,w,h,flip,anchor) {
+    const sw=sheet.naturalWidth/cols,sh=sheet.naturalHeight/cols;
+    ctx.save();ctx.translate(x,y);
+    if (flip) ctx.scale(-1,1);
+    ctx.drawImage(sheet,tile%cols*sw,Math.floor(tile/cols)*sh,sw,sh,-w/2,-h*anchor,w,h);
+    ctx.restore();
+  }
+  for (const {x,y,size,tile,flip} of peaks.sort((a,b)=>a.y-b.y)) {
+    if (rock.naturalWidth) print(rock,2,tile,x,y,size,size*.84,flip,.59);
+    else if (art.naturalWidth) print(art,8,48+tile,x,y,size,size*.84,flip,.59);
+  }
+  for (const door of doors) {
+    const tile=motifVariant(door)<.5 ? 52:53,w=door.width*unit*1.12;
+    if (art.naturalWidth) print(art,8,tile,door.x,door.y,w,w*.78,door.flip,tile===52 ? .6:.67);
+  }
 }
 
 // En portrait, aligner la longueur du continent avec la hauteur de l'écran.
@@ -5113,6 +5229,7 @@ function projectSites() {
     const {a,b,c,d}=trail,p=project(c.u,c.v),q=project(d.u,d.v);
     trail.ink={state:trail.ink?.state,d:`M${a.x} ${a.y} C${p.x} ${p.y} ${q.x} ${q.y} ${b.x} ${b.y}`};
   }
+  game.terrain.cave=cavePlan(game.terrain,project,width);
   drawTerrain(game.terrain,project,width,height);
   // Interrompre seulement l'encre du chemin dans le noir de la bouche.
   // Conserver les courbes et leurs extrémités pour la navigation.
@@ -5136,16 +5253,27 @@ function inFog() { return game.light===0 && !sheltered(location()); }
 function vision() { return Math.max(1,Math.ceil(game.light/2)); }
 function enemyLevel() { return 1+Math.floor(game.xp/100); }
 
-// La vue suit toutes les liaisons jusqu'à l'horizon. L'armée ne traverse
-// que les lieux conquis, sans limite de portée pour les retours.
-function explore(movement=false) {
+// Le camp partage l'horizon du premier secteur. Les solitaires gardent le
+// rang de leur hôte. Une fusion peut déplacer une frontière loin du nœud
+// marqué « sortie » : c'est la liaison réelle qui fait foi.
+function territory(n) { return n.rank || (underground(game.nodes[1]) ? 0:game.nodes[1].rank); }
+function frontier(n) { return territory(n)!==territory(location()); }
+function passage(n) { return underground(n)!==underground(location()); }
+
+// À la frontière, seule la première destination directement reliée se
+// devine. Ne jamais prolonger la vue à travers une bouche de grotte.
+// Les retours, eux, suivent toujours tous les lieux conquis.
+function explore(movement=false,range=vision()) {
   const queue=[game.here],distance=new Map([[game.here,0]]);
-  const range=vision();
   for (const id of queue) {
     const n=game.nodes[id],d=distance.get(id);
-    if (movement ? !n.cleared:d>=range) continue;
+    if (movement ? !n.cleared:d>=range || frontier(n)) continue;
     for (const next of n.links) {
-      if (distance.has(next) || (movement && d>=range && !game.nodes[next].cleared)) continue;
+      const other=game.nodes[next];
+      if (distance.has(next)) continue;
+      if (movement) {
+        if (!other.cleared && (d>=range || !visible.has(next))) continue;
+      } else if (d>0 && frontier(other)) continue;
       queue.push(next);
       distance.set(next,d+1);
     }
@@ -5165,7 +5293,7 @@ function start() {
   catch (error) { reportSettingsError(error); }
   const {world,nodes}=campaign;
   game={form:world.template,remaining:deck.filter(t=>t!==world.template),nodes,here:0,day:1,hp:100,anima:1,light:Math.min(settings.initialLight,settings.maxLight),xp:0,
-    restore:null,ended:false,events:[],terrain:makeTerrain(nodes,world,seed)};
+    restore:null,ended:false,events:[],discovered:new Set(),terrain:makeTerrain(nodes,world,seed)};
   map.dataset.landscape=world.template;
   $('landscape').textContent=landscapeNames[world.template];
   if (overview) overview.fit=0;
@@ -5333,7 +5461,14 @@ function showHelp() {
     Une défaite fait perdre 2 crans, une fuite 1 cran. Dans les deux cas,
     vous restez sur le stage de départ.
     Seule une défaite peut tuer votre entité.</p>
-    <h3>Visibilité et repos</h3>
+    <h3>Brouillard de guerre</h3>
+    <p>Le voile sombre masque les terres inexplorées. La vue s'arrête aux limites du biome.
+    Au départ d'un chemin vers une autre région, on distingue sa première étape.
+    La lumière et les balises ne permettent pas de voir plus loin dans cette région.</p>
+    <p>En surface, les montagnes cachent les salles et les chemins des grottes.
+    Cliquez sur « Entrée » pour accéder à la première salle. Une fois dedans, seul le souterrain
+    est visible. « Sortie » mène à la surface. Les grottes solitaires restent des lieux ordinaires.</p>
+    <h3>Brume nocive et repos</h3>
     <p>Deux crans de lumière valent une connexion de visibilité, arrondie au
     supérieur. En lisière, survolez un stage pour mieux le lire.</p>
     <p>Deux bandes de brouillard entourent votre armée. Elles s’éloignent
@@ -5344,7 +5479,7 @@ function showHelp() {
     « Repérer les voisins » les rend plus lisibles.</p>
     <p><b>Niveau 2 · Brouillard très épais.</b> Plus loin, les stages et les
     chemins disparaissent. Les repères reviennent quand vous vous rapprochez
-    ou que la brume recule. Les refuges des balises restent toujours dégagés.</p>
+    ou que la brume recule. Les balises protègent de la brume nocive.</p>
     <p>À zéro lumière hors refuge, la régénération s’arrête. Une victoire
     vous dégage avant le soin du jour.</p>
     <p>Chaque bataille prend un jour et rend jusqu’à ${settings.regen} PV. Une nuit au repos
@@ -5352,8 +5487,8 @@ function showHelp() {
     et gagnent ${settings.dailyXP} XP par jour, à raison de 100 XP par niveau. Leurs blessures
     réduisent les pertes prévues, leur niveau les augmente.</p>
     <h3>Balises et Anima</h3>
-    <p>Une balise libérée garde son stage et ses voisins directs dégagés,
-    même loin de votre armée. Vous pouvez repérer ces refuges dans la brume.
+    <p>Une balise libérée protège son stage et ses voisins directs,
+    même loin de votre armée. Elle ne dévoile jamais l'autre côté d'une paroi.
     Vous pouvez rejoindre une balise conquise même au-delà de votre horizon.</p>
     <p>Chaque balise donne 1 Anima une seule fois. Cliquez sur le compteur pour soigner 50 PV ou restaurer
     votre état avant la dernière défaite. Les deux fonctionnent dans le brouillard.</p>
@@ -5411,17 +5546,20 @@ function localInfo(n) {
   return '<div class="origin"><strong>'+type+' · +'+n.bonus+' %</strong><br>'+
     regions[n.host].name+' niv. '+n.host+' · '+prize+' +'+reward(n)+' Anima</div>';
 }
-function drawSite(n) {
+function drawSite(n,gate) {
   const active=n===location(), locked=!reachable.has(n.id), remote=!visible.has(n.id);
   const el=document.createElement('article');
   el.className='site '+n.kind+(active?' current':n.cleared?' visited':locked?' blocked':'');
   if (sheltered(n)) el.classList.add('sheltered');
   if (remote) el.classList.add('remote');
   el.dataset.id=n.id;
-  el.setAttribute('aria-label',n.name);
-  el.style.left=n.x+'px';
-  el.style.top=n.y+'px';
-  if (!overview && !active && !inFog() && !sheltered(n) && visible.get(n.id)===vision()) {
+  const name=gate ? (underground(n) ? 'Entrée':'Sortie'):n.name;
+  el.setAttribute('aria-label',name);
+  el.style.left=(gate ?? n).x+'px';
+  el.style.top=(gate ?? n).y+'px';
+  if (gate) el.classList.add('passage');
+  else if (!overview && frontier(n) && !n.cleared) el.classList.add('frontier');
+  if (!gate && !overview && !active && !inFog() && !sheltered(n) && visible.get(n.id)===vision()) {
     el.classList.add('fringe');
     const p=location();
     el.style.setProperty('--toward',(Math.atan2(n.y-p.y,n.x-p.x)+Math.PI/2)+'rad');
@@ -5429,14 +5567,14 @@ function drawSite(n) {
   }
   const badge=active ? 'crown':locked ? 'lock':n.cleared ? 'check':
     ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross',excursion:'compass'})[n.kind];
-  const id='place-'+n.id, title=n.place.title;
+  const id='place-'+n.id, title=gate ? (underground(n) ? 'Entrée de la grotte':'Vers la surface'):n.place.title;
   const status=active ? (sheltered(n)?'Ici · Refuge':'Vous êtes ici') :
     n.cleared && !locked ? 'Déjà visité':remote ? 'Hors de portée':locked ? 'Chemin bloqué':
     n.enemyHP<100 ? 'Ennemi '+n.enemyHP+' PV' : ['Facile','Normal','Difficile','Décisif'][n.threat];
   const kind={camp:'Camp',fight:'Combat',excursion:'Combat',beacon:'Balise · +1 Anima',exit:'Sortie',boss:'Boss final'}[n.kind];
   if (active) el.setAttribute('aria-current','location');
-  el.dataset.name=n.name+' · '+title;
-  placeArt(el,n.place);
+  el.dataset.name=name+' · '+title;
+  if (!gate) placeArt(el,n.place);
   const family=regions[n.environment];
   if (family.pigment) el.style.setProperty('--pigment',family.pigment);
   el.dataset.rank=n.environment;
@@ -5446,16 +5584,16 @@ function drawSite(n) {
   el.dataset.step=n.step;
   el.dataset.host=n.host;
   el.dataset.bonus=n.bonus;
-  el.innerHTML=`<span class="art" aria-hidden="true">${icon(badge)}</span>
+  el.innerHTML=`${gate ? '':'<span class="art" aria-hidden="true">'+icon(badge)+'</span>'}
   <button class="place" popovertarget="${id}" aria-label="${el.dataset.name} · ${status}">
-    ${icon(badge)}<span class="name">${n.name}</span>
+    ${icon(badge)}<span class="name">${name}</span>
   </button>
   <div class="details" id="${id}" popover aria-labelledby="${id}-title">
     <button class="close" popovertarget="${id}" popovertargetaction="hide" aria-label="Fermer">×</button>
     <h3 class="title" id="${id}-title">${title}</h3>
-    <div class="level row">${icon(badge)}${n.name}<span class="rank">Niv. ${displayLevel.format(n.level)}</span></div>
+    <div class="level row">${icon(badge)}${name}<span class="rank">Niv. ${displayLevel.format(n.level)}</span></div>
     <div class="desc"><span class="kind">${kind}</span><span>${status}</span></div>
-    ${localInfo(n)}
+    ${gate ? '':localInfo(n)}
   </div>`;
   const panel=el.querySelector('.details');
   if (n.cleared && !active) {
@@ -5463,7 +5601,7 @@ function drawSite(n) {
     panel.insertAdjacentHTML('beforeend','<button data-act="travel">Rejoindre'+cost+'</button>');
     const travel=panel.lastElementChild;
     travel.disabled=locked||!!game.ended;
-    travel.setAttribute('aria-label','Rejoindre '+n.name+cost);
+    travel.setAttribute('aria-label','Rejoindre '+name+cost);
   } else if (!n.cleared && !locked && !game.ended) {
     const actions=document.createElement('div');
     actions.className='outcomes';
@@ -5472,7 +5610,7 @@ function drawSite(n) {
       const b=document.createElement('button');
       b.dataset.act=act;
       b.innerHTML=label+'<small>−'+loss+' PV</small>';
-      b.setAttribute('aria-label',label+' · '+n.name+' · perte de '+loss+' PV');
+      b.setAttribute('aria-label',label+' · '+name+' · perte de '+loss+' PV');
       const nextHere=act==='win'?n:location();
       const lit=act==='win'||sheltered(nextHere)||game.light>(act==='lose'?2:1);
       const left=game.hp-loss;
@@ -5487,6 +5625,76 @@ function drawSite(n) {
   return el;
 }
 
+// Brouillard de guerre fixe. L'exploration dépend des positions atteintes,
+// jamais de la lumière, du survol ou du mode de contrôle « Vue complète ».
+// La toile suit le monde au zoom. Refaire le masque seulement à l'arrivée
+// sur une autre case ou quand projectSites remplace la projection.
+function drawSurvey() {
+  const {cave,bounds,surface,cols,rows,factor}=game.terrain;
+  const here=location(),inside=underground(here);
+  map.classList.toggle('underground',inside);
+  if (cave.surveyed===here.id) return;
+  cave.surveyed=here.id;
+  const {x0,y0,w,h}=bounds,canvas=$('uncharted');
+  const scale=Math.min(.12,1536/w,1536/h);
+  canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);
+  Object.assign(canvas.style,{width:w+'px',height:h+'px'});
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle=inside ? '#000':'#0b1118';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x0,-y0);
+  ctx.globalCompositeOperation='destination-out';
+  if (inside) {
+    // Estomper uniquement le contour de l'union. Un trait appliqué à
+    // chaque arc des galeries assombrirait aussi les salles centrales.
+    ctx.filter='blur(4px)';
+    ctx.fill(cave.shape);
+    return;
+  }
+  const {discovered,nodes}=game;
+  const local=explore(false,Math.ceil(settings.maxLight/2));
+  for (const id of local.keys()) if (!frontier(nodes[id])) discovered.add(id);
+  // Suivre la grille réelle du sol. Le flou ne porte que sur la frange du
+  // voile, pas sur les textures de la carte. La mer ouverte reste inconnue.
+  const field=document.createElement('canvas');
+  field.width=cols/factor;field.height=rows/factor;
+  const brush=field.getContext('2d'),cells=brush.createImageData(field.width,field.height);
+  const {res,u0,v0}=game.terrain,step=res/factor;
+  for (const id of discovered) {
+    const n=nodes[id],cx=(n.u-u0)*step,cy=(n.v-v0)*step,r=step*2.35;
+    for (let y=Math.max(0,Math.floor(cy-r));y<Math.min(cy+r,field.height);y++) {
+      for (let x=Math.max(0,Math.floor(cx-r));x<Math.min(cx+r,field.width);x++) {
+        const i=x+y*field.width;
+        if (surface[i]!==n.rank || (x-cx)**2+(y-cy)**2>r*r) continue;
+        cells.data[i*4+3]=frontier(n) ? 190:255;
+      }
+    }
+  }
+  brush.putImageData(cells,0,0);
+  ctx.save();
+  ctx.filter='blur(8px)';
+  if (portrait.matches) {
+    ctx.translate(x0+w,y0);ctx.rotate(Math.PI/2);
+    ctx.drawImage(field,0,0,h,w);
+  } else ctx.drawImage(field,x0,y0,w,h);
+  ctx.restore();
+  // Dégager les lieux à cheval sur une lisière et ménager une ouverture
+  // plus étroite dans l'axe de chaque départ accessible depuis cette case.
+  function uncover(p,r,alpha) {
+    const wash=ctx.createRadialGradient(p.x,p.y,r*.36,p.x,p.y,r);
+    wash.addColorStop(0,'rgba(0,0,0,'+alpha+')');wash.addColorStop(1,'transparent');
+    ctx.fillStyle=wash;ctx.fillRect(p.x-r,p.y-r,2*r,2*r);
+  }
+  for (const id of discovered) uncover(nodes[id],285,1);
+  for (const trail of game.terrain.trails) {
+    const other=here===trail.a ? trail.b:here===trail.b ? trail.a:null;
+    if (!other || !frontier(other)) continue;
+    const target=trail.threshold ?? other;
+    uncover({x:(here.x+target.x)/2,y:(here.y+target.y)/2},235,.85);
+    uncover(target,trail.threshold ? 385:238,trail.threshold ? 1:.75);
+  }
+}
+
 // Les deux bandes suivent l'armée. Les coordonnées de génération gardent
 // la même distance après un zoom, un déplacement de caméra ou une rotation.
 function drawFog(shown) {
@@ -5499,7 +5707,7 @@ function drawFog(shown) {
   $('mist').style.setProperty('--far',far);
   const remembered=new Set();
   for (const n of game.nodes) {
-    if (n.cleared && !shown.has(n.id) && distance(n)<far) remembered.add(n.id);
+    if (n.cleared && !passage(n) && !shown.has(n.id) && distance(n)<far) remembered.add(n.id);
   }
   // N'afficher ni repère ni tronçon vers un stage englouti au niveau 2.
   const paths=[], markers=[];
@@ -5507,7 +5715,7 @@ function drawFog(shown) {
     const n=game.nodes[id];
     for (const next of n.links) {
       const other=game.nodes[next];
-      if (!other.cleared || (!shown.has(next) && (!remembered.has(next) || next<id))) continue;
+      if (passage(other) || !other.cleared || (!shown.has(next) && (!remembered.has(next) || next<id))) continue;
       const dx=other.x-n.x, dy=other.y-n.y;
       // Arrêter le trait avant la fiche d'un stage encore visible.
       const t=shown.has(next) ? 1-Math.min(104/Math.abs(dx),62/Math.abs(dy)) : 1;
@@ -5524,24 +5732,56 @@ function locateNeighbors(on) {
   $('neighbors').setAttribute('aria-pressed',String(on));
   $('neighbors').textContent=on?'Estomper les voisins':'Repérer les voisins';
 }
+// Une bouche peut desservir deux liaisons. Décaler seulement leurs plaques,
+// sans déplacer une case ni révéler les coordonnées de l'autre côté.
+function gatePositions(shown) {
+  const gates=new Map(),placed=[];
+  if (overview) return gates;
+  for (const id of shown) if (!passage(game.nodes[id])) placed.push(game.nodes[id]);
+  const here=location();
+  for (const trail of game.terrain.trails) {
+    if (!trail.threshold || (trail.a!==here && trail.b!==here)) continue;
+    const n=trail.a===here ? trail.b:trail.a;
+    const {x,y}=trail.threshold;
+    let best,cost=Infinity;
+    for (const dy of [42,-40,96,-96,150,-150,204,-204]) for (const dx of [0,58,-58,116,-116]) {
+      const p={x:x+dx,y:y+dy};
+      const score=Math.hypot(dx,dy-40);
+      if (score>=cost || placed.some(q=>Math.abs(p.x-q.x)<151 && Math.abs(p.y-q.y)<116) ||
+          [...gates.values()].some(q=>Math.abs(p.x-q.x)<112 && Math.abs(p.y-q.y)<48)) continue;
+      best=p;cost=score;
+    }
+    gates.set(n.id,best ?? {x,y});
+  }
+  return gates;
+}
 function drawRoutes() {
   $('mist').classList.remove('inspect');
+  drawSurvey();
   const lights=[],paths=[],clearings=[],cards=document.createDocumentFragment();
-  const nearby=document.createDocumentFragment();
+  const nearby=document.createDocumentFragment(),passages=document.createDocumentFragment();
   // La vue complète étend uniquement le dessin. Les déplacements et attaques
   // continuent de dépendre de visible et reachable.
   const shown=new Set(visible.keys());
-  for (const n of game.nodes) if (overview || sheltered(n)) shown.add(n.id);
+  for (const n of game.nodes) {
+    if (overview || (sheltered(n) && !passage(n) && (!frontier(n) || n.cleared))) shown.add(n.id);
+  }
+  const gates=gatePositions(shown);
   if (!overview) drawFog(shown);
   else $('memory').replaceChildren();
   for (const id of shown) {
     const n=game.nodes[id];
-    if (!overview && sheltered(n)) {
+    const gate=gates.get(id);
+    if (!overview && !gate && sheltered(n)) {
       const radius=litBeacon(n) ? 320:255;
       clearings.push(`<circle cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
       if (litBeacon(n)) lights.push(`<circle class="halo" cx="${n.x}" cy="${n.y}" r="${radius}"/>`);
     }
-    const card=drawSite(n);
+    const card=drawSite(n,gate);
+    if (gate) {
+      passages.append(card);
+      continue;
+    }
     if (overview) {
       const mark=n===location() ? 'compass' : n.cleared ? 'check' :
         ({beacon:'flame',boss:'crown',exit:'junction',fight:'cross',excursion:'compass'})[n.kind];
@@ -5553,10 +5793,11 @@ function drawRoutes() {
   }
   // Les mêmes règles gouvernent la piste au sol, les ponts et la vue
   // d'ensemble. Conserver les rubans lors d'un changement de portée.
-  for (const {a,b,ink} of game.terrain.trails) {
+  for (const {a,b,ink,threshold} of game.terrain.trails) {
     const beacon=litBeacon(a)||litBeacon(b);
-    const show=shown.has(a.id) && shown.has(b.id) &&
-      (overview || beacon || visible.has(a.id) && visible.has(b.id));
+    const show=shown.has(a.id) && shown.has(b.id) && (overview ||
+      ((a===location() || b===location() || (!threshold && !frontier(a) && !frontier(b))) &&
+       (beacon || visible.has(a.id) && visible.has(b.id))));
     const taken=a.cleared && b.cleared;
     const open=a.cleared && reachable.has(b.id) || b.cleared && reachable.has(a.id);
     const state=!show ? null:taken ? 'taken':open ? 'open':'';
@@ -5568,7 +5809,7 @@ function drawRoutes() {
       }
     }
     if (!show) continue;
-    if (!overview && beacon) {
+    if (!overview && beacon && !threshold) {
       lights.push('<path class="refuge" d="'+ink.d+'"/>');
       const dx=b.x-a.x,dy=b.y-a.y;
       const angle=Math.atan2(dy,dx)*180/Math.PI;
@@ -5578,7 +5819,7 @@ function drawRoutes() {
     paths.push(`<path class="trail ${state}" d="${ink.d}"/>`);
   }
   $('neighbors').hidden=!nearby.childElementCount;
-  $('landmarks').replaceChildren($('memory'),nearby);
+  $('landmarks').replaceChildren($('memory'),nearby,passages);
   $('clearings').innerHTML=clearings.join('');
   $('mist').classList.toggle('refuges',clearings.length>0);
   $('roads').innerHTML=lights.join('')+'<g clip-path="url(#tunnels)">'+paths.join('')+'</g>';
@@ -5605,6 +5846,7 @@ function render(focus=false) {
   $('forecast').innerHTML=Array.from({length:settings.maxLight},(_,i)=>'<i class="'+(i<game.light?'on':'')+'"></i>').join('');
   $('sight').textContent=(vision()===1?'Stages adjacents':'Vision à '+vision()+' connexions')+
     (inFog()?' · Aucun soin passif':sheltered(location())?' · À l’abri':'');
+  $('weather').title='Brume nocive · La lumière contrôle la portée et les soins. Le voile sombre cache les terres inexplorées.';
   $('enemy').textContent='Ennemis niv. '+enemyLevel();
   $('enemyXP').textContent=(game.xp%100)+' / 100 XP · +'+settings.dailyXP+' par jour';
   $('progress').textContent=completed+' / '+(game.nodes.length-1)+' conquis';
@@ -5696,6 +5938,12 @@ function paintView() {
   else map.style.setProperty('--plate-scale',clamp(.72/z,1,1.62));
   const transform='translate('+x+'px,'+y+'px) scale('+z+')';
   $('world').style.transform=transform;
+  const {x0,y0,w,h}=game.terrain.bounds;
+  const left=x+x0*z,top=y+y0*z,survey=$('survey').style;
+  $('uncharted').style.transform=`translate(${left}px,${top}px) scale(${z})`;
+  // Couvrir aussi les marges, même si on entraîne la carte hors de l'écran.
+  survey.setProperty('--l',(left+1)+'px');survey.setProperty('--t',(top+1)+'px');
+  survey.setProperty('--r',(left+w*z-1)+'px');survey.setProperty('--b',(top+h*z-1)+'px');
   $('landmarks').style.transform=transform;
   $('clearings').setAttribute('transform',`translate(${x} ${y}) scale(${z})`);
   map.style.backgroundPosition=x+'px '+y+'px';
@@ -5724,7 +5972,10 @@ function center() {
   const p=location();
   const margin=h<370 ? 32:h<540 ? 54:74;
   const halfW=portrait.matches ? 98:128, halfH=portrait.matches ? 105:90;
-  const nearby=[p,...Array.from(p.links,id=>game.nodes[id])];
+  const nearby=[p];
+  for (const {a,b,threshold} of game.terrain.trails) {
+    if (a===p || b===p) nearby.push(threshold ?? (a===p ? b:a));
+  }
   const xs=nearby.map(n=>n.x),ys=nearby.map(n=>n.y);
   const x1=Math.min(...xs),x2=Math.max(...xs),y1=Math.min(...ys),y2=Math.max(...ys);
   // Ajuster au premier affichage seulement. Ensuite la caméra suit l'armée

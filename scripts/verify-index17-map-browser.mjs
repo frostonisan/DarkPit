@@ -7,9 +7,10 @@ const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, hasTouch: true });
   page.setDefaultTimeout(8000);
+  page.setDefaultNavigationTimeout(30000);
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
-    let seed = 1207;
+    let seed = location.hash === '#grotte' ? 1218 : 1207;
     Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     // Observer les poses d'encre même en file://, où relire les pixels du
     // canvas après dessin de la planche locale est interdit.
@@ -905,28 +906,36 @@ try {
   // dans le brouillard lointain, sans effacer les souvenirs plus proches.
   await actAt('.exit', 'win');
   assert.equal(await camp.count(), 0);
-  await actAt('.fight', 'win');
   const memories = () => page.locator('[data-memory]').evaluateAll(nodes =>
     nodes.map(n => n.querySelector('text').textContent));
-  assert.equal(await light(), 6);
-  // Sur cette Pangée, à 6,61 unités le camp est au-delà de l'horizon
-  // (6,13), la Lande à 5,52 reste dans la bande des souvenirs.
+  assert.equal(await light(), 4);
+  // Depuis Lande VI, le camp (5,41) est déjà derrière la seconde bande
+  // (5,17). Tester les souvenirs ici avant que le massif masque la surface.
   assert.equal(await camp.count(), 0);
   assert.deepEqual(await memories(), ['Lande I']);
   assert.ok(await page.locator('#deepFog').evaluate(el =>
     getComputedStyle(el).backgroundImage.startsWith('radial-gradient')));
-  for (let i = 0; i < 3; i++) await page.click('#night');
+  const survey = () => page.locator('#uncharted').evaluate(canvas => canvas.toDataURL());
+  const knownLand = await survey();
+  await page.click('#night');
   assert.equal(await light(), 3);
-  // La sortie reste visible jusqu'à la quatrième nuit.
-  assert.deepEqual(await memories(), ['Lande III']);
+  assert.deepEqual(await memories(), ['Lande I']);
   assert.equal(await page.locator('#memory path').count(), 1);
   await page.click('#night');
-  assert.deepEqual(await memories(), ['Lande V']);
+  assert.deepEqual(await memories(), ['Lande III']);
   assert.equal(await page.locator('#memory path').count(), 1);
   for (let i = 0; i < 2; i++) await page.click('#night');
   assert.equal(await light(), 0);
-  assert.deepEqual(await memories(), ['Lande V']);
-  assert.equal(await page.locator('#memory path').count(), 1);
+  assert.deepEqual(await memories(), []);
+  assert.ok(await survey() === knownLand, 'La brume nocive a changé le terrain exploré');
+  assert.equal(await read('.passage[data-id="14"] .name'), 'Entrée');
+  await play('win',14);
+  assert.equal(await current(),'Grotte I');
+  assert.equal(await light(),2);
+  for (let i = 0; i < 2; i++) await page.click('#night');
+  assert.equal(await light(),0);
+  assert.equal(await page.locator('#map.underground .site:not(.passage)').count(),1);
+  assert.equal(await page.locator('#memory path').count(),0);
   assert.equal(await page.locator('[data-id="0"]').count(), 0);
   const landscape = await terrain();
   for (let i = 0; i < 6; i++) await page.click('#out');
@@ -942,7 +951,8 @@ try {
   await checkEnclosures();
   await checkMaterials(true);
   await checkDecor();
-  assert.deepEqual(await memories(), ['Lande V']);
+  assert.deepEqual(await memories(), [], 'Un souvenir de surface fuit dans la grotte en portrait');
+  assert.equal(await page.locator('#map.underground .passage.visited').count(),1);
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.waitForSelector('#map:not(.portrait)');
   assert.deepEqual(await terrain(), { ...landscape, renders: landscape.renders + 2 });
@@ -1122,6 +1132,56 @@ try {
   assert.equal(await cottage.locator('.outcomes').count(), 0);
   assert.deepEqual(await terrain(),initialTerrain);
 
+  // Deux bouches sur la même lisière, trois salles, deux sorties. Le mode
+  // de contrôle permet de comparer le labyrinthe avant et après le passage.
+  await page.evaluate(() => { location.hash = 'grotte'; });
+  await page.reload();
+  await page.evaluate(() => { location.hash = ''; });
+  await page.click('#overview');
+  const rooms = () => page.locator('.site[data-classe="grotte"]:not(.passage,[data-extent="solo"])')
+    .evaluateAll(els => els.map(el => [el.dataset.id,el.dataset.poi,el.style.left,el.style.top]).sort());
+  const underground = await rooms();
+  assert.equal(underground.length,3);
+  const roof = () => page.locator('#massif').evaluate(el => getComputedStyle(el).opacity);
+  await page.click('#overview');
+  const initialScale = await scale();
+  await play('win',1);
+  assert.deepEqual(await rooms(),[]);
+  assert.equal(await page.locator('.passage,.site[data-id="9"]').count(),0,'Vue au-delà du biome');
+  await play('win',4);
+  assert.equal(await roof(),'1');
+  assert.equal(await page.locator('.passage').count(),2);
+  assert.equal(await page.locator('.passage .art,.site[data-id="13"]').count(),0);
+  assert.ok(await page.locator('.frontier[data-id="9"]').count(),'Lisière invisible depuis la sortie');
+  await play('flee',11);
+  assert.equal(await roof(),'1','Fuir depuis le seuil a révélé la cave');
+  const previous = await page.locator('.current').evaluate(el => [parseFloat(el.style.left),parseFloat(el.style.top)]);
+  await play('win',11);
+  assert.equal(await roof(),'0');
+  assert.deepEqual(await rooms(),underground);
+  assert.equal(await page.locator('.site:not(.passage,[data-classe="grotte"]),[data-memory]').count(),0);
+  assert.equal(await page.locator('#uncharted').evaluate((canvas,point) => {
+    const world = document.querySelector('#world').getBoundingClientRect();
+    const area = canvas.getBoundingClientRect();
+    const z = new DOMMatrix(getComputedStyle(document.querySelector('#world')).transform).a;
+    const x = (world.left + point[0]*z - area.left) * canvas.width / area.width;
+    const y = (world.top + point[1]*z - area.top) * canvas.height / area.height;
+    return canvas.getContext('2d').getImageData(x,y,1,1).data.join(',');
+  },previous),'0,0,0,255','La surface doit être noire dans la grotte');
+  await play('win',13);
+  assert.equal(await page.locator('.passage').count(),2);
+  await play('win',17);
+  assert.equal(await roof(),'1');
+  assert.deepEqual(await rooms(),[]);
+  assert.equal(await page.locator('.site[data-extent="solo"][data-classe="grotte"] .art').count(),1);
+  await play('travel',13);
+  assert.equal(await roof(),'0');
+  await page.click('#overview');
+  assert.deepEqual(await rooms(),underground);
+  await page.click('#overview');
+  assert.equal(await scale(),initialScale);
+  assert.equal(await roof(),'0');
+
   // Chaque planche dispose d’un repli. Conserver les emplacements et
   // vérifier aussi le cas du fichier HTML copié sans le dossier media.
   await page.route('**/gravures-sommets.png', route => route.abort());
@@ -1180,7 +1240,7 @@ try {
   await page.route('**/decors/*/ground.jpg', route => route.abort());
   await page.reload({ waitUntil: 'domcontentloaded' });
   // Sans aucune planche, le navigateur redessine aussi les milliers de
-  // motifs de secours sur le fond. Seule cette ouverture a un délai dédié.
+  // motifs de secours sur le fond. La régénération fait le même travail.
   await page.waitForLoadState('load', { timeout: 15000 });
   const standalone = await terrain();
   assert.equal(standalone.renders, 1, 'Plusieurs dessins du terrain de secours');
@@ -1201,7 +1261,7 @@ try {
   assert.ok(await firstSite.locator('.art .icon').isVisible());
   await page.click('#overview');
   assert.ok(await page.locator('[data-poi="grotte-isolee"] .art .icon').isVisible());
-  await page.click('#restart');
+  await page.click('#restart', { timeout: 15000 });
   assert.ok((await terrain()).stamps.includes(26), 'Remparts de repli absents sur l’île basse');
   await page.click('#overview');
   await play('win');
