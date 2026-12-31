@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1010">
+<title>DarkPit — Atelier des paliers</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./css/stats.css">
+<style>
+@font-face{font-family:Garamond;src:url(./media/typo/EBGaramond-Regular.ttf) format("truetype");font-display:swap}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#e5c28a;--edge:#79603d;--faint:#bcb9ad;--ink:#f7efdb;--serif:Garamond,Georgia,serif;font:15px/1.4 system-ui,sans-serif}
+body{margin:0;color:var(--ink);background:#080b0c;min-height:100svh;display:flex;flex-direction:column}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:
+  linear-gradient(180deg,#070807db 0%,#080b0b85 20%,#080b0c65 43%,#06090aef 81%,#080b0c 100%),
+  radial-gradient(ellipse at 50% 40%,#030607a6,transparent 58%,#010305ab),
+  url(./media/decors/citadelle/background.jpg) center/cover}
+button,select{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:0 14px;background:none;border:1px solid transparent;transition:background .16s,border-color .16s,color .16s}
+button:disabled,select:disabled{cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid #ffdfa3;outline-offset:3px}
+button:enabled:hover{background-color:#f5d59614;color:#ffdfaa}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}
+h1,h2{font:normal 28px/1.05 var(--serif)}
+header,footer,.row{display:flex;align-items:center;justify-content:center;gap:14px}
+header,footer{justify-content:space-between;padding:11px clamp(14px,4vw,70px);gap:10px}
+header{background:#0b0e0eed;border-bottom:1px solid #a68c565e}
+footer{background:#0b0e0eae;border-top:1px solid #a68c5647;font-size:13px;color:var(--faint)}
+.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sigil{width:40px;height:50px;color:var(--gold);stroke-width:1.25}
+.kicker{color:var(--gold);font:600 10px/1.6 system-ui,sans-serif;letter-spacing:.23em;text-transform:uppercase}
+.minor{font-size:14px;color:#e6d9c2;border-color:#96784973;background:#0d1010b8;border-radius:3px}
+.minor .icon{color:var(--gold)}
+main{--aura:#e7a149;flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:clamp(14px,2.4vh,30px) 12px clamp(16px,3.8vh,44px);gap:clamp(12px,2.3vh,28px)}
+main[data-type=mutation]{--aura:#bcdb68}
+.toolbar{display:flex;align-items:center;gap:24px}
+.group{display:flex;align-items:stretch;background:#080b0ded;border:1px solid #846d4880;border-radius:3px}
+.group button{font:20px/1 var(--serif);padding:4px 20px;min-height:46px;color:#c3b9a7}
+.group button[aria-pressed=true]{color:#ffe7b7;box-shadow:inset 0 0 0 1px #e6bd77;background:linear-gradient(0deg,#9d77333d,#78521e17)}
+.group button+button{border-left-color:#735a393d}
+.ranks{gap:10px}
+.ranks button{width:48px;padding:0}
+.ranks label{font-size:13px;color:#e4dcc6}
+#modes .milestone{position:static;width:27px;height:32px;background-size:contain;margin:0}
+.stage{position:relative;display:grid;place-items:center;isolation:isolate;width:min(42vh,380px,86vw);min-width:min(212px,78vw);aspect-ratio:1;pointer-events:none}
+.stage::before{content:"";position:absolute;inset:3%;border-radius:50%;background:radial-gradient(circle,#131414 10%,#080a0bea 59%,#0b0e0cb8 65%,transparent 72%);box-shadow:0 0 80px #040404a1;z-index:-2}
+.stage::after{content:"";position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--aura) 23%,transparent),transparent 66%);z-index:-1}
+.engraving,.pulse,.orbit,#socket{position:absolute;inset:0;width:100%;height:100%}
+.engraving{color:#c39b60;fill:none;stroke:currentColor;stroke-width:.8}
+.orbit{inset:13%;width:74%;height:74%;border-radius:50%;border:1px solid var(--aura);opacity:0}
+.pulse{opacity:0;background:radial-gradient(circle,#fff 0%,var(--aura) 15%,transparent 60%);mix-blend-mode:screen}
+#socket{display:grid;place-items:center;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--aura) 50%,transparent))}
+#socket .milestone{grid-area:1/1;position:relative;inset:auto;width:52%;height:auto;aspect-ratio:163/194;background-size:contain;transition:none;margin:0}
+#socket .milestone + .milestone{opacity:0}
+#socket .milestone.lvl-2{width:49%}
+#socket .milestone.simple{width:41%;filter:saturate(.6)}
+#socket .milestone .gemme{margin:0;inset:auto;width:34%;height:auto;aspect-ratio:139/173;background-size:contain;filter:drop-shadow(0 0 5px var(--shine))}
+.spark{position:absolute;left:50%;top:50%;width:3px;height:7px;background:#fff2cb;box-shadow:0 0 7px 1px var(--aura);border-radius:50%;opacity:0}
+.details{display:grid;justify-items:center;gap:6px;max-width:100%}
+#steps,#dominance{min-height:32px;gap:12px}
+#steps{font-size:13px;color:#b1aba0}
+#steps span{display:inline-flex;align-items:center;gap:7px}
+#steps b{display:grid;place-items:center;border:1px solid #84755c;width:23px;height:23px;border-radius:50%;font-weight:500;font-size:12px}
+#steps i{width:42px;height:1px;background:#826942}
+#steps [aria-current=step]{color:var(--gold)}
+#steps [aria-current=step] b{color:#17120a;background:var(--gold);border-color:#f4cd8a}
+#dominance{font-size:14px;color:#d4cbb8}
+select{border:1px solid #846e49;border-radius:3px;background:#111412;font-size:14px;padding:5px 8px;color:#ffdfa3;min-height:32px}
+#caption{font-size:clamp(30px,4.7vh,46px);text-shadow:0 2px 6px #000}
+#hint{color:#c9c7bc;font-size:14px;min-height:1.45em}
+#choices{width:min(780px,100%);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1.3vw,20px)}
+.choice{--tint:color-mix(in srgb,var(--shine) 21%,#151616);position:relative;display:grid;grid-template-columns:auto 1fr;gap:0 16px;text-align:left;min-height:90px;padding:12px clamp(10px,2vw,24px);background:linear-gradient(110deg,var(--tint),#101212 74%);border:1px solid color-mix(in srgb,var(--shine) 47%,#312d24);border-radius:3px;box-shadow:inset 0 0 0 3px #0e0f0f,0 5px 20px #0005}
+.choice::after,.choice::before{content:"";position:absolute;top:-2px;left:-2px;width:9px;height:9px;border:solid var(--shine);border-width:2px 0 0 2px;opacity:.65}
+.choice::after{inset:auto -2px -2px auto;transform:rotate(180deg)}
+.choice:hover:enabled,.choice.selected{border-color:var(--shine);box-shadow:inset 0 0 24px var(--tint),0 0 20px #0008;background:linear-gradient(100deg,color-mix(in srgb,var(--shine) 30%,#171515),#151513)}
+.choice:disabled:not(.selected){opacity:.58}
+[data-attr=force]{--shine:#ff7867}
+[data-attr=agilite]{--shine:#ffd269}
+[data-attr=intelligence]{--shine:#73cbff}
+.choice .gemme{position:static;margin:0;grid-row:span 2;width:35px;height:44px;background-size:contain;filter:drop-shadow(0 0 9px color-mix(in srgb,var(--shine) 45%,transparent))}
+.choice strong{font:24px/1.1 var(--serif);color:var(--shine);align-self:end}
+.choice small{font-size:14px;line-height:1.2;align-self:start;margin-top:4px;color:#f5ead6;overflow-wrap:anywhere}
+#points{font-variant-numeric:tabular-nums;color:#e0d4c0}
+footer .row{gap:6px}
+footer button[aria-pressed=true]{color:var(--gold);border-color:var(--edge)}
+dialog{width:min(660px,94vw);max-height:88svh;padding:22px;background:#101414;color:var(--ink);border:1px solid var(--edge);box-shadow:0 14px 90px #000b}
+dialog::backdrop{background:#030505ce}
+dialog .row{justify-content:space-between}
+dialog p{margin-block:12px;color:#d0cbbb;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px 4px;text-align:center;border-bottom:1px solid #cab5822e}
+th{color:var(--gold);font-size:12px;font-weight:600}
+td:first-child,th:first-child{text-align:left}
+@media(max-width:680px){
+  header,footer{padding:10px 12px}
+  .sigil{width:27px;height:38px}
+  header .row{gap:8px}
+  h1{font-size:22px}
+  .minor{padding:0 10px;font-size:13px;gap:5px}
+  .toolbar{gap:9px;flex-direction:column}
+  .group button{min-height:42px}
+  .ranks button{width:47px}
+  .stage{width:min(32svh,70vw,280px)}
+  .choice{padding:10px 3px;grid-template-columns:1fr;justify-items:center;grid-template-rows:38px auto 2.4em;text-align:center;font-size:12px}
+  .choice .gemme{grid-row:auto;width:26px;height:33px}
+  .choice strong{font-size:clamp(17px,5vw,22px)}
+  .choice small{font-size:12px}
+  #hint{font-size:13px;max-width:42ch;min-height:2.8em}
+  footer,footer .row{gap:3px}
+  footer button{font-size:12px;gap:5px;padding:0 6px}
+  #points{font-size:12px}
+  #dominance select{min-height:40px}
+  dialog{padding:13px}
+  table{font-size:12px}
+}
+@media(max-height:820px){
+  main{gap:12px;padding-block:12px}
+  header,footer{padding-block:6px}
+  .details{gap:3px}
+}
+@media(max-height:720px){
+  main{gap:10px}
+  .stage{width:min(35vh,calc(94vh - 365px),68vw);min-width:158px}
+}
+@media(orientation:portrait) and (max-height:760px){
+  .toolbar{flex-direction:row;gap:6px}
+  .ranks label,#modes .milestone{display:none}
+  .group button{font-size:17px;min-height:40px;padding-inline:8px}
+  .ranks button{width:37px}
+  .stage{width:min(30svh,calc(100svh - 419px),68vw)}
+  .choice{padding-block:5px}
+}
+@media(max-width:360px){
+  header .sigil,.kicker{display:none}
+  h1{font-size:20px}
+  main{gap:7px;padding-block:9px}
+  #caption{font-size:26px}
+}
+@media(orientation:landscape) and (max-height:550px){
+  main{display:grid;grid-template-columns:34% 1fr;grid-template-rows:auto auto auto;gap:8px 14px}
+  .stage{grid-row:1/4;min-width:0;width:min(100%,57vh)}
+  .toolbar{flex-direction:row;gap:8px}
+  .ranks label,#modes .milestone{display:none}
+  .group button{padding:3px 10px;min-height:37px;font-size:17px}
+  .ranks button{width:37px}
+  #caption{font-size:25px}
+  .choice{grid-template-columns:1fr;justify-items:center;text-align:center;padding:7px 2px;min-height:78px;grid-template-rows:auto auto auto}
+  .choice .gemme{grid-row:auto;width:22px;height:26px}
+  .choice strong{font-size:17px}
+  .choice small,#hint{font-size:12px}
+  header .sigil,.kicker{display:none}
+  h1{font-size:21px}
+  header,footer{padding-block:2px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <svg class="icon sigil" viewBox="0 0 48 60" aria-hidden="true"><path d="M24 1 43 29 24 59 5 29Z M24 8 38 29 24 51 10 29Z M1 29H14M34 29H47M24 1V15M24 45V59"/><path fill="currentColor" d="M24 17 31 29 24 42 17 29Z"/></svg>
+    <div><p class="kicker">DarkPit · Labo 20</p><h1>Atelier des paliers</h1></div>
+  </div>
+  <button class="minor" id="catalog" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg>Archétypes</button>
+</header>
+<main data-type="broken" data-phase="ready">
+  <div class="toolbar">
+    <div class="group" id="modes" role="group" aria-label="Type de palier">
+      <button value="broken" aria-pressed="true"><i class="milestone broken lvl-3"></i>Broken</button>
+      <button value="mutation" aria-pressed="false"><i class="milestone mutation lvl-3"></i>Mutation</button>
+    </div>
+    <div class="row ranks">
+      <label id="rank-label">Rang</label>
+      <div class="group" id="ranks" role="group" aria-labelledby="rank-label">
+        <button value="1" aria-pressed="false">I</button><button value="2" aria-pressed="false">II</button><button value="3" aria-pressed="true">III</button>
+      </div>
+    </div>
+  </div>
+  <div class="stage" aria-hidden="true">
+    <svg class="engraving" viewBox="-160 -160 320 320">
+      <defs>
+        <g id="ornament">
+          <path d="M0 -159 8 -141 0 -118 -8 -141Z M-18 -143 -8 -140 -2 -126 M18 -143 8 -140 2 -126"/>
+          <path d="M0 -149 3 -140 0 -133 -3 -140Z" fill="#ffe4a3"/>
+        </g>
+        <g id="quarter">
+          <path d="M10 -140 A140 140 0 0 1 140 -10 M-10 -136 A136 136 0 0 0 -136 -10"/>
+          <path d="M15 -131 Q49 -108 90 -90 Q108 -49 131 -15" opacity=".5"/>
+          <use href="#ornament"/><use href="#ornament" transform="rotate(45) scale(.93)"/>
+        </g>
+      </defs>
+      <circle r="130" stroke-dasharray="1 5.38" stroke-width="5"/>
+      <circle r="109" stroke-dasharray="2 7.51" opacity=".6"/>
+      <circle r="116" opacity=".4"/>
+      <g id="dial"><use href="#quarter"/><use href="#quarter" transform="rotate(90)"/><use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/></g>
+    </svg>
+    <div class="orbit"></div>
+    <div id="socket"></div>
+    <div class="pulse"></div>
+  </div>
+  <div class="details">
+    <div id="steps" class="row"><span aria-current="step"><b>1</b>Réparation</span><i></i><span><b>2</b>Sertissage</span></div>
+    <label class="row" id="dominance" hidden>Dominante de l’entité<select id="dominant"></select></label>
+    <h2 id="caption" aria-live="polite"></h2>
+    <p id="hint"></p>
+  </div>
+  <div id="choices" aria-label="Investir un point" role="group"></div>
+</main>
+<footer>
+  <output id="points"></output>
+  <div class="row">
+    <button id="slow" aria-pressed="false"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M12 2A10 10 0 0 1 12 22M12 2A10 10 0 0 0 12 22" stroke-dasharray="3 3"/><path d="M10 8L16 12 10 16Z" fill="currentColor"/></svg>Ralenti</button>
+    <button id="reset" class="minor"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M3 4V10H9M4 10A8.5 8.5 0 1 1 5 17"/></svg>Recommencer</button>
+  </div>
+</footer>
+<dialog aria-labelledby="catalog-title">
+  <div class="row"><h2 id="catalog-title">Paliers des archétypes</h2><form method="dialog"><button class="minor">Fermer</button></form></div>
+  <p id="summary"></p>
+  <table>
+    <thead><tr><th>Archétype</th><th>Type</th><th>Rang I</th><th>Rang II</th><th>Rang III</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p>Les nombres indiquent les positions dans le cycle actuel. Les essais de cet atelier ne modifient ni les cycles ni la sauvegarde.</p>
+</dialog>
+<script type="module">
+import { ARCHETYPE_ATTRIBUTS, cyclesData } from './js/data/cycleData.js';
+import { stats } from './js/data/statsData.js';
+import { getStatKeyForArchetypeStep } from './js/entities/archetypeRules.js';
+
+const $ = selector => document.querySelector(selector);
+const main = $('main'), socket = $('#socket'), stage = $('.stage'), dominant = $('#dominant');
+const labels = { force: 'Force', agilite: 'Agilité', intelligence: 'Intelligence' };
+const families = { force: 'attaque', agilite: 'defense', intelligence: 'utilitaire' };
+const titles = { attaque: 'Attaque', defense: 'Défense', utilitaire: 'Utilitaire', broken: 'Broken', mutation: 'Mutation' };
+const numerals = ['', 'I', 'II', 'III'];
+const choices = [];
+let mode = 'broken', rank = 3, repair = null, reward = null, busy = false;
+
+function audit() {
+  const counts = { mutation: 0, broken: 0 };
+  const affected = new Set();
+  for (const {key, name, cycle} of cyclesData) {
+    for (const type of Object.keys(counts)) {
+      const positions = [1, 2, 3].map(r => cycle.flatMap((step, i) => step === type + '-' + r ? [i+1] : []));
+      const total = positions.flat().length;
+      if (!total) continue;
+      counts[type] += total;
+      affected.add(key);
+      const row = $('#rows').insertRow();
+      for (const value of [name, titles[type], ...positions.map(list => list.join(', ') || '—')]) {
+        row.insertCell().textContent = value;
+      }
+    }
+  }
+  $('#summary').textContent = affected.size + ' archétypes concernés · ' + counts.mutation + ' mutations · ' + counts.broken + ' broken';
+}
+
+// Le labo fixe la dominante explicitement. La réparation, elle, mémorise le premier choix.
+function familyFor(point) {
+  return families[mode === 'mutation' ? dominant.value : repair ?? point];
+}
+function umbraFor(point) {
+  const key = getStatKeyForArchetypeStep({ investedAttribut: point, stageName: familyFor(point) + '-' + rank });
+  return stats.find(stat => stat.key === key);
+}
+function isRepair() { return mode === 'broken' && !repair; }
+function title(type) { return titles[type] + ' ' + numerals[rank]; }
+function setPhase(phase, caption, hint) {
+  main.dataset.phase = phase;
+  $('#caption').textContent = caption;
+  $('#hint').textContent = hint;
+}
+function setPoints(used) {
+  $('#points').textContent = used + ' / ' + (mode === 'broken' ? '2 points' : '1 point');
+}
+function updateControls() {
+  for (const control of document.querySelectorAll('button,select')) control.disabled = busy;
+  for (const button of choices) {
+    button.disabled = busy || !!reward;
+    button.classList.toggle('selected', reward?.point === button.dataset.attr);
+  }
+  $('#choices').setAttribute('aria-busy', String(busy));
+}
+function describe() {
+  $('#steps').hidden = mode !== 'broken';
+  $('#dominance').hidden = mode !== 'mutation';
+  $('#steps span:first-child').setAttribute('aria-current', repair ? 'false' : 'step');
+  $('#steps span:last-child').setAttribute('aria-current', repair ? 'step' : 'false');
+  const family = familyFor(repair);
+  setPoints(Number(!!repair) + Number(!!reward));
+  if (reward) {
+    setPhase('complete', '+1 ' + reward.name, title(family) + ' · ' + labels[reward.point] + ' investie' +
+      (rank === 3 ? ' · Essence liée gagnée' : ''));
+  } else if (repair) {
+    setPhase('repaired', title(family), 'Réparé avec ' + labels[repair] + '. Choisis librement le second attribut.');
+  } else if (mode === 'mutation') {
+    setPhase('ready', title(mode), labels[dominant.value] + ' dominante · ' + title(family) + '. Un point suffit pour obtenir l’Umbra.');
+  } else {
+    setPhase('ready', title(mode), 'Investis un point pour réparer le palier et déterminer sa famille.');
+  }
+  for (const button of choices) {
+    const point = button.dataset.attr;
+    const result = isRepair() ? title(familyFor(point)) : umbraFor(point).name;
+    button.querySelector('small').textContent = result;
+    button.setAttribute('aria-label', 'Investir en ' + labels[point] + ' pour obtenir ' + result);
+  }
+  updateControls();
+}
+function createSlot(type) {
+  const node = document.createElement('div');
+  // Les deux séries de cadres existantes commencent au rang II.
+  node.className = 'milestone ' + type + ' lvl-' + Math.max(2,rank) + (rank === 1 ? ' simple' : '');
+  node.dataset.rank = rank;
+  return node;
+}
+function insertGem(slot, point) {
+  const gem = document.createElement('i');
+  gem.className = 'gemme ' + point;
+  gem.dataset.attr = point;
+  slot.append(gem);
+  return gem;
+}
+function restart() {
+  if (busy) return;
+  repair = reward = null;
+  main.dataset.type = mode;
+  for (const button of document.querySelectorAll('#ranks button,#modes button')) {
+    button.setAttribute('aria-pressed', String(button.value === mode || Number(button.value) === rank));
+  }
+  socket.replaceChildren(createSlot(mode));
+  describe();
+}
+
+// Animations finies, sans boucle au repos. Les entrées restent verrouillées jusqu'au dernier effet.
+async function invest(button) {
+  if (busy || reward) return;
+  busy = true;
+  updateControls();
+  const point = button.dataset.attr, family = familyFor(point);
+  const fixing = isRepair(), mutation = mode === 'mutation';
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const factor = reduced ? .12 : $('#slow').ariaPressed === 'true' ? 2 : 1;
+  const animations = [], sparks = [];
+  function play(target, frames, duration, options = {}) {
+    const animation = target.animate(frames, { duration: duration * factor, easing:'ease-in-out', ...options });
+    animations.push(animation);
+    return animation.finished;
+  }
+  try {
+    const from = button.querySelector('.gemme').getBoundingClientRect();
+    const to = socket.getBoundingClientRect();
+    const dx = from.left + from.width/2 - to.left - to.width/2;
+    const dy = from.top + from.height/2 - to.top - to.height/2;
+    const slot = socket.firstElementChild;
+    const gem = insertGem(slot, point);
+    // Charger l'image d'arrivée pendant le sertissage, derrière la monture encore visible.
+    const next = fixing || mutation ? createSlot(family) : null;
+    if (next) socket.append(next);
+    setPoints(repair ? 2 : 1);
+    button.classList.add('selected');
+    setPhase('setting', 'Sertissage…', '+1 ' + labels[point]);
+    await play(gem, reduced ? [{opacity:0},{opacity:1}] : [
+      {transform:'translate('+dx+'px,'+dy+'px) scale(.62)'},
+      {transform:'translate('+dx*.36+'px,'+(dy*.26-22)+'px) scale(1.16)', offset:.55},
+      {transform:'translate(0,0) scale(.9)',offset:.88},
+      {transform:'translate(0,0) scale(1)'}
+    ],460);
+
+    if (next) {
+      setPhase('charging', fixing ? 'Réparation…' : 'Mutation…', title(family));
+      const charge = fixing ? 1100 : 780;
+      if (!reduced) {
+        play($('#dial'), [{transform:'rotate(0deg)'},{transform:'rotate('+(mutation ? -135 : 45)+'deg)'}],charge);
+        const shake = Array.from({length:35}, (_,i) => {
+          const x = (i%2 ? 1 : -1) * (i/34)**1.4 * (fixing ? 4 : 2);
+          return {transform:'translate('+x+'px,'+x*Math.sin(i*1.7)+'px) rotate('+x*.42+'deg)'};
+        });
+        shake.push({transform:'none'});
+        play(socket,shake,charge,{easing:'linear'});
+        play($('.orbit'),[{opacity:0,transform:'scale(1.3)'},{opacity:.9},{opacity:0,transform:'scale(.42)'}],charge);
+      }
+      // Le filtre couvre la monture ET sa gemme. Contraste nul puis luminosité x2 donne du blanc pur.
+      const white = 'brightness(1) contrast(0) brightness(2) drop-shadow(0 0 12px white)';
+      await play(slot,[
+        {filter:'brightness(1) contrast(1) brightness(1) drop-shadow(0 0 0 transparent)'},
+        {filter:'brightness(1.65) contrast(.66) brightness(1.2) drop-shadow(0 0 5px #fff8)',offset:.54},
+        {filter:white}
+      ],charge,{fill:'forwards'});
+      main.dataset.phase = 'white';
+      await play(socket,[{opacity:1},{opacity:1}],150);
+      if (mutation) next.append(gem);
+      slot.remove();
+      main.dataset.phase = 'revealing';
+      play(next, reduced ? [{opacity:0},{opacity:1}] : [
+        {opacity:0,transform:'scale(.7)'},{opacity:1,transform:'scale(1.08)'},{opacity:1,transform:'scale(1)'}
+      ],380);
+    }
+    if (!reduced) {
+      play($('.pulse'),[{opacity:.68,transform:'scale(.7)'},{opacity:0,transform:'scale(1.15)'}],340);
+      play($('.orbit'),[{opacity:.95,transform:'scale(.55)'},{opacity:0,transform:'scale(1.44)'}],440);
+      for (let i=0;i<20;i++) {
+        const spark = document.createElement('i');
+        spark.className = 'spark';
+        stage.append(spark);
+        sparks.push(spark);
+        const angle = 'rotate(' + i*137.5 + 'deg) ';
+        play(spark,[{opacity:1,transform:angle+'translateY(38px)'},{opacity:0,transform:angle+'translateY('+(90+i%5*18)+'px) scale(.4)'}],370+i%5*40,{easing:'ease-out'});
+      }
+    }
+    await Promise.all(animations.map(animation => animation.finished));
+    if (fixing) repair = point;
+    else reward = {point, name:umbraFor(point).name};
+  } catch (error) {
+    socket.replaceChildren(createSlot(repair ? family : mode));
+    if (error.name !== 'AbortError') throw error;
+  } finally {
+    for (const animation of animations) animation.cancel();
+    for (const spark of sparks) spark.remove();
+    busy = false;
+    describe();
+  }
+}
+
+for (const point of ARCHETYPE_ATTRIBUTS) {
+  dominant.add(new Option(labels[point],point));
+  const button = document.createElement('button');
+  button.className = 'choice';
+  button.dataset.attr = point;
+  const gem = document.createElement('i'), label = document.createElement('strong');
+  gem.className = 'gemme ' + point;
+  label.textContent = labels[point];
+  button.append(gem,label,document.createElement('small'));
+  button.addEventListener('click',()=>invest(button));
+  choices.push(button);
+  $('#choices').append(button);
+}
+for (const control of document.querySelectorAll('#modes button,#ranks button')) {
+  control.addEventListener('click',()=>{
+    if (busy || control.ariaPressed === 'true') return;
+    if (control.closest('#modes')) mode = control.value;
+    else rank = Number(control.value);
+    restart();
+  });
+}
+dominant.addEventListener('change',restart);
+$('#reset').addEventListener('click',restart);
+$('#slow').addEventListener('click',e=>{ e.currentTarget.ariaPressed = String(e.currentTarget.ariaPressed !== 'true'); });
+$('#catalog').addEventListener('click',()=>$('dialog').showModal());
+audit();
+restart();
+</script>
+</body>
+</html>
