@@ -187,6 +187,10 @@ try {
   assert.equal(await page.locator('.worldmap .site[data-id="1"]').getAttribute('data-symbol'),'cross');
   assert.equal(await site(3).getAttribute('data-symbol'),'unknown');
   assert.ok(await site(3).locator('.place').isHidden() && await site(3).locator('.art').isVisible());
+  await admin(true);
+  assert.ok(await site(3).locator('.place').isVisible() && await site(3).locator('.place').isEnabled());
+  await admin(false);
+  assert.ok(await site(3).locator('.place').isHidden() && await site(3).locator('.place').isDisabled());
   assert.equal(new Set(first.ids).size,first.ids.length);
   const full = page.locator('#generate-all');
   assert.equal(await full.isVisible(),false);
@@ -355,11 +359,14 @@ try {
   assert.equal(await golden.count(),0);
   assert.equal(await route.locator('*').count(),0);
   assert.equal(await page.locator('.worldmap .site').count(), entrance.ids.length);
-  assert.equal(await page.locator('.worldmap .site button:enabled').count(),0);
+  const enabledLevels = () => page.locator('.worldmap .site button:enabled')
+    .evaluateAll(buttons => buttons.map(button => button.dataset.storageid).sort());
+  assert.deepEqual(await enabledLevels(),entrance.ids.slice(1).sort());
   await photo('entière');
   await page.locator('#sample-map').click();
   await rendered();
   assert.equal((await sectors()).overview,true);
+  assert.deepEqual(await enabledLevels(),[],'La carte d’essai reste indépendante de la campagne');
   await photo('essai');
   await page.locator('#leave-preview').click();
   await rendered();
@@ -390,6 +397,7 @@ try {
   // publish an admin canvas after the permission is turned off.
   await page.locator('#reveal-map').click();
   assert.ok((await sectors()).overview);
+  assert.deepEqual(await enabledLevels(),entrance.ids.slice(1).sort());
   assert.equal(await camera(),framing);
   await admin(false);
   await rendered();
@@ -566,6 +574,41 @@ try {
   await page.locator('.loading-h2.loaded').waitFor();
   assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).ids[8]);
   await returnFromLevel({victory:false});
+
+  // Un niveau conquis s'ouvre en admin, même si le joueur y irait par un retour gratuit.
+  await rendered();
+  await admin(true);
+  await page.locator('#reveal-map').click();
+  await rendered();
+  const conquered=site(1).locator('.place');
+  await conquered.tap();
+  assert.ok(await preview.isVisible());
+  assert.equal(await preview.locator('.touch-combat-hint').count(),0);
+  await conquered.tap();
+  await page.locator('.loading-h2.loaded').waitFor();
+  assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).ids[1]);
+  await returnFromLevel({victory:false});
+  assert.equal((await state()).here,3);
+
+  // Depuis la carte entière, atteindre un niveau hors de portée sans valider le trajet.
+  await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
+  await page.setViewportSize({width:1536,height:864});
+  await page.evaluate(positionCampaign, {seed:4276970249,here:0});
+  await page.reload();
+  await rendered();
+  const startZoom=await page.locator('#scale').innerText();
+  assert.equal(await site(38).count(),0);
+  await full.click();
+  await rendered();
+  await site(38).locator('.place').click();
+  await page.locator('.loading-h2.loaded').waitFor();
+  assert.equal(await page.evaluate(()=>window.currentStageId),(await state()).throneId);
+  await returnFromLevel({victory:false});
+  await rendered();
+  assert.equal((await state()).here,0);
+  assert.equal(await page.locator('#scale').innerText(),startZoom);
+  await admin(false);
+  assert.equal(await site(38).count(),0);
 
   // The Throne is followed by optional points in the array. Conquering it
   // must still end the campaign, without needing to clear every side path.

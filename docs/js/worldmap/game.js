@@ -197,6 +197,8 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
     const tools = root.querySelector('.atlas-tools');
     const full = $('generate-all'), reveal = $('reveal-map'), grid = $('sector-toggle');
     let original = null;
+    let admin = false;
+    const canOpenDirectly = n => admin && !original && !!n.stage;
     function inspect(mode) {
         close();
         if (!mode && original) {
@@ -216,14 +218,14 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         map.classList.toggle('sector-grid', on);
         grid.setAttribute('aria-pressed', String(on));
     }
-    function adminChanged() {
+    function adminChanged(event) {
         clearTouchPreview();
         root.querySelectorAll('.fightInfos').forEach(tip => tip.remove());
-        const enabled = isAdminMode();
-        tools.hidden = !enabled;
-        if (enabled) return;
-        showGrid(false);
-        if (isOverview()) inspect(null);
+        admin = isAdminMode();
+        tools.hidden = !admin;
+        if (!admin) showGrid(false);
+        if (!admin && isOverview()) inspect(null);
+        else if (event) render();
     }
     tools.onclick = event => {
         if (!isAdminMode() || stageLaunchPending || !root.isConnected) return;
@@ -272,15 +274,12 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         changeMap();
         resume();
     }
-    function details(el, n, { locked, active, unknown }) {
+    function details(el, n, { locked, active, unknown, direct }) {
         const button = el.querySelector('.place');
         button.removeAttribute('popovertarget');
         button.type = 'button';
-        button.disabled = isOverview() || locked || (active && !n.id);
-        if (isOverview()) {
-            button.title = regions[n.environment].name + ' · ' + n.place.title;
-            return;
-        }
+        button.disabled = (isOverview() && !direct) || locked || (active && !n.id);
+        if (isOverview()) button.title = regions[n.environment].name + ' · ' + n.place.title;
         if (!n.stage) return;
         const stage = n.stage;
         el.classList.add('LevelButton', stage.level_type);
@@ -291,7 +290,8 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         });
         if (stage.reward) button.dataset.reward = stage.reward;
         if (stage.permanentReward) button.dataset.permanentReward = 'true';
-        if (n.cleared && !active) button.title = 'Rejoindre gratuitement';
+        if (isOverview()) return;
+        if (n.cleared && !active && !direct) button.title = 'Rejoindre gratuitement';
         else if (!unknown && !locked) bindStageHelper(el, n, regions[n.environment]);
     }
     const isReturn = n => n.cleared && n !== location();
@@ -300,7 +300,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
     function touchInfo(site, n) {
         const tip = site.querySelector('.fightInfos') ?? createStageHelper(n, regions[n.environment]);
         tip.classList.add('touch-level-info');
-        if (!isReturn(n)) {
+        if (!n.cleared) {
             const hint = document.createElement('small');
             hint.className = 'touch-combat-hint';
             hint.textContent = 'Appuyer à nouveau pour combattre';
@@ -317,8 +317,15 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         return tip;
     }
     function activate(n) {
-        if (isOverview() || stageLaunchPending || !access().has(n.id) || !root.isConnected) return;
-        if (isReturn(n)) return travel(n);
+        if (stageLaunchPending || !root.isConnected || original) return;
+        if (canOpenDirectly(n)) {
+            if (!isAdminMode()) return;
+            // Restaurer le zoom de la partie avant d'enregistrer le trajet.
+            if (isOverview()) inspect(null);
+        } else {
+            if (isOverview() || !access().has(n.id)) return;
+            if (isReturn(n)) return travel(n);
+        }
         if (!n.stage) return;
         return enterStage(n.stage.id, {
             ...journeyState(game, view.z),
@@ -341,7 +348,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
             ? 'Trône conquis' : completed + ' / ' + (game.nodes.length - 1) + ' conquis';
         if (inFog()) $('sight').textContent = 'Récupération quotidienne suspendue';
     }
-    return { start, resume, suspend, details, touchInfo, activate, arrive, update };
+    return { start, resume, suspend, canOpenDirectly, details, touchInfo, activate, arrive, update };
 }
 
 function createSurface(parent, mapId, preparation) {

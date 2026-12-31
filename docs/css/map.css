@@ -468,8 +468,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
 .worldmap .atlas-tools [hidden],.worldmap .atlas-tools[hidden],
 .worldmap.atlas-inspection :is(#returns,.route-admin) { display:none }
 .worldmap.atlas-inspection .site { pointer-events:none }
-.worldmap.atlas-inspection .place { cursor:grab }
-.worldmap.atlas-inspection .site .place:hover::before { outline:0; filter:none }
+.worldmap.atlas-inspection .place:disabled { cursor:grab }
+.worldmap.atlas-inspection .site .place:disabled:hover::before { outline:0; filter:none }
 .worldmap .sector-guide,.worldmap .map-status,.worldmap .map-status > * { display:none }
 .worldmap .sector-grid .sector-guide { display:block; pointer-events:none }
 .worldmap .map-sector {
@@ -540,5 +540,6 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   font-size:17px; line-height:1.3; color:#d5c6a9;
 }
 .worldmap #map:not(.overview) .site:not(.current,.blocked) .art { pointer-events:auto }
+.worldmap #map:not(.compact) .site.admin-access .art { pointer-events:auto; cursor:pointer }
 .worldmap .site.frontier .art { cursor:pointer }
 #game-container:has(> .entitylootContainer) > .worldmap :is(.LevelButton,.route-menu,#controls,.overlay,.place,.passage) { visibility:hidden }

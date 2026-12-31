@@ -2949,19 +2949,22 @@ function placeArt(el,{tile,key,sheet}) {
 }
 
 function drawSite(n,entry) {
-  const active=n===location() && (!game.gate || overview), locked=!reachable.has(n.id), remote=!visible.has(n.id);
+  const direct=controller.canOpenDirectly?.(n);
+  const active=n===location() && (!game.gate || overview);
+  const locked=!direct && !reachable.has(n.id), remote=!direct && !visible.has(n.id);
   const el=document.createElement('article');
   el.className='site '+n.kind+(active?' current':n.cleared?' visited':locked?' blocked':'');
+  if (direct) el.classList.add('admin-access');
   if (sheltered(n)) el.classList.add('sheltered');
   if (remote) el.classList.add('remote');
   el.dataset.id=n.id;
-  const unknown=!overview && !n.cleared && n.enemyHP===100 && (locked || (!entry && (frontier(n) || inFog())));
+  const unknown=!direct && !overview && !n.cleared && n.enemyHP===100 && (locked || (!entry && (frontier(n) || inFog())));
   const name=unknown ? 'Lieu inconnu':n.name;
   el.setAttribute('aria-label',name);
   el.style.left=n.x+'px';
   el.style.top=n.y+'px';
   if (entry) el.classList.add('frontier');
-  if (!overview && !entry && !active && !inFog() && !sheltered(n) && visible.get(n.id)===vision()) {
+  if (!direct && !overview && !entry && !active && !inFog() && !sheltered(n) && visible.get(n.id)===vision()) {
     el.classList.add('fringe');
     const p=focusPoint();
     el.style.setProperty('--toward',(Math.atan2(n.y-p.y,n.x-p.x)+Math.PI/2)+'rad');
@@ -3002,7 +3005,7 @@ function drawSite(n,entry) {
       <path d="M3 5 21 12 39 5" fill="none" stroke="#fff9cd" stroke-width="2" stroke-linejoin="round"/>
     </svg>`);
   if (n.x<focusPoint().x) el.classList.add('west');
-  controller.details(el,n,{id,active,locked,unknown,name,family,badge,title,status,kind});
+  controller.details(el,n,{id,active,locked,unknown,direct,name,family,badge,title,status,kind});
   return el;
 }
 
@@ -3238,8 +3241,7 @@ function drawRoutes() {
   $('mist').classList.remove('inspect');
   const lights=[],paths=[],clearings=[],openings=[],cards=document.createDocumentFragment();
   const nearby=document.createDocumentFragment();
-  // La vue complète étend uniquement le dessin. Les déplacements et attaques
-  // continuent de dépendre de visible et reachable.
+  // L'accès direct de l'admin ne modifie ni la portée des routes ni les découvertes.
   const shown=new Set(visible.keys());
   for (const n of game.nodes) {
     if (overview || (sheltered(n) && !passage(n) && (!frontier(n) || n.cleared))) shown.add(n.id);
@@ -3621,7 +3623,7 @@ function touchedPlace(target) {
   return target.closest('.place') ?? target.closest('.site .art')?.parentElement.querySelector('.place');
 }
 function previewStage(place) {
-  if (!place || place.disabled || overview) return false;
+  if (!place || place.disabled) return false;
   const site=place.closest('.site'),n=game.nodes[Number(site.dataset.id)];
   if (!n.stage || (touchPreview?.site===site && touchPreview.tip.isConnected)) return false;
   clearTouchPreview();
@@ -3675,11 +3677,11 @@ map.addEventListener('click',e=>{
   if (dragged && e.detail) return e.preventDefault();
   const touch=viewport && (e.pointerType==='touch' || (!e.pointerType && e.detail && touchDown));
   const place=touch ? touchedPlace(e.target) :
-    e.target.closest('.place') ?? e.target.closest('.site.frontier .art')?.parentElement.querySelector('.place');
+    e.target.closest('.place') ?? e.target.closest('.site:is(.frontier,.admin-access) .art')?.parentElement.querySelector('.place');
   if (place) {
     e.preventDefault();
     if (!viewport) return inspectPlace(place);
-    if (overview || place.disabled) return;
+    if (place.disabled) return;
     if (touch && (previewedOnRelease || previewStage(place))) return;
     const n=game.nodes[Number(place.closest('.site').dataset.id)];
     clearTouchPreview();
