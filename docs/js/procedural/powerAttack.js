@@ -108,6 +108,12 @@ function priceComponents(attack, {
 } = {}) {
   const cfg = POWER_BAREME.attaque_nouvelle;
   const details = [pricedPowerLine('attackAccess', 1, cfg, { category: 'attack' })];
+  // Choosing a target still gives the owner a move, even when it has no impact.
+  if (attack.noImpact) {
+    const total = details[0].score;
+    return { details, pricing, reference: { dps: 0, directDps: 0, hps: 0, impact: 0,
+      mastery: 0, summonLevel: 0, effects: [], multiplier: 1, subtotal: total, total } };
+  }
   const add = (key, label, quantity, unit) => {
     if (quantity) details.push(pricedPowerLine(key, quantity, { valeur_par_point: unit }, { label, category: 'attack' }));
   };
@@ -167,13 +173,7 @@ export function evaluateAttackComponents(attack, current, projected = null) {
   if (!isPowerCalculationAllowed()) return deferredPower();
   if (attack.unresolvedPower) return finishPower([pricedPowerLine('unresolvedAttack', 1, {},
     { fallback: true, path: [attack.attackKey || 'attaque-inconnue'] })]);
-  // Targeting alone grants neither an attack unlock nor any scaling potential.
   const diagnostics = ratioDiagnostics(attack, current);
-  if (attack.noImpact) return finishPower(diagnostics, {
-    pricing: current?.pricing ?? 'reference-fixe',
-    reference: { dps: 0, directDps: 0, hps: 0, impact: 0, mastery: 0, summonLevel: 0, effects: [],
-      multiplier: 1, subtotal: 0, currentTotal: 0, projectedTotal: 0, normalizedGain: 0, potentialBonus: 0, total: 0 },
-  });
   const cfg = POWER_BAREME.attaque_nouvelle;
   const { budget, tranche, taux } = cfg.potentiel;
   const { details, pricing, reference } = priceComponents(attack, current);

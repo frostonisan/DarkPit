@@ -564,7 +564,7 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [], rota
     details.push({ ...premiumDetail('ownedAttack', power.score, attack.entityAttackId || key),
       label: attack.displayName || attack.functionName, breakdown: power, category: 'attack' });
     // Two instances of the same move offer only one strategic choice.
-    if (key && !attack.noImpact && !power.incomplete && power.score > 0) {
+    if (key && !power.incomplete && power.score > 0) {
       distinctAttacks.set(key, Math.max(distinctAttacks.get(key) || 0, power.score));
     }
   }

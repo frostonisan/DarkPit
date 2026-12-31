@@ -440,7 +440,7 @@ const gameplayAttacks = [
 ];
 
 // The merchant's stock is independent of the admin catalogue toggle.
-export const scrollAttacks = gameplayAttacks.filter(attack => !attack.noImpact);
+export const scrollAttacks = [...gameplayAttacks];
 // Preserve the array reference held by already-open views. Only a mode change
 // touches this list. Reserved templates can be prepared before the first switch.
 export const allAttackDetails = [...gameplayAttacks, ...adminAttackDetails];

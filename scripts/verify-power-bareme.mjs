@@ -18,7 +18,9 @@ for (const item of allItems) {
   const power = evaluateItemPower(item);
   assert.ok(Number.isSafeInteger(power.score) && power.eligibleForGeneration, item.serial);
 }
-assert.deepEqual(attackScrolls.map(getScrollAttack), attackDetails.filter(a => !a.noImpact && !a.adminOnly));
+assert.deepEqual(attackScrolls.map(getScrollAttack), attackDetails.filter(a => !a.adminOnly));
+const gazeScroll = attackScrolls.find(item => getScrollAttack(item).functionName === 'regard-vide');
+assert.equal(gazeScroll.itemCost, B.attaque_nouvelle.deblocage);
 for (const item of attackScrolls) {
   assert.match(item.serial, /^i\d+$/);
   assert.doesNotMatch(item.itemDescription, /[{}]/);
@@ -209,6 +211,15 @@ const duplicate = attack('first', 80);
 duplicate.attack.entityAttackId = 'other-slot';
 const inert = attack('inert', 0);
 inert.attack.noImpact = true;
+const gaze = getScrollAttack(gazeScroll);
+const gazePower = evaluateAttackComponents(gaze, {}, { dps: 100 });
+assert.deepEqual(gazePower.details.map(row => row.stat), ['attackAccess']);
+assert.equal(gazePower.score, B.attaque_nouvelle.deblocage);
+assert.equal(gazePower.reference.currentTotal, gazePower.score);
+assert.equal(gazePower.reference.projectedTotal, gazePower.score);
+assert.equal(gazePower.reference.potentialBonus, 0);
+const pair = arsenal(attack('first'), { attack: gaze, power: gazePower });
+assert.equal(pair.details.find(row => row.stat === 'attackDiversity').score, 6);
 const incomplete = { attack: { attackKey: 'unknown' }, power: finishPower([{ score: 100, fallback: true }]) };
 const variants = arsenal(duplicate, attack('first'), attack('second', 200), inert, incomplete);
 assert.equal(variants.eligibleForGeneration, false);
@@ -249,7 +260,7 @@ assert.ok(evaluateAttackComponents({ ratio: { unknownStat: 1 } }, {}).incomplete
 assert.ok(evaluateAttackComponents({ ratio: { strength: 1 } }, {}).eligibleForGeneration);
 const noImpact = evaluateAttackComponents({ noImpact: true, effets: ['stun'],
   effectOverrides: { stun: { effectDuration: { ratios: [{ stat: 'unknownStat', coefficient: 1 }] } } } }, {});
-assert.equal(noImpact.score, 0);
+assert.equal(noImpact.score, B.attaque_nouvelle.deblocage);
 assert.deepEqual(noImpact.fallbacks[0].path, ['effects', 'stun', 'effectDuration', 'ratios', 'unknownStat']);
 
 // Sources independent of the owner, maximum pools, signed costs and native size.

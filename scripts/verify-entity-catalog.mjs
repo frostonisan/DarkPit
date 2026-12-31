@@ -134,7 +134,7 @@ function checkPower(entity, label) {
   }
   assert.deepEqual(attacks.map(row => row.score), prices, `${label}: each owned attack priced once`);
   const attackTotal = prices.reduce((sum, price) => sum + price, 0);
-  const count = new Set(entity.attackDetails.filter((attack, i) => !attack.noImpact && prices[i] > 0)
+  const count = new Set(entity.attackDetails.filter((_, i) => prices[i] > 0)
     .map(attack => attack.attackKey)).size;
   const diversity = Math.round(attackTotal * Math.max(0, count - 1) * 3 / 100);
   assert.equal(power.details.find(row => row.stat === 'attackDiversity')?.score ?? 0, diversity, label);
@@ -208,10 +208,10 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
       const [gaze] = e.attackDetails;
       assert.deepEqual(gaze.essenceSlots, []);
       assert.deepEqual(gaze.attacknature, ['inerte']);
-      assert.equal(calculateAttackPower(gaze, e).score, 0);
+      assert.equal(calculateAttackPower(gaze, e).score, POWER_BAREME.attaque_nouvelle.deblocage);
       const opponent = calculateEntityPower(e, { equipment: [] }).details.find(row => row.stat === 'opponentInteraction');
       assert.equal(opponent.matchup.offense, 0, 'Regard vide never creates damage');
-      assert.equal(power, evaluateEntityPower(e).score + opponent.score);
+      assert.equal(power, evaluateEntityPower(e).score + POWER_BAREME.attaque_nouvelle.deblocage + opponent.score);
       const preview = calculateAttackDamagePreview(e, gaze);
       assert.equal(preview.totalDamage, 0);
       for (const key of ['canCrit', 'canAmbidextry', 'canBeDodged', 'canBrokenSpell', 'canBloodFuryExec']) {
@@ -219,7 +219,7 @@ for (const template of entitesNest.filter(e => isEntityAvailableInMode(e))) {
       }
       if (level === 1) {
         assert.deepEqual([e.stats.HP.max, e.stats.speed, e.stats.physicalResistance, e.stats.magicalResistance, power],
-          [18, 5000, 5, 0, 291]);
+          [18, 5000, 5, 0, 391]);
         assert.deepEqual([e.stats.shift.current, e.stats.shift.max, calculateShiftDailyStartingCharges(e)], [1, 1, 1]);
       }
     }
@@ -493,7 +493,7 @@ const benchmark = entitesNest.filter(t => isEntityAvailableInMode(t) && !t.name.
 });
 assert.equal(benchmark.length, 24);
 assert.equal(benchmark.reduce((sum, p) => sum + (p.details.find(row => row.stat === 'attackDiversity')?.score ?? 0), 0), 227);
-assert.equal(benchmark.reduce((sum, p) => sum + p.score, 0), 58176 + 227);
+assert.equal(benchmark.reduce((sum, p) => sum + p.score, 0), 58276 + 227);
 const matches = benchmark.map(p => p.details.find(row => row.stat === 'opponentInteraction').matchup);
 assert.equal(matches.filter(m => m.neutral > 0).length, 18);
 // The opponent tariff is frozen. Only Venin's frequency changes because the
