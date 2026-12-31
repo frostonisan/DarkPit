@@ -493,6 +493,8 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   .worldmap #map:not(.new-terrain)::after { transition:opacity .18s ease-out }
 }
 .worldmap:has(.atlas-tools:not([hidden])) #neighbors { position:absolute; bottom:52px }
+/* Préparer exactement le cadrage qui restera une fois le personnage choisi. */
+#game-container:has(> .entitylootContainer) > .worldmap { height:calc(100% - var(--player-menu-height)) }
 #game-container:has(> .entitylootContainer) > .worldmap :is(.atlas-tools,.map-status) { visibility:hidden }
 .worldmap .route-menu {
   position:absolute; top:12px; left:68px; z-index:2; display:flex; align-items:center;

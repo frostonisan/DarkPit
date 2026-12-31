@@ -7,6 +7,7 @@ import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorag
 import { migrateEntityAcquisitions } from '../entities/acquisitions.js';
 import { AdminButtons } from "../debug/admin.js";
 import { launchCurrentLevelFromStorage, initializeWorldMapInterface } from "../worldmap/game.js";
+import { takeStartingMap } from "../worldmap/prepareMap.js";
 import { sanitizeItemId } from "../items/itemManager.js";
 import { createGameContainer, GameUi, triggerAnimation, initializePlayerMenus } from '../ui/application.js';
 import { initializeArmyConfig } from '../ui/armySetup.js';
@@ -60,10 +61,12 @@ function initializeGameOnLoad() {
 
     const currentLevel = localStorage.getItem('currentLevel');
     const worldMapID = localStorage.getItem('worldmap_id');
+    let startingMapId;
 
     if (!currentLevel || String(currentLevel) === String(worldMapID)) {
         // Cas 1 : Le joueur est sur la worldmap
         const generatedWorldMapID = getOrCreateWorldMapID();
+        if (!window.selectedArmyA.length) startingMapId = String(generatedWorldMapID);
         setCurrentLevel(generatedWorldMapID);
         console.log(`🌍 Reload détecté : joueur sur la World Map => currentLevel = ${generatedWorldMapID}`);
     } else {
@@ -97,16 +100,20 @@ function initializeGameOnLoad() {
     } else {
         console.warn("⚠️ #game-windows introuvable dans le DOM.");
     }
+    return takeStartingMap(startingMapId);
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-    if (await (await import("../combat/pause.js")).restorePausedCombat()) return;
+    if (await (await import("../combat/pause.js")).restorePausedCombat()) {
+        takeStartingMap();
+        return;
+    }
     const reloaded = detectPageReload(); // ❗ On détecte vraiment le reload cette fois
     console.log(`✅ Page Reload détecté ? ${reloaded}`);
-    initializeGameOnLoad();
+    const preparation = initializeGameOnLoad();
     markPageLoaded();
     // Async pause restoration can finish after window.load. In both cases the
     // map is initialized only after its container, never by a competing handler.
-    if (document.readyState === 'complete') initializeWorldMapInterface();
-    else window.addEventListener('load', initializeWorldMapInterface, { once: true });
+    if (preparation || document.readyState === 'complete') initializeWorldMapInterface(preparation);
+    else window.addEventListener('load', () => initializeWorldMapInterface(), { once: true });
 });

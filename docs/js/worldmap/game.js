@@ -1,4 +1,4 @@
-import { createSectorRenderer, localMaterials, paintWoodland, revealedSectors, sectorWindow } from './sectors.js';
+import { createSectorRenderer, initialSheets, localMaterials, paintWoodland, revealedSectors, sectorWindow } from './sectors.js';
 import { configureStageNavigation, launchLevel, createQuitButton } from '../app/stages.js';
 import { gameStorage, beginAdminSession } from '../storage/sessionStorage.js';
 import { buildLevelHelper } from '../data/helpers.js';
@@ -262,10 +262,11 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         restoreProgress(game, view);
         render(true);
     }
-    function start() {
-        const { seed, world, nodes } = openCampaign(root.dataset.mapId, model);
+    function start(initialSeed, prepared) {
+        const { seed, world, nodes } = openCampaign(root.dataset.mapId, model, initialSeed, prepared);
         root.dataset.seed = seed;
-        Object.assign(game, { nodes, terrain: makeTerrain(nodes, world, seed) });
+        const terrain = prepared?.nodes === nodes ? prepared.terrain : makeTerrain(nodes, world, seed);
+        Object.assign(game, { nodes, terrain });
         map.dataset.landscape = world.template;
         $('landscape').textContent = landscapeNames[world.template];
         changeMap();
@@ -343,7 +344,7 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
     return { start, resume, suspend, details, touchInfo, activate, arrive, update };
 }
 
-function createSurface(parent, mapId) {
+function createSurface(parent, mapId, preparation) {
     const root = document.createElement('section');
     root.className = 'worldmap campaign-map';
     root.dataset.mapId = mapId;
@@ -363,17 +364,22 @@ function createSurface(parent, mapId) {
         <div class="map-status" role="status"><span>Génération du terrain…</span><output id="sector-count"></output></div>`;
     parent.prepend(root);
     const atlas = mountCampaignMap(root, campaignController, {
-        overlayPoint, overlayRect, createSectorRenderer, localMaterials, paintWoodland, revealedSectors, sectorWindow
+        overlayPoint, overlayRect, createSectorRenderer, localMaterials, paintWoodland, revealedSectors, sectorWindow,
+        preparation, initialSheets
     });
     return { root, atlas, mapId };
 }
 
-export function rebuildWorldMapLevelButtons() {
+export function rebuildWorldMapLevelButtons(preparation) {
     const parent = document.getElementById('game-container');
-    if (!parent || stageLaunchPending) return;
+    if (!parent || stageLaunchPending) return preparation?.stop();
     window.levelRunning = 'worldmap';
     const mapId = String(getOrCreateWorldMapID());
     const saved = readStages().campaign;
+    if (preparation && (preparation.mapId !== mapId || saved?.mapId === mapId)) {
+        preparation.stop();
+        preparation = undefined;
+    }
     if (surface?.mapId === mapId && saved?.mapId === mapId && Number(surface.root.dataset.seed) === saved.seed) {
         if (!surface.root.isConnected) parent.prepend(surface.root);
         surface.atlas.resume();
@@ -381,11 +387,12 @@ export function rebuildWorldMapLevelButtons() {
     }
     surface?.atlas.suspend();
     surface?.root.remove();
-    surface = createSurface(parent, mapId);
+    surface = createSurface(parent, mapId, preparation);
 }
 
-export function initializeWorldMapInterface() {
-    if (!window.levelRunning || window.levelRunning === 'worldmap') rebuildWorldMapLevelButtons();
+export function initializeWorldMapInterface(preparation) {
+    if (!window.levelRunning || window.levelRunning === 'worldmap') rebuildWorldMapLevelButtons(preparation);
+    else preparation?.stop();
     PlayerArmyCodex();
     const label = document.getElementById('game-id-display');
     if (label) label.textContent = 'ID de la partie : ' + getOrCreateGameID();

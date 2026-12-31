@@ -5,6 +5,11 @@ import { createCampaignTiles } from './campaignTiles.js';
 // porte. On ne lit jamais les images du décor ni la brume de progression.
 const SIDE = 576;
 const MARGIN = 180;
+// Ces planches font partie de toutes les fenêtres de terrain neuves.
+// Les charger pendant le calcul du relief. Les planches propres aux
+// biomes restent demandées à la découverte de ces secteurs uniquement.
+export const initialSheets = new Set(['reliefArt','scenery','soilArt','fringeArt',
+    'fringeGround','beltArt','peakArt','trackArt','earthTracks']);
 
 export function revealedSectors(canvas, bounds) {
     const { width, height } = canvas;
@@ -93,8 +98,7 @@ function sectorSelection(tiles, {x0,y0,w,h}, inside, complete, reveal) {
 // cours d'eau emploient la grille fine pour ne pas manquer un bras étroit.
 export function localMaterials(area, terrain, project, floorType) {
     const { cols, rows, factor, surface, biome, distance, floor, bank, res, u0, v0 } = terrain;
-    const ranks = new Set(), sheets = new Set(['reliefArt','scenery','soilArt','fringeArt',
-        'fringeGround','beltArt','peakArt','trackArt','earthTracks']);
+    const ranks = new Set(), sheets = new Set(initialSheets);
     const unit = project(1,1);
     for (const tile of area.tiles) {
         const x0 = Math.max(0, Math.floor(((tile.x-96)/unit.x-u0)*res));
@@ -202,7 +206,13 @@ export function createSectorRenderer(map, paint) {
             map.dataset.pending = 'false';
             return;
         }
-        if (value) {
+        if (target.starting && window.scheduler?.yield) {
+            // Pendant le premier affichage, le fondu du sélecteur peut
+            // occuper chaque image. Laisser passer les entrées sans attendre
+            // un créneau d'inactivité entre chaque étape de dessin.
+            const pending = job;
+            (value || window.scheduler.yield()).then(() => { if (job === pending) advance(); });
+        } else if (value) {
             const pending = job;
             value.then(() => { if (job === pending) frame = requestAnimationFrame(advance); });
         } else if (window.requestIdleCallback) {

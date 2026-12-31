@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.108.2-dev — 31 décembre 2026
+## Version actuelle : 0.108.3-dev — 31 décembre 2026
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Première carte — 0.108.3-dev — 31 décembre 2026
+
+Sur une partie neuve, le jeu prépare le relief en arrière-plan pendant
+le choix du personnage. Le premier cadrage réserve déjà la place du menu.
+Le jeu charge les textures et trace les rivages en parallèle, puis affiche
+les secteurs du camp ensemble. Valider le personnage conserve la carte
+en cours de préparation. Une sauvegarde reprend sa propre campagne.
 
 ### Carte de campagne — 0.108.2-dev — 31 décembre 2026
 

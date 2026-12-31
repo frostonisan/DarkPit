@@ -156,13 +156,30 @@ try {
         });
     },[from,to]),'Les flèches doivent suivre le sens réel du trajet');
   };
+  let preparations = 0;
+  page.on('worker', worker => {
+    if (worker.url().endsWith('/geographyWorker.js')) preparations++;
+  });
   await page.goto('http://127.0.0.1:'+server.address().port+'/index.html');
+  await rendered();
+  assert.equal(preparations, 1);
+  assert.equal(await page.evaluate(() => window.selectedArmyA.length), 0);
+  const prepared = await state();
+  const tile = await page.locator('#terrain > .scenery-tile').first().elementHandle();
+  const camera = () => page.locator('.worldmap #world').evaluate(el => el.style.transform);
+  const initialFraming = await camera();
   await page.locator('.entity-loot').first().click();
   await page.locator('.starter-select-button:not([hidden])').first().click();
+  await page.locator('.entitylootContainer').waitFor({state:'detached'});
   await rendered();
   const first = await state();
+  assert.deepEqual(first, prepared, 'Le choix du personnage conserve les niveaux préparés');
+  assert.ok(await tile.evaluate(el => el.isConnected), 'Le premier secteur reste affiché');
+  await tile.dispose();
+  assert.equal(await camera(), initialFraming);
   await page.reload();
   await rendered();
+  assert.equal(preparations, 1, 'Une sauvegarde ne relance pas le calcul anticipé');
   assert.deepEqual(await state(),first);
   assert.equal(await page.locator('.worldmap .outcomes, .worldmap .levelname, #restart, #overview').count(),0);
   assert.equal(await page.locator('.worldmap .site[data-id="2"] .pin').innerText(),'!');
@@ -293,7 +310,6 @@ try {
   assert.equal(await header(),'Lande');
   await rendered();
   await photo('lande');
-  const camera = () => page.locator('.worldmap #world').evaluate(el => el.style.transform);
   const framing = await camera(), local = await sectors();
   await checkTiles();
   const saved = () => page.evaluate(() => localStorage.getItem('GameStages'));

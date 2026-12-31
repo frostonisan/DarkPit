@@ -161,6 +161,7 @@ function publishSheets() {
   }
 }
 if (!viewport) requestSheets();
+else if (viewport.preparation) waitForImages(requestSheets(viewport.initialSheets));
 if (!viewport) map.style.setProperty('--atlas','url("'+atlasImage('worldmap.jpg')+'")');
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
 // Papier des terres et fond de repli quand la mer manque à la copie locale.
@@ -179,7 +180,7 @@ function makePaper() {
       ctx.fillRect(i-4,j,9,1);ctx.fillRect(i,j-4,1,9);
     }
   }
-  map.style.backgroundImage='url('+tile.toDataURL()+')';
+  if (!viewport) map.style.backgroundImage='url('+tile.toDataURL()+')';
   return tile;
 }
 function drawWaters(decor,terrain,project,grid) {
@@ -743,7 +744,7 @@ function drawZelen(ctx,decor,svg,terrain,bank,trace,field,width,grid) {
   const rings=trace(field,0),d=outlines(rings);
   if (!d) return;
   ctx.save();
-  const water=ctx.createPattern(bog,'repeat');
+  const water=ctx.createPattern(bog ??= bogWater(),'repeat');
   water.setTransform(new DOMMatrix().scale(1.7,.53));
   ctx.fillStyle=water;
   // De la vase à l'eau noire en trois lavis. Les seuils suivent le sol
@@ -899,10 +900,10 @@ function riverWash(ctx,{bank,cols,distance,soil,factor,biome},cuts,inv,grain) {
   ctx.putImageData(image,0,0);
 }
 
-function drawRiverbanks(decor,terrain,grid,rings,cuts) {
+function *drawRiverbanks(decor,terrain,grid,rings,cuts) {
   const {bank,cols,distance,seed}=terrain,art=$('riverArt');
   const grain=terrainGrain(inkRandom(seed^0x9dda));
-  drawReliefTiles(decor,grid,'streams',8e6,art,cover=>{
+  yield* drawReliefTiles(decor,grid,'streams',8e6,art,cover=>{
     const pad=3*Math.max(grid.a,grid.b,grid.d,Math.abs(grid.c));
     for (let i=0;i<bank.length;i++) if (bank[i]<.6 && distance[i]>-2 && cuts[i]>0) {
       const u=i%cols,v=Math.floor(i/cols);
@@ -914,7 +915,7 @@ function drawRiverbanks(decor,terrain,grid,rings,cuts) {
   },(ctx,inv)=>riverWash(ctx,terrain,cuts,inv,grain));
 }
 
-function drawReliefTiles(decor,grid,id,budget,art,collect,wash) {
+function *drawReliefTiles(decor,grid,id,budget,art,collect,wash) {
   // Ne réserver que les secteurs touchés. Un pixel commun raccorde les
   // lits opaques. Les lavis translucides s'arrêtent au bord des tuiles.
   const tiles=new Map(),side=id==='streams' ? 144:108;
@@ -946,9 +947,15 @@ function drawReliefTiles(decor,grid,id,budget,art,collect,wash) {
   for (const t of tiles.values()) total+=(t.right-t.x+overlap)*(t.bottom-t.y+overlap);
   const density=Math.min(2,Math.sqrt(budget/total));
   const sw=(art.naturalWidth||art.width)/4,sh=(art.naturalHeight||art.height)/4;
+  let slice=performance.now();
   for (const {x,y,right,bottom,marks} of tiles.values()) {
     const w=right-x+overlap,h=bottom-y+overlap;
     if (!w || !h || (area && !area.intersects(x,y,w,h))) continue;
+    // Donner la main au sélecteur entre deux lavis sans exposer de tuile partielle.
+    if (area && performance.now()-slice>16) {
+      yield;
+      slice=performance.now();
+    }
     if (area) area.canvas(id+'-'+x+'-'+y,layer,paintTile);
     else layer.append(paintTile());
     function paintTile() {
@@ -1118,13 +1125,13 @@ function rockSheet(art) {
   return sheet;
 }
 
-function drawLittoral(decor,terrain,grid,rings,profile) {
+function *drawLittoral(decor,terrain,grid,rings,profile) {
   const {cols,seed,distance,factor,bank,floor}=terrain;
   const {steep,types,heightAt}=profile;
   const random=inkRandom(seed^0xc1ff),art=$('coastArt'),marks=[],inv=grid.inverse();
   const basalt=inkRandom(seed^0xba5a),up=grid.d>1 ? cols:1;
   const stride=cols/factor;
-  drawReliefTiles(decor,grid,'littoral',14e6,rockSheet(art),cover=>{
+  yield* drawReliefTiles(decor,grid,'littoral',14e6,rockSheet(art),cover=>{
     const pad=Math.max(grid.a,grid.b,grid.d,Math.abs(grid.c))*5.8;
     for (const ring of rings) {
       let spacing=0,last,ledge=0;
@@ -1275,14 +1282,14 @@ function fractureWash(ctx,{cols,floor,distance},cuts,inv,grain) {
   ctx.putImageData(image,0,0);
 }
 
-function drawFractures(decor,svg,defs,terrain,grid,rings,cuts) {
+function *drawFractures(decor,svg,defs,terrain,grid,rings,cuts) {
   const {seed,cols,factor,floor,biome}=terrain,art=$('fractureArt');
   const random=inkRandom(seed^0x1af4),grain=terrainGrain(inkRandom(seed^0x479c));
   const inv=grid.inverse(),marks=[];
   drawCraterBeds(svg,defs,rings,terrain);
   const sheet=rockSheet(art),riverArt=$('riverArt');
   const banks=riverArt.naturalWidth && terrain.craters.some(p=>p.wet) ? rockSheet(riverArt):null;
-  drawReliefTiles(decor,grid,'fractures',5e6,sheet,cover=>{
+  yield* drawReliefTiles(decor,grid,'fractures',5e6,sheet,cover=>{
     const step=Math.max(grid.a,grid.b,grid.d,Math.abs(grid.c));
     for (const ring of rings) {
       let spacing=0,last;
@@ -1349,23 +1356,14 @@ function drawFractures(decor,svg,defs,terrain,grid,rings,cuts) {
 
 // Les détails partagent la projection des lieux. Ni recalcul en déplaçant
 // la caméra, ni canevas géant au zoom maximal.
-function *drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt}) {
-  const {distance,rows,cols,bounds:{x0,y0,w,h}}=terrain;
-  const svg=etch(decor,'svg',{id:'engraving','aria-hidden':'true'});
-  const defs=etch(svg,'defs',{});
-  const soil=engravedPattern(defs,'grain',$('soilArt'),780,552);
-  const rock=engravedPattern(defs,'strata',$('cliffArt'),456,240);
+function *traceTerrain(terrain,grid,height) {
+  const {distance,cols,rows,bank}=terrain,cuts=model.terrainCuts(terrain);
   const trace=contoursOf(cols,rows,grid);
   const shore=new Float32Array(distance.length);
   for (let i=0;i<shore.length;i++) shore[i]=Math.min(distance[i],cuts[i]);
   const coast=trace(distance,0),rim=outlines(trace(shore,0));
-  const seaClip=etch(defs,'clipPath',{id:'seaClip'});
-  etch(seaClip,'path',{d:'M'+xy(x0,y0)+'h'+w+'v'+h+'h-'+w+'Z'+rim,'clip-rule':'evenodd'});
-  // La pleine mer est transparente sur le fond de carte. Limiter les
-  // planches de lave placées derrière aux seules coulées du continent.
-  const magmaClip=etch(defs,'clipPath',{id:'magmaClip'});
-  const molten=terrain.floor.map(f=>Number(f===floorType.lava));
-  etch(magmaClip,'path',{d:outlines(trace(molten,.5)),'clip-rule':'evenodd'});
+  if (area) yield;
+  const molten=outlines(trace(terrain.floor.map(f=>Number(f===floorType.lava)),.5));
   // Réunir le lit et la mer avant de tracer les filets. Le même seuil
   // produit des courbes plus serrées dans une rivière. Lisser seulement
   // les jonctions pour que la côte ne barre pas l'embouchure.
@@ -1374,6 +1372,24 @@ function *drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,s
     shore[i]=Math.min(shore[i],bed)-Math.max(0,2-Math.abs(shore[i]-bed))**2/8;
   }
   const banks=trace(shore,0),solid=outlines(banks);
+  if (area) yield;
+  const profile=coastalProfile(terrain,grid,height,shore);
+  return {trace,shore,coast,rim,banks,solid,profile,molten};
+}
+
+function *drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt,contours}) {
+  const {distance,bounds:{x0,y0,w,h}}=terrain;
+  const svg=etch(decor,'svg',{id:'engraving','aria-hidden':'true'});
+  const defs=etch(svg,'defs',{});
+  const soil=engravedPattern(defs,'grain',$('soilArt'),780,552);
+  const rock=engravedPattern(defs,'strata',$('cliffArt'),456,240);
+  const {trace,shore,coast,rim,banks,solid,profile,molten}=contours ?? (yield* traceTerrain(terrain,grid,height));
+  const seaClip=etch(defs,'clipPath',{id:'seaClip'});
+  etch(seaClip,'path',{d:'M'+xy(x0,y0)+'h'+w+'v'+h+'h-'+w+'Z'+rim,'clip-rule':'evenodd'});
+  // La pleine mer est transparente sur le fond de carte. Limiter les
+  // planches de lave placées derrière aux seules coulées du continent.
+  const magmaClip=etch(defs,'clipPath',{id:'magmaClip'});
+  etch(magmaClip,'path',{d:molten,'clip-rule':'evenodd'});
   if (soil) etch(svg,'path',{d:solid,fill:soil,'fill-opacity':.61,style:'mix-blend-mode:multiply'});
   if (area) yield;
   drawBiomeFloors(svg,defs,terrain,grid,solid,cuts);
@@ -1381,8 +1397,8 @@ function *drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,s
   drawStoneFloor(decor,terrain,project,grid,cuts);
   drawGround(svg,terrain,project,width,height,bank);
   drawClearings(svg,terrain.forest.glades,scenes,project,bankAt);
+  if (area) yield;
 
-  const profile=coastalProfile(terrain,grid,height,shore);
   const sea=etch(svg,'g',{id:'soundings'});
   // Quelques crêtes discontinues au large du ressac.
   for (const level of [-1.6,-3.3]) {
@@ -1394,13 +1410,14 @@ function *drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,s
   const walls=etch(svg,'g',{id:'escarpments','clip-path':'url(#seaClip)'});
   if (!area || area.images.includes($('coastArt'))) {
     drawCliffs(walls,coast,rock,profile);
-    drawLittoral(decor,terrain,grid,coast,profile);
+    if (area) yield;
+    yield* drawLittoral(decor,terrain,grid,coast,profile);
   }
   if (area) yield;
   if (!area || area.ranks.has(7)) drawZelen(ctx,decor,svg,terrain,bank,trace,shore,width,grid);
-  if (!area || area.images.includes($('fractureArt'))) drawFractures(decor,svg,defs,terrain,grid,trace(cuts,0),cuts);
+  if (!area || area.images.includes($('fractureArt'))) yield* drawFractures(decor,svg,defs,terrain,grid,trace(cuts,0),cuts);
   if (area) yield;
-  if (!area || area.images.includes($('riverArt'))) drawRiverbanks(decor,terrain,grid,banks,cuts);
+  if (!area || area.images.includes($('riverArt'))) yield* drawRiverbanks(decor,terrain,grid,banks,cuts);
   if (area) yield;
   if (area?.batch) {
     // Marquer la profondeur des chemins, sans modifier ceux de la vue
@@ -1451,19 +1468,22 @@ function magmaLayer(ctx,grid,{cols,res}) {
   return {mask,collect,paint,clipPaper};
 }
 
+function terrainGrid({res,u0,v0},project) {
+  const right=project(1/res,0),down=project(0,1/res),start=project(u0,v0);
+  return new DOMMatrix([right.x,right.y,down.x,down.y,start.x,start.y]);
+}
+
 function drawCoasts(ctx,terrain,project,bank,flowArt) {
-  const {distance,cols,res,u0,v0,tint,factor,soil,floor}=terrain;
+  const {distance,cols,tint,factor,soil,floor}=terrain;
   // Le canevas borné porte les lavis. Les traits fins et parois sont
   // gravés à part dans le repère des lieux, sur les mêmes distances.
   // Un champ par terrain, indépendant du cadrage et du zoom.
-  const cuts=terrain.cuts ??= coastDistances(floor.map(value=>value<=floorType.rock),cols);
+  const cuts=model.terrainCuts(terrain);
   const {width:w,height:h}=ctx.canvas;
   // Réutiliser une bande de pixels, sans doubler la surface de la carte.
   const image=ctx.createImageData(w,128),pixels=image.data;
   // Inverse de la projection des fiches, dans le repère de la grille.
-  const transform=ctx.getTransform(),right=project(1/res,0),down=project(0,1/res);
-  const start=project(u0,v0);
-  const grid=new DOMMatrix([right.x,right.y,down.x,down.y,start.x,start.y]);
+  const transform=ctx.getTransform(),grid=terrainGrid(terrain,project);
   const lava=magmaLayer(ctx,grid,terrain);
   const textured=flowArt.naturalWidth>0;
   const {a,b,c,d,e,f}=transform.multiply(grid).inverse();
@@ -2499,7 +2519,7 @@ function terrainBounds(terrain,project) {
   const x0=Math.min(...xs),y0=Math.min(...ys);
   return {x0,y0,w:Math.ceil(Math.max(...xs)-x0),h:Math.ceil(Math.max(...ys)-y0)};
 }
-function *drawTerrain(terrain,project,width,height) {
+function *drawTerrain(terrain,project,width,height,contours) {
   const canvas=viewport ? document.createElement('canvas'):$('terrain');
   const sheet=$('engravings'),groves=$('groves'),scenery=$('scenery');
   const towns=$('towns'),caverns=$('caverns'),ramparts=$('ramparts'),climates=$('climates');
@@ -2521,7 +2541,7 @@ function *drawTerrain(terrain,project,width,height) {
   if (pending) {
     if (area) {
       yield waitForImages(art);
-      return yield* drawTerrain(terrain,project,width,height);
+      return yield* drawTerrain(terrain,project,width,height,contours);
     }
     pending.addEventListener('load',projectSites,{once:true});
     pending.addEventListener('error',projectSites,{once:true});
@@ -2560,7 +2580,7 @@ function *drawTerrain(terrain,project,width,height) {
   }
   drawGeology(ctx,terrain,project,scenes);
   const decor=document.createDocumentFragment();
-  const land=yield* drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt});
+  const land=yield* drawEngraving(ctx,decor,terrain,{project,grid,cuts,bank,width,height,scenes,bankAt,contours});
   ctx.save();
   ctx.clip(land);
   ctx.globalCompositeOperation='multiply';
@@ -2627,7 +2647,7 @@ function *drawTerrain(terrain,project,width,height) {
     if (id>=32 && id<48 && !groves.naturalWidth) id=id<40 ? 15:7;
     if (id<16 && !sheet.naturalWidth) id=substitutes[id];
     const source=id>=112 ? climates:id>=96 ? ramparts:id>=80 ? caverns:id>=64 ? towns:id>=48 ? scenery:
-      id>=32 ? (m.rank===5 ? canopy.night:canopy.day):id>=16 ? sketches:sheet;
+      id>=32 ? (m.rank===5 ? canopy.night:canopy.day):id>=16 ? (sketches ??= makeSketches()):sheet;
     const sw=(source.naturalWidth || source.width)/4,sh=(source.naturalHeight || source.height)/4;
     const ratio=id>=48 ? (id>=61 ? .95:.74)
       : id>=32 ? (id<40 ? .84:.68):id===8 || id===30 ? .54:id===12 || id>=16 ? 1:.8;
@@ -2996,7 +3016,8 @@ function drawSurvey(roads) {
   const scale=Math.min(.12,1536/w,1536/h);
   canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);
   Object.assign(canvas.style,{width:w+'px',height:h+'px'});
-  const ctx=canvas.getContext('2d');
+  // Le voile est relu en entier juste après le dessin pour choisir les secteurs.
+  const ctx=canvas.getContext('2d',{willReadFrequently:!!viewport});
   ctx.fillStyle=inside ? '#000':'#0b1118';
   ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.scale(canvas.width/w,canvas.height/h);ctx.translate(-x0,-y0);
@@ -3025,10 +3046,13 @@ function drawSurvey(roads) {
   // voile, pas sur les textures de la carte. La mer ouverte reste inconnue.
   const field=document.createElement('canvas');
   field.width=cols/factor;field.height=rows/factor;
-  const brush=field.getContext('2d'),cells=brush.createImageData(field.width,field.height);
+  const brush=field.getContext('2d',{willReadFrequently:!!viewport}),cells=brush.createImageData(field.width,field.height);
   const {res,u0,v0}=game.terrain,step=res/factor;
+  let left=field.width,top=field.height,right=0,bottom=0;
   for (const id of discovered) {
     const n=nodes[id],cx=(n.u-u0)*step,cy=(n.v-v0)*step,r=step*2.35;
+    left=Math.min(left,Math.floor(cx-r)-1);top=Math.min(top,Math.floor(cy-r)-1);
+    right=Math.max(right,Math.ceil(cx+r)+1);bottom=Math.max(bottom,Math.ceil(cy+r)+1);
     for (let y=Math.max(0,Math.floor(cy-r));y<Math.min(cy+r,field.height);y++) {
       for (let x=Math.max(0,Math.floor(cx-r));x<Math.min(cx+r,field.width);x++) {
         const i=x+y*field.width;
@@ -3037,14 +3061,21 @@ function drawSurvey(roads) {
       }
     }
   }
-  brush.putImageData(cells,0,0);
-  ctx.save();
-  ctx.filter='blur(8px)';
-  if (portrait.matches) {
-    ctx.translate(x0+w,y0);ctx.rotate(Math.PI/2);
-    ctx.drawImage(field,0,0,h,w);
-  } else ctx.drawImage(field,x0,y0,w,h);
-  ctx.restore();
+  // Ne pas flouter la carte entière quand seule la zone du camp est
+  // dégagée. Garder une cellule transparente pour l'interpolation.
+  if (discovered.size) {
+    left=Math.max(left,0);top=Math.max(top,0);
+    const sw=Math.min(right,field.width)-left,sh=Math.min(bottom,field.height)-top;
+    brush.putImageData(cells,0,0,left,top,sw,sh);
+    ctx.save();
+    ctx.filter='blur(8px)';
+    const rotated=portrait.matches;
+    const sx=(rotated?h:w)/field.width,sy=(rotated?w:h)/field.height;
+    ctx.translate(rotated?x0+w:x0,y0);
+    if (rotated) ctx.rotate(Math.PI/2);
+    ctx.drawImage(field,left,top,sw,sh,left*sx,top*sy,sw*sx,sh*sy);
+    ctx.restore();
+  }
   // Dégager les lieux à cheval sur une lisière et les entrées de grotte.
   function uncover(p,r,alpha) {
     const wash=ctx.createRadialGradient(p.x,p.y,r*.36,p.x,p.y,r);
@@ -3299,7 +3330,7 @@ function render(focus=false) {
 function grainTile(random,color) {
   const size=512, canvas=document.createElement('canvas');
   canvas.width=canvas.height=size;
-  const ctx=canvas.getContext('2d');
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const pixels=ctx.createImageData(size,size);
   const luma=new Float32Array(size*size);
   const smooth=x=>x*x*(3-2*x);
@@ -3683,6 +3714,7 @@ function extent(selection) {
 }
 // Une projection est abandonnée par l'ordonnanceur si la caméra ou la
 // partie change avant la fin du décodage. Aucun dessin depuis un onload tardif.
+let firstWindow=!!viewport?.preparation;
 const painter=viewport?.createSectorRenderer(map,function* (selection) {
   const {project,width,height}=projection,terrain=game.terrain;
   area=selection;
@@ -3720,14 +3752,16 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
     for (const n of game.nodes) if (n.place.sheet && (overview || visible.has(n.id) || sheltered(n)))
       live.add(n.place.sheet);
     const batch=area.batch;
-    if (batch) {
+    const preparing=firstWindow;
+    area.starting=preparing;
+    firstWindow=false;
+    if (batch && !preparing) {
       // Priorité aux éléments qui restent interactifs. Sur une fenêtre
       // déjà peinte, ne pas redécoder les textures de sol et de relief.
       requestSheets(live);
       yield batch.lookup;
     }
-    const missing=batch?.missing();
-    if (batch && !batch.failed && !missing.length) {
+    if (batch && !preparing && !batch.failed && !batch.missing().length) {
       assets.sheets.clear();
       assets.ranks.clear();
     }
@@ -3742,8 +3776,15 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
       if (!img.src) img.src=img.dataset.file;
       area.images.push(img);
     }
-    yield waitForImages(area.images);
+    // Pour une nouvelle graine, décoder les matières locales pendant
+    // l'ouverture du cache. Les retours privilégient les tuiles en cache.
+    const decoded=waitForImages(area.images);
+    // Ces contours dépendent seulement du relief. Les calculer pendant
+    // le décodage, avec des pauses pour les interactions du sélecteur.
+    const contours=preparing ? (yield* traceTerrain(terrain,terrainGrid(terrain,project),height)):null;
+    yield preparing && batch ? Promise.all([decoded,batch.lookup]):decoded;
     if (batch) {
+      const missing=batch.missing();
       area.hits=area.tiles.length-missing.length;
       if (area.images.some(img=>!img.naturalWidth) && missing.length) {
         // Ne pas mémoriser une planche de secours en cas d'erreur réseau.
@@ -3755,7 +3796,7 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
         area={...selection.selection(missing),batch,images:selection.images,ranks:selection.ranks,
           canvas:(_key,layer,draw)=>layer.append(draw())};
         extent(area);
-        yield* drawTerrain(terrain,project,width,height);
+        yield* drawTerrain(terrain,project,width,height,contours);
         area=selection;
       }
       if (!batch.failed) {
@@ -3769,11 +3810,12 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
       }
       area.batch=null;
     }
-    yield* drawTerrain(terrain,project,width,height);
+    yield* drawTerrain(terrain,project,width,height,batch ? null:contours);
     finishReturn();
   } finally { area=null; }
 });
-const paper=makePaper(),sketches=makeSketches(),bog=bogWater();
+const paper=makePaper();
+let sketches,bog;
 makeMist();
 
 function changeMap() {
@@ -3782,7 +3824,6 @@ function changeMap() {
 }
 const controller=createController({root,$,map,game,model,changeMap,render,location,sheltered,inFog,
   vision,travel,duration,access:()=>reachable,conquests,icon,isOverview:()=>!!overview,view,inspectMap,clearTouchPreview});
-controller.start();
 function resize(){
   if (overview) overview.recenter=true;
   if (portrait.matches!==map.classList.contains('portrait')) {
@@ -3795,10 +3836,32 @@ function resize(){
 // Un seul observateur par surface. L'écran du jeu se redimensionne dans
 // le repère logique de viewport.js, même lorsqu'il pivote sur téléphone.
 const observer=new ResizeObserver(()=>{if (root.isConnected) resize();});
-if (viewport) observer.observe(map);
-else window.addEventListener('resize',resize);
+if (viewport?.preparation) {
+  // Le choix reste interactif. Les contrôles de l'atlas ne doivent pas
+  // lire une position inconnue, même si le joueur valide immédiatement.
+  const task=viewport.preparation;
+  root.inert=true;
+  map.classList.add('new-terrain');
+  map.dataset.pending='true';
+  task.ready.then(prepared=>{
+    viewport.preparation=null;
+    if (suspended || !root.isConnected) return;
+    controller.start(task.seed,prepared);
+    observer.observe(map);
+    root.inert=false;
+  });
+} else {
+  controller.start();
+  if (viewport) observer.observe(map);
+  else window.addEventListener('resize',resize);
+}
 return {resume:()=>{ suspended=false;observer.observe(map); controller.resume(); },suspend:()=>{
   suspended=true;
+  if (viewport && !game.terrain) {
+    viewport.preparation?.stop();
+    releaseSheets();
+    return;
+  }
   clearTouchPreview();
   clearRoutePreview();
   // Conserver uniquement la dernière scène jouable, sans copier ses pixels.

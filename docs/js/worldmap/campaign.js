@@ -33,11 +33,11 @@ export const writeStages = data => saveToLocalStorage('GameStages', data);
 
 // Une génération par partie. La carte ne sérialise ni le terrain ni les
 // armées. GameStages reste la seule source des victoires et des coffres.
-export function openCampaign(mapId, { expedition, regions, settings }, initialSeed) {
+export function openCampaign(mapId, { expedition, regions, settings }, initialSeed, prepared) {
     const data = readStages();
     const saved = data.campaign?.mapId === mapId ? data.campaign : null;
     const seed = saved?.seed ?? initialSeed ?? Math.floor(Math.random() * 4294967296);
-    const { nodes, world } = expedition(seed);
+    const { nodes, world } = prepared?.seed === seed ? prepared : expedition(seed);
     if (!saved) {
         const ids = reserveGameIDs(nodes.length - 1);
         const account = getOrCreateGameData();

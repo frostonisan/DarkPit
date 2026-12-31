@@ -1661,6 +1661,12 @@ function makeEnclosures(world,{biome,influence,coast,trailGap},seed,marks,crater
 // Les dépressions n'affectent ni le drainage ni la traversée des cases.
 // Un octet par point pour distinguer chaque matière du fond.
 const floorType={ground:0,rock:1,crater:2,lake:3,chasm:4,lava:5};
+// L'emprise des failles est fixe. La calculer une seule fois par carte,
+// dès la préparation ou au premier dessin après une reprise.
+function terrainCuts(terrain) {
+  return terrain.cuts ??= coastDistances(terrain.floor.map(value=>value<=floorType.rock),terrain.cols);
+}
+
 function carveRelief(grid,{biome,influence,grain},factor,nodes,scenes,craters,rifts) {
   const {distance,cols,res,u0,v0}=grid;
   const floor=new Uint8Array(distance.length);
@@ -2135,5 +2141,5 @@ function bridgeSpans(trails,{cols,res,u0,v0,distance},bank,floor) {
 }
 
 validateLocations();
-return { clamp, settings, regions, extensionSheets, validateLocations, landscapes, landscapeNames, expedition, permission, inkRandom, pointOnTrail, coastDistances, motifVariant, floorType, terrainGrain, belt, climateBelts, makeTerrain, riverBanks };
+return { clamp, settings, regions, extensionSheets, validateLocations, landscapes, landscapeNames, expedition, permission, inkRandom, pointOnTrail, coastDistances, motifVariant, floorType, terrainGrain, belt, climateBelts, makeTerrain, terrainCuts, riverBanks };
 };
