@@ -1,13 +1,88 @@
 import { recordTileScene } from './tileScene.js';
 
-// Le renderer des secteurs possède la seule fenêtre en mémoire (retained).
-// Le worker garde sur disque 24 emplacements au plus, partagés entre les
-// deux faces et les campagnes. Changer les gravures invalide la révision
-// dans tilePainter.js. Aucun état de progression ne fait partie du dessin.
+// Au départ d'un combat ou pendant un glissement, le worker peut être
+// interrompu avant d'avoir envoyé les PNG. Dans ce cas seulement, terminer
+// la compression des deux plans à partir des pixels déjà publiés.
+async function compact(entry) {
+    if (entry.encoding) return;
+    entry.encoding = true;
+    try {
+        const blobs = entry.images ?? await Promise.all(entry.pair.map(canvas =>
+            new Promise(resolve => canvas.toBlob(resolve, 'image/png'))));
+        if (!blobs.every(Boolean)) return;
+        const images = await Promise.all(blobs.map(async blob => {
+            const image = new Image();
+            const url = URL.createObjectURL(blob);
+            try {
+                image.src = url;
+                await image.decode();
+                return image;
+            } finally { URL.revokeObjectURL(url); }
+        }));
+        // Une nouvelle fenêtre a pu reprendre les canevas pendant l'encodage.
+        if (entry.active) {
+            entry.images = blobs;
+            return;
+        }
+        entry.pair.forEach((canvas, i) => {
+            images[i].className = canvas.className;
+            images[i].style.cssText = canvas.style.cssText;
+            canvas.replaceWith(images[i]);
+        });
+        entry.pair = images;
+        entry.images = null;
+    } catch {
+        // En cas d'échec de conversion, les canevas originaux restent valides.
+    } finally { entry.encoding = false; }
+}
+
+// Une session appartient à la surface de campagne. Au plus deux résolutions
+// par secteur et par face, sans aucune entrée pour les aperçus administrateur.
+// Les 24 emplacements sur disque restent indépendants pour un rechargement.
 export function createCampaignTiles(map, side) {
     let available = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' &&
         typeof createImageBitmap === 'function' && !!document.createElement('canvas').getContext('bitmaprenderer');
     let current;
+    const session = new Map();
+    const layers = [document.createElement('div'), document.createElement('div')];
+    for (const layer of layers) {
+        layer.className = 'session-tiles';
+        layer.setAttribute('aria-hidden', 'true');
+    }
+    map.querySelector('#terrain').before(layers[0]);
+    map.querySelector('#decor').after(layers[1]);
+    // Garder les secteurs sortis du cadre dans le repère du monde, derrière
+    // le voile. Une seule résolution par position. Aucun double mélange des
+    // transparences quand le premier plan revient dans la fenêtre active.
+    function remember(area) {
+        const visible = new Set(area?.tiles.map(t => t.key));
+        const outside = new Map();
+        for (const [key, entry] of session) {
+            entry.active = area?.saved.get(key) === entry;
+            if (entry.active) continue;
+            if (entry.pair[0] instanceof HTMLCanvasElement) compact(entry);
+            if (!area || area.reveal || entry.inside !== area.inside || entry.projection !== area.projection ||
+                visible.has(entry.tile.key) || !area.known.has(entry.tile.key)) continue;
+            if (!outside.has(entry.tile.key) || entry.scale === area.scale) outside.set(entry.tile.key, entry);
+        }
+        // Ne pas détacher puis rattacher les images inchangées à chaque
+        // franchissement de tuile. Les deux plans changent dans la même tâche.
+        for (let i = 0; i < layers.length; i++) {
+            const layer = layers[i];
+            const wanted = new Set();
+            for (const {tile, pair} of outside.values()) {
+                const el = pair[i];
+                wanted.add(el);
+                if (el.parentNode === layer) continue;
+                el.className = 'session-tile';
+                el.style.left = tile.x + 'px';
+                el.style.top = tile.y + 'px';
+                layer.append(el);
+            }
+            for (const el of [...layer.children]) if (!wanted.has(el)) el.remove();
+        }
+        return outside.size;
+    }
     // En vue admin ou au-delà du budget des deux plans, conserver le rendu
     // natif. Aucun secteur caché n'est demandé pour remplir un rectangle.
     function enabled(area) {
@@ -18,17 +93,24 @@ export function createCampaignTiles(map, side) {
         current?.stop();
         current = null;
     }
-    function start(area, previous) {
+    // Identifier les images disponibles dès le déplacement. Le worker
+    // ne démarrera qu'à la prochaine trame et uniquement pour les manques.
+    function plan(area) {
         const { scale, inside, saved, tiles } = area;
         const id = [area.projection,map.dataset.landscape,side,+inside].join('/');
         const tasks = [];
         const name = t => 'tile/' + id + '/' + t.key + '/' + scale;
         for (const tile of tiles) {
             const key = name(tile);
-            if (previous.has(key)) saved.set(key, previous.get(key));
+            if (session.has(key)) saved.set(key, session.get(key));
             else tasks.push({key, side, scale, inside, x:tile.x, y:tile.y,
                 slot:tile.col%6 + 6*(tile.row%4)});
         }
+        return {id, name, tasks};
+    }
+    function start(area) {
+        const { scale, inside, saved, tiles } = area;
+        const {id, name, tasks} = area.plan;
         let worker, timer, resolve, stopped = false;
         const lookup = new Promise(done => { resolve = done; });
         const missing = () => tiles.filter(t => !saved.has(name(t)));
@@ -51,7 +133,7 @@ export function createCampaignTiles(map, side) {
             clearTimeout(timer);
             timer = setTimeout(() => fallback('délai de rendu dépassé'), 15000);
         }
-        function receive({ key, layers }) {
+        function receive({ key, layers, images }) {
             const pair = layers.map(bitmap => {
                 const cv = document.createElement('canvas');
                 cv.width = cv.height = side * scale;
@@ -60,7 +142,7 @@ export function createCampaignTiles(map, side) {
                 cv.getContext('bitmaprenderer').transferFromImageBitmap(bitmap);
                 return cv;
             });
-            saved.set(key, pair);
+            saved.set(key, {pair, images, scale, inside, projection:area.projection});
         }
         if (tasks.length) {
             try {
@@ -71,6 +153,10 @@ export function createCampaignTiles(map, side) {
                     if (stopped) return;
                     try {
                         if (data.error) return fallback(data.error);
+                        if (data.images) {
+                            saved.get(data.key).images = data.images;
+                            return;
+                        }
                         if (data.finished) {
                             clearTimeout(timer);
                             worker.terminate();
@@ -122,7 +208,11 @@ export function createCampaignTiles(map, side) {
             const {left,top,right,bottom} = area;
             Object.assign(terrain.style, {left:left+'px', top:top+'px', width:(right-left)+'px', height:(bottom-top)+'px'});
             for (const tile of tiles) {
-                const [ground, front] = saved.get(name(tile));
+                const key = name(tile), entry = saved.get(key);
+                entry.tile = tile;
+                session.set(key, entry);
+                const [ground, front] = entry.pair;
+                ground.className = front.className = 'scenery-tile';
                 ground.style.left = tile.x-left+'px';
                 ground.style.top = tile.y-top+'px';
                 front.style.left = tile.x+'px';
@@ -135,5 +225,5 @@ export function createCampaignTiles(map, side) {
         current = { stop };
         return {lookup, masks, paint, publish, missing, stop, get failed() { return stopped; }};
     }
-    return { enabled, start, cancel };
+    return { enabled, plan, start, cancel, remember };
 }

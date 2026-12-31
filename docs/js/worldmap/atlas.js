@@ -188,17 +188,27 @@ function drawWaters(decor,terrain,project,grid) {
   // La surface totale est bornée, même pour les continents très étirés.
   const layer=document.createElement('div');
   layer.id='tracks';
-  const inverse=grid.inverse(),materials=trailMaterials();
-  const sheets=bridgeSheets();
+  const inverse=grid.inverse();
+  let materials,sheets;
   const tracks=area?.tracks ?? terrain.trails.map(trail=>projectTrack(trail,terrain,project,inverse));
-  if (area) for (const trail of terrain.trails) trail.ink.canvas=null;
+  const reuse=area?.batch && map.dataset.render==='tiles' && !map.classList.contains('new-terrain');
+  if (area) for (const trail of terrain.trails) {
+    if (!reuse || trail.ink.state==null) trail.ink.canvas=null;
+  }
   const pixels=tracks.reduce((sum,t)=>sum+t.w*t.h,0);
   const density=Math.min(2,Math.sqrt(12e6/pixels));
   for (const track of tracks) {
     const {trail,w,h,top,cos,sin,points}=track;
+    const scale=Math.min(density,4000/Math.max(w,h));
+    const existing=trail.ink.canvas;
+    // Le tracé et les ponts sont fixes. Le halo et l'accès restent pilotés
+    // par drawRoutes, y compris si la piste quitte la fenêtre de la caméra.
+    if (reuse && existing?.width===Math.floor(w*scale) && existing.height===Math.floor(h*scale)) {
+      layer.append(existing);
+      continue;
+    }
     const spans=terrain.bridges.filter(b=>b.trail===trail);
     const canvas=document.createElement('canvas');
-    const scale=Math.min(density,4000/Math.max(w,h));
     canvas.width=Math.floor(w*scale);canvas.height=Math.floor(h*scale);
     canvas.dataset.link=trail.a.id+'-'+trail.b.id;
     canvas.dataset.bridges=spans.map(s=>s.kind).join(' ');
@@ -213,8 +223,8 @@ function drawWaters(decor,terrain,project,grid) {
     ctx.translate(-trail.a.x,-trail.a.y);
     ctx.lineJoin='round';ctx.lineCap='round';
     const random=inkRandom(terrain.seed^Math.imul(trail.a.id+1,331)^Math.imul(trail.b.id+1,7567));
-    paintFootpath(ctx,points,spans,materials,random);
-    for (const span of spans) paintBridge(ctx,span,project,points,sheets);
+    paintFootpath(ctx,points,spans,materials ??= trailMaterials(),random);
+    for (const span of spans) paintBridge(ctx,span,project,points,sheets ??= bridgeSheets());
     trail.ink.canvas=canvas;
     canvas.hidden=trail.ink.state==null;
     canvas.className=trail.ink.state||'';
@@ -3720,7 +3730,11 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
   area=selection;
   try {
     if (!area.tiles.length) {
-      clearTerrain();
+      // Les tuiles passent dans les plans de session. Les pistes et la
+      // couverture de la grotte restent en place lors d'un aller-retour.
+      if (map.dataset.render==='tiles' && !map.classList.contains('new-terrain')) {
+        map.dataset.cache='0';
+      } else clearTerrain();
       area.publish();
       finishReturn();
       return;
@@ -3728,7 +3742,7 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
     extent(area);
     const assets=viewport.localMaterials(area,terrain,project,floorType);
     const live=new Set(['trackArt','earthTracks']);
-    if (assets.sheets.has('seaArt')) live.add('seaArt');
+    if (assets.sheets.has('seaArt') || (!overview && $('seaArt').naturalWidth)) live.add('seaArt');
     if (!area.inside && terrain.cave.points.some(p=>nearby(p.x,p.y,width))) {
       live.add('peakArt');
       live.add('reliefArt');
@@ -3755,7 +3769,7 @@ const painter=viewport?.createSectorRenderer(map,function* (selection) {
     const preparing=firstWindow;
     area.starting=preparing;
     firstWindow=false;
-    if (batch && !preparing) {
+    if (batch && !preparing && area.plan.tasks.length) {
       // Priorité aux éléments qui restent interactifs. Sur une fenêtre
       // déjà peinte, ne pas redécoder les textures de sol et de relief.
       requestSheets(live);

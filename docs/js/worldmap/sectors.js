@@ -45,14 +45,15 @@ export function sectorWindow(terrain, view, map, reveal, complete) {
     const inside = map.classList.contains('inside-cave') && !reveal;
     const selection = subset => sectorSelection(subset, bounds, inside, complete, reveal);
     const area = selection(tiles);
+    const keepRoads = !reveal && map.dataset.render === 'tiles' && !map.classList.contains('new-terrain');
     const trails = terrain.trails.filter(t => {
         if (t.ink.state == null) return false;
-        if (complete) return true;
+        if (complete || (keepRoads && t.ink.canvas)) return true;
         // Inclure les deux points de contrôle de la courbe de Bézier.
         return area.intersects(t.ink.x, t.ink.y, t.ink.w, t.ink.h);
     });
     const key = [complete, reveal, inside, ...tiles.map(t=>t.key), '/', ...trails.map(t => t.a.id + '-' + t.b.id)].join(':');
-    return { ...area, key, selection, total: cols * rows, trails,
+    return { ...area, key, selection, total: cols * rows, trails, known:cave.known,
         projection:[terrain.seed,x0,y0,w,h].join('/'), scale:view.z>1 ? 2:1 };
 }
 
@@ -173,9 +174,9 @@ export function paintWoodland(area, decor, image, trees) {
     }
 }
 
-// Rétention limitée aux secteurs de la dernière fenêtre publiée. Les canevas
-// communs sont transférés seulement à la publication, sans trou à l'écran.
-// clear() invalide tout à chaque changement de projection ou de campagne.
+// En dessin classique, conserver les canevas de la dernière fenêtre.
+// Pour les tuiles, la session de campagne gère les deux plans déjà publiés.
+// clear() retire la projection, sans perdre les tuiles de la partie en cours.
 // On abandonne aussi les travaux en cours au départ vers un combat.
 export function createSectorRenderer(map, paint) {
     const tiles = createCampaignTiles(map, SIDE);
@@ -201,7 +202,7 @@ export function createSectorRenderer(map, paint) {
         if (done) {
             const {key, inside, reveal, saved} = target;
             active = {key, inside, reveal};
-            retained = saved;
+            retained = target.batch ? new Map() : saved;
             target = job = null;
             map.dataset.pending = 'false';
             return;
@@ -222,7 +223,7 @@ export function createSectorRenderer(map, paint) {
     function* draw(area, tiled) {
         // Déplacer ou zoomer plusieurs fois dans la même image ne doit
         // démarrer que le dernier lot de travail.
-        if (tiled) area.batch = tiles.start(area, retained);
+        if (tiled) area.batch = tiles.start(area);
         yield* paint(area);
     }
     function update(area) {
@@ -236,6 +237,8 @@ export function createSectorRenderer(map, paint) {
             map.classList.add('new-terrain');
         target = area;
         area.saved = saved;
+        if (tiled) area.plan = tiles.plan(area);
+        map.classList.toggle('session-view', !area.tiles.length || area.plan?.tasks.length === 0);
         area.canvas = (key, layer, draw) => {
             const previous = retained.get(key);
             if (previous) {
@@ -250,11 +253,13 @@ export function createSectorRenderer(map, paint) {
             }
         };
         area.publish = () => {
+            const outside = tiles.remember(area);
             for (const [slot,canvas] of transfers) slot.replaceWith(canvas);
             transfers.length = 0;
             map.dataset.sectors = String(area.tiles.length);
             map.dataset.total = String(area.total);
-            count.textContent = area.tiles.length + ' / ' + area.total + ' secteurs chargés';
+            count.textContent = (area.tiles.length + outside) + ' / ' + area.total + ' secteurs chargés' +
+                (outside ? ' · ' + outside + ' hors champ' : '');
             guide.replaceChildren(...area.tiles.map(({x,y,w,h}) => {
                 const tile = document.createElement('div');
                 tile.className = 'map-sector';
@@ -268,6 +273,7 @@ export function createSectorRenderer(map, paint) {
     }
     function clear() {
         cancel();
+        tiles.remember();
         active = null;
         retained = new Map();
         map.dataset.pending = 'false';

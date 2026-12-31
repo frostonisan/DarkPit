@@ -80,6 +80,9 @@ nav { gap:8px }
 #mist,#world,#roads,#sites { position:absolute; inset:0; pointer-events:none }
 #terrain { position:absolute; pointer-events:none }
 #terrain > .scenery-tile { position:absolute; pointer-events:none }
+.session-tiles { position:absolute; inset:0; pointer-events:none }
+.session-tile { position:absolute; pointer-events:none }
+#map.overview .session-tiles { display:none }
 /* Le relief et le voile d'exploration restent ancrés à la carte.
    Seule la brume de progression (#mist) suit la lumière de l'armée. */
 #massif,#survey { position:absolute; pointer-events:none }
@@ -477,9 +480,9 @@ dialog h3 { font-size:14px; margin:17px 0 4px }
   color:#efdcb0; padding:7px 16px; border:1px solid #776348; border-radius:8px;
   font-size:15px; background:#11191df2; pointer-events:none;
 }
-.worldmap:has(#map:is([data-pending=true]:not(.return-buffer),.sector-grid)) .map-status,
-.worldmap:has(#map[data-pending=true]) .map-status span,
-.worldmap:has(#map.sector-grid:not([data-pending=true])) #sector-count { display:block }
+.worldmap:has(#map:is([data-pending=true]:not(.return-buffer,.session-view),.sector-grid)) .map-status,
+.worldmap:has(#map[data-pending=true]:not(.session-view)) .map-status span,
+.worldmap:has(#map.sector-grid:is(:not([data-pending=true]),.session-view)) #sector-count { display:block }
 /* Départ à froid et changement de face de la grotte. Couvrir aussi la
    mer et les repères pendant que l'atlas prépare une scène complète. */
 .worldmap #map::after {

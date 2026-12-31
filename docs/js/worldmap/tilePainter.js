@@ -170,19 +170,22 @@ async function store(key,content) {
 let source, replay, current, saved=0;
 // 24 secteurs au plus. Les coordonnées restent dans la valeur du slot
 // pour ne pas accumuler d'anciennes parties et de variantes de zoom.
-async function read(tile) {
+async function read(tile, campaign=false) {
   const value=await store(tile.slot);
   if(value?.id!==id || value.key!==tile.key)return;
   try {
     const images=await Promise.all(value.images.map(blob=>createImageBitmap(blob)));
-    if(images.length===2 && images.every(i=>i.width===tile.side*tile.scale && i.height===i.width))return images;
+    if(images.length===2 && images.every(i=>i.width===tile.side*tile.scale && i.height===i.width))
+      return campaign ? {key:tile.key,layers:images,images:value.images}:images;
     for(const image of images)image.close();
   }
   catch {return;}
 }
-async function save(tile,canvases) {
-  if(!await databaseReady)return;
+async function save(tile,canvases,campaign=false) {
+  if(!campaign && !await databaseReady)return;
   const images=await Promise.all(canvases.map(c=>c.convertToBlob({type:'image/png'})));
+  // Les mêmes PNG servent à la session, y compris sans IndexedDB.
+  if(campaign)postMessage({key:tile.key,images});
   await store(tile.slot,{images,id,key:tile.key});
 }
 // Conserver aussi les tracés de la projection, pour pouvoir s'écarter du
@@ -245,8 +248,8 @@ async function campaignBatch(data) {
     id=revision+data.id;
     const hits=[],missing=[];
     await Promise.all(data.tasks.map(async tile=>{
-      const layers=await read(tile);
-      if(layers) hits.push({key:tile.key,layers});
+      const hit=await read(tile,true);
+      if(hit) hits.push(hit);
       else missing.push(tile);
     }));
     queue=missing;
@@ -270,7 +273,7 @@ async function campaignBatch(data) {
   // L'écran est complet avant l'encodage. Ne pas lancer tous les PNG
   // simultanément sur un appareil à mémoire limitée.
   while(writes.length) {
-    await Promise.all(writes.splice(0,3).map(({tile,canvases})=>save(tile,canvases).catch(()=>{})));
+    await Promise.all(writes.splice(0,3).map(({tile,canvases})=>save(tile,canvases,true).catch(()=>{})));
   }
   postMessage({finished:true});
 }

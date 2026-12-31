@@ -156,9 +156,10 @@ try {
         });
     },[from,to]),'Les flèches doivent suivre le sens réel du trajet');
   };
-  let preparations = 0;
+  let preparations = 0, tileWorkers = 0;
   page.on('worker', worker => {
     if (worker.url().endsWith('/geographyWorker.js')) preparations++;
+    if (worker.url().endsWith('/tilePainter.js')) tileWorkers++;
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/index.html');
   await rendered();
@@ -326,20 +327,30 @@ try {
     for (let i=0; i<120; i++) map.dispatchEvent(new KeyboardEvent('keydown', {key}));
   }, key);
   const localTerrain = await terrainPixels();
+  const beforePan = tileWorkers;
+  const routeCanvas = await golden.first().elementHandle();
   await pan('ArrowRight');
   await ready();
   assert.equal((await sectors()).loaded,0);
-  assert.equal(await page.locator('#decor canvas').count(),0);
+  assert.equal(await page.locator('#decor canvas:not(#tracks canvas)').count(),0);
+  assert.equal(await page.locator('.session-tile').count(),2 * local.loaded);
+  await page.waitForFunction(count => document.querySelectorAll('img.session-tile').length === count, 2 * local.loaded);
+  assert.ok(await routeCanvas.evaluate(el => el.isConnected), 'La piste reste disponible hors champ');
   await pan('ArrowLeft');
   await rendered();
   assert.deepEqual(await sectors(),local);
   await checkTiles();
-  assert.ok(Number(await page.locator('#map').getAttribute('data-cache'))>0,'Secteurs retrouvés sur disque');
+  assert.equal(await page.locator('.session-tile').count(),0, 'Aucun doublon sous les tuiles actives');
+  assert.equal(tileWorkers,beforePan,'Le retour ne nécessite ni disque ni nouveau rendu');
+  assert.equal(Number(await page.locator('#map').getAttribute('data-cache')),local.loaded);
+  assert.ok(await routeCanvas.evaluate(el => el.isConnected));
+  await routeCanvas.dispose();
   assert.deepEqual(await terrainPixels(),localTerrain,'Returning to an explored sector must reproduce its terrain');
   await full.click();
   await rendered();
   const all = await sectors();
   assert.equal(await page.locator('#map').getAttribute('data-render'),'classic');
+  assert.equal(await page.locator('.session-tile').count(),0);
   assert.ok(all.overview && all.loaded === local.total);
   assert.equal(await golden.count(),0);
   assert.equal(await route.locator('*').count(),0);
@@ -354,7 +365,27 @@ try {
   await rendered();
   assert.deepEqual(await sectors(),local);
   assert.equal(await camera(),framing);
+  assert.equal(tileWorkers,beforePan,'Une carte de test ne chasse pas les secteurs de la campagne');
+  assert.deepEqual(await terrainPixels(),localTerrain);
   assert.deepEqual(await state(),entrance);
+  // Passer deux fois le seuil de haute définition. Le tout premier
+  // passage peut peindre les détails, les suivants doivent les retrouver.
+  const changeResolution = async direction => {
+    await page.locator('.worldmap #map').evaluate((map,id) => {
+      for (let i=0; i<4; i++) map.querySelector(id).click();
+    }, direction);
+    await rendered();
+    await checkTiles();
+  };
+  await changeResolution('#in');
+  assert.ok(parseInt(await page.locator('#scale').innerText()) > 100);
+  const afterZoom = tileWorkers;
+  await changeResolution('#out');
+  await changeResolution('#in');
+  await changeResolution('#out');
+  assert.equal(tileWorkers,afterZoom);
+  assert.equal(await camera(),framing);
+  assert.deepEqual(await terrainPixels(),localTerrain);
   // Interrupt a reveal before its jobs finish. Late callbacks must not
   // publish an admin canvas after the permission is turned off.
   await page.locator('#reveal-map').click();
@@ -376,14 +407,21 @@ try {
   }), 'Cave viewport must fill the map and accept gestures');
   await ready();
   assert.ok((await sectors()).loaded < local.total);
+  assert.equal(await page.locator('.session-tile').count(),0, 'Pas de surface dans une grotte');
   await checkTiles();
   await photo('grotte');
   assert.deepEqual(await directLinks(),['11-4'],'Seule la liaison du seuil est ouverte');
   await site(11).locator('.place').hover();
   assert.equal(await route.getAttribute('data-to'),'11');
+  const afterEntry = tileWorkers;
   await gate(4);
+  await rendered();
+  assert.equal(tileWorkers,afterEntry,'Pas de nouvelle génération en sortant de la grotte');
+  assert.deepEqual(await terrainPixels(),localTerrain);
   assert.deepEqual(await state(),entrance);
   await gate(11);
+  await rendered();
+  assert.equal(tileWorkers,afterEntry,'La version souterraine est conservée séparément');
   await page.locator('.site[data-id="11"] .level-button').click();
   await page.locator('.loading-h2.loaded').waitFor();
   assert.equal(await page.evaluate(()=>window.currentStageId),entrance.ids[11]);
