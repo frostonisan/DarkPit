@@ -268,6 +268,14 @@ try {
   const arrival = await page.evaluate(async () => {
     const {registerStageVictory}=await import('/js/storage/lootStorage.js');
     const {QuitCurrentLevel}=await import('/js/app/stages.js');
+    const {entites}=await import('/js/entities/battleRoster.js');
+    const {saveEntityHPToStorage,updateEntityStatusInStorage}=await import('/js/storage/entityStorage.js');
+    for (const enemy of entites.filter(e=>e.side==='B')) {
+      enemy.stats.HP.current=0;
+      enemy.statut=['dead'];
+      saveEntityHPToStorage(enemy);
+      updateEntityStatusInStorage(enemy);
+    }
     registerStageVictory(window.currentStageId);
     QuitCurrentLevel();
     return new Promise((resolve,reject) => {
@@ -306,6 +314,57 @@ try {
   await site(0).locator('.place').hover();
   await checkRoute(1,0);
   await page.screenshot({path:resolve(output,'chemin-retour.png')});
+  // La visite du joueur reste paisible. En admin, les mêmes adversaires
+  // reviennent à pleine vie, uniquement pour la durée de la relance.
+  const enterConquered=async()=>{
+    await site(1).locator('.place').click();
+    await page.locator('.loading-h2.loaded').click();
+    await page.locator('.loading-screen').waitFor({state:'detached'});
+  };
+  const leaveConquered=async()=>{
+    await page.locator('.quit-level-button').click();
+    await page.waitForFunction(()=>window.levelRunning==='worldmap' && !window.__QUIT_LEVEL_LOCK__);
+    await rendered();
+  };
+  await enterConquered();
+  await page.locator('.quit-level-button').waitFor();
+  assert.equal(await page.locator('#startButton').count(),0);
+  await leaveConquered();
+  await admin(true);
+  const snapshot=()=>page.evaluate(()=>Object.fromEntries(
+    ['GameStages','gameDay','ArmyB','selectedArmyA','ChestLoot','playerExperience','IngameItems']
+      .map(key=>[key,localStorage.getItem(key)])));
+  const beforeReplay=await snapshot();
+  const defeatedIds=await page.evaluate(async id=>{
+    const {loadFromLocalStorage}=await import('/js/storage/valueStorage.js');
+    return loadFromLocalStorage('ArmyB').armies['ArmyB_'+id].entities
+      .filter(e=>e.statut.includes('dead') && e.stats.HP.current===0).map(e=>e.id);
+  },(await state()).ids[1]);
+  assert.ok(defeatedIds.length);
+  for (const outcome of ['victory','defeat']) {
+    await enterConquered();
+    const replay=page.locator('#startButton');
+    assert.equal(await replay.innerText(),'Relancer le combat');
+    assert.deepEqual(await page.evaluate(async()=>{
+      const {entites}=await import('/js/entities/battleRoster.js');
+      return entites.filter(e=>e.side==='B' && !e.isDEAD && !e.hasFled && e.stats.HP.current>0
+        && e.stats.HP.current===e.stats.HP.max).map(e=>e.id);
+    }),defeatedIds);
+    await replay.click();
+    assert.equal(await page.evaluate(async outcome=>{
+      const game=await import('/js/app/state.js');
+      const {entites}=await import('/js/entities/battleRoster.js');
+      if (!game.gameStarted) return null;
+      for (const actor of entites.filter(e=>e.side===(outcome==='victory'?'B':'A'))) actor.isDEAD=true;
+      game.resolveBattleOutcome();
+      return game.battleOutcome;
+    },outcome),outcome);
+    assert.equal(await page.locator('.overlay-end-screen').count(),0);
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('globalGameOverScreen')),null);
+    await leaveConquered();
+    assert.deepEqual(await snapshot(),beforeReplay);
+  }
+  await admin(false);
   await page.evaluate(positionCampaign, {seed:4276970249,here:4,conquered:[1,4]});
   await page.reload();
   await rendered();

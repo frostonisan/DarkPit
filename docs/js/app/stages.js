@@ -36,7 +36,7 @@ import {
   BATTLE_ACTION_MODE, resetBattleResolution, configureBattleActionManager, isBattleDialogueVisible,
   manageBattleActions, startGame, StopGame, triggerAdminStageGameOver, triggerAdminStageVictory,
 } from './state.js';
-import { setStageInterfaceLoading, hasSideBThreat, isStagePassive } from './stageAccess.js';
+import { setStageInterfaceLoading, hasSideBThreat, isStagePassive, isAdminReplay } from './stageAccess.js';
 import { gameStarted, isBattleFinished, setOrderSide } from '../combat/battleState.js';
 import { launchOrderCycleForSide, getPlayerOrderType } from "../combat/orders.js";
 import { fledEntities } from "../combat/orderState.js";
@@ -471,7 +471,7 @@ function createStartCombatButton(battleActions = null) {
     const startButton = document.createElement('div');
     startButton.id = 'startButton';
     startButton.className = 'launch-combat-button';
-    startButton.textContent = 'Lancer les combats';
+    startButton.textContent = isAdminReplay() ? 'Relancer le combat' : 'Lancer les combats';
 
     startButton.style.opacity = '0';
     startButton.style.transition = 'opacity 2s ease';

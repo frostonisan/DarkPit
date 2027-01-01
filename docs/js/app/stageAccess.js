@@ -3,6 +3,7 @@ import { gameStarted, battleOutcome, isBattleFinished } from '../combat/battleSt
 import { isCombatInteractionBlocked } from '../combat/clock.js';
 import { entites } from '../entities/battleRoster.js';
 import { isAdminMode } from '../storage/playerState.js';
+import { isAdminSessionActive } from '../storage/sessionStorage.js';
 import { showGamePopupMessage } from '../ui/popups.js';
 
 let stageInterfaceLoading = false;
@@ -14,6 +15,12 @@ let lastStageAccess = '';
 
 function isInStage() {
     return Boolean(window.levelRunning && window.levelRunning !== 'worldmap');
+}
+
+// Seule une relance joue un niveau de campagne dans la session temporaire.
+// La session est également restaurée lors d'une reprise de pause.
+export function isAdminReplay() {
+    return isAdminSessionActive() && (window.levelRunning === 'scripted' || window.levelRunning === 'randomized');
 }
 
 // Le joueur peut reprendre la main même sous menace ou en pause tactique.

@@ -27,7 +27,8 @@ async function fixture(config = {}) {
     window.P = await import("/js/combat/pause.js"); await P.restorePausedCombat();
     window.Clock = await import("/js/combat/clock.js");
     const { loadResource } = await import('/js/data/loaderList.js');
-    const gif = await loadResource('/media/assets/effects/ambidextry.gif');
+    // Le chargeur conserve la boucle native du fichier.
+    const gif = await loadResource('/media/assets/effects/extase-01-loop.gif');
     const bytes = new Uint8Array(await gif.blob.arrayBuffer());
     const marker = new TextDecoder('latin1').decode(bytes).indexOf('NETSCAPE2.0');
     if (marker < 0 || bytes[marker + 13] || bytes[marker + 14]) throw Error('GIF should loop while combat time is paused');
@@ -36,7 +37,8 @@ async function fixture(config = {}) {
     const E = await import("/js/entities/runtime.js");
     const C = await import("/js/rendering/entities.js");
     const S = await import("/js/storage/gameStorage.js");
-    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 900013);
+    // normalWorld désactive le mode admin et retire les créatures de test.
+    const template = (await import("/js/data/entityNest.js")).entitesNest.find(e => e.serial === 1);
     U.createGameContainer(); U.GameUi(); S.setAdminMode(true); window.levelRunning = 'admin';
     document.querySelector('.worldmap')?.remove();
     const store = await import("/js/storage/sessionStorage.js");

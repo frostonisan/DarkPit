@@ -5,7 +5,7 @@ import { buildLevelHelper } from '../data/helpers.js';
 import { getStageChests, getOrCreateStageChest, stageHasRewardChest } from '../storage/lootStorage.js';
 import { getOrCreateGameID, getOrCreateWorldMapID, saveStageConfig } from '../storage/gameSession.js';
 import { isAdminMode } from '../storage/playerState.js';
-import { loadFromLocalStorage } from '../storage/valueStorage.js';
+import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorage.js';
 import { PlayerArmyCodex } from '../ui/codex/index.js';
 import { createArmyPowerSummary } from '../ui/statistics/components.js';
 import { overlayPoint, overlayRect } from '../ui/viewport.js';
@@ -83,6 +83,29 @@ function configureFinishedLevelControls(stage) {
     }
 }
 
+const replayHint = 'Rejouer le combat sans modifier la campagne';
+
+// Dans la copie temporaire, conserver les adversaires tirés lors de la
+// première visite. Le chargement normal recalcule leurs réserves à neuf.
+function prepareAdminReplay(stage) {
+    beginAdminSession();
+    const armies = loadFromLocalStorage('ArmyB', { armies: {} });
+    const enemies = armies.armies[stage.ArmyB_id]?.entities;
+    if (!enemies?.length) return;
+    for (const enemy of enemies) {
+        enemy.statut = ['alive'];
+        enemy.isDEAD = enemy.hasFled = false;
+        enemy.hasDeathBeenLogged = enemy.hasAlreadyDeadBeenLogged = false;
+        enemy.corpseConsumed = enemy.corpseDestroyed = false;
+        enemy.stats = {};
+        delete enemy.armorLayers;
+        delete enemy.resourceStocks;
+        delete enemy.extraLifeRegen;
+        delete enemy.eternalLifeRegen;
+    }
+    saveToLocalStorage('ArmyB', armies);
+}
+
 // Même lancement pour une case, une reprise après rechargement et l'atelier.
 async function enterStage(id, journey = null) {
     if (stageLaunchPending || !id) return false;
@@ -91,6 +114,8 @@ async function enterStage(id, journey = null) {
     if (!stage || (stage.level_type === 'admin' && !isAdminMode())) return false;
     stageLaunchPending = true;
     try {
+        const replay = journey?.pending?.replay && stage.victory && isAdminMode();
+        if (replay) prepareAdminReplay(stage);
         if (stage.level_type === 'admin') beginAdminSession();
         else cleanupAdminLevel();
         if (journey) Object.assign(data.campaign, journey);
@@ -100,7 +125,7 @@ async function enterStage(id, journey = null) {
             levelId: stage.id, biome: stage.biome_serial,
             difficulty: stage.difficulty, surpriseAttack: stage.surpriseAttack
         });
-        if (!loaded) return false;
+        if (!loaded || replay) return loaded;
         if (stage.level_type === 'admin') initializeAdminLevel(entitesNestUp);
         if (stageHasRewardChest(stage)) {
             getOrCreateStageChest(stage);
@@ -137,6 +162,11 @@ function createStageHelper({ stage, threat }, region) {
         tip.appendChild(createArmyPowerSummary(() =>
             loadFromLocalStorage('ArmyB', { armies: {} }).armies?.['ArmyB_' + storageId]?.entities,
             'Power du niveau'));
+        if (stage.victory) {
+            const replay = document.createElement('small');
+            replay.textContent = replayHint;
+            tip.appendChild(replay);
+        }
     } else {
         tip.classList.add('player-level-info');
         const title = document.createElement('strong');
@@ -279,7 +309,10 @@ function campaignController({ root, $, map, game, model, changeMap, render, loca
         button.removeAttribute('popovertarget');
         button.type = 'button';
         button.disabled = (isOverview() && !direct) || locked || (active && !n.id);
-        if (isOverview()) button.title = regions[n.environment].name + ' · ' + n.place.title;
+        if (isOverview()) {
+            button.title = regions[n.environment].name + ' · ' + n.place.title;
+            if (direct && n.cleared) button.title += ' · ' + replayHint;
+        }
         if (!n.stage) return;
         const stage = n.stage;
         el.classList.add('LevelButton', stage.level_type);

@@ -2,7 +2,7 @@ import { clearAllGameData } from '../storage/gameSession.js';
 import { getOrCreateGameID, getOrCreateWorldMapID, resetCurrentLevel, setCurrentLevel } from '../storage/gameSession.js';
 import { initializeArmyConfig, ResetGameStages, ResetEntitesB, ResetXp, ResetGameDay } from '../ui/armySetup.js';
 import { configureBattleResolution } from "../combat/battleState.js";
-import { getStageAccess, refreshStageAccess, hasSideBThreat } from './stageAccess.js';
+import { getStageAccess, refreshStageAccess, hasSideBThreat, isAdminReplay } from './stageAccess.js';
 import { updateBattleState } from '../combat/battleState.js';
 import { setOrderSide, gameStarted, stopAllIntervals, battleOutcome, isBattleFinished } from '../combat/battleState.js';
 import { setPowerCombatActive } from '../procedural/proc-bareme.js';
@@ -275,9 +275,12 @@ export function manageBattleActions({
         : dialogueActive;
     let resolvedMode = mode;
     const livingEnemyB = hasSideBThreat(entityList);
+    const replayEnded = isBattleFinished() && isAdminReplay();
 
     if (activeDialogue || mode === BATTLE_ACTION_MODE.HIDDEN) {
         resolvedMode = BATTLE_ACTION_MODE.HIDDEN;
+    } else if (replayEnded) {
+        resolvedMode = BATTLE_ACTION_MODE.QUIT;
     } else if (mode === BATTLE_ACTION_MODE.AUTO) {
         if (isAdminMode() && window.levelRunning === 'admin') {
             resolvedMode = gameStarted ? BATTLE_ACTION_MODE.FLEE : BATTLE_ACTION_MODE.START;
@@ -291,12 +294,12 @@ export function manageBattleActions({
     }
 
     // Protection d'autorisation : même un appel direct à QUIT ne permet pas
-    // de quitter gratuitement sous la menace. Seule une fuite déjà résolue
-    // peut ouvrir cette sortie malgré des ennemis encore présents.
+    // de quitter gratuitement sous la menace. Une relance admin terminée
+    // peut encore avoir des ennemis vivants en cas de défaite.
     if (
         resolvedMode === BATTLE_ACTION_MODE.QUIT &&
         livingEnemyB &&
-        battleOutcome !== 'escape'
+        battleOutcome !== 'escape' && !replayEnded
     ) {
         resolvedMode = gameStarted
             ? BATTLE_ACTION_MODE.FLEE
@@ -507,6 +510,7 @@ function handleVictory({ skipGlobalStatus = false, escapedEnemies = [] } = {}) {
     battleLogs("battle_victory", escapedEnemies.length ? { reason: 'enemy-escape', escapedEnemies } : {});
     removeFleeControls();
     manageBattleActions({ mode: BATTLE_ACTION_MODE.QUIT });
+    if (isAdminReplay()) return true;
 
     const stageId = window.currentStageId || localStorage.getItem('currentStageId');
     if (stageId) {
@@ -539,6 +543,10 @@ function handleDefeat() {
     battleLogs("battle_defeat");
     displayGameOverMessage('Défaite !');
     removeFleeControls();
+    if (isAdminReplay()) {
+        manageBattleActions({ mode: BATTLE_ACTION_MODE.QUIT });
+        return true;
+    }
     // La défaite ne donne jamais un droit gratuit de quitter sous la menace.
     manageBattleActions({ mode: BATTLE_ACTION_MODE.HIDDEN });
     GameStatut();
