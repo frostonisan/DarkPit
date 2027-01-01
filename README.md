@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.108.7-dev — 1er janvier 2027
+## Version actuelle : 0.109.0-dev — 1er janvier 2027
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,31 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Entités sauvages et Alpha — 0.109.0-dev — 1er janvier 2027
+
+Le catalogue définit les sources `spawn` (battle et shop), les poids stricts
+de `biome` en combat et le niveau de rencontre préféré `p-lvl`. Le rang des
+lieux reste indépendant du niveau individuel. Les combats aléatoires conservent
+le budget en points des stages. Le tirage des espèces favorise les niveaux
+proches. Les combats scénarisés et les événements gardent leurs propres choix.
+
+Les individus sauvages ont des statistiques de naissance variables de ±20 %.
+Les listes facultatives `p-archetype` et `p-attacks` guident la progression.
+Le tirage compare les proportions natives de Force, Agilité et Intelligence
+aux cycles (15 points de tolérance) et tient compte des Umbra d’attaque,
+de défense et utilitaires. Les exceptions restent dans les listes autorisées.
+
+Un individu sauvage sur mille en moyenne est Alpha. Il reçoit 50 % de bonus
+sur ses caractéristiques intrinsèques et une chance sur deux de débloquer
+une Umbra supplémentaire compatible. Les ressources indivisibles, le poids
+et la Volonté qui détermine le niveau restent séparés de ces multiplicateurs.
+
+Dans l’admin, « Sauvage » place un individu du niveau demandé et « Alpha »
+force la variante. Le simulateur d’espèce mesure le Hidden Power et les
+fréquences sur 1 à 1 000 individus hors combat. L’[atelier Alpha](docs/index-21.html)
+compare les apparences, mémorise les réglages par espèce dans le navigateur
+pour les prochaines apparitions et permet de les exporter en JSON.
 
 ### Paliers des archétypes — 0.108.7-dev — 1er janvier 2027
 

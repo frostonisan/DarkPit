@@ -1,5 +1,5 @@
 // Release source of truth; this module updates the DOM in normal and admin modes.
-export const GAME_VERSION = '0.108.7-dev';
+export const GAME_VERSION = '0.109.0-dev';
 
 import { ensureGameShell } from '../ui/viewport.js';
 import { syncAdminPhotoControl } from '../ui/display.js';
@@ -8,6 +8,7 @@ import { commitEntityPlacements, setEntitySizeInCells } from '../board/placement
 import { getOriginalCombatSide } from '../combat/control.js';
 import { syncEntitySideView } from '../rendering/entityFacing.js';
 import { openFootprintEditor } from './footprintEditor.js';
+import { createWildSimulationRow } from './wildSimulation.js';
 import { hexCoordonne } from '../board/hexRegistry.js';
 import { releaseEntityFootprint, syncEntityFootprints } from '../rendering/footprints.js';
 import { planEntityPlacements } from '../board/occupancy.js';
@@ -32,6 +33,7 @@ import { PERMANENT_CRYSTAL_LEVELS } from "../data/permanentCrystalData.js";
 import { removeBattleElementFromDOM } from '../rendering/boardElements.js';
 import { assignUniqueIDToEntities } from '../entities/model.js';
 import { entitesNestUp } from '../entities/catalog.js';
+import { generateWildSpecies, wildRoleProfile } from '../entities/wildGeneration.js';
 import { recomputeEntityStats } from '../entities/model.js';
 import { entites } from '../entities/battleRoster.js';
 import { BASE_MAX_LEVEL, maxLevel, calculateLvlMaxBonus } from '../entities/levelRules.js';
@@ -1785,6 +1787,41 @@ function injectAdminSoulScanStyle() {
 }
 .admin-level-editor-row .admin-stat-editor-name {
   color: #9fe8ff;
+}
+.admin-level-editor-row .admin-stat-editor-controls {
+  display: grid;
+  grid-template-columns: auto minmax(38px, 62px) auto auto auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 3px;
+}
+.admin-level-editor-row .admin-stat-editor-input { width: 100%; }
+.admin-level-editor-row .admin-level-flex-summary { grid-column: 1 / 5; text-align: right; }
+.admin-wild-button {
+  padding: 2px 6px;
+  background: #10332fe6;
+  border: 1px solid #65c6aa;
+  border-radius: 4px;
+  color: #c3ffed;
+  font-size: 12px;
+  cursor: pointer;
+}
+.admin-wild-button:hover { background:#23574f; }
+.admin-wild-simulation { color:#eee0bc; padding:6px 10px; font-size:13px; background:#0b1415cc; }
+.admin-wild-simulation summary { color:#98e6d3; cursor:pointer; }
+.admin-wild-simulation input { width:64px; }
+.admin-wild-simulation p, .admin-wild-simulation [role=status] {
+  margin:6px 0; line-height:1.45; white-space:pre-line; overflow-wrap:anywhere;
+}
+.admin-wild-simulation [role=status]:empty { display:none; }
+.admin-wild-alpha {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:#90f3dc;
+  font-size:12px;
+  cursor:pointer;
+  accent-color:#90f3dc;
 }
 .admin-stat-editor-controls {
   flex: 0 0 auto;
@@ -4602,13 +4639,13 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         closeAdminEntityFormOnly();
     });
 
-    const spawnEntity = async (entityBase, side, forcedPosition = null, editorKey = '') => {
+    const spawnEntity = async (entityBase, side, forcedPosition = null, editorKey = '', wild = false) => {
         if (!isAdminLevelActive()) return null;
 
         try {
             const effectiveEditorKey = editorKey || getAdminStatEditorKey(entityBase);
-            const flexResult = applyAdminWillFlexBeforeSpawn(entityBase, effectiveEditorKey);
-            const levelOverride = getAdminLevelOverrideForSpawn(entityBase, effectiveEditorKey, flexResult);
+            const flexResult = wild ? null : applyAdminWillFlexBeforeSpawn(entityBase, effectiveEditorKey);
+            const levelOverride = wild ? null : getAdminLevelOverrideForSpawn(entityBase, effectiveEditorKey, flexResult);
             const created = await createEntityIngame(entityBase, {
                 side,
                 position: forcedPosition,
@@ -4925,7 +4962,45 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
         });
 
         updateLevelFlexSummary();
-        controls.append(minus, input, plus, flexLabel, flexSummary);
+        const wildButton = document.createElement('button');
+        wildButton.type = 'button';
+        wildButton.className = 'admin-wild-button';
+        wildButton.textContent = 'Sauvage';
+        wildButton.title = 'Générer sur le camp sélectionné à partir de l’espèce et du niveau demandé';
+        const alphaLabel = document.createElement('label');
+        alphaLabel.className = 'admin-wild-alpha';
+        alphaLabel.title = 'Forcer la variante Alpha. Sinon, une chance sur mille.';
+        const alphaInput = document.createElement('input');
+        alphaInput.type = 'checkbox';
+        alphaLabel.append(alphaInput, 'Alpha');
+        alphaLabel.addEventListener('click', event => event.stopPropagation());
+        wildButton.addEventListener('click', async event => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (wildButton.disabled || !isAdminLevelActive()) return;
+            wildButton.disabled = true;
+            try {
+                const level = readAdminRequestedLevelValue(entity, editorKey);
+                const roll = generateWildSpecies(entity.serial, { level, alpha: alphaInput.checked || undefined });
+                const created = await spawnEntity(roll, form.dataset.activeSide || 'A', null, editorKey, true);
+                if (!created) throw new Error('Impossible de placer cette entité sauvage.');
+                refreshAdminSpawnedEntityIds();
+                const roles = wildRoleProfile(created);
+                const proportions = Object.values(roles).map(share => Math.round(100 * share) + ' %').join(' / ');
+                const attacks = created.attackDetails.map(attack => attack.displayName).join(', ');
+                eventStatus.textContent = [
+                    created.name + (created.isAlpha ? ' Alpha' : ''), 'Niv. ' + created.level.current,
+                    created.wild.target + (created.wild.exception ? ' (exception)' : ''),
+                    'Attaque / défense / utilitaire ' + proportions, attacks
+                ].join(' · ');
+            } catch (error) {
+                eventStatus.textContent = error.message;
+            } finally {
+                eventStatus.hidden = false;
+                wildButton.disabled = false;
+            }
+        });
+        controls.append(minus, input, plus, flexLabel, wildButton, flexSummary, alphaLabel);
         row.append(label, controls);
 
         return {
@@ -5276,6 +5351,7 @@ export function initializeAdminLevel(entityCatalog, { restoringCombat = false } 
             createAdminEntitySizeRow(entity, liveEdit ? liveTarget : null),
             ...(liveEdit ? [createAdminEntitySideRow(entity, editorKey, liveTarget)] : []),
             createAdminLevelEditorRow(entity, editorKey),
+            createWildSimulationRow(entity.serial, () => readAdminRequestedLevelValue(entity, editorKey)),
             createAdminStatsActionRow(entity, editorKey, { liveEdit, liveTarget })
         ];
         const resourceRows = liveEdit ? [

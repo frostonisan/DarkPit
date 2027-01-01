@@ -5,6 +5,7 @@ import { loadFromLocalStorage, saveToLocalStorage } from '../storage/valueStorag
 import { registerEntityAcquisition } from './acquisitions.js';
 
 import { enrichEntityStats } from './model.js';
+import { generateWildSpecies, pickWildSpecies } from './wildGeneration.js';
 import { generateUniqueID } from '../storage/identifiers.js';
 import { assertEntityType, isLord, isNonLordCombatant, ENTITY_TYPE } from './identity.js';
 import { gameStorage as localStorage } from "../storage/sessionStorage.js";
@@ -153,11 +154,9 @@ export function selectRandomEntitiesForSideB(entitesNestUp, totalPoints, moyenne
     const adjustedMoyenneNiveau = Math.max(1, moyennePower + difficulte);
 
     const maxAllowedPoints = adjustedTotalPoints * 1.15;
-    const minAllowedPoints = adjustedTotalPoints * 0.85;
     const maxAllowedMoyenne = adjustedMoyenneNiveau * 1.15;
-    const minAllowedMoyenne = adjustedMoyenneNiveau * 0.85;
 
-    const normalTemplates = entitesNestUp.filter(entity => isEntityAvailableInMode(entity));
+    const normalTemplates = entitesNestUp.filter(entity => isEntityAvailableInMode(entity) && entity.spawn?.includes('battle'));
     const randomCandidates = normalTemplates.filter(entite => Number.isInteger(entite.power) && entite.power >= 1 && entite.power <= 50);
     const missingPower = normalTemplates.filter(entite => !randomCandidates.includes(entite));
     if (missingPower.length) {
@@ -195,76 +194,42 @@ export function selectRandomEntitiesForSideB(entitesNestUp, totalPoints, moyenne
         console.log(`Armée B (${currentStageId}) non détectée avec la même ID que le stage. L'armée est donc générée et sauvegardée dans le local storage avec l'ID du stage (${currentStageId}).`);
     }
 
-    function selectLordsForSideB() {
-        let lordsFiltres = lords.filter(lord => {
-            if (!entityUsageCount[lord.id]) entityUsageCount[lord.id] = 0;
-            return lord.power >= minLevel && lord.power <= maxLevel && entityUsageCount[lord.id] < maxUtilisation;
-        });
-
-        lordsFiltres.sort((a, b) => Math.abs(a.power - adjustedMoyenneNiveau) - Math.abs(b.power - adjustedMoyenneNiveau));
-
-        for (let i = 0; i < lordcount && lordsFiltres.length > 0; i++) {
-            let selectedLord = lordsFiltres.shift();
-            entityUsageCount[selectedLord.id]++;
-
-            let newLordEntity = { ...selectedLord, id: generateUniqueID(), side: 'B' };
-            newLordEntity.level.current = assignEntityLevel(newLordEntity.power);
-
-            // **Application des stats bonus**
-            newLordEntity = enrichEntityStats(newLordEntity);
-
-            selectedEntitiesB.push(newLordEntity);
-
-            console.log(`Sélectionné LORD Côté B : ${newLordEntity.name}, Niveau : ${newLordEntity.level.current}, Power : ${newLordEntity.power}, HP : ${newLordEntity.stats.HP}, ID: ${newLordEntity.id}`);
-        }
+    const stage = loadFromLocalStorage('GameStages', { stages: [] }).stages
+        .find(entry => String(entry.id) === String(currentStageId));
+    const biome = stage?.biome_serial;
+    const drawLevel = () => assignEntityLevel(Math.min(50, Math.round(adjustedMoyenneNiveau)));
+    function addWild(template, level) {
+        const individual = generateWildSpecies(template.serial, { level });
+        individual.id = generateUniqueID();
+        individual.side = 'B';
+        selectedEntitiesB.push(individual);
+        entityUsageCount[template.id] = (entityUsageCount[template.id] || 0) + 1;
     }
 
-    function addEntitiesForSideB() {
-        let totalLevel = selectedEntitiesB.reduce((acc, entity) => acc + entity.power, 0);
-
-        let sortedEntities = otherEntities.sort((a, b) => Math.abs(a.power - adjustedMoyenneNiveau) - Math.abs(b.power - adjustedMoyenneNiveau));
-
-        while (totalLevel < maxAllowedPoints) {
-            let entityAdded = false;
-
-            for (let entite of sortedEntities) {
-                if (!entityUsageCount[entite.id]) entityUsageCount[entite.id] = 0;
-
-                if (entityUsageCount[entite.id] < maxUtilisation) {
-                    let newEntity = { ...entite, id: generateUniqueID(), side: 'B' };
-                    newEntity.level.current = assignEntityLevel(newEntity.power);
-
-                    let currentMoyenne = (totalLevel + newEntity.power) / (selectedEntitiesB.length + 1);
-
-                    if (currentMoyenne <= maxAllowedMoyenne && totalLevel + newEntity.power <= maxAllowedPoints) {
-                        // **Application des stats bonus**
-                        newEntity = enrichEntityStats(newEntity);
-
-                        selectedEntitiesB.push(newEntity);
-                        totalLevel += newEntity.power;
-                        entityUsageCount[entite.id]++;
-                        entityAdded = true;
-
-                        console.log(`Ajouté : ${newEntity.name}, Power : ${newEntity.power}, Level : ${newEntity.level.current}, HP : ${newEntity.stats.HP}, Côté B`);
-
-                        if (currentMoyenne >= minAllowedMoyenne && currentMoyenne <= maxAllowedMoyenne) {
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (!entityAdded) {
-                console.warn('Aucune entité supplémentaire trouvée pour respecter le total des points.');
-                break;
-            }
-        }
+    // Retain the existing point budget, lord slots and copy limits. Roll an
+    // individual only after selecting an affordable, permitted species.
+    let spent = 0;
+    for (let i = 0; i < lordcount; i++) {
+        const level = drawLevel();
+        const eligible = lords.filter(unit => !entityUsageCount[unit.id] && unit.power + spent <= maxAllowedPoints);
+        const preferred = eligible.filter(unit => unit.power >= minLevel && unit.power <= maxLevel);
+        const lord = pickWildSpecies(preferred, biome, level) || pickWildSpecies(eligible, biome, level);
+        if (!lord) break;
+        addWild(lord, level);
+        spent += lord.power;
+    }
+    while (spent < maxAllowedPoints) {
+        const eligible = otherEntities.filter(unit => (entityUsageCount[unit.id] || 0) < maxUtilisation
+            && spent + unit.power <= maxAllowedPoints
+            && (spent + unit.power) / (selectedEntitiesB.length + 1) <= maxAllowedMoyenne);
+        const level = drawLevel();
+        const chosen = pickWildSpecies(eligible, biome, level);
+        if (!chosen) break;
+        addWild(chosen, level);
+        spent += chosen.power;
     }
 
-    selectLordsForSideB();
-    addEntitiesForSideB();
-
-       const armyBId = `ArmyB_${currentStageId}`;
+    const armyBId = `ArmyB_${currentStageId}`;
     armyBData.armies[armyBId] = {
         ArmyB_id: armyBId,
         entities: selectedEntitiesB

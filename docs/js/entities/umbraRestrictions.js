@@ -29,6 +29,7 @@ export function isUmbraRestricted(entity, stat) {
   // A manual admin grant unlocks only this Umbra, even on an unawakened entity.
   // Clearing the grant restores the ordinary restriction; point limits still apply.
   const grant = Number(entity?.modifierStats?.durable?.adminLevel?.[key]);
+  if (entity?.isAlpha && entity.wild?.alphaUmbra === key) return false;
   if (Number.isFinite(grant) && grant > 0) return false;
   return !!entity && entry?.nature === 'umbra' && rank >= 2 && !isPowerEntityAwakened(entity);
 }

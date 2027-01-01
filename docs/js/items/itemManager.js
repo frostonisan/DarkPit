@@ -1687,7 +1687,7 @@ export function displayShopItems(mosaic, shopRight) {
             seenEntities.add(key);
             return true;
         })
-        : allEntities.filter(entity => isNonLordCombatant(entity) && !entity.isDead)
+        : allEntities.filter(entity => entity.spawn?.includes('shop') && isNonLordCombatant(entity) && !entity.isDead)
             .sort(() => Math.random() - 0.5)
             .slice(0, Math.random() < 0.5 ? 1 : 2);
 

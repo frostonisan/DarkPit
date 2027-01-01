@@ -10,6 +10,27 @@ import { balanceData } from '../data/balanceData.js';
 
 const OBJECT_STAT_KEYS = new Set(["HP", "armor", "extraLife", "shift"]);
 
+// Volonté determines the level cap. Weight, charges and life pools are discrete.
+export const fixedBirthStats = new Set(['will', 'charge', 'weight', 'extraLife', 'fadedLife', 'eternalLife', 'shift']);
+
+// Rebuild from intrinsic sources only. A reset removes progression but preserves
+// the individual's birth stats and exceptional Umbra. Never scale gear twice.
+export function refreshAlphaBonus(entity) {
+  const durable = entity.modifierStats.durable;
+  const intrinsic = applyModifiers(entity.baseStats, { durable: {
+    archetype: durable.archetype, level: durable.level, statLeveled: durable.statLeveled,
+  } }, { includeDerived:false, readOnly:true });
+  const bonus = {};
+  for (const [key, stat] of Object.entries(intrinsic)) {
+    if (fixedBirthStats.has(key)) continue;
+    const value = statCapacityValue(stat) - statCapacityValue(entity.baseStatSources?.crystal?.[key]);
+    if (value > 0) bonus[key] = key === 'speed' ? Math.max(1, Math.round(value / 1.5)) - value : Math.round(value / 2);
+  }
+  const unlocked = entity.wild?.alphaUmbra;
+  if (unlocked) bonus[unlocked] = (bonus[unlocked] || 0) + 1;
+  durable.alpha = bonus;
+}
+
 const WEAPON_ORFEVRE_AMPLIFICATION_CONFIG =
   balanceData.weaponOrfevre.equipmentAmplification || {};
 
@@ -509,6 +530,7 @@ function aggregateDurableModifiers(modifierStats, { includeDerived = true, stuff
   if (modifierStats.durable?.adminLevel) accumulateModifier(acc, modifierStats.durable.adminLevel);
   if (modifierStats.durable?.archetype) accumulateModifier(acc, modifierStats.durable.archetype);
   if (modifierStats.durable?.summonCritical) accumulateModifier(acc, modifierStats.durable.summonCritical);
+  if (modifierStats.durable?.alpha) accumulateModifier(acc, modifierStats.durable.alpha);
 
   const byId = stuffByIdOverride ?? modifierStats.durable?.stuff?.byId ?? {};
   for (const itemId of Object.keys(byId)) accumulateModifier(acc, byId[itemId]);
@@ -569,7 +591,7 @@ function applyDirectingPointLimits(entity, values, { preview = false } = {}) {
     naturalBase[key] = statCapacityValue(naturalBase[key]) - statCapacityValue(entity?.baseStatSources?.crystal?.[key]);
   }
   const natural = applyModifiers(naturalBase, { durable: {
-    level: durable.level, archetype: durable.archetype, statLeveled: durable.statLeveled,
+    level: durable.level, archetype: durable.archetype, statLeveled: durable.statLeveled, alpha: durable.alpha,
   } }, { includeDerived: false, readOnly: true });
   const details = {};
   for (const key of getPointLimitedStatKeys()) {
@@ -594,7 +616,7 @@ export function getStatSystemInputs(entity, { preview = true, combat = true } = 
   const mode = (preview ? 1 : 0) + (combat ? 2 : 0);
   const signature = canReuse ? JSON.stringify([
     entity.baseStats, entity.baseStatSources, durable.level, durable.adminLevel,
-    durable.archetype, durable.statLeveled, durable.summonCritical, durable.stuff?.byId, durable.stuff?.orfevre?.effectiveById,
+    durable.archetype, durable.statLeveled, durable.alpha, durable.summonCritical, durable.stuff?.byId, durable.stuff?.orfevre?.effectiveById,
     preview ? entity.modifierStats?.preview?.statLeveled : null,
     combat ? entity.battleBoosts : null, entity.Archetype, entity.archetypeFrozen,
     entity.seuilUmbra, entity._statSystemOverrides, balanceData.generatedUmbraStats.progression,

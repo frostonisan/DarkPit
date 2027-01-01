@@ -3,7 +3,7 @@ import { generateUniqueID } from '../storage/identifiers.js';
 // Entity enrichment and stat recomputation, independent of board and application lifecycle.
 import { BASE_MAX_LEVEL, maxLevel, levelDetails } from './levelRules.js';
 import {
-  initModifierStats, buildStuffModifierDelta, statCapacityValue, addFlatModifierDelta,
+  initModifierStats, buildStuffModifierDelta, statCapacityValue, addFlatModifierDelta, refreshAlphaBonus,
   roundWeaponOrfevreContribution, calculateWeaponOrfevreActivePercentFromStats,
   buildWeaponOrfevreStuffModifiersById, applyModifiers, applyDirectingPointLimits, getStatSystemInputs,
 } from './statInputs.js';
@@ -952,6 +952,7 @@ export function recomputeEntityStats(entite, options = {}) {
   if (!options.skipReverseArchetype) {
     applyReverseArchetypeGeneration(entite, { maxLevel: entite.level.max });
   }
+  if (entite.isAlpha) refreshAlphaBonus(entite);
   ensureEntityAttackInstances(entite, catalog);
 
   // ✅ Sources “life pools”

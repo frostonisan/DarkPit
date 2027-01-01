@@ -524,7 +524,7 @@ export function evaluateEntityPower(entity, { equipment = [], attacks = [], rota
   if (weightDelta) effects.push({ stat: 'weight', value: weightDelta, source: 'crystal' });
   const durable = entity?.modifierStats?.durable || {};
   let speed = powerNumber(base.speed, POWER_BAREME.references.speed);
-  for (const source of ['level', 'adminLevel', 'archetype', 'statLeveled']) {
+  for (const source of ['level', 'adminLevel', 'archetype', 'statLeveled', 'alpha']) {
     for (const [stat, value] of Object.entries(durable[source] || {})) {
       if (isUmbraRestricted(entity, stat)) continue;
       if (stat === 'speed') {

@@ -1,5 +1,29 @@
 /* Effets de combat : messages, projectiles et VFX. Precharges avant leur apparition. */
 
+/* La taille suit le sprite et sa hitbox. L'aura ne reçoit aucun clic. */
+.alpha-form{scale:var(--alpha-size);transform-origin:center bottom}
+.alpha-form>:is(.alpha-image,.sprite-canvas){filter:var(--alpha-filter) drop-shadow(0 0 9px color-mix(in srgb,var(--alpha-color) calc(60% * var(--alpha-glow)),transparent))}
+.alpha-aura{position:absolute;inset:0;pointer-events:none;container-type:size;color:var(--alpha-color);opacity:var(--alpha-glow)}
+.alpha-aura:before{content:"";position:absolute;inset:83% -5% -5%;background:radial-gradient(ellipse, currentColor,transparent 67%);opacity:.65;mix-blend-mode:screen}
+.alpha-aura i{position:absolute;width:var(--dot);aspect-ratio:1;bottom:5%;animation:alpha-rise linear infinite;opacity:0}
+.alpha-aura i:after{content:"";position:absolute;inset:0;display:block;background:currentColor;box-shadow:0 0 5px currentColor}
+.alpha-aura[data-particles=sparks] i:after{background:radial-gradient(white 10%,currentColor 50%);clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);inset:-65%}
+.alpha-aura[data-particles=sparks] i{filter:drop-shadow(0 0 3px currentColor)}
+.alpha-aura[data-particles=orbs] i:after{border-radius:50%;background:radial-gradient(white,currentColor 52%,transparent);box-shadow:0 0 9px 2px currentColor}
+.alpha-aura[data-particles=shards] i:after{inset:-65% 20%;transform:rotate(25deg);background:linear-gradient(white,currentColor 50%,transparent)}
+.alpha-aura[data-particles=runes] i:after{background:none;inset:-20%;transform:rotate(45deg);border:1px solid currentColor}
+@keyframes alpha-rise{
+  0%{transform:scale(.3)}
+  15%,58%{opacity:1}
+  45%{transform:translate(var(--drift),calc(-.45 * var(--rise))) scale(1.2)}
+  100%{transform:translateY(calc(-1 * var(--rise))) scale(.52);opacity:0}
+}
+.alpha-form:is(.dead,.paused) .alpha-aura i,.entite-box[data-dead=true] .alpha-aura i{animation-play-state:paused}
+.alpha-form.dead .alpha-aura,.entite-box[data-dead=true] .alpha-aura{display:none}
+.entite-box[data-dead=true] .alpha-form{scale:none}
+.alpha-form>svg{position:absolute;width:0;height:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.entite-box .alpha-aura i{animation-play-state:paused}}
+
 .pop-up-txt{
 position: relative;
   top: -50px;

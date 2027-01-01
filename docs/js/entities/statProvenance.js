@@ -25,6 +25,7 @@ export function getStatContributions(entity, stat, { resolveLabels = true, inclu
   else add(crystal ? number(entity?.baseStats?.[key]) - crystal : entity?.baseStats?.[key], 'Base');
   if (crystal) add(crystal, 'Cristaux');
   add(durable.summonCritical?.[key], 'Invocation critique');
+  add(durable.alpha?.[key], 'Alpha');
   for (const [layer, label] of [['level', 'Niveaux'], ['adminLevel', 'Niveaux admin'], ['archetype', 'Archétype'], ['statLeveled', 'Progression']]) {
     add(durable[layer]?.[key], label);
   }
