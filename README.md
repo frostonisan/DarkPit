@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.108.6-dev — 31 décembre 2026
+## Version actuelle : 0.108.7-dev — 1er janvier 2027
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,13 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Paliers des archétypes — 0.108.7-dev — 1er janvier 2027
+
+L’Oracle retrouve Utilitaire II au palier 5, le Titan et le Shinobi
+retrouvent Utilitaire I aux paliers 21 et 24 respectivement. L’Archimaître
+termine sur Défense III au palier 60. Le cycle du Paladin se termine
+dès sa Défense III au palier 25, sans étape vide supplémentaire.
 
 ### Accès aux niveaux en mode admin — 0.108.6-dev — 31 décembre 2026
 
