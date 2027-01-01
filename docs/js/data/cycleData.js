@@ -1,3 +1,4 @@
+// repair coûte un point. Le palier broken qui suit reçoit la gemme du second point.
 export const cyclesData = [
 {
     name: "Golgoth",
@@ -8,7 +9,7 @@ export const cyclesData = [
 	condition: "Force : ≥ 95%",
     description: "La Force incarnée. Son sang est magma, ses muscles d’acier, sa peau de basalte. Montagne inflexible, rien ne le bouge : les coups ne l’atteignent pas, la foudre rebondit, le feu ne prend pas, il contre le vent. Chaque pas gronde, chaque geste abat. Sa lenteur n'est pas une faiblesse, c'est un choix.",
     cycle: [
-  'attaque-1','defense-1','utilitaire-1','defense-1','utilitaire-1','attaque-1','attaque-1','defense-1','utilitaire-1','utilitaire-2','attaque-1','utilitaire-1','defense-1','utilitaire-1','defense-1','attaque-1','utilitaire-1','defense-1','utilitaire-1','utilitaire-2','utilitaire-1','attaque-1','defense-1','utilitaire-1','defense-3','utilitaire-1','defense-1','attaque-1','defense-1','utilitaire-2','attaque-1','defense-1','attaque-1','utilitaire-1','utilitaire-1','defense-1','attaque-1','attaque-1','defense-1','defense-3','utilitaire-1','attaque-1','defense-1','attaque-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','utilitaire-2','defense-3','attaque-1','defense-1','attaque-1','defense-1','attaque-1','utilitaire-1','utilitaire-1','utilitaire-2','utilitaire-2','utilitaire-3'
+  'attaque-1','defense-1','utilitaire-1','defense-1','utilitaire-1','attaque-1','attaque-1','defense-1','utilitaire-1','utilitaire-2','attaque-1','utilitaire-1','defense-1','utilitaire-1','defense-1','attaque-1','utilitaire-1','defense-1','utilitaire-1','utilitaire-2','utilitaire-1','attaque-1','defense-1','repair','broken-3','utilitaire-1','defense-1','attaque-1','defense-1','utilitaire-2','attaque-1','defense-1','attaque-1','utilitaire-1','utilitaire-1','defense-1','attaque-1','attaque-1','defense-1','defense-3','utilitaire-1','attaque-1','defense-1','attaque-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','utilitaire-2','defense-3','attaque-1','defense-1','attaque-1','defense-1','attaque-1','utilitaire-1','utilitaire-1','utilitaire-2','utilitaire-2','utilitaire-3'
     ]
   },{
     name: "Shinobi",
@@ -19,7 +20,7 @@ export const cyclesData = [
 	condition: "Agilité : ≥ 95%",
     description: "Invisible, insaisissable, il frappe entre deux souffles et disparaît avant l’écho. Il vit dans l’interstice.",
     cycle: [
-'attaque-1','utilitaire-1','utilitaire-1','attaque-1','utilitaire-1','defense-1','attaque-1','attaque-1','utilitaire-1','utilitaire-2','defense-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','defense-1','utilitaire-1','attaque-1','utilitaire-1','utilitaire-2','utilitaire-1','attaque-1','attaque-1','utilitaire-1','defense-3','utilitaire-1','attaque-1','defense-1','attaque-1','utilitaire-2','attaque-1','attaque-1','defense-1','utilitaire-1','utilitaire-1','attaque-1','defense-1','attaque-1','attaque-1','defense-3','utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-1','defense-1','utilitaire-1','defense-1','utilitaire-2','defense-3','utilitaire-1','attaque-1','defense-1','attaque-1','defense-1','attaque-1','attaque-1','utilitaire-2','utilitaire-2','utilitaire-3'
+'attaque-1','utilitaire-1','utilitaire-1','attaque-1','utilitaire-1','defense-1','attaque-1','attaque-1','utilitaire-1','utilitaire-2','defense-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','defense-1','utilitaire-1','attaque-1','utilitaire-1','utilitaire-2','utilitaire-1','attaque-1','attaque-1','repair','broken-3','utilitaire-1','attaque-1','defense-1','attaque-1','utilitaire-2','attaque-1','attaque-1','defense-1','utilitaire-1','utilitaire-1','attaque-1','defense-1','attaque-1','attaque-1','defense-3','utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-1','defense-1','utilitaire-1','defense-1','utilitaire-2','defense-3','utilitaire-1','attaque-1','defense-1','attaque-1','defense-1','attaque-1','attaque-1','utilitaire-2','utilitaire-2','utilitaire-3'
     ]
   },{
     name: "Archimaitre",
@@ -30,7 +31,7 @@ export const cyclesData = [
 	condition: "Intelligence : ≥ 95%",
     description: "Son esprit consume plus qu’il ne comprend. Il modèle la réalité comme d'autres froissent du papier.",
 	cycle: [
- 'attaque-1','utilitaire-1','attaque-1','defense-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','defense-1','attaque-2','attaque-1','utilitaire-1','attaque-1','defense-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','defense-1','utilitaire-2','attaque-1','utilitaire-1','attaque-1','attaque-1','utilitaire-3','attaque-1','utilitaire-1','attaque-1','utilitaire-1','attaque-2','attaque-1','utilitaire-1','attaque-1','attaque-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','utilitaire-1','utilitaire-3','attaque-1','utilitaire-1','attaque-1','attaque-1','utilitaire-1','defense-1','defense-1','utilitaire-1','attaque-2','utilitaire-3','attaque-1','utilitaire-1','attaque-1','utilitaire-1','utilitaire-1','attaque-1','defense-1','attaque-2','attaque-2','defense-3'
+ 'attaque-1','utilitaire-1','attaque-1','defense-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','defense-1','attaque-2','attaque-1','utilitaire-1','attaque-1','defense-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','defense-1','utilitaire-2','attaque-1','utilitaire-1','attaque-1','repair','broken-3','attaque-1','utilitaire-1','attaque-1','utilitaire-1','attaque-2','attaque-1','utilitaire-1','attaque-1','attaque-1','utilitaire-1','attaque-1','utilitaire-1','attaque-1','utilitaire-1','utilitaire-3','attaque-1','utilitaire-1','attaque-1','attaque-1','utilitaire-1','defense-1','defense-1','utilitaire-1','attaque-2','utilitaire-3','attaque-1','utilitaire-1','attaque-1','utilitaire-1','utilitaire-1','attaque-1','defense-1','attaque-2','attaque-2','defense-3'
     ]
   },{
 	name: "Archon",
@@ -49,7 +50,7 @@ export const cyclesData = [
 	condition: "Force : ≥ 80%",
     description: "Il encaisse ce que d’autres fuient. Lent, solide, implacable — un roc que les siècles ne courbent pas.",
     cycle: [
-'utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-2','defense-1','attaque-1','utilitaire-1','defense-1','defense-2','utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-2','defense-1','attaque-1','utilitaire-1','defense-1','defense-2','utilitaire-1','utilitaire-1','defense-2','attaque-1','attaque-3'
+'utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-2','defense-1','attaque-1','utilitaire-1','defense-1','defense-2','utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-2','defense-1','attaque-1','utilitaire-1','defense-1','defense-2','utilitaire-1','repair','broken-2','attaque-1','attaque-3'
     ]
   },{
     name: "Spectre",
@@ -60,7 +61,7 @@ export const cyclesData = [
 	condition: "Agilité : ≥ 80%",
     description: "Il effleure la mort à chaque pas. Rapide, éthéré, son corps est mouvement, sa vie une fuite.",
     cycle: [
- 'attaque-1','utilitaire-1','defense-1','attaque-1','attaque-2','utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-2','attaque-1','utilitaire-1','defense-1','attaque-1','attaque-2','utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-2','attaque-1','attaque-1','utilitaire-2','defense-1','attaque-3'
+ 'attaque-1','utilitaire-1','defense-1','attaque-1','attaque-2','utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-2','attaque-1','utilitaire-1','defense-1','attaque-1','attaque-2','utilitaire-1','defense-1','attaque-1','utilitaire-1','utilitaire-2','attaque-1','repair','broken-2','defense-1','attaque-3'
     ]
   },{
     name: "Oracle",
@@ -71,7 +72,7 @@ export const cyclesData = [
 	condition: "Intelligence ≥ 80%",
     description: "Il devine l’avenir dans les ruines du présent. Sa parole éclaire, mais elle brûle aussi.",
     cycle: [
- 'utilitaire-1','attaque-1','defense-1','utilitaire-1','utilitaire-2','attaque-1','defense-1','utilitaire-1','attaque-1','attaque-2','utilitaire-1','attaque-1','defense-1','utilitaire-1','utilitaire-2','attaque-1','defense-1','utilitaire-1','attaque-1','attaque-2','utilitaire-1','utilitaire-1','attaque-2','defense-1','utilitaire-3'
+ 'utilitaire-1','attaque-1','defense-1','utilitaire-1','utilitaire-2','attaque-1','defense-1','utilitaire-1','attaque-1','attaque-2','utilitaire-1','attaque-1','defense-1','utilitaire-1','utilitaire-2','attaque-1','defense-1','utilitaire-1','attaque-1','attaque-2','utilitaire-1','repair','broken-2','defense-1','utilitaire-3'
     ]
   },{
     name: "Colosse",
@@ -122,7 +123,7 @@ export const cyclesData = [
 	condition: "Force ≥ 50% et Agilité ≥ 50%",
     description: "Sa danse est sang et acier. Il vit pour blesser, meurt souvent en riant, toujours en mouvement.",
     cycle: [
-'attaque-1','defense-1','utilitaire-1','attaque-1','attaque-2','defense-1','attaque-1','defense-1','utilitaire-1','defense-2','attaque-1','defense-1','attaque-1','utilitaire-1','attaque-2','utilitaire-1','attaque-1','defense-1','attaque-1','defense-2'
+'attaque-1','defense-1','utilitaire-1','attaque-1','attaque-2','defense-1','attaque-1','defense-1','utilitaire-1','defense-2','attaque-1','defense-1','attaque-1','repair','broken-2','utilitaire-1','attaque-1','defense-1','attaque-1','defense-2'
     ]
   },{
     name: "Fléau",
@@ -149,7 +150,7 @@ export const cyclesData = [
 	condition: "Force ≥ 40% et Intelligence ≥ 40%",
     description: "Il avance avec méthode, frappe avec foi. Moins fou qu’un Berzerker, plus rigide qu’un fanatique.",
     cycle: [
-      'attaque-1','utilitaire-1','defense-1','attaque-1','attaque-2','utilitaire-1','attaque-1','utilitaire-1','defense-1','utilitaire-2','attaque-1','utilitaire-1','attaque-1','defense-1','attaque-2','defense-1','attaque-1','utilitaire-1','attaque-1','utilitaire-2'
+      'attaque-1','utilitaire-1','defense-1','attaque-1','attaque-2','utilitaire-1','attaque-1','utilitaire-1','defense-1','utilitaire-2','attaque-1','utilitaire-1','attaque-1','repair','broken-2','defense-1','attaque-1','utilitaire-1','attaque-1','utilitaire-2'
     ]
 },{
     name: "Mange-Mage",
@@ -158,7 +159,7 @@ export const cyclesData = [
 	condition: "Agilité ≥ 40% et Intelligence ≥ 40%",
     description: "Il dévore la magie des autres. Sa faim n’a pas de fin, et ses alliés s’en méfient autant que ses ennemis.",
     cycle: [
-      'defense-1','attaque-1','utilitaire-1','defense-1','defense-2','attaque-1','defense-1','attaque-1','utilitaire-1','attaque-2','defense-1','attaque-1','defense-1','utilitaire-1','defense-2','utilitaire-1','defense-1','attaque-1','defense-1','attaque-2'
+      'defense-1','attaque-1','utilitaire-1','defense-1','defense-2','attaque-1','defense-1','attaque-1','utilitaire-1','attaque-2','defense-1','attaque-1','defense-1','repair','broken-2','utilitaire-1','defense-1','attaque-1','defense-1','attaque-2'
     ]
 },{
     name: "Bruiser",

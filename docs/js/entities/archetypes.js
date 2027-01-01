@@ -1,7 +1,7 @@
 import { ARCHETYPE_ATTRIBUTS, ATTRIBUT_TO_STAT_KEY, CLASS_INDEX } from '../data/cycleData.js';
 import {
   calculateAwakeningStepCount, getArchetypeTargetRatios, getArchetypeUID, getClassFromAttributs,
-  getCycleForKey, getStatKeyForArchetypeStep, isKnownArchetypeKey, normalizeArchetypeKey, resolveMutation,
+  copyMutationStages, getCycleForKey, investArchetypePoint, isKnownArchetypeKey, normalizeArchetypeKey,
 } from './archetypeRules.js';
 import { balanceData } from '../data/balanceData.js';
 
@@ -305,6 +305,7 @@ function cloneProgressEntry(entry) {
     level: entry.level,
     step: entry.step,
     uid: entry.uid,
+    ...copyMutationStages(entry),
     milestone: Array.isArray(entry.milestone)
       ? entry.milestone.slice(0, entry.step)
       : [],
@@ -452,6 +453,7 @@ export function buildReverseArchetypePlan(entite, options = {}) {
   let routeSegmentSpent = 0;
   let completedTargetSwitches = 0;
   let currentKey = 'egare';
+  let repair = null;
 
   const refreshRouteTarget = () => {
     steeringTarget = routeSegments[pathTargetIndex]?.key || steeringTarget || config.key;
@@ -501,6 +503,7 @@ export function buildReverseArchetypePlan(entite, options = {}) {
     const investedAttribut = chooseNextAttribut(counters, targetRatios);
     const mainStatKey = ATTRIBUT_TO_STAT_KEY[investedAttribut];
 
+    const before = { strength: counters.force, agility: counters.agilite, intelligence: counters.intelligence };
     counters[investedAttribut] += 1;
     addDelta(delta, mainStatKey, 1);
 
@@ -521,40 +524,26 @@ export function buildReverseArchetypePlan(entite, options = {}) {
       safeActiveKey = activeSteeringTarget;
     }
 
+    // La nouvelle voie guide l'attribut, le sertissage reste sur la voie réparée.
+    const creditedIndex = repair?.routeIndex ?? activeRouteIndex;
+    if (repair) safeActiveKey = repair.key;
     const cycle = getCycleForKey(safeActiveKey, entite) || [];
 
     if (!cycle.length) continue;
 
     const entry = progress[safeActiveKey] || makeProgressEntry(safeActiveKey, 1, 0);
     const appliedStage = Math.min(entry.step + 1, cycle.length);
-    const rawStageName = cycle[appliedStage - 1];
-    const stageName = String(rawStageName || '').startsWith('mutation')
-      ? resolveMutation(
-          rawStageName,
-          counters.force,
-          counters.agilite,
-          counters.intelligence,
-          investedAttribut,
-          stepLevel,
-          entite,
-          awakened
-        ).finalName
-      : rawStageName;
-    const subStatKey = getStatKeyForArchetypeStep({
-      archetypeKey: safeActiveKey,
-      investedAttribut,
-      stageName,
-    });
-
-    addDelta(delta, subStatKey, 1);
-
+    const reward = investArchetypePoint(
+      safeActiveKey, entry, appliedStage - 1, cycle[appliedStage - 1], investedAttribut, before
+    );
+    repair = reward.effect === 'broken' ? { key: safeActiveKey, routeIndex: activeRouteIndex } : null;
+    addDelta(delta, reward.pickKey, 1);
     entry.step = appliedStage;
-    entry.milestone[appliedStage - 1] = investedAttribut;
     progress[safeActiveKey] = entry;
     currentKey = safeActiveKey;
 
     if (awakened && safeActiveKey !== 'egare') {
-      const routeInfo = routeProgress[activeRouteIndex];
+      const routeInfo = routeProgress[creditedIndex];
       if (routeInfo) {
         routeInfo.spent += 1;
         routeInfo.level = entry.level;
@@ -562,7 +551,7 @@ export function buildReverseArchetypePlan(entite, options = {}) {
         routeInfo.complete = cycle.length > 0 && entry.step >= cycle.length;
       }
 
-      routeSegmentSpent += 1;
+      if (creditedIndex === activeRouteIndex) routeSegmentSpent += 1;
     }
 
     const routeAdvanced = awakened && safeActiveKey !== 'egare'

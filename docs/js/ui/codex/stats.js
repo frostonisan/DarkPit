@@ -4,7 +4,8 @@ import { buildLifeSlotHelper, buildMilestoneEssenceHelper } from "../../data/hel
 import { attackDetails } from "../../data/attackList.js";
 import { CLASS_INDEX, DEFAULT_CYCLE } from '../../data/cycleData.js';
 import { getSafe } from '../../entities/statAccess.js';
-import { getArchetypeConfig, getClassFromAttributs } from '../../entities/archetypeRules.js';
+import { getArchetypeConfig, getResolvedMilestoneStage } from '../../entities/archetypeRules.js';
+import { createMilestoneSlot, mountMilestoneScene, playMilestoneScene } from '../../rendering/milestoneScene.js';
 import { getDisplayStatKey, normalizeStatKey } from '../../entities/statModifiers.js';
 import { resolveAttackDefinitionForEntity } from "../../combat/attackResolution.js";
 import { calculateStatGraphValue } from '../../combat/statCalculations.js';
@@ -1882,7 +1883,7 @@ function fillArchetypeLineGauge(entite, archEntry, nodes, type) {
 
       // Nature + classe détaillée (attaque-2, defense-3, utilitaire-2, etc.)
       if (j.stageName) {
-        const [nature, lvlStr] = j.stageName.split('-'); // ex: "defense-3"
+        const [nature, lvlStr] = getResolvedMilestoneStage(j.stageName, idx, archEntry).split('-'); // ex: "defense-3"
         if (nature) {
           el.classList.add(nature); // "attaque" | "defense" | "utilitaire" ...
           if (lvlStr) {
@@ -2652,15 +2653,10 @@ Object.defineProperty(nodes, 'statsRoot', { get() {
     const arrows = dom.levelUpSection.querySelectorAll(".xp-arrow");
     const lvlButtons = dom.levelUpSection.querySelectorAll(".confirm-button");
 
-    arrows.forEach(el => {
-      el.style.pointerEvents = block ? "none" : "auto";
-      el.style.opacity = block ? "0" : "1";
-    });
-
-    lvlButtons.forEach(btn => {
-      btn.style.pointerEvents = block ? "none" : "auto";
-      btn.style.opacity = block ? "0.2" : "1";
-    });
+    for (const control of [...arrows, ...lvlButtons]) {
+      control.style.pointerEvents = block ? "none" : "";
+      control.style.opacity = block ? "0.2" : "";
+    }
   }
   // 🎯 Résolution complète d'un cycle terminé (normal vs éveil)
 async function resolveArchetypeCycleCompletion(
@@ -2799,7 +2795,45 @@ existing.textContent = displayVal;
   // ===============================
   // 📈 INVEST
   // ===============================
-  function invest(short) {
+  async function showMilestone(reward, source, completed) {
+    const { effect, stageName, attributName: point } = reward;
+    const [family, level] = stageName.split('-');
+    const rank = Number(level);
+    const scene = document.createElement('div');
+    scene.dataset.effect = effect;
+    scene.setAttribute('aria-hidden', 'true');
+    try {
+      const host = nodes.graphCtx?.canvas.closest('.attribut-graph-container');
+      if (!host) return;
+      const socket = mountMilestoneScene(scene);
+      socket.append(createMilestoneSlot(effect === 'setting' ? family : effect, rank));
+      host.append(scene);
+      await playMilestoneScene(scene, {
+        source, point, family, rank, effect,
+        phase(name) {
+          scene.dataset.phase = name;
+          if (name === 'revealing' && scene.isConnected) {
+            nodes.activeEffect.revealed = true;
+            updateArchetypeMilestones(state, nodes);
+          }
+        },
+      });
+    } catch (error) {
+      // Un retrait de la vue peut annuler les effets, jamais l'investissement.
+      if (error.name !== 'AbortError') console.error('Animation du palier interrompue', error);
+    } finally {
+      scene.remove();
+      nodes.activeEffect = null;
+      state.lockArchetype = !!completed;
+      dom.levelUpSection.removeAttribute('aria-busy');
+      if (dom.levelUpSection.isConnected) {
+        setArchetypeUIBlocked(!!completed);
+        renderAll();
+      }
+    }
+  }
+
+  async function invest(short) {
     const investment = prepareLevelUpInvestment(state, costMap);
     if (!investment) return;
     const { entite, prevKey, nextLevel, cost: c, willFinishEgareCycle } = investment;
@@ -2844,15 +2878,19 @@ existing.textContent = displayVal;
     let {
       level,
       stage,
-      cycleName,
-      appliedStage,
       cycleLen: cycleLenAfter,
       skipped,
       prevLevel,
       prevStage
     } = info;
 
-    const reward = resolveLevelUpReward(state, short, nextKey, info);
+    const reward = resolveLevelUpReward(state, short, nextKey, info, investment.before);
+    if (reward.effect) {
+      state.lockArchetype = true;
+      nodes.activeEffect = { ...reward, key: nextKey };
+      dom.levelUpSection.setAttribute('aria-busy', 'true');
+      setArchetypeUIBlocked(true);
+    }
     const { pickKey } = reward;
     if (!skipped) {
       const { attributName, stageName } = reward;
@@ -3011,7 +3049,7 @@ if (chargeBlockMissing && hasChargeDelta) {
 
   renderStatPair(entite, "charge", statParent);
 }
-} else {
+} else if (reward.effect !== "broken") {
   console.warn(`[invest] Pas de sous-stat trouvée pour ${nextKey} (${stageName})`);
 }
 
@@ -3050,7 +3088,7 @@ refreshPreviewHpBattleRegen(entite, nodes.statsRoot);
     // 👉 rendu avec gestion du délai :
     //    - si prevKey === nextKey → pas de délai
     //    - si arch change       → invest = jauge d'abord, label après
-    renderAll('invest', prevKey, nextKey);
+    renderAll(reward.effect ? 'normal' : 'invest', prevKey, nextKey);
 
     // marquage visuel
     document.querySelectorAll('.stat-container.last-substat')
@@ -3073,6 +3111,10 @@ refreshPreviewHpBattleRegen(entite, nodes.statsRoot);
       console.log(`💾 Preview sauvegardée pour ${entite.name} (${entite.id})`);
     }
 
+    if (reward.effect) {
+      await showMilestone(reward, a.right, info.completed);
+      if (!dom.levelUpSection.isConnected) return;
+    }
     // Resolve only once the final point, its sub-stat and milestone are complete.
     if (info.completed) {
       void resolveArchetypeCycleCompletion(nextKey, entite, cycleLenAfter, prevLevel, prevStage, {
@@ -3216,6 +3258,7 @@ refreshPreviewHpBattleRegen(
 
 // UPGRADE ARROW LVL ECOUTEUR
 dom.levelUpSection.addEventListener('click', (e) => {
+  if (state.lockArchetype) return;
   const arrow = e.target.closest('.xp-arrow');
   if (!arrow || !dom.levelUpSection.contains(arrow)) return;
 
@@ -3235,6 +3278,7 @@ dom.levelUpSection.addEventListener('click', (e) => {
 
 // Clear all : rejoue tous les uninvest dans l'ordre inverse
 dom.clearBtn.addEventListener('click', () => {
+  if (state.lockArchetype) return;
   closeOpenHelpers();
   // On annule TOUT l'historique courant en déroulant les steps à l'envers
   while (state.history.length > 0) {
@@ -3253,6 +3297,7 @@ dom.clearBtn.addEventListener('click', () => {
 
 // ✅ CONFIRMER LEVEL UP (valide les stats preview et les applique)
 dom.confirmButton.addEventListener('click', () => {
+  if (state.lockArchetype) return;
   confirmLevelUp();
 });
 
@@ -3510,26 +3555,38 @@ function confirmLevelUp() {
 
 }
 
+function visibleArchetypeKey(state, nodes) {
+  return nodes.activeEffect?.key ?? getActiveLevelUpArchetypeKey(state, state.currentEntity);
+}
+
+function milestoneInstruction(state, key, nodes) {
+  const stage = state.archetypeProgress[key]?.stage ?? 0;
+  const cycle = CLASS_INDEX[key]?.cycle;
+  const next = cycle?.[stage];
+  const effect = nodes.activeEffect;
+  if (effect) {
+    if (effect.effect === 'broken') return 'Réparation en cours…';
+    const name = STATS_DATA.find(s => s.key === effect.pickKey)?.name;
+    return name ? '+1 ' + name : '';
+  }
+  if (next === 'repair') {
+    return 'Broken · Répare avec Force pour Attaque, Agilité pour Défense ou Intelligence pour Utilitaire. Le point suivant sertit le palier.';
+  }
+  if (next?.startsWith('broken-')) {
+    const resolved = getResolvedMilestoneStage(next, stage, state.archetypeProgress[key]);
+    const [family, rank] = resolved.split('-');
+    const label = { attaque: 'Attaque', defense: 'Défense', utilitaire: 'Utilitaire' }[family];
+    if (label) return 'Palier réparé · ' + label + ' ' + toRoman(Number(rank)) + ' · Ton prochain point reste ici. Choisis librement son attribut.';
+  }
+  if (next?.startsWith('mutation-')) {
+    return 'Mutation · La dominante avant le point fixe la famille. Ton point choisit l’Umbra et départage les dominantes à égalité.';
+  }
+  return '';
+}
+
 function updateArchetypeBadge(state, nodes) {
   if (!nodes.archetypeLabel) return;
-
-  const entite = state.currentEntity;
-  const { strength, agility, intelligence } = state.stats;
-  const level = state.tempLevel ?? state.level ?? 1;
-
-  // 👉 Seul vrai signal d’éveil : state.awakened
-  const awakened = !!state.awakened;
-
-  const keyLower = String(
-    getClassFromAttributs(
-      strength,
-      agility,
-      intelligence,
-      level,
-      awakened,   // tant que false → "egare"
-      entite
-    )
-  ).trim().toLowerCase();
+  const keyLower = visibleArchetypeKey(state, nodes);
 
   const meta = CLASS_INDEX[keyLower];
   let name = meta?.name || "Égaré";
@@ -3572,7 +3629,7 @@ function updateArchetypeBadge(state, nodes) {
   }
 
   if (nodes.archetypeDesc) {
-    nodes.archetypeDesc.textContent = meta?.description || "";
+    nodes.archetypeDesc.textContent = milestoneInstruction(state, keyLower, nodes) || meta?.description || "";
   }
 }
 
@@ -3580,20 +3637,7 @@ function updateArchetypeGauge(state, nodes) {
   if (!nodes.gauge) return;
 
   const entite = state.currentEntity;
-  const level = state.tempLevel ?? state.level ?? 1;
-  const awakened = !!state.awakened;
-
-  const activeName = String(
-    getClassFromAttributs(
-      state.stats.strength,
-      state.stats.agility,
-      state.stats.intelligence,
-      level,
-      awakened,
-      entite
-    ) || ""
-  ).trim().toLowerCase();
-
+  const activeName = visibleArchetypeKey(state, nodes);
   const cycleLen = getCycleLenFor(activeName, entite);
   const prog = state.archetypeProgress[activeName] || { level: 1, stage: 0 };
   const nice = getClassLabel(activeName) || activeName;
@@ -3617,20 +3661,7 @@ function updateArchetypeMilestones(state, nodes) {
   if (!nodes.gauge?.milestones) return;
 
   const entite   = state.currentEntity;
-  const level    = state.tempLevel ?? state.level ?? 1;
-  const awakened = !!state.awakened;
-
-  const activeName = String(
-    getClassFromAttributs(
-      state.stats.strength,
-      state.stats.agility,
-      state.stats.intelligence,
-      level,
-      awakened,
-      entite
-    ) || ""
-  ).trim().toLowerCase();
-
+  const activeName = visibleArchetypeKey(state, nodes);
   const cycle   = getCycleForKey(activeName, entite) || DEFAULT_CYCLE;
   const total   = cycle.length;
   const prog    = state.archetypeProgress[activeName] || { stage: 0, milestones: [] };
@@ -3649,8 +3680,12 @@ function updateArchetypeMilestones(state, nodes) {
     el.dataset.index = j.index;
     el.querySelector('.gemme')?.remove();
 
+    const pending = nodes.activeEffect?.slot === j.index && !nodes.activeEffect.revealed;
     if (j.stageName) {
-      const [nature, lvlStr] = j.stageName.split("-");
+      const shown = pending && nodes.activeEffect.effect !== 'setting'
+        ? j.stageName
+        : getResolvedMilestoneStage(j.stageName, j.index, prog);
+      const [nature, lvlStr] = shown.split("-");
       if (nature) {
         el.classList.add(nature);
         if (lvlStr) el.classList.add(`${nature}-${lvlStr}`);
@@ -3668,7 +3703,7 @@ else if (nature === "attaque") el.classList.add("shape-diamond");
     el.style.left = `calc(${pct}% - 6px)`;
     let rewardAttribute = null;
 
-    if (prog.stage >= stageNumber) {
+    if (!pending && prog.stage >= stageNumber) {
       el.classList.add("filled");
 
       let attrClass = milestoneList[stageNumber - 1] || null;

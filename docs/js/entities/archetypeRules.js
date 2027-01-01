@@ -1,6 +1,6 @@
 // Archetype identity, cycles and level rules independent of entity runtime.
 import { STAT_INDEX } from '../data/statsData.js';
-import { DEFAULT_CYCLE, CLASS_INDEX, BASE_EGARE_CYCLE } from '../data/cycleData.js';
+import { ARCHETYPE_ATTRIBUTS, DEFAULT_CYCLE, CLASS_INDEX, BASE_EGARE_CYCLE } from '../data/cycleData.js';
 import { balanceData } from '../data/balanceData.js';
 import { cyclesData } from '../data/cycleData.js';
 
@@ -233,81 +233,63 @@ export function getClassFromAttributs(
   return getNormalArchetype(force, agilite, intelligence);
 }
 
-export function resolveMutation(
-  cycleName,
-  force,
-  agilite,
-  intelligence,
-  investedAttrib,
-  level = 1,
-  entite = null,
-  awakened = null
-) {
-  if (!String(cycleName || '').startsWith('mutation')) {
-    return { finalName: cycleName, mutationLevel: null };
+export const MILESTONE_FAMILIES = Object.freeze({ force: 'attaque', agilite: 'defense', intelligence: 'utilitaire' });
+
+// Les valeurs précèdent la dépense. L'ordre du tableau tranche les égalités restantes.
+export function resolveMutation(cycleName, force, agilite, intelligence, investedAttrib) {
+  if (!cycleName?.startsWith('mutation-')) return { finalName: cycleName, mutationLevel: null };
+  const mutationLevel = Number(cycleName.split('-')[1]);
+  const values = { force, agilite, intelligence };
+  const max = Math.max(force, agilite, intelligence);
+  const dominant = values[investedAttrib] === max
+    ? investedAttrib
+    : ARCHETYPE_ATTRIBUTS.find(attr => values[attr] === max);
+  return { finalName: MILESTONE_FAMILIES[dominant] + '-' + mutationLevel, mutationLevel };
+}
+
+// Seule la famille d'une mutation dépend de statistiques qui peuvent changer ensuite.
+// Les clés de ce relevé utilisent le même index de base zéro que milestone.
+export function copyMutationStages(entry) {
+  return entry?.mutationStages ? { mutationStages: { ...entry.mutationStages } } : {};
+}
+
+export function getPendingRepairKey(progress) {
+  for (const key in progress) {
+    const entry = progress[key];
+    const step = entry.stage ?? entry.step;
+    if (step > 0 && CLASS_INDEX[key]?.cycle[step - 1] === 'repair' &&
+        (entry.milestones ?? entry.milestone)?.[step - 1]) return key;
   }
+  return null;
+}
 
-  const { stratArchetype } = getArchetypeConfig(entite);
-  const fRaw = Math.max(0, Number(force) || 0);
-  const aRaw = Math.max(0, Number(agilite) || 0);
-  const iRaw = Math.max(0, Number(intelligence) || 0);
-  const total = fRaw + aRaw + iRaw;
-  const mutationLevel = parseInt(String(cycleName).split('-')[1] || '1', 10);
-  const realClass = normalizeArchetypeKey(
-    getClassFromAttributs(fRaw, aRaw, iRaw, level, true, entite)
-  );
-  const isAwakened =
-    typeof awakened === 'boolean'
-      ? awakened
-      : level > stratArchetype - 1;
-  const classKey = isAwakened ? realClass : 'egare';
-  const cycle = cyclesData.find(c => c.key === classKey);
-
-  if (!cycle || !cycle.dom || !cycle.pct) {
-    const resolved =
-      investedAttrib === 'force' ? `attaque-${mutationLevel}` :
-      investedAttrib === 'agilite' ? `defense-${mutationLevel}` :
-      `utilitaire-${mutationLevel}`;
-
-    return { finalName: resolved, mutationLevel };
+export function getResolvedMilestoneStage(raw, index, entry) {
+  if (raw.startsWith('mutation-')) return entry.mutationStages?.[index] ?? raw;
+  if (raw.startsWith('broken-')) {
+    const family = MILESTONE_FAMILIES[(entry.milestones ?? entry.milestone)?.[index - 1]];
+    if (family) return family + '-' + raw.split('-')[1];
   }
+  return raw;
+}
 
-  let f = fRaw;
-  let a = aRaw;
-  let i = iRaw;
-  const lockedValue = Math.round(total * (cycle.pct / 100));
-
-  if (cycle.dom === 'force') f = Math.max(0, f - lockedValue);
-  else if (cycle.dom === 'agilite') a = Math.max(0, a - lockedValue);
-  else if (cycle.dom === 'intelligence') i = Math.max(0, i - lockedValue);
-
-  const rest = f + a + i;
-  let secondary = null;
-
-  if (rest > 0) {
-    const arr = [
-      { n: 'force', v: f },
-      { n: 'agilite', v: a },
-      { n: 'intelligence', v: i },
-    ].sort((x, y) => y.v - x.v);
-
-    if (arr[0].v > arr[1].v) {
-      secondary = arr[0].n;
-    } else if (arr.some(x => x.n === cycle.dom && x.v === arr[0].v)) {
-      secondary = cycle.dom;
-    } else {
-      secondary = investedAttrib;
-    }
-  } else {
-    secondary = cycle.dom;
+// Même attribution pour le brouillon de niveau et les niveaux générés.
+export function investArchetypePoint(key, entry, index, raw, point, before) {
+  const points = entry.milestones ?? entry.milestone;
+  points[index] = point;
+  const repairing = raw === 'repair';
+  const slot = repairing ? index + 1 : index;
+  const origin = repairing ? CLASS_INDEX[key].cycle[slot] : raw;
+  const mutation = raw.startsWith('mutation-');
+  if (mutation) {
+    const { finalName } = resolveMutation(raw, before.strength, before.agility, before.intelligence, point);
+    (entry.mutationStages ??= {})[index] = finalName;
   }
-
-  const finalName =
-    secondary === 'force' ? `attaque-${mutationLevel}` :
-    secondary === 'agilite' ? `defense-${mutationLevel}` :
-    `utilitaire-${mutationLevel}`;
-
-  return { finalName, mutationLevel };
+  const stageName = getResolvedMilestoneStage(origin, slot, entry);
+  const pickKey = repairing ? null : getStatKeyForArchetypeStep({
+    archetypeKey: key, investedAttribut: point, stageName,
+  });
+  const effect = repairing ? 'broken' : mutation ? 'mutation' : raw.startsWith('broken-') ? 'setting' : null;
+  return { pickKey, attributName: point, stageName, effect, slot };
 }
 
 export function getStatKeyForArchetypeStep({

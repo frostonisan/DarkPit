@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.109.1-dev — 1er janvier 2027
+## Version actuelle : 0.110.0-dev — 1er janvier 2027
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,22 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Paliers Broken et Mutations — 0.110.0-dev — 1er janvier 2027
+
+Neuf paliers Broken occupent deux étapes consécutives, à longueur de cycle inchangée.
+Sanguinaire, Croisé et Mange-Mage les rencontrent aux étapes 14 et 15 (rang II),
+Titan, Spectre et Oracle aux étapes 22 et 23 (rang II), Golgoth, Shinobi et
+Archimaître aux étapes 24 et 25 (rang III). Le premier point répare la monture.
+La Force donne Attaque, l’Agilité Défense et l’Intelligence Utilitaire. Le point
+suivant choisit l’Umbra et reste réservé à ce palier, même en changeant de voie.
+
+Les 38 Mutations demandent un seul point. L’attribut dominant avant la dépense
+fixe la famille. À égalité, l’attribut investi est prioritaire parmi les dominants,
+puis viennent Force, Agilité et Intelligence. Dans les deux cas, le point qui
+donne l’Umbra détermine aussi la couleur de l’essence liée au rang III.
+Le Codex et l’atelier `index-20.html` partagent les animations de sertissage
+et de transformation. Les commandes de niveau se verrouillent pendant l’effet.
 
 ### Rejouer un combat en admin — 0.109.1-dev — 1er janvier 2027
 

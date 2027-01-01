@@ -272,7 +272,11 @@ try {
     assert.ok(continuous.every(state => state.sameNodes && state.uninterrupted), JSON.stringify(continuous));
   };
   // The existing arrow loops a transform animation, so it never becomes geometrically stable.
-  await page.locator('#reset-test-host .axis-line[data-key="strength"] .right-arrow').click({ force: true });
+  const setRepairedMilestone = async () => {
+    await page.locator('#reset-test-host .axis-line[data-key="strength"] .right-arrow').click({ force: true });
+    await page.waitForSelector('#reset-test-host .level-up-section:not([aria-busy])', { state: 'attached' });
+  };
+  await setRepairedMilestone();
   await assertContinuousEssences();
   assert.equal(await page.locator('body > .stat-container, body > .entite-stat').count(), 0,
     'A standalone progression form must not publish orphan statistics into the page');
@@ -280,7 +284,7 @@ try {
   await page.locator('#reset-test-host .axis-line[data-key="strength"] .left-arrow').click({ force: true });
   await assertContinuousEssences();
   assert.equal(await page.locator('#reset-test-host .neutral-essence').count(), result.neutral);
-  await page.locator('#reset-test-host .axis-line[data-key="strength"] .right-arrow').click({ force: true });
+  await setRepairedMilestone();
   await assertContinuousEssences();
   assert.equal(await page.evaluate(() => window.__resetTestEntity.attackEssenceInventory.linkedItems.length), beforeLevelUp.essences,
     'Preview must not award an essence');

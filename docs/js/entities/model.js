@@ -33,7 +33,7 @@ import {
 import { calculateMovementMarathonChance, calculateMovementTrailerChance } from './movementRules.js';
 import { isRegenKey, toNonNegInt } from './lifeReserve.js';
 import { getSafe } from './statAccess.js';
-import { ensureEntityLevelObject as ensureCoreEntityLevelObject, getArchetypeUID, getClassFromAttributs } from './archetypeRules.js';
+import { ensureEntityLevelObject as ensureCoreEntityLevelObject, copyMutationStages, getArchetypeUID, getClassFromAttributs } from './archetypeRules.js';
 import { normalizeStatKey, normalizeStatModifierMap, normalizeStatModifierMapInPlace } from './statModifiers.js';
 import { buildReverseArchetypePlan, hasReverseArchetypeConfig } from './archetypes.js';
 import { balanceData } from '../data/balanceData.js';
@@ -439,6 +439,7 @@ function normalizeArchetypeHistoryEntry(entry, keyOverride = null) {
     step,
     uid: entry.uid || getArchetypeUID(),
     milestone,
+    ...copyMutationStages(entry),
   };
 }
 

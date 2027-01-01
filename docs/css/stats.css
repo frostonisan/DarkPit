@@ -3021,6 +3021,7 @@ position: absolute;
 
 .milestone.utilitaire.lvl-3{background-image: url("../media/assets/misc/stat-slot-util-3.png");}
 
+.milestone.mutation.lvl-1,
 .milestone.mutation.lvl-2{background-image: url("../media/assets/misc/stat-slot-mutation-2.png");}
 
 .milestone.mutation.lvl-3{background-image: url("../media/assets/misc/stat-slot-mutation-3.png");}
@@ -5034,3 +5035,28 @@ width: 22px;
 
 /* Effect ceilings are presentation markers, never limits on point scores. */
 .stat-maximum { margin-inline-start: .25em; white-space: nowrap; font-size: .75em; }
+
+/* Sertissage des paliers, dans le graphe d'âme et dans l'atelier des paliers. */
+.milestone-scene {isolation:isolate;pointer-events:none}
+.milestone-scene[data-effect] {
+  --aura:#e7a149;
+  position:absolute;inset:0;margin:auto;width:188px;height:188px;z-index:110;
+  background:radial-gradient(circle,#080a0b 55%,#090a0bd9 66%,transparent 71%);
+}
+.milestone-scene[data-effect=mutation] {--aura:#bcdb68}
+.milestone-scene .gemme.force {--shine:#ff7867}
+.milestone-scene .gemme.agilite {--shine:#ffd269}
+.milestone-scene .gemme.intelligence {--shine:#73cbff}
+.milestone-scene::before {content:"";position:absolute;inset:3%;border-radius:50%;background:radial-gradient(circle,#131414 10%,#080a0bea 59%,#0b0e0cb8 65%,transparent 72%);box-shadow:0 0 80px #040404a1;z-index:-2}
+.milestone-scene::after {content:"";position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--aura) 23%,transparent),transparent 66%);z-index:-1}
+.milestone-scene .engraving,.milestone-scene .pulse,.milestone-scene .orbit,.milestone-scene .slot-center {position:absolute;inset:0;width:100%;height:100%}
+.milestone-scene .engraving {color:#c39b60;fill:none;stroke:currentColor;stroke-width:.8}
+.milestone-scene .orbit {inset:13%;width:74%;height:74%;border-radius:50%;border:1px solid var(--aura);opacity:0}
+.milestone-scene .pulse {opacity:0;background:radial-gradient(circle,#fff 0%,var(--aura) 15%,transparent 60%);mix-blend-mode:screen}
+.milestone-scene .slot-center {display:grid;place-items:center;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--aura) 50%,transparent))}
+.milestone-scene .slot-center .milestone[data-rank] {grid-area:1/1;position:relative;inset:auto;width:52%;height:auto;aspect-ratio:163/194;background-size:contain;transition:none;animation:none;margin:0}
+.milestone-scene .slot-center .milestone + .milestone {opacity:0}
+.milestone-scene .slot-center .milestone.lvl-2 {width:49%}
+.milestone-scene .slot-center .milestone.simple {width:41%;filter:saturate(.6)}
+.milestone-scene .slot-center .milestone .gemme {margin:0;inset:auto;width:34%;height:auto;aspect-ratio:139/173;background-size:contain;filter:drop-shadow(0 0 5px var(--shine))}
+.milestone-scene .spark {position:absolute;left:50%;top:50%;width:3px;height:7px;background:#fff2cb;box-shadow:0 0 7px 1px var(--aura);border-radius:50%;opacity:0}

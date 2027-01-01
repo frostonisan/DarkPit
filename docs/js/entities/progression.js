@@ -23,9 +23,9 @@ import { resetEntityAttackEssences } from "../items/essenceInventory.js";
 import { syncEntityLinkedEssenceInventory } from "../items/essences.js";
 import { getSafe } from './statAccess.js';
 import { CLASS_INDEX, DEFAULT_CYCLE } from '../data/cycleData.js';
-import { STAT_INDEX } from '../data/statsData.js';
 import {
-  getArchetypeConfig, getArchetypeMilestones, getArchetypeUID, getClassFromAttributs, getClassLabel,
+  copyMutationStages, getPendingRepairKey, investArchetypePoint,
+  getArchetypeMilestones, getArchetypeUID, getClassFromAttributs, getClassLabel,
   getCycleForKey, getCycleLenFor, resolveMutation,
 } from './archetypeRules.js';
 import { normalizeStatKey, normalizeStatModifierMapInPlace } from './statModifiers.js';
@@ -498,64 +498,6 @@ export function buildCostMap(levelDetails) {
 }
 export function costAt(costMap, level) { return costMap.get(level) ?? null; }
 
-function determineNextSubStat(attributName, counters, subHistory, currentLevel = 1) {
-  const { stratArchetype } = getArchetypeConfig();
-
-  // 1️⃣ Archetype réel
-  const realKey = String(
-    getClassFromAttributs(
-      counters.force,
-      counters.agilite,
-      counters.intelligence,
-      currentLevel
-    )
-  ).trim().toLowerCase();
-
-  // 2️⃣ Archetype verrouillé tant que pas éveillé
-  const classKey = (currentLevel < stratArchetype)
-    ? "egare"
-    : realKey;
-
-  // 3️⃣ Cycle (normal ou “égaré” forcé)
-  const cycle = CLASS_INDEX[classKey]?.cycle ?? DEFAULT_CYCLE;
-
-  // 4️⃣ Index du cycle selon historique
-  const idx = (subHistory[attributName]?.length ?? 0) % cycle.length;
-
-  // 5️⃣ Résolution mutation + nom final d’étape
-  const rawCycleName = String(cycle[idx]).trim();
-  const { finalName: cycleName, mutationLevel } = resolveMutation(
-    rawCycleName,
-    counters.force,
-    counters.agilite,
-    counters.intelligence
-  );
-
-  // 6️⃣ Sous-stat attribuée
-  const key =
-    STAT_INDEX.typeToKey[attributName]?.[cycleName] ||
-    STAT_INDEX.byattribut[attributName]?.[0];
-
-  // 7️⃣ Historique
-  if (!subHistory[attributName]) subHistory[attributName] = [];
-  subHistory[attributName].push(key);
-
-  // 8️⃣ Logs
-  console.log("🔹 Sous-stat attribuée :");
-  console.log("   Attribut :", attributName);
-  console.log("   Archetype actif :", classKey);
-  console.log("   (Archetype réel :", realKey, ")");
-  console.log("   Cycle :", cycle);
-  console.log("   Index :", idx);
-  console.log("   Étape brute :", rawCycleName);
-  console.log("   Étape finale :", cycleName);
-  console.log("   Mutation level :", mutationLevel);
-  console.log("   Clé attribuée :", key);
-  console.log("   Historique :", subHistory[attributName]);
-
-  return { key, classKey, cycleName, mutationLevel };
-}
-
 export function initArchetypeProgress(entite) {
   const progress = {};
 
@@ -581,6 +523,7 @@ export function initArchetypeProgress(entite) {
         level: lvl,
         stage,
         uid,
+        ...copyMutationStages(entry),
         milestones: milestoneArr.slice(0, stage)
       };
     }
@@ -589,7 +532,12 @@ export function initArchetypeProgress(entite) {
   if (arch.current) register(arch.current);
   if (Array.isArray(arch.inProgress)) arch.inProgress.forEach(register);
 
-  // arch.achieve reste pour state.achievedArchetypes, pas dans progress
+  // Un changement de voie juste après une fin de cycle ne doit pas faire rejouer le rang acquis.
+  for (const { key, level } of arch.achieve ?? []) {
+    if (key !== 'egare' && (progress[key]?.level ?? 0) <= level) {
+      progress[key] = { level: Number(level) + 1, stage: 0, uid: getArchetypeUID(), milestones: [] };
+    }
+  }
 
   return progress;
 }
@@ -817,6 +765,7 @@ export function saveEntityLevelUP(entite, state, payment) {
       level: Number(val.level ?? 1) || 1,
       step,
       uid: val.uid || getArchetypeUID(),
+      ...copyMutationStages(val),
       milestone: milestonesArr
     };
   };
@@ -883,7 +832,7 @@ export function saveEntityLevelUP(entite, state, payment) {
     const uid   = snap.uid || getArchetypeUID();
     const milestoneArr = Array.isArray(snap.milestone) ? [...snap.milestone] : [];
 
-    const storedSnap = { key, level, step, uid, milestone: milestoneArr };
+    const storedSnap = { key, level, step, uid, milestone: milestoneArr, ...copyMutationStages(snap) };
     if (!hasManualArchetypeStep(storedSnap)) return;
 
     let existing = achieve.find(a => a.key === key && a.level === level);
@@ -1007,6 +956,7 @@ export function createLevelUpDraft(entite, availableExperience = playerExperienc
       level: a.level ?? 1,
       step: a.step ?? a.stage ?? 0,
       uid: a.uid || getArchetypeUID(),
+      ...copyMutationStages(a),
       milestone: Array.isArray(a.milestone) ? [...a.milestone] : []
     }));
   }
@@ -1061,6 +1011,7 @@ export function refreshLevelUpStateAfterSave(state, entite) {
         level: a.level ?? 1,
         step: a.step ?? a.stage ?? 0,
         uid: a.uid || getArchetypeUID(),
+        ...copyMutationStages(a),
         milestone: Array.isArray(a.milestone) ? [...a.milestone] : []
       }))
     : [];
@@ -1122,7 +1073,7 @@ export function prepareLevelUpInvestment(state, costMap) {
     egareCycleLen > 0 &&
     egareProg.stage + 1 === egareCycleLen;
 
-  return { entite, prevKey, nextLevel, cost: c, willFinishEgareCycle };
+  return { entite, prevKey, nextLevel, cost: c, willFinishEgareCycle, before: state.stats };
 }
 
 export function applyLevelUpInvestmentCost(state, c, nextLevel) {
@@ -1193,6 +1144,8 @@ export function refundLevelUpInvestmentCost(state, c) {
 
 // Progression des archetypes et attribution des recompenses.
 export function getActiveLevelUpArchetypeKey(state, entite, levelOverride = null, statsOverride = null) {
+  const reserved = getPendingRepairKey(state.archetypeProgress);
+  if (reserved) return reserved;
   const s = statsOverride || state.stats;
   const fallbackLevel = getEntityLevelCurrent(entite);
   const lvl = levelOverride ?? (state.tempLevel ?? fallbackLevel);
@@ -1230,7 +1183,7 @@ export function getSkippedLevelUpArchetypeStage(state, classKey, entite, reason 
 }
 
 export function advanceLevelUpArchetypeStage(state, classKey, entite) {
-  const name  = String(classKey || "").toLowerCase();
+  const name = getPendingRepairKey(state.archetypeProgress) || String(classKey || "").toLowerCase();
   const cycle = getCycleForKey(name, entite);
 
   if (state.lockArchetype) {
@@ -1304,66 +1257,14 @@ export function advanceLevelUpArchetypeStage(state, classKey, entite) {
   };
 }
 
-export function resolveLevelUpReward(state, short, nextKey, info) {
-  const entite = state.currentEntity;
-  let { level, stage, cycleName, appliedStage, cycleLen: cycleLenAfter, skipped } = info;
-  // 🧿 Mémorise l'attribut investi pour ce step dans la progression d'archetype
-  if (!skipped && appliedStage > 0) {
-    const attrName = attribut_SHORT_TO_NAME[short]; // "force" | "agilite" | "intelligence"
-    if (attrName) {
-      const prog = state.archetypeProgress[nextKey] || {
-        level: level || 1,
-        stage,
-        uid: getArchetypeUID(),
-        milestones: []
-      };
-      if (!Array.isArray(prog.milestones)) prog.milestones = [];
-      // index = step - 1
-      prog.milestones[appliedStage - 1] = attrName;
-      state.archetypeProgress[nextKey] = prog;
-    }
+export function resolveLevelUpReward(state, short, nextKey, info, before = state.stats) {
+  const point = attribut_SHORT_TO_NAME[short];
+  if (info.skipped || !point || !info.appliedStage) {
+    return { pickKey: null, attributName: null, stageName: null };
   }
-
-  if (cycleName && cycleName.startsWith("mutation")) {
-    cycleName = resolveMutation(
-      cycleName,
-      state.stats.strength,
-      state.stats.agility,
-      state.stats.intelligence
-    ).finalName;
-  }
-
-  if (!skipped) {
-    console.log(
-      `→ ${nextKey}: étape ${appliedStage}/${cycleLenAfter}, type=${cycleName}, level=${level}, stageAfter=${stage}`
-    );
-  }
-
-  // 🎯 Sous-stat selon archetype + stage
-  let pickKey = null;
-
-  if (!skipped) {
-    const attributName = attribut_SHORT_TO_NAME[short];
-    const archetypeCycle = getCycleForKey(nextKey, entite);
-    let currentStageIndex;
-
-    if (appliedStage <= cycleLenAfter) {
-      currentStageIndex = appliedStage - 1;
-    } else {
-      currentStageIndex = cycleLenAfter - 1;
-    }
-    currentStageIndex = Math.max(0, Math.min(currentStageIndex, cycleLenAfter - 1));
-
-    const stageName = archetypeCycle?.[currentStageIndex];
-
-    pickKey =
-      STAT_INDEX.typeToKey?.[nextKey]?.[stageName] ||
-      STAT_INDEX.typeToKey?.[attributName]?.[stageName] ||
-      null;
-
-    return { pickKey, attributName, stageName };
-  }
-  return { pickKey, attributName: null, stageName: null };
+  const key = info.classKey || nextKey;
+  const entry = state.archetypeProgress[key];
+  return investArchetypePoint(key, entry, info.appliedStage - 1, info.cycleName, point, before);
 }
 
 export function restoreLevelUpArchetypeStage(state, last) {
@@ -1372,6 +1273,16 @@ export function restoreLevelUpArchetypeStage(state, last) {
     delete state.milestoneAttributes[last.archetypeKey][last.stage];
   }
   if (last.archetypeKey) {
+    // Une mutation peut être le dernier point. Reprendre le cycle archivé pour annuler.
+    const completed = state.achievedArchetypes?.findIndex(a =>
+      a.key === last.archetypeKey && a.level === last.prevLevel && a.step === last.stage);
+    if (completed >= 0) {
+      const [entry] = state.achievedArchetypes.splice(completed, 1);
+      state.archetypeProgress[last.archetypeKey] = {
+        uid: entry.uid, level: entry.level, stage: entry.step,
+        milestones: entry.milestone.slice(), ...copyMutationStages(entry),
+      };
+    }
     const prog = state.archetypeProgress[last.archetypeKey] || {
       level: last.prevLevel,
       stage: last.stage,
@@ -1388,6 +1299,10 @@ export function restoreLevelUpArchetypeStage(state, last) {
     // On peut optionnellement couper la longueur au nouveau stage
     prog.milestones = prog.milestones.slice(0, last.prevStage);
 
+    if (prog.mutationStages) {
+      delete prog.mutationStages[last.stage - 1];
+      if (!Object.keys(prog.mutationStages).length) delete prog.mutationStages;
+    }
     prog.level = last.prevLevel;
     prog.stage = last.prevStage;
     state.archetypeProgress[last.archetypeKey] = prog;
@@ -1514,6 +1429,7 @@ export function completeLevelUpArchetypeCycle(state, entite, name, cycleLen, pre
       level: prevLevel,
       step: cycleLen,
       uid: curProg.uid || getArchetypeUID(),
+      ...copyMutationStages(curProg),
       milestone: fullMilestoneArr
     };
     state.achievedArchetypes.push(snapshot);

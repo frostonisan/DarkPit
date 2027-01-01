@@ -4,7 +4,7 @@ import {
 } from "../data/attackList.js";
 export { ESSENCE_OBJECT_TYPES } from "../data/attackList.js";
 import { getSafe } from '../entities/statAccess.js';
-import { getCycleForKey, getStatKeyForArchetypeStep } from '../entities/archetypeRules.js';
+import { getCycleForKey, getResolvedMilestoneStage, getStatKeyForArchetypeStep } from '../entities/archetypeRules.js';
 import { balanceData } from "../data/balanceData.js";
 import { getStatSystemResult } from '../entities/statRead.js';
 import { getAttackNatureRules } from '../combat/attackNature.js';
@@ -504,8 +504,9 @@ export function getEntityEssenceRewards(entity = {}) {
   entries.forEach(entry => {
     const cycle = getCycleForKey(entry.key, entity) || [];
     const step = Math.max(0, Number(entry.step) || 0);
-    cycle.slice(0, step).forEach((stageName, index) => {
-      if (!String(stageName).endsWith("-3")) return;
+    cycle.slice(0, step).forEach((raw, index) => {
+      if (!raw.endsWith("-3")) return;
+      const stageName = getResolvedMilestoneStage(raw, index, entry);
       const attribute = entry.milestone?.[index];
       const color = getMilestoneEssenceColor(attribute);
       if (!color) return;

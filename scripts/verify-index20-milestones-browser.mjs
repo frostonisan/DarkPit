@@ -113,8 +113,10 @@ try {
   const page = await openLab();
   await checkLayout(page);
   await page.click('#catalog');
-  assert.equal(await page.innerText('#summary'), '12 archétypes concernés · 38 mutations · 0 broken');
-  assert.equal(await page.locator('#rows tr').count(), 12);
+  assert.equal(await page.innerText('#summary'), '21 archétypes concernés · 38 mutations · 9 broken');
+  assert.equal(await page.locator('#rows tr').count(), 21);
+  assert.deepEqual(await page.locator('#rows tr').filter({ hasText: 'Shinobi' }).locator('td').allTextContents(),
+    ['Shinobi', 'Broken', '—', '—', '25']);
   assert.deepEqual(await page.locator('#rows tr').filter({ hasText: 'Archon' }).locator('td').allTextContents(),
     ['Archon', 'Mutation', '5, 15, 25, 35', '10, 30, 40, 50, 55', '20, 45, 60']);
   await page.click('dialog button');
