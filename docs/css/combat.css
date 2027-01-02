@@ -2028,8 +2028,24 @@ position: absolute;
 .reinforcement-progress i {
   display: block; height: 100%; background: linear-gradient(#ffe69e, #d49226); transform-origin: left center;
 }
-.hex.reinforcement-target > .socle {
-  background-color: #ffca4455; filter: drop-shadow(0 0 6px #ffcf52);
+/* Keep deployment hints independent of the player's base visibility setting. */
+.hex:is(.reinforcement-available, .reinforcement-target)::before,
+.hex:is(.reinforcement-available, .reinforcement-target)::after {
+  content: ''; position: absolute; inset: 2%; pointer-events: none;
+}
+.hex:is(.reinforcement-available, .reinforcement-target)::before {
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: radial-gradient(ellipse, #22934842 28%, #4eff81a3);
+}
+.hex:is(.reinforcement-available, .reinforcement-target)::after {
+  mask: url('../media/assets/board/hex.svg') center / 100% 100% no-repeat;
+  background: #98ff9c;
+}
+.hex.reinforcement-target::before {
+  background: radial-gradient(ellipse, #7dff8399 28%, #fff08ad9);
+}
+.hex.reinforcement-target::after {
+  background: #ffe083;
 }
 .reinforcement-marker {
   position: absolute; pointer-events: none; z-index: 4; left: 50%; top: 50%; translate: -50% -50%;

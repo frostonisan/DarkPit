@@ -1,4 +1,5 @@
 import { getBoardHex, planEntityPlacements, refreshHexOccupancy } from './occupancy.js';
+import { hexesSideA, hexesSideB } from './hexRegistry.js';
 import { getOriginalCombatSide } from '../combat/control.js';
 
 export function reinforcementCellRule(entity) {
@@ -16,6 +17,13 @@ export function reinforcementCells(entity, hex, { restoring = false } = {}) {
         allowedCell: reinforcementCellRule(entity), allowGroundConsumables: true, push: restoring
     });
     return plan.valid ? plan.moves.get(String(entity.id)).members : null;
+}
+
+// Keep blocked anchors in the preview so the view can notice when they become free.
+export function reinforcementPlacements(entity) {
+    const side = getOriginalCombatSide(entity);
+    const camp = side === 'A' ? hexesSideA : side === 'B' ? hexesSideB : [];
+    return new Map(camp.map(hex => [hex, reinforcementCells(entity, hex)]));
 }
 
 export function reserveCells(cells, position) {

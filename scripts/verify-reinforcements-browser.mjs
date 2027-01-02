@@ -33,11 +33,45 @@ async function checkVersion() {
     assert.equal(await label.textContent(), 'The Dark Pit v' + version);
 }
 const finger = await page.context().newCDPSession(page);
-async function touchDrag(from, to) {
+async function touchDrag(from, to, onMove) {
     for (const [type, locator] of [['touchStart',from],['touchMove',to],['touchEnd',null]]) {
         const box = await locator?.boundingBox();
         await finger.send('Input.dispatchTouchEvent', {type, touchPoints: box ? [{x:box.x + box.width/2,y:box.y + box.height/2}] : []});
+        if (type === 'touchMove') await onMove?.();
     }
+}
+const hints = page.locator('#hexGrid :is(.reinforcement-available, .reinforcement-target)');
+async function checkHighlights(id) {
+    await page.locator('.hex.reinforcement-available').first().waitFor();
+    const result = await page.evaluate(async id => {
+        const { reinforcementCells } = await import('/js/board/reinforcementReservation.js');
+        const { loadFromLocalStorage } = await import('/js/storage/valueStorage.js');
+        const unit = loadFromLocalStorage('selectedArmyA').find(e=>e.id===id);
+        const cells = [...document.querySelectorAll('#hexGrid .hex')];
+        const expected = cells.filter(hex=>reinforcementCells(unit,hex));
+        const marked = cells.filter(hex=>hex.classList.contains('reinforcement-available'));
+        const positions = list => list.map(hex=>hex.dataset.position);
+        return { expected:positions(expected), actual:positions(marked),
+            fill:getComputedStyle(marked[0],'::before').backgroundImage };
+    },id);
+    assert.ok(result.expected.length > 1);
+    assert.deepEqual(result.actual,result.expected);
+    assert.match(result.fill,/gradient/);
+}
+async function pickUp(index) {
+    const box = await slot(index).boundingBox();
+    const x = box.x + box.width/2, y = box.y + box.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+18,y,{steps:4});
+    await checkHighlights(index+502);
+}
+async function aimAt(hex) {
+    // Cross the cell boundary, then trigger a native dragover inside the cell.
+    const box = await hex.boundingBox();
+    const x = box.x + box.width/2, y = box.y + box.height/2;
+    await page.mouse.move(x-3,y);
+    await page.mouse.move(x,y);
 }
 try {
     await page.goto('http://127.0.0.1:' + server.address().port + '/index.html');
@@ -150,6 +184,28 @@ try {
     assert.equal(await slot(3).getAttribute('draggable'),'false');
     const free = zone => page.locator('#hexGrid .hex.' + zone + ':not(.occupied):not(:has(.entite-box, .battle-element, .reinforcement-marker))');
     const campA = free('SideA'), campB = free('SideB');
+    await pickUp(0);
+    assert.equal(await page.locator('.reinforcement-target').count(),0);
+    const hovered = campA.nth(1);
+    await aimAt(hovered);
+    await page.locator('.hex.reinforcement-target').first().waitFor();
+    await shot('placements');
+    // A competing order reserves then releases the hovered cell while the mouse is still.
+    const position = await hovered.getAttribute('data-position');
+    const anchor = page.locator('#hexGrid .hex[data-position="' + position + '"]');
+    await anchor.evaluate(async hex => {
+        const { reserveCells } = await import('/js/board/reinforcementReservation.js');
+        window.releaseTestOrder = reserveCells([hex], hex.dataset.position);
+    });
+    await page.waitForFunction(() => !document.querySelector('.hex.reinforcement-target'));
+    await checkHighlights(502);
+    await page.evaluate(() => { window.releaseTestOrder(); delete window.releaseTestOrder; });
+    await page.locator('.hex.reinforcement-target').first().waitFor();
+    await checkHighlights(502);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await hints.first().waitFor({state:'detached'});
+    assert.equal(await page.locator('.reinforcement-marker, .reinforcement-progress').count(),0);
     await page.evaluate(async () => {
         const { planEntityPlacements } = await import('/js/board/occupancy.js');
         const { reinforcementCells } = await import('/js/board/reinforcementReservation.js');
@@ -224,7 +280,12 @@ try {
     assert.equal((await orderState()).orders.length,1,'Une seule réservation par case');
     await touchDrag(slot(1),campB.nth(1));
     assert.equal((await orderState()).orders.length,1,'Camp adverse interdit sur mobile');
-    await touchDrag(slot(1),campA.nth(1));
+    await touchDrag(slot(1),campA.nth(1),async () => {
+        await page.locator('.hex.reinforcement-target').first().waitFor();
+        await checkHighlights(503);
+        await shot('placements-mobile');
+    });
+    assert.equal(await hints.count(),0);
     assert.equal((await orderState()).orders.length,2);
     assert.equal(await page.locator('.hex.SideA > .reinforcement-marker').count(),2);
     await shot('double-appel-mobile');
@@ -291,7 +352,12 @@ try {
     await horn.click();
     await slot(2).dragTo(campA.nth(1));
     assert.equal(await page.locator('.reinforcement-marker, .reinforcement-progress').count(),0);
-    await slot(2).dragTo(campB.nth(1));
+    await pickUp(2);
+    await aimAt(campB.nth(1));
+    await page.waitForFunction(()=>document.querySelectorAll('.hex.SideB.reinforcement-target').length===2);
+    await shot('placements-b');
+    await page.mouse.up();
+    await hints.first().waitFor({state:'detached'});
     assert.equal(await page.locator('.hex.SideB > .reinforcement-marker').count(),2);
     await page.evaluate(async () => (await import('/js/app/state.js')).StopGame());
     assert.equal(await page.locator('.battle-reinforcements, .reinforcement-marker, .reinforcement-progress').count(),0);

@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.111.1-dev — 2 janvier 2027
+## Version actuelle : 0.111.1.1-dev — 2 janvier 2027
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,12 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Cases disponibles pour les renforts — 0.111.1.1-dev — 2 janvier 2027
+
+Dès que vous glissez un renfort, les cases de son camp où il peut être déposé
+s’allument en vert. Un contour doré indique toutes les cases qu’il occuperait
+à l’endroit visé. Ces repères disparaissent au dépôt ou à l’annulation du geste.
 
 ### Placement des renforts — 0.111.1-dev — 2 janvier 2027
 

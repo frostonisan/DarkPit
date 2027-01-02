@@ -4,7 +4,7 @@ import { clockNow, setTimeout, clearTimeout, registerCombatState, notifyCombatAc
 import { ensureMovementState } from '../combat/movementCharges.js';
 import { notifyCombatantMoved } from '../combat/movement.js';
 import { entiteTurn } from '../combat/turnRequests.js';
-import { reinforcementCellRule, reinforcementCells, reserveCells, restoreReservation } from '../board/reinforcementReservation.js';
+import { reinforcementCellRule, reinforcementCells, reinforcementPlacements, reserveCells, restoreReservation } from '../board/reinforcementReservation.js';
 import { refreshHexOccupancy } from '../board/occupancy.js';
 import { entites, removedEntities } from '../entities/battleRoster.js';
 import { isEntiteAlive } from '../entities/identity.js';
@@ -45,19 +45,24 @@ function update(id) {
     view.update(slot, unit, status(id));
 }
 
-function preview(id, hex) {
+function availableUnit(id) {
     if (!active() || isCombatInteractionBlocked() || status(id)) return null;
-    return reinforcementCells(roster.get(id).unit, hex);
+    return roster.get(id).unit;
+}
+
+function preview(id) {
+    const unit = availableUnit(id);
+    return unit ? reinforcementPlacements(unit) : new Map();
 }
 
 function request(id, hex) {
-    const cells = preview(id, hex);
+    const unit = availableUnit(id);
+    const cells = unit && reinforcementCells(unit, hex);
     if (!cells) {
         showGamePopupMessage({ mode: 'auto', tone: 'warning', key: 'reinforcement-call', duration: 1100, fadeMs: 300,
             message: status(id) || 'Choisissez un emplacement libre dans le camp du renfort.' });
         return;
     }
-    const { unit } = roster.get(id);
     const duration = 2 * turnDuration(unit);
     const position = hex.dataset.position;
     schedule({ id, duration, deadline: clockNow() + duration, position }, reserveCells(cells, position));
@@ -144,6 +149,9 @@ function start(snapshot) {
     if (!active() || ['admin', 'composition'].includes(window.levelRunning)) return;
     if (snapshot) {
         // The pause snapshot also contains a copy of the board's visual nodes.
+        for (const cell of document.querySelectorAll('#hexGrid :is(.reinforcement-available, .reinforcement-target)')) {
+            cell.classList.remove('reinforcement-available', 'reinforcement-target');
+        }
         for (const marker of document.querySelectorAll('#hexGrid .reinforcement-marker')) {
             const cell = marker.parentElement;
             marker.remove();

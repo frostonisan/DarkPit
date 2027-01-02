@@ -2,7 +2,7 @@ import { createReinforcementSlot, displayReinforcementSlot } from './reinforceme
 import { bindTouchDrag, cancelTouchDrag } from './touchDrag.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { clockNow, requestAnimationFrame, cancelAnimationFrame } from '../combat/clock.js';
-import { setDisplayStyle } from '../rendering/displayBatch.js';
+import { setDisplayStyle, toggleDisplayClass } from '../rendering/displayBatch.js';
 
 export function mountReinforcements(capacity, preview, request) {
     const host = document.querySelector('.Game-UI');
@@ -23,14 +23,36 @@ export function mountReinforcements(capacity, preview, request) {
     bindTouchDrag();
     const events = new AbortController();
     const options = { capture: true, signal: events.signal };
-    let dragged = null, target = null, highlighted = [];
-    function clearTarget() {
-        for (const cell of highlighted) cell.classList.remove('reinforcement-target');
-        highlighted = [];
-        target = null;
+    let dragged = null, target = null, placements = new Map();
+    function showTarget(hex, next = placements) {
+        const before = placements.get(target) || [];
+        const after = next.get(hex) || [];
+        for (const cell of before) if (!after.includes(cell)) toggleDisplayClass(cell, 'reinforcement-target', false);
+        for (const cell of after) if (!before.includes(cell)) toggleDisplayClass(cell, 'reinforcement-target', true);
+        target = hex;
     }
+    function showPlacements(next) {
+        for (const [hex, cells] of placements) {
+            if (cells && !next.get(hex)) toggleDisplayClass(hex, 'reinforcement-available', false);
+        }
+        for (const [hex, cells] of next) {
+            if (cells && !placements.get(hex)) toggleDisplayClass(hex, 'reinforcement-available', true);
+        }
+        showTarget(target, next);
+        placements = next;
+    }
+    // Observe only the camp's cells during a drag, without watching HUD or sprite updates.
+    const occupancy = new MutationObserver(changes => {
+        if (dragged && changes.some(change => change.type === 'attributes'
+            || [...change.addedNodes, ...change.removedNodes].some(node =>
+                node.matches?.('.entite-box, .battle-element, [data-occupies-hex]')))) {
+            showPlacements(preview(dragged));
+        }
+    });
     function finish() {
-        clearTarget();
+        occupancy.disconnect();
+        showPlacements(new Map());
+        target = null;
         dragged = null;
     }
     panel.addEventListener('dragstart', event => {
@@ -40,18 +62,17 @@ export function mountReinforcements(capacity, preview, request) {
         dragged = source.dataset.unit;
         event.dataTransfer.setData('text/plain', dragged);
         event.dataTransfer.effectAllowed = 'move';
+        showPlacements(preview(dragged));
+        for (const hex of placements.keys()) {
+            occupancy.observe(hex, { childList: true, attributeFilter: ['data-footprint-owner'] });
+        }
     });
     panel.addEventListener('dragend', finish);
     document.addEventListener('dragover', event => {
         if (!dragged) return;
         event.stopImmediatePropagation();
         const hex = event.target.closest('#hexGrid .hex');
-        if (hex !== target) {
-            clearTarget();
-            target = hex;
-            highlighted = hex && preview(dragged, hex) || [];
-            for (const cell of highlighted) cell.classList.add('reinforcement-target');
-        }
+        if (hex !== target) showTarget(hex);
         if (hex) event.preventDefault();
     }, options);
     document.addEventListener('drop', event => {
