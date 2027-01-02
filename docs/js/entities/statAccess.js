@@ -75,6 +75,10 @@ function applyBattleBoostsToSafeValue(entite, path, value) {
   return Math.max(0, boosted);
 }
 
+export function turnDuration(entity) {
+    return Math.max(1, Number(getSafe(entity, 'speed', 1000)) || 1000);
+}
+
 export function getSafe(entite, path, fallback = 0) {
   if (path == null) return fallback;
   if (isUmbraRestricted(entite, String(path).replace(/^baseStats\./, ''))) return 0;

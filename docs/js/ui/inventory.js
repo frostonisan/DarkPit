@@ -188,6 +188,7 @@ const PLAYER_INVENTORY_TABS = Object.freeze([
     { key: 'objects', label: 'Consommable' },
     { key: 'equipment', label: 'Équipement' },
     { key: 'essences', label: 'Essences' },
+    { key: 'relics', label: 'Reliques' },
 ]);
 
 const PLAYER_INVENTORY_USED_FILTER_LABELS = Object.freeze({
@@ -279,7 +280,7 @@ function setPlayerInventoryTab(inventoryDiv, tabKey = 'all') {
     if (!inventoryDiv) return;
 
     const activeTab = isPlayerInventoryTabKey(tabKey)
-        && !(inventoryDiv.classList.contains('codex-inventory') && tabKey === 'essences') ? tabKey : 'all';
+        && !(inventoryDiv.classList.contains('codex-inventory') && ['essences', 'relics'].includes(tabKey)) ? tabKey : 'all';
     inventoryDiv.dataset.inventoryTab = activeTab;
     inventoryDiv.dataset.showUsed = getSavedPlayerInventoryShowUsed(activeTab) ? 'true' : 'false';
     savePlayerInventoryState({ activeTab });
@@ -449,7 +450,7 @@ function isInventoryStuffItem(item = {}) {
 
 function isInventoryConsumableItem(item = {}) {
     const types = normalizeInventoryItemTypes(item);
-    return types.includes('consumable') || !types.includes('stuff');
+    return !types.includes('relic') && (types.includes('consumable') || !types.includes('stuff'));
 }
 
 function getInventoryAttackName(attack = {}, index = 0) {
@@ -768,7 +769,9 @@ function createPlayerInventoryItemCard(entry) {
         : item.itemId;
     img.classList.add('inventory-item-icon', item.functionName);
 
-    if (entry.used && !entry.satchel) {
+    if (itemDiv.classList.contains('relic')) {
+        img.draggable = false;
+    } else if (entry.used && !entry.satchel) {
         setupEquippedInventoryDrag(img, entry.equippedId || itemId);
     } else {
         setupDragAndDropItem(img, item.itemId);
@@ -989,6 +992,10 @@ function createPlayerInventoryEntries(activeTab, showUsed, itemsOnly = false) {
     const essenceEntries = (itemsOnly ? [] : readAttackEssenceInventoryEntries())
         .filter(entry => !entry.used || showUsed);
 
+    if (activeTab === 'relics') {
+        return inventoryEntries.filter(entry => normalizeInventoryItemTypes(entry.item).includes('relic'));
+    }
+
     if (activeTab === 'objects') {
         return [...inventoryEntries.filter(entry => isInventoryConsumableItem(entry.item)), ...satchelEntries];
     }
@@ -1094,7 +1101,8 @@ function renderPlayerInventoryInterface(inventoryDiv) {
         empty.className = 'empty-msg';
         empty.textContent = searchQuery
             ? '(Aucun résultat)'
-            : activeTab === 'objects' ? '(Aucun consommable pour le moment)' : '(Aucun objet pour le moment)';
+            : activeTab === 'objects' ? '(Aucun consommable pour le moment)'
+            : activeTab === 'relics' ? '(Aucune relique pour le moment)' : '(Aucun objet pour le moment)';
         inventoryContent.appendChild(empty);
     } else {
         entries.forEach((entry, index) => {
@@ -1287,7 +1295,7 @@ export function createPlayerInventoryView(container, { codex = false, onClose = 
 
     const tabs = document.createElement('div');
     tabs.className = 'inventory-tabs';
-    PLAYER_INVENTORY_TABS.filter(tab => !codex || tab.key !== 'essences').forEach(tab => {
+    PLAYER_INVENTORY_TABS.filter(tab => !codex || !['essences', 'relics'].includes(tab.key)).forEach(tab => {
         const button = document.createElement('button');
         button.type = 'button';
         button.dataset.inventoryTab = tab.key;
@@ -1303,7 +1311,7 @@ export function createPlayerInventoryView(container, { codex = false, onClose = 
     const inventoryContent = document.createElement('div');
     inventoryContent.classList.add('inventory-content');
     const savedInventoryState = readPlayerInventoryState();
-    const initialTab = codex && savedInventoryState.activeTab === 'essences' ? 'all' : savedInventoryState.activeTab;
+    const initialTab = codex && ['essences', 'relics'].includes(savedInventoryState.activeTab) ? 'all' : savedInventoryState.activeTab;
     inventoryDiv.dataset.inventoryTab = initialTab;
     inventoryDiv.dataset.showUsed = savedInventoryState.showUsedByTab[initialTab] ? 'true' : 'false';
     inventoryDiv.dataset.searchQuery = savedInventoryState.searchQuery || '';

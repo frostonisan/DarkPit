@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createBoardGeometry, footprintCells } from '../docs/js/board/model.js';
-import { appointCommander, createFormation, createComposition, compositionOccupants, moveUnit, projectComposition,
+import { assignReinforcement, validReinforcements, appointCommander, createFormation, createComposition, compositionOccupants, moveUnit, projectComposition,
     campWidth, dummyCell, medium, setCellRole, specialRoles, trainingSlot, placeDummy } from '../docs/js/board/composition.js';
 
 assert.equal(campWidth, 10);
@@ -185,3 +185,28 @@ for (const [left, right, expected] of [['1:2','1:1','1:0'], ['1:1','1:2','1:1'],
     assert.equal(line.positions.get(pair[1]), expected);
 }
 console.log('PASS composition quotas, valid footprints, atomic swaps and layout projection');
+
+{
+    const team = [1, 2, 3, 4].map(id => ({ id }));
+    const [leader, first, second, third] = team;
+    const formation = createFormation(null, team);
+    const reserve = (unit, slot) => assignReinforcement(formation, team, unit, slot, 2);
+    assert.equal(reserve(leader, 0), false);
+    assert.equal(reserve(first, 2), false);
+    assert.ok(reserve(first, 0));
+    assert.ok(reserve(second, 1));
+    assert.equal(reserve(third, 0), false);
+    assert.ok(reserve(first, 1));
+    assert.deepEqual(formation.reinforcements, { 2: 1, 3: 0 });
+    assert.deepEqual(Object.keys(createFormation(formation, team).positions), ['1', '4']);
+    assert.deepEqual(validReinforcements(formation, 1), { 3: 0 });
+    assert.equal(moveUnit(formation, team, second, formation.positions[leader.id]), false);
+    assert.equal(formation.reinforcements[second.id], 0);
+    assert.ok(moveUnit(formation, team, second, '0:0'));
+    assert.ok(appointCommander(formation, team, first));
+    assert.deepEqual(formation.reinforcements, {});
+    assert.ok(reserve(leader, 0));
+    assert.ok(moveUnit(formation, team, leader, null));
+    assert.deepEqual(formation.reinforcements, {});
+    console.log('PASS renforts, exclusivité, capacité, échange et commandement');
+}

@@ -1,3 +1,4 @@
+import { configureReinforcements } from './reinforcements.js';
 import { configureTurnControls } from "../combat/loop.js";
 import { isEntiteAlive } from '../entities/identity.js';
 import {
@@ -156,6 +157,7 @@ function unlockFleeAfterFirstCompletedTurn(event) {
 
 export function configureBattleSystemsOnce() {
     if (battleSystemsConfigured) return;
+    configureReinforcements();
 
     configureEventRuntime({
         quitLevel: () => QuitCurrentLevel(),

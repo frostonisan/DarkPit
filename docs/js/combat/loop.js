@@ -36,7 +36,7 @@ import { sbireEnemyTarget, sbireAllyTarget, invokerHexTarget } from "./minionTur
 import { lordEnemyTarget } from "./lordTurn.js";
 import { calculateHexes } from '../board/hexRegistry.js';
 import { clearForcedInvisibleTargetAccuracy } from "./statistics.js";
-import { getSafe } from '../entities/statAccess.js';
+import { getSafe, turnDuration } from '../entities/statAccess.js';
 import { isLord, isNonLordCombatant } from '../entities/identity.js';
 import { withStatReadSnapshot } from '../entities/statReadContext.js';
 import { saveEntityMovementState, applyHpBattleRegenAtTurnStart } from '../storage/entityStorage.js';
@@ -600,7 +600,7 @@ async function runEntityTurn(attacker, { resume = false, canContinue } = {}) {
         }
         if (attacker.turnCount > 1) applyHpBattleRegenAtTurnStart(attacker);
     }
-    const speed = Math.max(1, Number(getSafe(attacker, 'speed', 1000)) || 1000);
+    const speed = turnDuration(attacker);
     if (!restored || attacker._turnStage === 'speed') {
     attacker._turnStage = 'speed';
     attacker.speedTimer = speed;

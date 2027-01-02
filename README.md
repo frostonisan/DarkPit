@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.110.1.1-dev — 2 janvier 2027
+## Version actuelle : 0.111.0-dev — 2 janvier 2027
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,15 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Renforts et reliques — 0.111.0-dev — 2 janvier 2027
+
+Chaque Corps de guerre ouvre une place de renfort dans Formation. En combat,
+ouvrez le cor en haut à gauche et glissez un renfort sur une case libre.
+Le cor réserve son emplacement pendant deux durées de tour. Le renfort entre
+alors par le côté de son camp et dépense un mouvement. L’onglet Reliques
+de l’inventaire conserve chaque Corps de guerre et chaque Emplacement de
+sacoche obtenu. Le cor utilise le pictogramme `picto-war-horn.svg`.
 
 ### Vol des lucioles Alpha — 0.110.1.1-dev — 2 janvier 2027
 

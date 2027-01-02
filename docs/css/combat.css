@@ -1991,3 +1991,51 @@ position: absolute;
   pointer-events: none;
   z-index: 3;
 }
+
+/* Appel et arrivée des renforts */
+.battle-reinforcements {
+  position: absolute; top: 9px; left: 62px; z-index: 405; pointer-events: auto;
+}
+.battle-reinforcements > .war-horn {
+  position: relative; width: 44px; height: 44px; cursor: pointer; border-radius: 50%;
+  border: 1px solid var(--codex-gold, #c9ab7a); background: #100e0bea; box-shadow: 0 2px 6px #000b;
+}
+.battle-reinforcements > .war-horn:is(:hover, [aria-expanded=true]) {
+  background: #45301b; box-shadow: 0 0 12px #ecad4999;
+}
+.battle-reinforcements .reinforcement-slots {
+  position: absolute; top: 56px; left: -52px; max-height: calc(var(--game-height) - 194px);
+  flex-direction: column; padding: 8px; background: #100c08dc;
+  border: 1px solid #a68a56; border-radius: 6px; box-shadow: 0 3px 14px #0008;
+}
+.battle-reinforcements .reinforcement-slot:not([draggable=true]) { opacity: .53; cursor: default; }
+.battle-reinforcements .reinforcement-slot:not([data-unit])::after {
+  content: ''; inset: 26%; background: #e7cd99; mask: url('../media/assets/ui/picto-war-horn.svg') center / contain no-repeat;
+}
+.reinforcement-gauges {
+  position: absolute; bottom: 20px; left: 50%; translate: -50% 0; z-index: 403;
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); gap: 4px; pointer-events: none;
+}
+.reinforcement-progress {
+  display: flex; align-items: center; gap: 8px; padding: 3px 12px 3px 5px; background: #0e0a06eb;
+  border: 1px solid #ab8d55; border-radius: 24px; box-shadow: 0 2px 8px #000b;
+}
+.reinforcement-progress img { width: 36px; height: 36px; object-fit: contain; border-radius: 50%; }
+.reinforcement-progress span {
+  width: 174px; height: 9px; background: #211b13; border-radius: 6px;
+  border: 1px solid #8a724a; overflow: hidden;
+}
+.reinforcement-progress i {
+  display: block; height: 100%; background: linear-gradient(#ffe69e, #d49226); transform-origin: left center;
+}
+.hex.reinforcement-target > .socle {
+  background-color: #ffca4455; filter: drop-shadow(0 0 6px #ffcf52);
+}
+.reinforcement-marker {
+  position: absolute; pointer-events: none; z-index: 4; left: 50%; top: 50%; translate: -50% -50%;
+  transform: translateZ(24px) rotateX(-50deg); width: 50px; height: 50px; border-radius: 50%; background: #1b130cd9;
+  box-shadow: 0 0 0 2px #e6ba5e, 0 0 15px #fdc960b8;
+}
+.reinforcement-marker:not(.war-horn) { width: 13px; height: 13px; background: #ffca44; }
+.game-popup-layer:has([data-popup-key="reinforcement-call"]) .game-popup-backdrop { display: none; }
+.inventory-transfer-popup[data-popup-key="reinforcement-call"] { top: 76%; padding-block: 9px; }

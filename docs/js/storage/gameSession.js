@@ -4,7 +4,7 @@ import { purgeStatPreview } from './valueStorage.js';
 // Game and level identity, session snapshots and persisted view preferences.
 import { gameStorage as localStorage } from './sessionStorage.js';
 import { generateUniqueID } from './identifiers.js';
-import { createFormation } from '../board/composition.js';
+import { createFormation, validReinforcements } from '../board/composition.js';
 
 export function getOrCreateGameID() {
     let currentGameID = localStorage.getItem('currentGameID');
@@ -18,12 +18,30 @@ export function getOrCreateGameID() {
     return currentGameID;
 }
 
+// Only owned instances count. Shop templates, satchel slots and duplicate IDs do not.
+export function reinforcementCapacity() {
+    const inventory = loadFromLocalStorage('PlayerSave', {})?.Playerinventory;
+    if (!Array.isArray(inventory)) return 0;
+    const horns = new Set();
+    for (const item of inventory) {
+        if (item?.itemId && item.reinforcementSlotBonus > 0 && item.itemType?.includes('relic')) horns.add(item.itemId);
+    }
+    return horns.size;
+}
+
 function readFormations() {
     try {
         const saved = loadFromLocalStorage('armyComposition', null);
         if (saved?.gameId === localStorage.getItem('currentGameID') && Array.isArray(saved?.formations)
             && saved.formations[saved.active] && saved.formations.every(item =>
-                item?.name && item.roles && item.positions && item.positions[item.lordId])) return saved;
+                item?.name && item.roles && item.positions && item.positions[item.lordId])) {
+            const capacity = saved.formations.some(item => Object.keys(item.reinforcements || {}).length)
+                ? reinforcementCapacity() : 0;
+            for (const formation of saved.formations) {
+                formation.reinforcements = validReinforcements(formation, capacity);
+            }
+            return saved;
+        }
     } catch (error) {
         console.warn('Composition illisible, déploiement automatique.', error);
     }
@@ -60,13 +78,14 @@ export function selectArmyFormation(index) {
     return writeFormations(book);
 }
 
-export function saveArmyComposition({ name, lordId, roles, positions }) {
+export function saveArmyComposition({ name, lordId, roles, positions, reinforcements }) {
     const label = name.trim();
     if (!label || lordId == null || !positions[lordId]) throw new Error('Formation incomplète.');
     const book = readFormations();
     const index = book.formations.findIndex(item => item.name.toLocaleLowerCase('fr') === label.toLocaleLowerCase('fr'));
     book.active = index < 0 ? book.formations.length : index;
-    book.formations[book.active] = { name: label, lordId, roles, positions };
+    book.formations[book.active] = { name: label, lordId, roles, positions,
+        reinforcements: validReinforcements({ lordId, positions, reinforcements }, reinforcementCapacity()) };
     return writeFormations(book);
 }
 

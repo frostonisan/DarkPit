@@ -1669,10 +1669,10 @@ export function displayShopItems(mosaic, shopRight) {
     mosaic.innerHTML = '';
 
     const admin = isAdminMode();
-    const upgrades = !admin && loadPlayerInfo().battleSlotCount < 24
-        ? ItemDetails.filter(item => item.battleSlotBonus > 0)
-        : [];
-    const shuffledItems = admin ? ItemDetails : ItemDetails.filter(item => !item.battleSlotBonus)
+    const bagAvailable = loadPlayerInfo().battleSlotCount < 24;
+    const upgrades = admin ? [] : ItemDetails.filter(item => item.reinforcementSlotBonus > 0
+        || (bagAvailable && item.battleSlotBonus > 0));
+    const shuffledItems = admin ? ItemDetails : ItemDetails.filter(item => !item.itemType?.includes('relic'))
         .sort(() => Math.random() - 0.5)
         .slice(0, Math.max(0, 6 - upgrades.length));
 
@@ -1792,11 +1792,12 @@ export function acquireItem(item, origin = 'unknown') {
                 title: 'Sacoche complète', message: 'Votre sacoche possède déjà 24 emplacements.', duration: 2500 });
             return null;
         }
-        // A permanent unlock has no owned item instance, even when awarded during battle.
         if (!resizeBattleSlots(count)) return null;
         showGamePopupMessage({ mode: 'auto', tone: 'passive', key: 'satchel-capacity',
             title: 'Sacoche agrandie', message: `Un emplacement ajouté. Votre sacoche possède ${count} emplacements.`, duration: 2500 });
-        return { ...template, origin, appliedBattleSlots: template.battleSlotBonus };
+    } else if (template?.reinforcementSlotBonus) {
+        showGamePopupMessage({ mode: 'auto', tone: 'passive', key: 'reinforcement-capacity',
+            title: template.displayName, message: 'Un emplacement de renfort ajouté dans Formation.' });
     }
 
     const collector = origin === 'loot' && item.collectorLoot === true && isStuffItemData(template);

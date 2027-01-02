@@ -1,5 +1,5 @@
 import { campWidth, medium, dummyCell, dummyLimit, trainingSlot, placeDummy,
-    specialRoles, roleLimit, setCellRole, moveUnit,
+    specialRoles, roleLimit, setCellRole, moveUnit, assignReinforcement,
     appointCommander, compositionOccupants, createFormation } from '../board/composition.js';
 import { entityOffsets } from '../board/model.js';
 import { requireSafeMenuAccess } from '../app/stageAccess.js';
@@ -10,6 +10,8 @@ import { loadFromLocalStorage } from '../storage/valueStorage.js';
 import { isAdminMode } from '../storage/playerState.js';
 import { formationArmy } from '../entities/armies.js';
 import { isLord } from '../entities/identity.js';
+import { reinforcementCapacity } from '../storage/gameSession.js';
+import { createReinforcementSlot, displayReinforcementSlot } from './reinforcementSlots.js';
 import { mountFormationPicker } from './formationPicker.js';
 import { createPlayerMenuButton } from './playerMenu.js';
 import { preparePlayerMenu, syncCodexShortcut } from './navigation.js';
@@ -256,6 +258,9 @@ function openComposition(menu) {
                 ${specialRoles.map(role => `
                 <div data-count="${role}" title="Cases disponibles"><img alt="" src="${icons[role]}">${labels[role]} <b></b></div>`).join('')}
             </div>
+            <div class="formation-reinforcements" hidden>
+                <span>Renforts</span><div class="reinforcement-slots"></div>
+            </div>
             <div class="composition-actions">
                 <button class="composition-clear">Vider l’armée</button>
                 <button class="composition-save">Enregistrer</button>
@@ -295,6 +300,10 @@ function openComposition(menu) {
         selected = null;
         refresh();
     });
+    const reserves = get('.formation-reinforcements');
+    const slots = Array.from({ length: reinforcementCapacity() }, (_, i) => createReinforcementSlot(i));
+    reserves.hidden = !slots.length;
+    reserves.lastElementChild.append(...slots);
     const entries = new Map(), tiles = new Map(), enemyTiles = new Map();
     const dummyCells = codexReturn?.dummyCells ?? new Set([dummyCell.row + ':' + dummyCell.col]);
     if (codexReturn) {
@@ -419,7 +428,8 @@ function openComposition(menu) {
         let visible = 0;
         for (const [unit, { entry }] of entries) {
             const placed = !!draft.positions[unit.id];
-            entry.hidden = filter === 'reserve' ? placed : filter === 'deployed' && !placed;
+            entry.hidden = filter === 'reserve' ? placed || draft.reinforcements[unit.id] != null
+                : filter === 'deployed' && !placed;
             if (!entry.hidden) visible++;
         }
         empty.hidden = visible > 0;
@@ -485,6 +495,12 @@ function openComposition(menu) {
             portrait.hidden = false;
         }
         sync();
+        const assigned = new Map(Object.entries(draft.reinforcements).map(([id, slot]) => [slot, byId.get(id)]));
+        slots.forEach((slot, index) => {
+            const unit = assigned.get(index);
+            displayReinforcementSlot(slot, unit);
+            slot.setAttribute('aria-pressed', String(!!unit && selected === unit));
+        });
         for (const role of specialRoles) {
             setDOMText(get('[data-count="' + role + '"] b'), remaining(role) + ' / ' + roleLimit);
         }
@@ -494,12 +510,15 @@ function openComposition(menu) {
         for (const [unit, item] of entries) {
             const { entry, remove } = item;
             const anchor = draft.positions[unit.id];
-            entry.classList.toggle('placed', !!anchor);
+            const reinforcement = draft.reinforcements[unit.id];
+            entry.classList.toggle('placed', !!anchor || reinforcement != null);
+            entry.dataset.deployment = reinforcement != null ? 'reinforcement' : '';
+            if (reinforcement != null) setDOMText(remove, 'R' + (reinforcement + 1));
             entry.classList.toggle('commander', unit === commander);
             entry.setAttribute('aria-pressed', String(unit === selected));
-            remove.hidden = !anchor;
+            remove.hidden = !anchor && reinforcement == null;
             remove.disabled = unit === commander;
-            remove.title = unit === commander ? commanderMessage : 'Retirer ' + name(unit) + ' du terrain';
+            remove.title = unit === commander ? commanderMessage : 'Retirer ' + name(unit) + (reinforcement != null ? ' des renforts' : ' du terrain');
             remove.setAttribute('aria-label', remove.title);
             if (anchor) {
                 if (item.cells.length > 1) item.cells.sort();
@@ -580,12 +599,22 @@ function openComposition(menu) {
         selected = null;
         const removesCommander = unit.id === draft.lordId && cell == null
             || !draft.positions[unit.id] && tiles.get(cell)?.dataset.unit === String(draft.lordId);
+        const wasReinforcement = draft.reinforcements[unit.id] != null;
         const moved = !removesCommander && moveUnit(draft, army, unit, cell);
         refresh();
         if (removesCommander) remindCommander();
         else if (!moved) status('Espace insuffisant pour cette entité.');
         else if (cell) showCell(tiles.get(cell));
-        else status(name(unit) + ' a quitté le terrain.');
+        else status(name(unit) + (wasReinforcement ? ' a quitté les renforts.' : ' a quitté le terrain.'));
+    }
+    function reserve(unit, slot) {
+        dismissPicker();
+        selected = null;
+        if (unit.id === draft.lordId) remindCommander();
+        else if (assignReinforcement(draft, army, unit, Number(slot.dataset.reinforcement), slots.length)) {
+            status(name(unit) + ' est en renfort.');
+        } else status('Libérez d’abord cet emplacement de renfort.');
+        refresh();
     }
     function promote(unit) {
         dismissPicker();
@@ -604,7 +633,15 @@ function openComposition(menu) {
         const tile = event.target.closest('[data-cell]');
         const enemy = event.target.closest('[data-enemy]');
         const entry = event.target.closest('.codex-entity-list');
-        if (enemy) {
+        const slot = event.target.closest('[data-reinforcement]');
+        if (slot) {
+            if (entries.has(selected)) reserve(selected, slot);
+            else {
+                selected = byId.get(slot.dataset.unit) || null;
+                status(selected ? 'Choisissez une case pour ' + name(selected) + '.' : 'Choisissez une entité dans la liste.');
+                refresh();
+            }
+        } else if (enemy) {
             dismissPicker();
             if (selected && !selected.dataset?.slot) {
                 status('Choisissez une case de votre territoire ou annulez la sélection avec Échap.');
@@ -688,7 +725,7 @@ function openComposition(menu) {
         event.stopPropagation();
         const dummy = dragging.dataset?.slot;
         const target = dummy ? event.target.closest('[data-enemy]:not(.dummy)')
-            : event.target.closest(dragging === crown ? '[data-unit]' : '[data-cell]');
+            : event.target.closest(dragging === crown ? '[data-unit]' : '[data-cell], [data-reinforcement]');
         highlight(target);
         if (target || !dummy && dragging !== crown && list.contains(event.target)) {
             event.preventDefault();
@@ -708,6 +745,8 @@ function openComposition(menu) {
         } else if (dragging === crown) {
             const unit = byId.get(event.target.closest('[data-unit]')?.dataset.unit);
             if (unit) promote(unit);
+        } else if (event.target.closest('[data-reinforcement]')) {
+            reserve(dragging, event.target.closest('[data-reinforcement]'));
         } else if (tile || list.contains(event.target)) place(dragging, tile?.dataset.cell ?? null);
         highlight(null);
         dragging = null;
@@ -717,6 +756,7 @@ function openComposition(menu) {
     get('.composition-close').onclick = closeComposition;
     clear.onclick = () => {
         draft.roles = {};
+        draft.reinforcements = {};
         draft.positions = { [draft.lordId]: draft.positions[draft.lordId] };
         selected = null;
         refresh();
@@ -725,7 +765,7 @@ function openComposition(menu) {
     function finishTrial(message) {
         stopPractice(root);
         root.classList.remove('testing');
-        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = false;
+        reserves.inert = command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = false;
         setDOMText(play, 'Tester la formation');
         syncTargets();
         status(message);
@@ -738,7 +778,7 @@ function openComposition(menu) {
         const deployed = formationArmy(army, { ...draft, automatic: false });
         if (!deployed.length) return;
         const targets = [...dummyCells].sort((a, b) => coordinate(a).localeCompare(coordinate(b)));
-        command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = true;
+        reserves.inert = command.inert = picker.inert = sidebar.inert = battlefield.inert = clear.disabled = true;
         root.classList.add('testing');
         status('Préparation du combat…');
         play.disabled = false;

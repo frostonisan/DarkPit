@@ -3,6 +3,7 @@ import { getOriginalCombatSide } from '../combat/control.js';
 import { surprisedSide } from '../combat/surprise.js';
 import { updateHealthBar } from "../rendering/vitalFeedback.js";
 import { getOpenViewRoots } from '../ui/viewRoots.js';
+import { overlayRect } from '../ui/viewport.js';
 import { commitEntityPlacements } from '../board/placement.js';
 import { hexCoordonne } from '../board/hexRegistry.js';
 import { planEntityPlacements } from '../board/occupancy.js';
@@ -2931,8 +2932,8 @@ function startSpawnChargeSpeedTrail({
     || null;
   if (!parent?.appendChild || !animatedElement?.getBoundingClientRect) return null;
 
-  const entityRect = animatedElement.getBoundingClientRect();
-  const parentRect = parent.getBoundingClientRect?.() || { left: 0, top: 0 };
+  const entityRect = overlayRect(parent, animatedElement);
+  const parentRect = overlayRect(parent, parent);
   const movementX = -offsetX;
   const movingLeft = movementX < 0;
   const resolvedDuration = Math.max(120, Number(duration) || EVENT_SPAWN_CHARGE_DURATION);
@@ -2997,6 +2998,37 @@ function startSpawnChargeSpeedTrail({
   }
 }
 
+// The pause service restores Web Animations, but their original promises
+// belong to the previous document. Reattach only the end-of-slide cleanup.
+const chargeStyles = new WeakMap();
+function finishSpawnCharge(element) {
+  const styles = chargeStyles.get(element);
+  if (styles && element.style) Object.assign(element.style, styles);
+  chargeStyles.delete(element);
+  element.classList?.remove('event-spawn-animation', 'spawn-charge', 'spawn-charge-from-left', 'spawn-charge-from-right');
+  if (element.dataset) {
+    delete element.dataset.spawnAnimation;
+    delete element.dataset.spawnDirection;
+  }
+}
+
+registerCombatState('spawn-charge', () => [...document.querySelectorAll('.spawn-charge[id]')]
+  .filter(node => chargeStyles.has(node)).map(node => [node.id, chargeStyles.get(node)]), records => {
+  for (const [id, styles] of records) {
+    const node = document.getElementById(id);
+    if (!node) continue;
+    chargeStyles.set(node, styles);
+    const slide = node.getAnimations().find(animation => animation.effect.getKeyframes()
+      .some(frame => frame.offset === 0.72 && frame.transform));
+    const finish = () => { slide?.cancel(); finishSpawnCharge(node); };
+    if (slide) slide.finished.then(finish, finish);
+    else finish();
+  }
+  for (const trail of document.querySelectorAll('.event-spawn-charge-trail')) {
+    Promise.allSettled(trail.getAnimations().map(animation => animation.finished)).then(() => trail.remove());
+  }
+});
+
 function stopSpawnChargeSpeedTrail(handle) {
   if (!handle) return;
   try {
@@ -3041,8 +3073,10 @@ export async function spawnCharge({
     };
   }
 
-  const elementRect = animatedElement.getBoundingClientRect();
   const viewport = eventSpawnAnimationViewport(animatedElement, container);
+  // Translations and trails use the game's landscape axes, even on a rotated phone.
+  const elementRect = overlayRect(viewport.element, animatedElement);
+  if (viewport.element) viewport.rect = overlayRect(viewport.element, viewport.element);
   const resolvedOutsideOffset = Math.max(0, Number(outsideOffset) || 0);
   const resolvedDuration = Math.max(0, Number(duration) || 0);
   const offsetX = normalizedSide === 'A'
@@ -3092,6 +3126,7 @@ export async function spawnCharge({
     zIndex: animatedElement.style?.zIndex || '',
     pointerEvents: animatedElement.style?.pointerEvents || ''
   };
+  chargeStyles.set(animatedElement, previousInline);
   let speedTrail = null;
 
   try {
@@ -3153,22 +3188,7 @@ export async function spawnCharge({
     }
   } finally {
     stopSpawnChargeSpeedTrail(speedTrail);
-    if (animatedElement.style) {
-      animatedElement.style.transform = previousInline.transform;
-      animatedElement.style.transition = previousInline.transition;
-      animatedElement.style.willChange = previousInline.willChange;
-      animatedElement.style.zIndex = previousInline.zIndex;
-      animatedElement.style.pointerEvents = previousInline.pointerEvents;
-    }
-    animatedElement.classList?.remove(
-      'event-spawn-animation',
-      'spawn-charge',
-      `spawn-charge-from-${direction}`
-    );
-    if (animatedElement.dataset) {
-      delete animatedElement.dataset.spawnAnimation;
-      delete animatedElement.dataset.spawnDirection;
-    }
+    finishSpawnCharge(animatedElement);
   }
 
   const result = {

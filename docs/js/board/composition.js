@@ -78,6 +78,7 @@ export function moveUnit(draft, army, unit, cell) {
     if (draft.lordId != null && !positions[draft.lordId]) return false;
     if (!compositionOccupants({ positions }, army)) return false;
     draft.positions = positions;
+    if (draft.reinforcements) delete draft.reinforcements[unit.id];
     return true;
 }
 
@@ -122,8 +123,33 @@ export function appointCommander(draft, army, unit) {
         const occupied = new Set(compositionOccupants(draft, army).keys());
         if (!placeAvailable(draft, unit, occupied)) return false;
     }
+    if (draft.reinforcements) delete draft.reinforcements[unit.id];
     draft.lordId = unit.id;
     return true;
+}
+
+export function assignReinforcement(draft, army, unit, slot, capacity) {
+    if (!army.includes(unit) || unit.id === draft.lordId || !Number.isInteger(slot)
+        || slot < 0 || slot >= capacity) return false;
+    const slots = draft.reinforcements;
+    const other = army.find(member => slots[member.id] === slot);
+    if (other && other !== unit) {
+        if (slots[unit.id] == null) return false;
+        slots[other.id] = slots[unit.id];
+    }
+    delete draft.positions[unit.id];
+    slots[unit.id] = slot;
+    return true;
+}
+
+export function validReinforcements(formation, capacity) {
+    const used = new Set();
+    return Object.fromEntries(Object.entries(formation?.reinforcements || {}).filter(([id, slot]) => {
+        if (formation.positions?.[id] || id === String(formation.lordId) || !Number.isInteger(slot)
+            || slot < 0 || slot >= capacity || used.has(slot)) return false;
+        used.add(slot);
+        return true;
+    }));
 }
 
 export function createFormation(saved, army) {
@@ -132,12 +158,18 @@ export function createFormation(saved, army) {
     draft.name = saved?.name || 'Formation initiale';
     draft.automatic = automatic;
     draft.lordId = null;
+    draft.reinforcements = {};
+    for (const unit of army) {
+        const slot = saved?.reinforcements?.[unit.id];
+        if (slot != null && !draft.positions[unit.id]) draft.reinforcements[unit.id] = slot;
+    }
     if (!army.length) return draft;
     const commander = army.find(unit => String(unit.id) === String(saved?.lordId))
-        || army.find(unit => draft.positions[unit.id]) || army[0];
+        || army.find(unit => draft.positions[unit.id]) || army.find(unit => draft.reinforcements[unit.id] == null) || army[0];
     // A changed footprint can invalidate a previously deployed unit's anchor.
     // Only the initial automatic formation also accepts new recruits.
-    const squad = army.filter(unit => automatic || source.byId.has(saved.positions?.[unit.id]) || unit === commander);
+    const squad = army.filter(unit => unit === commander || (draft.reinforcements[unit.id] == null
+        && (automatic || source.byId.has(saved.positions?.[unit.id]))));
     const unplaced = squad.filter(unit => !draft.positions[unit.id])
         .sort((a, b) => entitySizeInCells(b) - entitySizeInCells(a));
     if (unplaced.length) {

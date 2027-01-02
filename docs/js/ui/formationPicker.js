@@ -18,6 +18,7 @@ export function mountFormationPicker(host, army, save, status, onLoad) {
     function sync() {
         const name = field.value.trim();
         const modified = name !== initial.name || draft.lordId !== initial.lordId
+            || !sameEntries(draft.reinforcements, initial.reinforcements)
             || !sameEntries(draft.roles, initial.roles) || !sameEntries(draft.positions, initial.positions);
         save.disabled = !name || !modified || draft.lordId == null || !draft.positions[draft.lordId];
         toggle.disabled = !book.formations.length;

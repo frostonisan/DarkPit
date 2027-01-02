@@ -278,10 +278,11 @@ export function refreshArmyFormationMarks(list = document.querySelector('.army-c
     for (const entry of list.querySelectorAll('.codex-entity-list')) {
         const id = entry.dataset.armyId;
         const state = id === String(formation.lordId) ? 'commander'
-            : formation.positions[id] ? 'deployed' : 'reserve';
+            : formation.positions[id] ? 'deployed' : formation.reinforcements[id] != null ? 'reinforcement' : 'reserve';
         if (entry.dataset.deployment === state) continue;
         entry.dataset.deployment = state;
-        const label = state === 'commander' ? 'Commandant' : state === 'deployed' ? 'Déployée' : 'En réserve';
+        const label = state === 'commander' ? 'Commandant' : state === 'deployed' ? 'Déployée'
+            : state === 'reinforcement' ? 'Renfort' : 'En réserve';
         entry.querySelector('.codex-Level').title = label;
         entry.setAttribute('aria-description', label);
     }

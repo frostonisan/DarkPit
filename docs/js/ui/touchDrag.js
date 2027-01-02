@@ -123,7 +123,7 @@ export function bindTouchDrag() {
   document.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch') return;
     if (gesture) { cancelTouchDrag(); return; }
-    if (event.isPrimary === false || event.target.closest('button, input, select, textarea, a')) return;
+    if (event.isPrimary === false || event.target.closest('button:not(.reinforcement-slot), input, select, textarea, a')) return;
     const item = event.target.closest('[draggable="true"]');
     const box = item?.matches('.inventory-item-icon') ? null : event.target.closest('#hexGrid [id^="Box_Entite_"]');
     const sprite = box ? box.querySelector('.sprite') : item;

@@ -14,7 +14,8 @@ import { isEntityAvailableInMode } from '../data/entityNest.js';
 // The crown belongs to the formation. Combatants keep their recruited type.
 export function formationArmy(army, formation) {
     if (!formation?.positions) return army;
-    return army.filter(unit => formation.positions[unit.id] || formation.automatic)
+    return army.filter(unit => formation.reinforcements?.[unit.id] == null
+        && (formation.positions[unit.id] || formation.automatic))
         .map(unit => ({ ...unit }));
 }
 

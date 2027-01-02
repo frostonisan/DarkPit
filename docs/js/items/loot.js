@@ -421,7 +421,6 @@ function restoreLootSource(sourceId, collectionResult) {
 // modularized-loot/loot/reward-assignment.js
 import { entitesNestUp } from '../entities/catalog.js';
 import { addEntityToArmyA } from "../entities/armies.js";
-import { loadPlayerInfo } from '../storage/playerState.js';
 import { getEntityLoot } from '../storage/lootStorage.js';
 import { acquireItem } from "./itemManager.js";
 function readPlayerInventorySnapshot() {
@@ -431,7 +430,6 @@ function readPlayerInventorySnapshot() {
     return {
       playerSave,
       inventory,
-      battleSlotCount: loadPlayerInfo().battleSlotCount,
       ids: inventory.map((entry) => String(entry?.itemId ?? entry ?? "")).filter(Boolean)
     };
   } catch (error) {
@@ -544,13 +542,11 @@ function giveItemReward(item, source, traceId = null) {
   if (!beforeSnapshot) return false;
   try {
     const acquired = acquireItem(inventoryItem, "loot");
-    const secured = acquired && (acquired.appliedBattleSlots
-      ? loadPlayerInfo().battleSlotCount === beforeSnapshot.battleSlotCount + acquired.appliedBattleSlots
-      : secureAcquiredItemId(
-        beforeSnapshot,
-        resolvedItem.itemId ?? resolvedItem.sourceId,
-        { traceId, sourceId: source.id, sourceType: source.sourceType }
-      ));
+    const secured = acquired && secureAcquiredItemId(
+      beforeSnapshot,
+      resolvedItem.itemId ?? resolvedItem.sourceId,
+      { traceId, sourceId: source.id, sourceType: source.sourceType }
+    );
     lootTrace(secured ? "log" : "error", "Attribution objet", {
       traceId,
       sourceId: source.id,

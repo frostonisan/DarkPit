@@ -284,6 +284,9 @@ async function checkFormationTokens() {
 
 async function checkProjectileSheets() {
   const page = await browser.newPage({ viewport: { width: 1536, height: 676 } });
+  // The practice iframe imports the whole game before recording the eight
+  // projectile sheets. Chrome's default 250 resource entries can fill first.
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(1024));
   await setup(page, { allShots: true });
   const menu = page.locator('#composition-menu');
   const play = menu.locator('.composition-play');

@@ -99,9 +99,7 @@ function showBoardFullAlert() {
 export function spawnEntiteIngame(entity, options = {}) {
     return trackCombatOperation(spawnEntiteIngameInternal(entity, options));
 }
-async function spawnEntiteIngameInternal(entity, options) {
-    if (!entity) throw new Error('Aucune entité fournie.');
-    if (!isEntityAvailableInMode(entity, isAdminMode())) throw new Error('Profil réservé au mode administrateur.');
+export async function prepareSpawnResources(entity) {
     // Match level loading: retry unavailable media once, without cancelling a
     // spawn for an unrelated UI image. spriteReady below still validates the
     // entity's required sprite and rolls back an unusable visual.
@@ -112,6 +110,14 @@ async function spawnEntiteIngameInternal(entity, options) {
         if (failures.length) console.warn('[EntitySpawn] Ressources ignorées après la dernière tentative :',
             failures.map(error => error.message));
     }
+
+    return true;
+}
+
+async function spawnEntiteIngameInternal(entity, options) {
+    if (!entity) throw new Error('Aucune entité fournie.');
+    if (!isEntityAvailableInMode(entity, isAdminMode())) throw new Error('Profil réservé au mode administrateur.');
+    if (!options.resourcesReady || !await options.resourcesReady) await prepareSpawnResources(entity);
 
     // The mode may have changed while resources were loading.
     if (!isEntityAvailableInMode(entity, isAdminMode())) throw new Error('Profil réservé au mode administrateur.');
@@ -125,7 +131,11 @@ async function spawnEntiteIngameInternal(entity, options) {
     }
     const landingHex = [...document.querySelectorAll('.hex[data-position]')]
         .find(hex => hex.dataset.position === entity.position);
-    const landingPlan = planEntityPlacements([{entity,hex:landingHex}], {push: options.displaceOccupant === true});
+    // A reservation owns the full footprint until this synchronous hand-off.
+    if (options.claimReservation && !options.claimReservation(landingHex)) return null;
+    const landingPlan = planEntityPlacements([{entity,hex:landingHex}], {
+        push: options.displaceOccupant === true, allowGroundConsumables: options.allowGroundConsumables === true
+    });
     if (!landingPlan.valid) {
         throw new Error(`Case indisponible pour l'entité ${entity.id}.`);
     }
@@ -141,6 +151,8 @@ async function spawnEntiteIngameInternal(entity, options) {
     if (!element) {
         throw new Error(`Élément DOM introuvable pour l'entité ${entity.id}.`);
     }
+
+    if (options.claimReservation) element.style.visibility = 'hidden';
 
     // Occupy synchronously: two effects landing during sprite loading cannot stack.
     entites.push(entity);
@@ -187,7 +199,7 @@ async function spawnEntiteIngameInternal(entity, options) {
         element.remove();
         throw new Error('Profil réservé au mode administrateur.');
     }
-    positionnerEntites(entity);
+    if (!options.claimReservation) positionnerEntites(entity);
 
     const targetHex = element.closest('.hex');
     if (!targetHex) {
