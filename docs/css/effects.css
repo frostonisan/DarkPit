@@ -28,51 +28,10 @@
   82%{opacity:.58}
   100%{transform:translate(-58%,-72%) rotate(10deg) scale(1.24,1.18);opacity:0}
 }
-/* Les lumières suivent le sprite, même après un déplacement instantané.
-   Une seule vignette par luciole contient son halo, son cœur et sa traînée. */
-.alpha-aura[data-particles^=fireflies]{
-  z-index:-1;
-  opacity:calc(1 - (1 - var(--alpha-glow)) * (1 - var(--alpha-glow)) * (1 - var(--alpha-glow)));
-}
-.alpha-aura[data-particles^=fireflies] i{
-  left:50%;top:50%;bottom:auto;
-  background:radial-gradient(closest-side,#fffde3 0 12%,currentColor 19%,color-mix(in srgb,currentColor 44%,transparent) 35%,transparent 100%);
-  animation:alpha-flight 18s linear var(--flight-delay) infinite,
-            alpha-flash var(--flash-time) ease-in-out var(--flash-delay) infinite;
-}
-.alpha-aura[data-particles^=fireflies] i:before{
-  content:"";position:absolute;inset:8% 41% 50%;border-radius:50%;
-  background:radial-gradient(ellipse at 50% 100%,#ffffdb 4%,currentColor 30%,transparent 72%);
-  opacity:.75;transform:rotate(-9deg);transform-origin:bottom;
-}
-.alpha-aura[data-particles^=fireflies] i:after{
-  inset:42%;border-radius:50%;background:#fffde3;
-  box-shadow:0 0 .8cqw currentColor,0 -1.6cqw .55cqw -.55cqw color-mix(in srgb,currentColor 70%,transparent),
-    0 -3cqw .55cqw -.92cqw color-mix(in srgb,currentColor 42%,transparent);
-}
-.alpha-aura[data-particles=fireflies-mythic] i{
-  animation-name:alpha-flight,alpha-flash,alpha-rainbow;
-  animation-duration:18s,var(--flash-time),10.3s;
-  animation-timing-function:linear,ease-in-out,linear;
-  animation-delay:var(--flight-delay),var(--flash-delay),0s;
-}
-@keyframes alpha-flight{
-  0%{transform:rotate(0deg) translateX(51cqw)}
-  12%{transform:rotate(49deg) translateX(46cqw)}
-  23%{transform:rotate(78deg) translateX(51cqw)}
-  36%{transform:rotate(135deg) translateX(48cqw)}
-  47%{transform:rotate(164deg) translateX(55cqw)}
-  60%{transform:rotate(221deg) translateX(47cqw)}
-  73%{transform:rotate(256deg) translateX(53cqw)}
-  84%{transform:rotate(309deg) translateX(45cqw)}
-  94%{transform:rotate(333deg) translateX(54cqw)}
-  100%{transform:rotate(360deg) translateX(51cqw)}
-}
-@keyframes alpha-flash{
-  0%,100%{translate:-50% -64%;opacity:1}
-  50%{translate:-50% -36%;opacity:.37}
-}
-@keyframes alpha-rainbow{from{filter:hue-rotate(0)}to{filter:hue-rotate(360deg)}}
+/* Le halo et la trace additive sont dessinés ensemble derrière le sprite. */
+.alpha-aura[data-particles^=fireflies]{z-index:-1;opacity:1}
+.alpha-aura[data-particles^=fireflies]:before{opacity:calc(.65 * var(--alpha-glow))}
+.alpha-aura>canvas{position:absolute;pointer-events:none}
 @keyframes alpha-rise{
   0%{transform:scale(.3)}
   15%,58%{opacity:1}

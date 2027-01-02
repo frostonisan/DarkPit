@@ -68,6 +68,8 @@ figure{margin:0;position:relative;display:flex;flex-direction:column;align-items
 .body:before{content:"";position:absolute;bottom:2%;left:10%;width:80%;height:13%;background:radial-gradient(ellipse,#000a,transparent 69%)}
 .model{position:absolute;bottom:4%;left:50%;translate:-50%;width:min(80cqw,77cqh);aspect-ratio:1}
 .model img{width:100%;height:100%;object-fit:contain;object-position:center bottom;display:block;filter:drop-shadow(0 5px 5px #0009)}
+/* Suivre les dimensions visibles de l’image dans son cadre carré. */
+#alpha .alpha-aura[data-particles^=fireflies]{inset:auto auto 0 50%;translate:-50% 0;width:var(--sprite-width,100%);height:var(--sprite-height,100%)}
 .badge{color:#ede4cf;letter-spacing:.2em;display:inline-flex;align-items:center;gap:10px;justify-content:center;padding:8px 15px;text-shadow:0 2px 3px #000;font-size:11px}
 .badge.alpha{color:var(--alpha-color);text-shadow:0 0 12px color-mix(in srgb,var(--alpha-color) 60%,transparent),0 0 5px #000}
 .roster{border-top:1px solid var(--line);padding:15px 20px 19px;background:#101518}
@@ -137,6 +139,14 @@ footer{padding:15px 0}
   #import{margin-left:auto}
 }
 @media(max-width:365px){header .crest{display:none}}
+/* Garder la même échelle de comparaison pendant le réglage de la taille.
+   Même à 125 %, le bord droit laisse passer l’orbite et son halo. */
+.stage:has([data-particles^=fireflies]) figure{right:6%}
+.stage:has([data-particles^=fireflies]) .model{width:min(66cqw,68cqh);bottom:10%}
+@media(max-width:650px){
+  .stage:has([data-particles^=fireflies]) figure{right:11%}
+  .stage:has([data-particles^=fireflies]) .model{width:min(62cqw,68cqh)}
+}
 </style>
 </head>
 <body>
@@ -358,6 +368,12 @@ function loadPreview(entity, retry = false) {
         if (!previews.every(image => image.complete)) return;
         const failed = previews.some(image => !image.naturalWidth);
         if (failed && !retry) return loadPreview(entity, true);
+        if (!failed) {
+            const { naturalWidth, naturalHeight } = previews[1];
+            const side = Math.max(naturalWidth, naturalHeight);
+            byId('alpha').style.setProperty('--sprite-width', 100 * naturalWidth / side + '%');
+            byId('alpha').style.setProperty('--sprite-height', 100 * naturalHeight / side + '%');
+        }
         stage.setAttribute('aria-busy', 'false');
         byId('retry').hidden = !failed;
     }
@@ -414,6 +430,7 @@ decor.onchange();
 function setPaused(value) {
     paused = value;
     byId('alpha').classList.toggle('paused', paused);
+    if (isFireflyMode(settings?.particles)) updateAlpha(settings);
     byId('pause').querySelector('span').textContent = paused ? 'Reprendre' : 'Pause';
     byId('pause').querySelector('path').setAttribute('d', paused ? 'M6 4L19 12L6 20Z' : 'M8 5V19M16 5V19');
 }

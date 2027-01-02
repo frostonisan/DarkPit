@@ -1,5 +1,5 @@
-// Only the visual instance owns its filter and motes. No animation scheduler or
-// sprite copy is needed, and removing the instance removes the whole effect.
+import { showFireflies, releaseFireflies } from './alphaFireflies.js';
+
 export const ALPHA_PALETTES = 'DarkPitAlphaWorkshop';
 export const DENSITY_PER_WISP = 4;
 export const MAX_FIREFLIES = 8;
@@ -41,19 +41,7 @@ function svgElement(name, attrs) {
     return node;
 }
 
-function positionParticle(mote, i, mode, count) {
-    if (isFireflyMode(mode)) {
-        const { hues } = fireflyPalettes[mode];
-        const hue = hues ? hues[i % hues.length] : i * 360 / count;
-        if (mode !== 'fireflies-custom') mote.style.color = 'hsl(' + hue + ' 100% 62%)';
-        // Départ réparti autour du sprite, pulsation déphasée et indépendante de l’orbite.
-        const phase = (i * .618034) % 1;
-        mote.style.setProperty('--flight-delay', (-18 * (i + .4) / count) + 's');
-        mote.style.setProperty('--flash-delay', (-3 * phase) + 's');
-        mote.style.setProperty('--flash-time', (2.2 + phase * 1.3) + 's');
-        mote.style.setProperty('--dot', (19 + phase * 7) + '%');
-        return;
-    }
+function positionParticle(mote, i, mode) {
     if (mode === 'smoke') {
         // À quatre volutes, chaque côté garde deux panaches espacés d'un demi-cycle.
         // Les suivants s'intercalent entre eux sans augmenter la cadence.
@@ -108,23 +96,25 @@ export function createAlphaAppearance(host, sprite) {
         // Une volute couvre davantage de surface qu'une étincelle. Au plus huit par Alpha.
         const count = mode === 'none' || !settings.glow ? 0
             : mode === 'smoke' ? Math.ceil(settings.count / DENSITY_PER_WISP) : settings.count;
-        const previousCount = aura.childElementCount;
-        const extendFlight = fireflies && previousCount > 0 && count > previousCount && isFireflyMode(aura.dataset.particles);
-        const changeMotion = mode !== aura.dataset.particles || (fireflies && count !== previousCount);
+        const changeMotion = mode !== aura.dataset.particles;
         aura.dataset.particles = mode;
+        if (fireflies && count) {
+            // À l’intensité initiale, restituer exactement la lumière de LuciolesShiny.
+            showFireflies(aura, count, {
+                hues: fireflyPalettes[mode].hues ?? null,
+                color: mode === 'fireflies-custom'
+                    ? settings.color.slice(1).match(/../g).map(hex => parseInt(hex, 16)).join(',') : null,
+                strength: settings.glow / alphaDefaults.glow
+            });
+            return;
+        }
+        releaseFireflies(aura);
         while (aura.childElementCount > count) aura.lastElementChild.remove();
         for (let i = changeMotion ? 0 : aura.childElementCount; i < count; i++) {
             const mote = aura.children[i] || document.createElement('i');
             if (mote.parentNode) mote.removeAttribute('style');
-            positionParticle(mote, i, mode, count);
+            positionParticle(mote, i, mode);
             if (!mote.parentNode) aura.append(mote);
-        }
-        // Lors d’un ajout en cours de réglage, les décalages CSS supposent une
-        // origine commune à toutes les orbites. Le scintillement reste indépendant.
-        if (extendFlight) {
-            const flights = aura.getAnimations({ subtree: true }).filter(a => a.animationName === 'alpha-flight');
-            const time = flights[0]?.currentTime;
-            if (time != null) for (const flight of flights.slice(previousCount)) flight.currentTime = time;
         }
     };
 }

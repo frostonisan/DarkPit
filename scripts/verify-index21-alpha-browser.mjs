@@ -29,6 +29,26 @@ try {
   const site = 'https://darkpit.test/';
   await page.goto(site + 'index-21.html');
   await page.waitForSelector('#alpha.alpha-form');
+  // Échantillon de LuciolesShiny à phase nulle, sur un sprite de 100 × 80.
+  const sample = await page.evaluate(async () => {
+    const { LuciolesShiny } = await import('/js/rendering/alphaFireflies.js');
+    const effect = new LuciolesShiny(1);
+    const [fly] = effect.lucioles;
+    Object.assign(fly, { phase:0, vitesse:1, taille:1 });
+    const ctx = document.createElement('canvas').getContext('2d');
+    const draw = t => effect.draw(ctx,150,90,100,80,t,{hues:[42], strength:1});
+    draw(0);
+    draw(100);
+    const position = [fly.x, fly.y];
+    for (let t = 101; t <= 300; t++) draw(t);
+    const trail = fly.trace.map(point => point.time);
+    draw(551);
+    return { position, trail, afterDelay:fly.trace.map(point => point.time) };
+  });
+  assert.ok(Math.abs(sample.position[0] - 258.431636) < .000001);
+  assert.ok(Math.abs(sample.position[1] - 132.452493) < .000001);
+  assert.deepEqual(sample.trail,[125,150,175,200,225,250,275,300]);
+  assert.deepEqual(sample.afterDelay,[551]);
   const species = [...new Set(entitesNest.map(t => t.class))];
   assert.equal(await page.locator('#portraits button').count(), species.length);
   for (const key of species) {
@@ -206,42 +226,67 @@ try {
   assert.equal(await wisps.count(),8);
   await page.selectOption('#species','jeune-salamandron');
   await page.click('[data-mode=fireflies]');
-  const flies = page.locator('.alpha-aura[data-particles^=fireflies] i');
-  assert.equal(await flies.count(),4);
-  await page.click('#pause');
-  await flies.evaluateAll(nodes => {
-    for (const n of nodes) n.getAnimations().find(a => a.animationName === 'alpha-flight').currentTime = 3200;
+  const flies = page.locator('.alpha-aura[data-particles^=fireflies] canvas');
+  const picture = () => flies.evaluate(c => c.toDataURL());
+  const rendered = () => page.waitForFunction(() => {
+    const c = document.querySelector('.alpha-aura canvas');
+    return c && c.width && c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(value => value > 0);
   });
-  await page.selectOption('#firefly-palette','fireflies-legendary');
-  assert.deepEqual(await flies.evaluateAll(nodes => nodes.map(n =>
-    n.getAnimations().find(a => a.animationName === 'alpha-flight').currentTime)), Array(6).fill(3200));
+  const nextPicture = previous => page.waitForFunction(previous =>
+    document.querySelector('.alpha-aura canvas').toDataURL() !== previous, previous);
+  await rendered();
+  assert.equal(await page.inputValue('#count'),'4');
+  assert.equal(await flies.count(),1);
+  assert.equal(await flies.evaluate(c => getComputedStyle(c.parentElement).zIndex),'-1');
+  await nextPicture(await picture());
   await page.click('#pause');
+  const paused = await picture();
+  await page.waitForTimeout(140);
+  assert.equal(await picture(),paused);
   for (const [mode, count] of [['ultra',5],['mythic',7],['custom',5],['legendary',6]]) {
+    const previous = await picture();
     await page.selectOption('#firefly-palette','fireflies-' + mode);
-    assert.equal(await flies.count(),count);
-    assert.ok(await flies.evaluateAll((nodes, rainbow) => nodes.every(n => {
-      const style = getComputedStyle(n);
-      return style.animationName.includes('alpha-flight') && style.animationName.includes('alpha-flash')
-        && style.animationName.includes('alpha-rainbow') === rainbow;
-    }), mode === 'mythic'));
+    assert.equal(await page.inputValue('#count'),String(count));
+    assert.equal(await flies.count(),1);
+    assert.notEqual(await picture(), previous);
+    const frozen = await picture();
+    await page.waitForTimeout(60);
+    assert.equal(await picture(), frozen);
   }
   await page.click('#pause');
-  assert.ok(await flies.evaluateAll(nodes => nodes.every(n => n.getAnimations().every(a => a.playState === 'paused'))));
-  await page.click('#pause');
+  await nextPicture(await picture());
+  await page.locator('#count').press('Home');
+  assert.equal(await flies.count(),0);
   await page.locator('#count').press('End');
-  assert.equal(await flies.count(),8);
+  await rendered();
+  assert.equal(await page.inputValue('#count'),'8');
   await page.click('#save');
   await page.selectOption('#species','sangogne-viperine');
+  assert.equal(await flies.count(),0);
   assert.equal(await wisps.count(),8);
   assert.equal(await wisps.first().evaluate(n => getComputedStyle(n).animationName),'alpha-smoke');
   await page.selectOption('#species','jeune-salamandron');
-  assert.equal(await flies.count(),8);
+  await rendered();
+  assert.equal(await page.inputValue('#count'),'8');
   assert.equal(await page.inputValue('#firefly-palette'),'fireflies-legendary');
+  await page.waitForFunction(() => {
+    const sprite = document.getElementById('variant');
+    const aura = document.querySelector('.alpha-aura').getBoundingClientRect();
+    return Math.abs(aura.width / aura.height - sprite.naturalWidth / sprite.naturalHeight) < .001;
+  });
+  await page.locator('#size').press('End');
   for (const [width,height] of [[390,844],[844,390],[1366,768]]) {
     await page.setViewportSize({width,height});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.ok(await page.locator('#modes button').evaluateAll(buttons => buttons.every(b => b.scrollWidth <= b.clientWidth)));
     assert.ok(await page.evaluate(() => document.querySelector('#variant').getBoundingClientRect().width > 100));
+    assert.ok(await page.evaluate(() => {
+      const aura = document.querySelector('.alpha-aura').getBoundingClientRect();
+      const scene = document.querySelector('.scene').getBoundingClientRect();
+      // Rayon horizontal maximal et halo de la plus grande luciole.
+      const edge = aura.x + 1.08 * aura.width + .20 * Math.max(aura.width, aura.height);
+      return edge <= scene.right + 1;
+    }), 'L’orbite entière tient dans la scène à ' + width + ' px');
   }
   await page.goto(site + 'index.html');
   await page.evaluate(async () => {
@@ -314,9 +359,41 @@ try {
   await page.locator('[aria-label="Stats Jeune Salamandron"]').click();
   await level.locator('.admin-wild-alpha input').check();
   await level.locator('.admin-wild-button').click();
-  await page.waitForSelector('[data-alpha=true] .alpha-aura[data-particles=fireflies-legendary] i',{state:'attached'});
-  assert.equal(await flies.count(),8);
-  assert.equal(await flies.first().evaluate(n => getComputedStyle(n.parentElement).pointerEvents),'none');
+  await page.waitForSelector('[data-alpha=true] .alpha-aura[data-particles=fireflies-legendary] canvas');
+  await rendered();
+  assert.equal(await flies.count(),1);
+  assert.equal(await flies.evaluate(n => getComputedStyle(n).pointerEvents),'none');
+  await nextPicture(await picture());
+  const flight = await page.evaluate(async () => {
+    const clock = await import('/js/combat/clock.js');
+    clock.freezeCombatClock();
+    return clock.captureCombatState()['alpha-fireflies'];
+  });
+  assert.equal(flight.length,1);
+  assert.equal(flight[0].effect.lucioles.length,8);
+  assert.deepEqual(flight[0].palette.hues,[270,285,45]);
+  const frozen = await picture();
+  await page.waitForTimeout(120);
+  assert.equal(await picture(),frozen);
+  await page.evaluate(async saved => {
+    const clock = await import('/js/combat/clock.js');
+    const host = document.getElementById(saved[0].id);
+    const aura = host.querySelector('.alpha-aura');
+    aura.replaceWith(aura.cloneNode(true));
+    await clock.restoreCombatState({ 'alpha-fireflies': saved }, {});
+  },flight);
+  await rendered();
+  assert.equal(await picture(),frozen);
+  await page.evaluate(async () => (await import('/js/combat/clock.js')).resumeCombatClock());
+  await nextPicture(frozen);
+  await page.evaluate(async id => {
+    const { entites } = await import('/js/entities/runtime.js');
+    const entity = entites.find(e => 'DragSprite_' + e.id === id);
+    (await import('/js/rendering/entities.js')).stabilizeDeadEntityVisual(entity);
+  },flight[0].id);
+  await page.waitForFunction(async () =>
+    (await import('/js/combat/clock.js')).captureCombatState()['alpha-fireflies'].length === 0);
+  assert.ok(!await flies.isVisible());
   await page.waitForFunction(() => !document.querySelector('.admin-wild-button').disabled);
   const campaign = await page.evaluate(async () => {
     const { selectRandomEntitiesForSideB } = await import('/js/entities/armies.js');
