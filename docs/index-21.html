@@ -27,6 +27,11 @@ h2{font-size:25px;display:flex;align-items:center;gap:10px}
 h2 svg{color:var(--gold);width:21px;height:21px}
 .wrap{width:min(1520px,95vw);margin:auto}
 header{height:clamp(74px,10svh,102px);display:flex;align-items:center;gap:14px}
+dialog{max-width:min(420px,90vw);border:1px solid var(--line);border-radius:8px;padding:24px;color:var(--ink);background:var(--panel)}
+dialog::backdrop{background:#020507bd}
+dialog p{margin:16px 0 22px;line-height:1.55}
+dialog form{display:flex;justify-content:flex-end;gap:14px}
+#apply-import{background:var(--gold);color:#251708;font-weight:650}
 .crest{width:49px;height:52px;color:var(--gold);stroke-width:1.3}
 .kicker,.badge,.label{font-size:10px;letter-spacing:.21em;font-weight:650;text-transform:uppercase;color:var(--gold)}
 .kicker{font-size:10px;letter-spacing:.29em}
@@ -103,6 +108,9 @@ input#hue{--track:linear-gradient(90deg,#ed7164,#f1d970,#79da6d,#53e7df,#797de4,
 #modes button{min-width:0;gap:5px;flex-direction:column;border:1px solid #49504e;border-radius:4px;color:#c6c8c0;background:#0c111366;font-size:clamp(10px,.82vw,11px);padding:8px 1px}
 #modes svg{width:21px;height:21px}
 #modes button:hover,#modes button[aria-pressed=true]{border-color:var(--gold);color:#ffdc9c;background:#46352275}
+#modes [data-mode=fireflies]{grid-column:span 3;flex-direction:row;gap:8px;font-size:13px;padding:5px}
+#firefly-palette{grid-column:span 3;font-size:12px;padding:4px 6px;border-radius:4px;background:#0c111366;border:1px solid var(--line)}
+#firefly-palette:disabled{opacity:.55;cursor:default}
 footer{padding:15px 0}
 .actions{display:flex;gap:8px;max-width:430px;margin:auto}
 #save{width:100%;background:linear-gradient(#f2d398,#cea160);color:#291b0f;border:1px solid #f4d99e;box-shadow:inset 0 0 0 2px #5e371a42;border-radius:4px;min-height:42px;font-size:14px;font-weight:650}
@@ -120,6 +128,15 @@ footer{padding:15px 0}
   .roster{padding:7px}.roster-head{display:none}
   .field input,button{scroll-margin-top:365px}
 }
+@media(max-width:520px){
+  header{gap:6px}
+  header .rule,header button svg{display:none}
+  header .crest{width:26px}
+  header h1{font-size:23px}
+  header .frame{font-size:12px;padding:0 7px}
+  #import{margin-left:auto}
+}
+@media(max-width:365px){header .crest{display:none}}
 </style>
 </head>
 <body>
@@ -135,8 +152,18 @@ footer{padding:15px 0}
 <path fill="currentColor" d="M28 19L32 29L28 34L24 29Z"/></svg>
 <div><div class="kicker">The Dark Pit</div><h1>Atelier Alpha</h1></div>
 <span class="rule"></span>
+<input id="import-file" type="file" accept=".json,application/json" hidden>
+<button class="frame" id="import" title="Importer un fichier de réglages Alpha"><svg viewBox="0 0 24 24"><path d="M12 16V3M6 9L12 3L18 9M4 16V21H20V16"/></svg>Importer</button>
 <button class="frame" id="export" title="Exporter les réglages de toutes les espèces"><svg><use href="#download"/></svg>Exporter<span>les réglages</span></button>
 </header>
+<dialog id="import-dialog" aria-labelledby="import-title" aria-describedby="import-details">
+  <h2 id="import-title">Importer les réglages</h2>
+  <p id="import-details"></p>
+  <form method="dialog">
+    <button value="cancel" autofocus>Annuler</button>
+    <button class="frame" id="apply-import" value="import">Importer</button>
+  </form>
+</dialog>
 <main class="wrap">
 <div class="viewer">
   <div class="scene">
@@ -182,6 +209,8 @@ footer{padding:15px 0}
       <button data-mode="shards"><svg viewBox="0 0 24 24"><path d="M2 15L8 5M7 21L17 3M15 20L21 10"/></svg>Éclats</button>
       <button data-mode="runes"><svg viewBox="0 0 24 24"><path d="M12 1L20 12L12 23L4 12ZM12 7L15 12L12 17L9 12Z"/></svg>Runes</button>
       <button data-mode="smoke"><svg viewBox="0 0 24 24"><path d="M5 21C12 14 0 13 5 7M11 22C20 14 4 12 13 2M17 20C24 14 14 12 19 6"/></svg>Fumée</button>
+      <button data-mode="fireflies"><svg viewBox="0 0 24 24"><path d="M9 10Q-2 2 3 14Q6 16 9 10M15 10Q26 2 21 14Q18 16 15 10M10 6L7 3M14 6L17 3"/><ellipse cx="12" cy="12" rx="3" ry="6"/><path d="M10 13H14M12 21V23M6 18L4 20M18 18L20 20"/></svg>Lucioles</button>
+      <select id="firefly-palette" aria-label="Palette des lucioles"></select>
     </div>
     <div id="density"></div>
   </section>
@@ -190,13 +219,14 @@ footer{padding:15px 0}
       <button class="frame" id="load" title="Charger les réglages enregistrés pour cette espèce" disabled>Charger</button>
       <button id="save" title="Enregistrer pour cette espèce uniquement"><svg viewBox="0 0 24 24"><path d="M4 3H17L21 7V21H3V3ZM7 3V10H16V3M7 21V14H17V21"/></svg>Enregistrer</button>
     </div>
-    <p id="status" role="status">Réglages locaux à ce navigateur</p>
+    <p id="status" role="status">Réglages par espèce</p>
   </footer>
 </aside>
 </main>
 <script type="module">
 import { entitesNest } from './js/data/entityNest.js';
-import { alphaDefaults, normalizeAlphaAppearance, createAlphaAppearance, DENSITY_PER_WISP, ALPHA_PALETTES as storageKey } from './js/rendering/alphaAppearance.js';
+import { alphaDefaults, normalizeAlphaAppearance, createAlphaAppearance, DENSITY_PER_WISP,
+    fireflyPalettes, isFireflyMode, MAX_FIREFLIES, ALPHA_PALETTES as storageKey } from './js/rendering/alphaAppearance.js';
 import { loadFromLocalStorage, saveToLocalStorage } from './js/storage/valueStorage.js';
 
 const byId = id => document.getElementById(id);
@@ -206,6 +236,7 @@ const decor = byId('decor');
 const status = byId('status');
 const color = byId('color');
 const modes = [...document.querySelectorAll('[data-mode]')];
+const palette = byId('firefly-palette');
 const updateAlpha = createAlphaAppearance(byId('alpha'), byId('variant'));
 const representatives = new Map();
 // Variants with the same sprite share a palette. Prefer the normal catalogue name.
@@ -216,7 +247,7 @@ for (const entity of entitesNest) {
 }
 const catalogue = [...representatives.values()].sort((a,b) => a.name.localeCompare(b.name, 'fr'));
 const inputs = [];
-// Seule une édition crée un brouillon pour l’export. La navigation conserve l’aperçu.
+// Les brouillons restent associés à leur espèce jusqu’à l’enregistrement ou l’export.
 const drafts = new Map();
 let current;
 let settings;
@@ -248,9 +279,10 @@ function slider(group, id, label, min, max, suffix) {
         if (id === 'count') {
             input.disabled = settings.particles === 'none';
             const smoke = settings.particles === 'smoke';
-            const name = smoke ? 'Volutes' : label;
+            const flies = isFireflyMode(settings.particles);
+            const name = smoke ? 'Volutes' : flies ? 'Lucioles' : label;
             unit = smoke ? DENSITY_PER_WISP : 1;
-            input.max = max / unit;
+            input.max = flies ? MAX_FIREFLIES : max / unit;
             row.firstChild.textContent = name;
             input.setAttribute('aria-label', name);
         }
@@ -280,19 +312,32 @@ for (const [label, tint] of Object.entries({
     inputs.push(settings => swatch.setAttribute('aria-pressed', String(settings.color === tint)));
 }
 color.addEventListener('input', () => edit({ color: color.value }));
-for (const mode of modes) mode.addEventListener('click', () => edit({ particles: mode.dataset.mode }));
+for (const [key, preset] of Object.entries(fireflyPalettes)) palette.add(new Option(preset.label, key));
+function selectMode(particles) {
+    if (settings.particles === particles) return;
+    const patch = { particles };
+    if (isFireflyMode(particles)) patch.count = fireflyPalettes[particles].count;
+    edit(patch);
+}
+palette.onchange = () => selectMode(palette.value);
+for (const mode of modes) mode.addEventListener('click', () =>
+    selectMode(mode.dataset.mode === 'fireflies' ? palette.value : mode.dataset.mode));
 
 function draw() {
     for (const update of inputs) update(settings);
     color.value = settings.color;
-    for (const mode of modes) mode.setAttribute('aria-pressed', String(mode.dataset.mode === settings.particles));
+    const flies = isFireflyMode(settings.particles);
+    palette.value = flies ? settings.particles : 'fireflies';
+    palette.disabled = !flies;
+    const active = flies ? 'fireflies' : settings.particles;
+    for (const mode of modes) mode.setAttribute('aria-pressed', String(mode.dataset.mode === active));
     byId('variant').closest('figure').style.setProperty('--alpha-color', settings.color);
     updateAlpha(settings);
     byId('pause').disabled = settings.particles === 'none' || !settings.count || !settings.glow;
     byId('load').disabled = !saved[current];
-    if (saved[current] && Object.keys(alphaDefaults).every(key => settings[key] === saved[current][key])) {
-        info('Réglages enregistrés pour cette espèce', 'ok');
-    } else info('Aperçu commun · Enregistrement par espèce');
+    if (drafts.has(current)) info('Brouillon de cette espèce · Non enregistré');
+    else if (saved[current]) info('Réglages enregistrés pour cette espèce', 'ok');
+    else info('Réglages par défaut de cette espèce');
 }
 function edit(patch) {
     settings = { ...settings, ...patch };
@@ -326,6 +371,7 @@ function show(index) {
     const i = (index + catalogue.length) % catalogue.length;
     const entity = catalogue[i];
     current = entity.class;
+    settings = drafts.get(current) || saved[current] || alphaDefaults;
     species.value = current;
     loadPreview(entity);
     byId('position').textContent = String(i + 1).padStart(2, '0') + ' / ' + catalogue.length;
@@ -391,6 +437,70 @@ byId('save').onclick = () => {
         info('Échec de l’enregistrement local. Utilise l’export.', 'error');
     }
 };
+const importFile = byId('import-file');
+const importDialog = byId('import-dialog');
+byId('import').onclick = () => importFile.click();
+
+function parsePalettes(text) {
+    const data = JSON.parse(text.replace(/^\uFEFF/, ''));
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Fichier invalide');
+    const entries = [];
+    for (const entity of catalogue) {
+        if (!Object.hasOwn(data, entity.class)) continue;
+        const raw = data[entity.class];
+        const normalized = normalizeAlphaAppearance(raw);
+        if (Object.keys(normalized).some(key => raw?.[key] !== normalized[key])) {
+            throw new Error('Réglages invalides pour ' + entity.name + '.');
+        }
+        entries.push([entity.class, normalized]);
+    }
+    if (!entries.length) throw new Error('Aucune espèce reconnue dans le fichier.');
+    return { entries, ignored: Object.keys(data).length - entries.length };
+}
+importFile.onchange = async () => {
+    const file = importFile.files[0];
+    if (!file) return;
+    importFile.value = '';
+    byId('import').disabled = true;
+    let data;
+    try {
+        if (file.size > 1024 * 1024) throw new Error('Le fichier dépasse 1 Mo.');
+        data = parsePalettes(await file.text());
+    } catch (error) {
+        const reason = error instanceof SyntaxError ? 'Fichier JSON illisible.' : error.message;
+        info(reason + ' Aucun réglage modifié.', 'error');
+        status.scrollIntoView({block:'nearest'});
+        return;
+    } finally {
+        byId('import').disabled = false;
+    }
+    const { entries, ignored } = data;
+    const count = entries.length;
+    const names = entries.slice(0, 3).map(([key]) => representatives.get(key).name).join(', ');
+    const affected = entries.filter(([key]) => saved[key] || drafts.has(key)).length;
+    byId('import-details').textContent = file.name + ' · ' + count + (count > 1 ? ' espèces' : ' espèce') +
+        ' (' + names + (count > 3 ? '…' : '') + '). ' +
+        (affected ? 'Les réglages ou brouillons ' + (affected === 1 ? 'd’une espèce' : 'de ' + affected + ' espèces') + ' seront remplacés. ' : '') +
+        (ignored ? (ignored === 1 ? 'Une entrée inconnue sera ignorée. ' : ignored + ' entrées inconnues seront ignorées. ') : '') +
+        'Les espèces absentes du fichier restent inchangées.';
+    importDialog.returnValue = '';
+    importDialog.onclose = () => {
+        importDialog.onclose = null;
+        if (importDialog.returnValue !== 'import') return;
+        try {
+            const updated = { ...readSettings(), ...Object.fromEntries(entries) };
+            saveToLocalStorage(storageKey, updated);
+            saved = updated;
+        } catch {
+            info('Impossible d’enregistrer le fichier dans ce navigateur.', 'error');
+            return;
+        }
+        for (const [key] of entries) drafts.delete(key);
+        show(species.selectedIndex);
+        info(count === 1 ? 'Une espèce importée' : count + ' espèces importées', 'ok');
+    };
+    importDialog.showModal();
+};
 byId('export').onclick = () => {
     const data = Object.fromEntries(catalogue.map(({class: key}) =>
         [key, drafts.get(key) || saved[key] || alphaDefaults]));
@@ -404,9 +514,7 @@ byId('export').onclick = () => {
 let settingsError = false;
 try { saved = readSettings(); }
 catch { settingsError = true; }
-const initial = catalogue.findIndex(entity => entity.class === 'torche-noire');
-settings = saved[catalogue[initial].class] || alphaDefaults;
-show(initial);
+show(catalogue.findIndex(entity => entity.class === 'torche-noire'));
 if (settingsError) info('Réglages locaux illisibles', 'error');
 window.addEventListener('resize', () => {
     const active = portraits.children[species.selectedIndex];

@@ -3,7 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { resolve, relative } from 'node:path';
 import { entitesNest } from '../docs/js/data/entityNest.js';
-import { alphaDefaults } from '../docs/js/rendering/alphaAppearance.js';
+import { alphaDefaults, normalizeAlphaAppearance } from '../docs/js/rendering/alphaAppearance.js';
+
+assert.equal(normalizeAlphaAppearance({ particles:'fireflies' }).count,4);
+assert.equal(normalizeAlphaAppearance({ particles:'fireflies-mythic', count:123 }).count,8);
 
 const root = resolve('docs'), browser = await chromium.launch({channel: 'chrome', headless: true});
 const errors = [];
@@ -41,6 +44,12 @@ try {
   await page.reload();
   await page.waitForSelector('.stage[aria-busy=false] #variant');
   assert.equal(await page.inputValue('#species'),'torche-noire');
+  const controls = () => page.evaluate(() => ({
+    ...Object.fromEntries([...document.querySelectorAll('aside input')].map(input => [input.id, input.value])),
+    particles: document.querySelector('[data-mode][aria-pressed=true]').dataset.mode,
+    palette: document.getElementById('firefly-palette').value
+  }));
+  const defaults = await controls();
   for (const type of ['none','sparks','shards','orbs','runes']) {
     await page.click('[data-mode=' + type + ']');
     assert.equal(await page.locator('.alpha-aura i').count(), type === 'none' ? 0 : alphaDefaults.count);
@@ -54,13 +63,9 @@ try {
   assert.equal(await page.locator('feComposite').getAttribute('k3'), '1');
   await page.locator('#blend').press('End');
   await page.click('[aria-label="Améthyste"]');
-  const controls = () => page.evaluate(() => ({
-    ...Object.fromEntries([...document.querySelectorAll('aside input')].map(input => [input.id, input.value])),
-    particles: document.querySelector('[data-mode][aria-pressed=true]').dataset.mode
-  }));
   const base = await controls();
   await page.click('#next');
-  assert.deepEqual(await controls(), base);
+  assert.deepEqual(await controls(), defaults);
   await page.click('#previous');
   assert.deepEqual(await controls(), base);
   outage = 'transient';
@@ -69,20 +74,22 @@ try {
   for (const id of ['#original', '#variant']) {
     assert.ok(await page.locator(id).evaluate(img => img.naturalWidth > 0 && img.src.includes('retry=')));
   }
-  assert.deepEqual(await controls(), base);
+  assert.deepEqual(await controls(), defaults);
   await page.click('#portraits button[title="Torche Noire"]');
   assert.equal(await page.inputValue('#species'),'torche-noire');
   assert.deepEqual(await controls(), base);
   await page.click('#save');
   await page.click('#next');
-  assert.deepEqual(await controls(), base);
+  assert.deepEqual(await controls(), defaults);
   assert.ok(await page.isDisabled('#load'));
   await page.locator('#hue').press('Home');
   const second = await controls();
   assert.notDeepEqual(second, base);
   await page.click('#save');
   await page.click('#previous');
-  assert.deepEqual(await controls(), second);
+  assert.deepEqual(await controls(), base);
+  await page.click('#reset');
+  assert.deepEqual(await controls(), defaults);
   await page.click('#load');
   assert.deepEqual(await controls(), base);
   failPortrait = true;
@@ -92,13 +99,14 @@ try {
   failPortrait = false;
   assert.deepEqual(await controls(), base);
   await page.click('#next');
-  assert.deepEqual(await controls(), base);
+  assert.deepEqual(await controls(), second);
   await page.click('#load');
   assert.deepEqual(await controls(), second);
   await page.click('#previous');
   const download = page.waitForEvent('download');
   await page.click('#export');
-  const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  const exportPath = await (await download).path();
+  const exported = JSON.parse(await readFile(exportPath, 'utf8'));
   assert.equal(Object.keys(exported).length, species.length);
   assert.equal(exported['torche-noire'].particles,'runes');
   assert.equal(exported['torche-noire'].count,32);
@@ -111,7 +119,7 @@ try {
   await page.click('#retry');
   await page.waitForSelector('.stage[aria-busy=false] #variant');
   assert.ok(await page.locator('#original').evaluate(img => img.naturalWidth > 0));
-  assert.deepEqual(await controls(), second);
+  assert.deepEqual(await controls(), defaults);
   await page.evaluate(() => {
     const select = document.querySelector('#species');
     for (const key of ['mimic','sangogne-viperine','mimic','torche-noire']) {
@@ -124,9 +132,34 @@ try {
     img.complete && img.currentSrc.endsWith('/torche-noire/sprite.png')));
   await page.click('#reset');
   await page.click('#next');
-  assert.equal(await page.inputValue('#size'),String(alphaDefaults.size));
+  assert.deepEqual(await controls(), second);
   await page.click('#previous');
-  assert.equal(await page.inputValue('#size'),String(alphaDefaults.size));
+  assert.deepEqual(await controls(), defaults);
+  const upload = async data => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.click('#import');
+    await (await chooser).setFiles(typeof data === 'string' ? data : {
+      name:'apparences-alpha.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(data))
+    });
+  };
+  await upload(exportPath);
+  await page.click('#import-dialog [value=cancel]');
+  assert.deepEqual(await controls(), defaults);
+  await upload(exportPath);
+  await page.click('#apply-import');
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('importées'));
+  assert.deepEqual(await controls(), base);
+  await upload({'torche-noire':alphaDefaults, mimic:{...alphaDefaults, count:-1}});
+  await page.waitForSelector('#status[data-kind=error]');
+  assert.deepEqual(await controls(), base);
+  assert.ok(!await page.isVisible('#import-dialog'));
+  await upload({mimic:{...alphaDefaults, size:121}, unknown:alphaDefaults});
+  await page.click('#apply-import');
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('importée'));
+  assert.deepEqual(await controls(), base);
+  await page.reload();
+  await page.selectOption('#species','mimic');
+  assert.equal(await page.inputValue('#size'),'121');
   await page.selectOption('#species','sangogne-viperine');
   await page.click('[data-mode=smoke]');
   const wisps = page.locator('.alpha-aura[data-particles=smoke] i');
@@ -166,10 +199,44 @@ try {
   await page.click('#save');
   await page.reload();
   await page.selectOption('#species','sangogne-viperine');
-  await page.click('#load');
   assert.equal(await wisps.count(),8);
   await page.click('#next');
+  assert.equal(await wisps.count(),0);
+  await page.click('#previous');
   assert.equal(await wisps.count(),8);
+  await page.selectOption('#species','jeune-salamandron');
+  await page.click('[data-mode=fireflies]');
+  const flies = page.locator('.alpha-aura[data-particles^=fireflies] i');
+  assert.equal(await flies.count(),4);
+  await page.click('#pause');
+  await flies.evaluateAll(nodes => {
+    for (const n of nodes) n.getAnimations().find(a => a.animationName === 'alpha-flight').currentTime = 3200;
+  });
+  await page.selectOption('#firefly-palette','fireflies-legendary');
+  assert.deepEqual(await flies.evaluateAll(nodes => nodes.map(n =>
+    n.getAnimations().find(a => a.animationName === 'alpha-flight').currentTime)), Array(6).fill(3200));
+  await page.click('#pause');
+  for (const [mode, count] of [['ultra',5],['mythic',7],['custom',5],['legendary',6]]) {
+    await page.selectOption('#firefly-palette','fireflies-' + mode);
+    assert.equal(await flies.count(),count);
+    assert.ok(await flies.evaluateAll((nodes, rainbow) => nodes.every(n => {
+      const style = getComputedStyle(n);
+      return style.animationName.includes('alpha-flight') && style.animationName.includes('alpha-flash')
+        && style.animationName.includes('alpha-rainbow') === rainbow;
+    }), mode === 'mythic'));
+  }
+  await page.click('#pause');
+  assert.ok(await flies.evaluateAll(nodes => nodes.every(n => n.getAnimations().every(a => a.playState === 'paused'))));
+  await page.click('#pause');
+  await page.locator('#count').press('End');
+  assert.equal(await flies.count(),8);
+  await page.click('#save');
+  await page.selectOption('#species','sangogne-viperine');
+  assert.equal(await wisps.count(),8);
+  assert.equal(await wisps.first().evaluate(n => getComputedStyle(n).animationName),'alpha-smoke');
+  await page.selectOption('#species','jeune-salamandron');
+  assert.equal(await flies.count(),8);
+  assert.equal(await page.inputValue('#firefly-palette'),'fireflies-legendary');
   for (const [width,height] of [[390,844],[844,390],[1366,768]]) {
     await page.setViewportSize({width,height});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -243,6 +310,14 @@ try {
   assert.equal(await wisps.count(),8);
   assert.equal(await wisps.first().evaluate(n => getComputedStyle(n.parentElement).pointerEvents),'none');
   await page.waitForFunction(() => !document.querySelector('.admin-wild-button').disabled);
+  await page.getByText('< Retour entités',{exact:true}).click();
+  await page.locator('[aria-label="Stats Jeune Salamandron"]').click();
+  await level.locator('.admin-wild-alpha input').check();
+  await level.locator('.admin-wild-button').click();
+  await page.waitForSelector('[data-alpha=true] .alpha-aura[data-particles=fireflies-legendary] i',{state:'attached'});
+  assert.equal(await flies.count(),8);
+  assert.equal(await flies.first().evaluate(n => getComputedStyle(n.parentElement).pointerEvents),'none');
+  await page.waitForFunction(() => !document.querySelector('.admin-wild-button').disabled);
   const campaign = await page.evaluate(async () => {
     const { selectRandomEntitiesForSideB } = await import('/js/entities/armies.js');
     const { entitesNestUp } = await import('/js/entities/catalog.js');
@@ -276,5 +351,5 @@ try {
   assert.equal(campaign.results.length,12);
   assert.ok(campaign.unmodified && campaign.shop);
   assert.deepEqual(errors,[]);
-  console.log('PASS: all species, retries, shared controls, saved smoke, particles, export, responsive, wild admin spawn and death.');
+  console.log('PASS: all species, retries, independent controls, import/export, smoke, fireflies, responsive, wild admin spawn and death.');
 } finally { await browser.close(); }
