@@ -53,7 +53,11 @@ option{background:#151c1f;color:var(--ink);font:15px system-ui}
 .flourish:before,.flourish:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#dfb879bf)}
 .flourish:after{transform:rotate(180deg)}
 .flourish i,.badge.alpha:before{content:"";width:6px;height:6px;transform:rotate(45deg);background:currentColor;box-shadow:0 0 7px currentColor}
-.stage{display:grid;grid-template-columns:1fr 1fr;flex:1;margin:0 4% 2.5%;align-items:stretch}
+.stage{position:relative;display:grid;grid-template-columns:1fr 1fr;flex:1;margin:0 4% 2.5%;align-items:stretch}
+.stage[aria-busy=true] .model,.stage:has(#retry:not([hidden])) .model{visibility:hidden}
+.stage[aria-busy=true]:after,#retry{position:absolute;place-self:center;background:#101518eb;border:1px solid var(--line);border-radius:4px;padding:8px 14px}
+.stage[aria-busy=true]:after{content:"Chargement…";animation:attente .25s step-end}
+@keyframes attente{from{opacity:0}to{opacity:1}}
 figure{margin:0;position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;justify-content:flex-end;gap:12px}
 .body{width:100%;flex:1;position:relative;min-height:180px;container-type:size}
 .body:before{content:"";position:absolute;bottom:2%;left:10%;width:80%;height:13%;background:radial-gradient(ellipse,#000a,transparent 69%)}
@@ -100,6 +104,7 @@ input#hue{--track:linear-gradient(90deg,#ed7164,#f1d970,#79da6d,#53e7df,#797de4,
 #modes svg{width:21px;height:21px}
 #modes button:hover,#modes button[aria-pressed=true]{border-color:var(--gold);color:#ffdc9c;background:#46352275}
 footer{padding:15px 0}
+.actions{display:flex;gap:8px;max-width:430px;margin:auto}
 #save{width:100%;background:linear-gradient(#f2d398,#cea160);color:#291b0f;border:1px solid #f4d99e;box-shadow:inset 0 0 0 2px #5e371a42;border-radius:4px;min-height:42px;font-size:14px;font-weight:650}
 #save:hover{filter:brightness(1.09)}
 #status{text-align:center;color:#b1b8b6;font-size:12px;margin-top:8px;min-height:17px}
@@ -146,8 +151,9 @@ footer{padding:15px 0}
     </div>
     <div class="flourish"><i></i></div>
     <div class="stage">
-      <figure><div class="body"><div class="model"><img id="original" alt=""></div></div><figcaption class="badge">Ordinaire</figcaption></figure>
-      <figure><div class="body"><div class="model" id="alpha"><img id="variant" alt=""></div></div><figcaption class="badge alpha">Alpha</figcaption></figure>
+      <figure><div class="body"><div class="model"><img id="original" fetchpriority="high" alt=""></div></div><figcaption class="badge">Ordinaire</figcaption></figure>
+      <figure><div class="body"><div class="model" id="alpha"><img id="variant" fetchpriority="high" alt=""></div></div><figcaption class="badge alpha">Alpha</figcaption></figure>
+      <button id="retry" hidden>Image indisponible · Réessayer</button>
     </div>
   </div>
   <div class="roster">
@@ -162,7 +168,7 @@ footer{padding:15px 0}
 <aside aria-label="Réglages de la variante Alpha">
   <section>
     <h2><svg viewBox="0 0 24 24"><path d="M12 2L22 12L12 22L2 12ZM12 7L17 12L12 17L7 12Z"/></svg>Apparence
-    <button id="reset" title="Revenir aux valeurs par défaut pour cette espèce"><svg viewBox="0 0 24 24"><path d="M3 11A9 9 0 1 1 5 18M3 4V11H10"/></svg>Réinitialiser</button></h2>
+    <button id="reset" title="Revenir aux valeurs par défaut de l’aperçu"><svg viewBox="0 0 24 24"><path d="M3 11A9 9 0 1 1 5 18M3 4V11H10"/></svg>Réinitialiser</button></h2>
     <div id="appearance"></div>
   </section>
   <section>
@@ -179,7 +185,10 @@ footer{padding:15px 0}
     <div id="density"></div>
   </section>
   <footer>
-    <button id="save"><svg viewBox="0 0 24 24"><path d="M4 3H17L21 7V21H3V3ZM7 3V10H16V3M7 21V14H17V21"/></svg>Enregistrer pour cette espèce</button>
+    <div class="actions">
+      <button class="frame" id="load" title="Charger les réglages enregistrés pour cette espèce" disabled>Charger</button>
+      <button id="save" title="Enregistrer pour cette espèce uniquement"><svg viewBox="0 0 24 24"><path d="M4 3H17L21 7V21H3V3ZM7 3V10H16V3M7 21V14H17V21"/></svg>Enregistrer</button>
+    </div>
     <p id="status" role="status">Réglages locaux à ce navigateur</p>
   </footer>
 </aside>
@@ -206,8 +215,10 @@ for (const entity of entitesNest) {
 }
 const catalogue = [...representatives.values()].sort((a,b) => a.name.localeCompare(b.name, 'fr'));
 const inputs = [];
+// Seule une édition crée un brouillon pour l’export. La navigation conserve l’aperçu.
 const drafts = new Map();
 let current;
+let settings;
 let saved = {};
 let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -262,29 +273,51 @@ color.addEventListener('input', () => edit({ color: color.value }));
 for (const mode of modes) mode.addEventListener('click', () => edit({ particles: mode.dataset.mode }));
 
 function draw() {
-    const settings = drafts.get(current) || saved[current] || alphaDefaults;
     for (const update of inputs) update(settings);
     color.value = settings.color;
     for (const mode of modes) mode.setAttribute('aria-pressed', String(mode.dataset.mode === settings.particles));
     byId('variant').closest('figure').style.setProperty('--alpha-color', settings.color);
     updateAlpha(settings);
     byId('pause').disabled = settings.particles === 'none' || !settings.count || !settings.glow;
-    if (drafts.has(current)) info('Modifications non enregistrées');
-    else if (saved[current]) info('Réglages enregistrés dans ce navigateur', 'ok');
-    else info('Réglages locaux à ce navigateur');
+    byId('load').disabled = !saved[current];
+    if (saved[current] && Object.keys(alphaDefaults).every(key => settings[key] === saved[current][key])) {
+        info('Réglages enregistrés pour cette espèce', 'ok');
+    } else info('Aperçu commun · Enregistrement par espèce');
 }
 function edit(patch) {
-    drafts.set(current, { ...(drafts.get(current) || saved[current] || alphaDefaults), ...patch });
+    settings = { ...settings, ...patch };
+    drafts.set(current, settings);
     draw();
 }
+const stage = document.querySelector('.stage');
+const previews = [byId('original'), byId('variant')];
+function loadPreview(entity, retry = false) {
+    stage.setAttribute('aria-busy', 'true');
+    byId('retry').hidden = true;
+    previews[0].alt = entity.name;
+    previews[1].alt = entity.name + ' Alpha';
+    const src = entity.sprite + (retry ? '?retry=1' : '');
+    // Dans Firefox, decode() juste après un changement de src peut viser l’image précédente.
+    // Chaque sélection remplace les écouteurs et attend les deux nouvelles images.
+    function checkImages() {
+        if (!previews.every(image => image.complete)) return;
+        const failed = previews.some(image => !image.naturalWidth);
+        if (failed && !retry) return loadPreview(entity, true);
+        stage.setAttribute('aria-busy', 'false');
+        byId('retry').hidden = !failed;
+    }
+    for (const image of previews) {
+        image.onload = image.onerror = checkImages;
+        image.src = src;
+    }
+}
+byId('retry').onclick = () => loadPreview(catalogue[species.selectedIndex]);
 function show(index) {
     const i = (index + catalogue.length) % catalogue.length;
     const entity = catalogue[i];
     current = entity.class;
     species.value = current;
-    byId('original').src = byId('variant').src = entity.sprite;
-    byId('original').alt = entity.name;
-    byId('variant').alt = entity.name + ' Alpha';
+    loadPreview(entity);
     byId('position').textContent = String(i + 1).padStart(2, '0') + ' / ' + catalogue.length;
     [...portraits.children].forEach((button, n) => {
         button.setAttribute('aria-pressed', String(i === n));
@@ -300,6 +333,7 @@ for (const [i, entity] of catalogue.entries()) {
     button.setAttribute('aria-label', entity.name);
     button.title = entity.name;
     const image = new Image();
+    image.addEventListener('error', () => { image.src = entity.portrait + '?retry=1'; }, { once: true });
     image.src = entity.portrait;
     image.alt = '';
     button.append(image);
@@ -330,13 +364,19 @@ function setPaused(value) {
 byId('pause').onclick = () => setPaused(!paused);
 setPaused(paused);
 byId('reset').onclick = () => edit(alphaDefaults);
+byId('load').onclick = () => {
+    settings = saved[current];
+    drafts.delete(current);
+    draw();
+};
 byId('save').onclick = () => {
     try {
-        const updated = { ...readSettings(), [current]: drafts.get(current) || saved[current] || alphaDefaults };
+        const updated = { ...readSettings(), [current]: settings };
         saveToLocalStorage(storageKey, updated);
         saved = updated;
         drafts.delete(current);
-        show(species.selectedIndex);
+        portraits.children[species.selectedIndex].dataset.saved = 'true';
+        draw();
     } catch {
         info('Échec de l’enregistrement local. Utilise l’export.', 'error');
     }
@@ -354,7 +394,9 @@ byId('export').onclick = () => {
 let settingsError = false;
 try { saved = readSettings(); }
 catch { settingsError = true; }
-show(catalogue.findIndex(entity => entity.class === 'torche-noire'));
+const initial = catalogue.findIndex(entity => entity.class === 'torche-noire');
+settings = saved[catalogue[initial].class] || alphaDefaults;
+show(initial);
 if (settingsError) info('Réglages locaux illisibles', 'error');
 window.addEventListener('resize', () => {
     const active = portraits.children[species.selectedIndex];

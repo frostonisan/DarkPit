@@ -11,9 +11,16 @@ try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(10000);
+  const sangogne = '/media/entites/sangogne-viperine/';
+  let outage = false;
+  let failPortrait = false;
   await page.route('**/*', async route => {
     const url = new URL(route.request().url()), path = resolve(root, '.' + decodeURIComponent(url.pathname));
     if (url.host !== 'darkpit.test' || relative(root,path).startsWith('..')) return route.abort();
+    if ((url.pathname === sangogne + 'sprite.png' && (outage === 'persistent' || (outage && !url.search)))
+        || (url.pathname === sangogne + 'portrait.jpg' && failPortrait && !url.search)) {
+      return route.fulfill({ status: 503, body: '' });
+    }
     await route.fulfill({ path });
   });
   const site = 'https://darkpit.test/';
@@ -23,10 +30,17 @@ try {
   assert.equal(await page.locator('#portraits button').count(), species.length);
   for (const key of species) {
     await page.selectOption('#species',key);
+    await page.waitForSelector('.stage[aria-busy=false] #variant');
+    for (const id of ['#original', '#variant']) {
+      assert.ok(await page.locator(id).evaluate((img, key) =>
+        img.complete && img.naturalWidth > 0 && img.currentSrc.includes('/' + key + '/'), key), id + ' ' + key);
+    }
     await page.evaluate(() => Promise.all([...document.images].map(img => img.decode())));
-    assert.ok((await page.locator('#variant').getAttribute('src')).includes('/' + key + '/'));
   }
-  await page.selectOption('#species','torche-noire');
+  // Repartir sans les sprites déjà décodés pour tester une panne du premier chargement.
+  await page.reload();
+  await page.waitForSelector('.stage[aria-busy=false] #variant');
+  assert.equal(await page.inputValue('#species'),'torche-noire');
   for (const type of ['none','sparks','shards','orbs','runes']) {
     await page.click('[data-mode=' + type + ']');
     assert.equal(await page.locator('.alpha-aura i').count(), type === 'none' ? 0 : alphaDefaults.count);
@@ -40,11 +54,48 @@ try {
   assert.equal(await page.locator('feComposite').getAttribute('k3'), '1');
   await page.locator('#blend').press('End');
   await page.click('[aria-label="Améthyste"]');
+  const controls = () => page.evaluate(() => ({
+    ...Object.fromEntries([...document.querySelectorAll('aside input')].map(input => [input.id, input.value])),
+    particles: document.querySelector('[data-mode][aria-pressed=true]').dataset.mode
+  }));
+  const base = await controls();
+  await page.click('#next');
+  assert.deepEqual(await controls(), base);
+  await page.click('#previous');
+  assert.deepEqual(await controls(), base);
+  outage = 'transient';
+  await page.selectOption('#species','sangogne-viperine');
+  await page.waitForSelector('.stage[aria-busy=false] #variant');
+  for (const id of ['#original', '#variant']) {
+    assert.ok(await page.locator(id).evaluate(img => img.naturalWidth > 0 && img.src.includes('retry=')));
+  }
+  assert.deepEqual(await controls(), base);
+  await page.click('#portraits button[title="Torche Noire"]');
+  assert.equal(await page.inputValue('#species'),'torche-noire');
+  assert.deepEqual(await controls(), base);
   await page.click('#save');
   await page.click('#next');
-  assert.equal(await page.inputValue('#size'),String(alphaDefaults.size));
+  assert.deepEqual(await controls(), base);
+  assert.ok(await page.isDisabled('#load'));
+  await page.locator('#hue').press('Home');
+  const second = await controls();
+  assert.notDeepEqual(second, base);
+  await page.click('#save');
+  await page.click('#previous');
+  assert.deepEqual(await controls(), second);
+  await page.click('#load');
+  assert.deepEqual(await controls(), base);
+  failPortrait = true;
   await page.reload();
-  assert.equal(await page.inputValue('#size'),'125');
+  await page.waitForFunction(() => [...document.querySelectorAll('#portraits img')].some(
+    img => img.src.includes('sangogne-viperine/portrait.jpg?retry=') && img.naturalWidth > 0));
+  failPortrait = false;
+  assert.deepEqual(await controls(), base);
+  await page.click('#next');
+  assert.deepEqual(await controls(), base);
+  await page.click('#load');
+  assert.deepEqual(await controls(), second);
+  await page.click('#previous');
   const download = page.waitForEvent('download');
   await page.click('#export');
   const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'));
@@ -52,8 +103,28 @@ try {
   assert.equal(exported['torche-noire'].particles,'runes');
   assert.equal(exported['torche-noire'].count,32);
   assert.deepEqual(exported['jeune-salamandron'],alphaDefaults);
+  assert.deepEqual(exported['sangogne-viperine'],alphaDefaults);
+  outage = 'persistent';
+  await page.selectOption('#species','sangogne-viperine');
+  await page.waitForSelector('#retry');
+  outage = false;
+  await page.click('#retry');
+  await page.waitForSelector('.stage[aria-busy=false] #variant');
+  assert.ok(await page.locator('#original').evaluate(img => img.naturalWidth > 0));
+  assert.deepEqual(await controls(), second);
+  await page.evaluate(() => {
+    const select = document.querySelector('#species');
+    for (const key of ['mimic','sangogne-viperine','mimic','torche-noire']) {
+      select.value = key;
+      select.dispatchEvent(new Event('change'));
+    }
+  });
+  await page.waitForSelector('.stage[aria-busy=false] #variant');
+  assert.ok(await page.locator('#variant').evaluate(img =>
+    img.complete && img.currentSrc.endsWith('/torche-noire/sprite.png')));
   await page.click('#reset');
   await page.click('#next');
+  assert.equal(await page.inputValue('#size'),String(alphaDefaults.size));
   await page.click('#previous');
   assert.equal(await page.inputValue('#size'),String(alphaDefaults.size));
   for (const [width,height] of [[390,844],[844,390],[1366,768]]) {
