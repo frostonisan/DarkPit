@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.111.1.1-dev — 2 janvier 2027
+## Version actuelle : 0.111.2-dev — 2 janvier 2027
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,16 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Réglages des lucioles Alpha — 0.111.2-dev — 2 janvier 2027
+
+Dans `index-21.html`, chaque espèce reçoit cinq lucioles de la couleur de son
+aura, avec une taille de 25 %, une vitesse de 90 % et une distance de 57 %.
+Au premier chargement, ce réglage remplace aussi les effets enregistrés
+en préservant les couleurs, l’intensité et l’apparence de chaque Alpha.
+Les modifications suivantes restent propres à chaque espèce, en jeu et
+dans les exports. Une vitesse nulle conserve le scintillement. Le zoom
+automatique concerne uniquement l’aperçu.
 
 ### Cases disponibles pour les renforts — 0.111.1.1-dev — 2 janvier 2027
 

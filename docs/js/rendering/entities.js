@@ -1,6 +1,6 @@
 import { DEFAULT_DEAD_SPRITE } from '../data/entityVisuals.js';
-import { ALPHA_PALETTES, createAlphaAppearance } from './alphaAppearance.js';
-import { loadFromLocalStorage } from '../storage/valueStorage.js';
+import { createAlphaAppearance } from './alphaAppearance.js';
+import { loadAlphaPalettes } from '../storage/alphaPalettes.js';
 import { entitesNest } from '../data/entityNest.js';
 import { CreateATBEntity } from './timers.js';
 import { createLifeBars } from './lifeBars.js';
@@ -307,7 +307,7 @@ canvas.className = entityStartsDead
 spriteDiv.appendChild(canvas);
 if (entite.isAlpha) {
     let palette;
-    try { palette = loadFromLocalStorage(ALPHA_PALETTES, {})?.[entite.class]; }
+    try { palette = loadAlphaPalettes()[entite.class]; }
     catch { console.warn('Palette Alpha illisible, utilisation des couleurs par défaut.'); }
     createAlphaAppearance(spriteDiv, canvas)(palette);
     entiteBox.dataset.alpha = 'true';

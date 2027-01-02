@@ -46,6 +46,8 @@ aside,.viewer{border:1px solid var(--line);border-radius:7px;box-shadow:0 12px 3
 .scene::before{background:var(--bg) center 55% /cover;filter:saturate(.72) brightness(.77)}
 .scene::after{background:linear-gradient(180deg,#060909dd,#09121347 31%,#06090924 65%,#080d10eb),radial-gradient(ellipse at 50% 55%,transparent 34%,#0608097a)}
 .scene-bar{display:flex;align-items:center;gap:10px;padding:18px 20px;justify-content:space-between}
+#framing{display:flex;align-items:center;gap:5px;color:var(--soft);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#framing svg{width:15px;height:15px}
 #pause,.setting{display:flex;align-items:center;gap:8px;background:#0b0e11b8;min-height:36px;border:1px solid #bba2736b;border-radius:4px;padding:0 10px;font-size:13px}
 #pause svg,.setting svg{color:var(--gold)}
 select{min-width:0;padding:6px 2px;max-width:100%;text-overflow:ellipsis}
@@ -113,6 +115,10 @@ input#hue{--track:linear-gradient(90deg,#ed7164,#f1d970,#79da6d,#53e7df,#797de4,
 #modes [data-mode=fireflies]{grid-column:span 3;flex-direction:row;gap:8px;font-size:13px;padding:5px}
 #firefly-palette{grid-column:span 3;font-size:12px;padding:4px 6px;border-radius:4px;background:#0c111366;border:1px solid var(--line)}
 #firefly-palette:disabled{opacity:.55;cursor:default}
+#density:not(.fireflies) .field+.field{display:none}
+#density.fireflies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px}
+#density.fireflies .field{margin:0;min-width:0}
+#density.fireflies input{min-width:0}
 footer{padding:15px 0}
 .actions{display:flex;gap:8px;max-width:430px;margin:auto}
 #save{width:100%;background:linear-gradient(#f2d398,#cea160);color:#291b0f;border:1px solid #f4d99e;box-shadow:inset 0 0 0 2px #5e371a42;border-radius:4px;min-height:42px;font-size:14px;font-weight:650}
@@ -138,14 +144,21 @@ footer{padding:15px 0}
   header .frame{font-size:12px;padding:0 7px}
   #import{margin-left:auto}
 }
-@media(max-width:365px){header .crest{display:none}}
-/* Garder la même échelle de comparaison pendant le réglage de la taille.
-   Même à 125 %, le bord droit laisse passer l’orbite et son halo. */
-.stage:has([data-particles^=fireflies]) figure{right:6%}
-.stage:has([data-particles^=fireflies]) .model{width:min(66cqw,68cqh);bottom:10%}
+@media(max-width:420px){#framing span:first-of-type{display:none}.scene-bar{gap:4px}#framing{font-size:11px}}
+@media(max-width:365px){header .crest,#framing svg{display:none}}
+/* Cadrer ensemble les deux spécimens quand le vol dépasse le cadre initial. */
+.stage:has([data-particles^=fireflies]) figure{right:7%}
+.stage:has([data-particles^=fireflies]) .model{
+  width:min(66cqw,66cqh);bottom:calc(11% + (1 - var(--flight-zoom)) * 45cqh);
+  transform-origin:center bottom;transform:scale(var(--flight-zoom))
+}
 @media(max-width:650px){
   .stage:has([data-particles^=fireflies]) figure{right:11%}
-  .stage:has([data-particles^=fireflies]) .model{width:min(62cqw,68cqh)}
+  .stage:has([data-particles^=fireflies]) .model{width:min(60cqw,66cqh)}
+}
+@media(min-width:921px) and (max-height:810px){
+  aside:has(#density.fireflies) section{padding:10px 0}
+  aside:has(#density.fireflies) h2{margin-bottom:7px}
 }
 </style>
 </head>
@@ -179,6 +192,10 @@ footer{padding:15px 0}
   <div class="scene">
     <div class="scene-bar">
       <label class="setting"><svg viewBox="0 0 24 24"><path d="M1 20L9 6L17 20ZM14 13L17 8L23 20H17M6 11L9 13L12 11"/><circle cx="18" cy="4" r="2"/></svg><select id="decor" aria-label="Décor"></select></label>
+      <div id="framing" hidden title="Seul l’aperçu se recadre pour garder les lucioles visibles">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22M6 10H14"/></svg>
+        <span>Aperçu à</span><span id="preview-zoom" aria-label="Zoom de l’aperçu"></span>
+      </div>
       <button id="pause"><svg viewBox="0 0 24 24"><path d="M8 5V19M16 5V19" stroke-width="3"/></svg><span>Pause</span></button>
     </div>
     <div class="species">
@@ -235,9 +252,10 @@ footer{padding:15px 0}
 </main>
 <script type="module">
 import { entitesNest } from './js/data/entityNest.js';
-import { alphaDefaults, normalizeAlphaAppearance, createAlphaAppearance, DENSITY_PER_WISP,
-    fireflyPalettes, isFireflyMode, MAX_FIREFLIES, ALPHA_PALETTES as storageKey } from './js/rendering/alphaAppearance.js';
-import { loadFromLocalStorage, saveToLocalStorage } from './js/storage/valueStorage.js';
+import { alphaDefaults, normalizeAlphaAppearance, createAlphaAppearance, DENSITY_PER_WISP, fireflyRanges,
+    fireflyPalettes, isFireflyMode, MAX_FIREFLIES, DEFAULT_PARTICLE_COUNT } from './js/rendering/alphaAppearance.js';
+import { fireflyReach } from './js/rendering/alphaFireflies.js';
+import { loadAlphaPalettes, saveAlphaPalettes } from './js/storage/alphaPalettes.js';
 
 const byId = id => document.getElementById(id);
 const portraits = byId('portraits');
@@ -265,7 +283,7 @@ let saved = {};
 let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function readSettings() {
-    const data = loadFromLocalStorage(storageKey, {});
+    const data = loadAlphaPalettes();
     return Object.fromEntries(catalogue.filter(e => data?.[e.class]).map(e =>
         [e.class, normalizeAlphaAppearance(data[e.class])]));
 }
@@ -279,7 +297,7 @@ function slider(group, id, label, min, max, suffix) {
     const value = document.createElement('output');
     const input = document.createElement('input');
     Object.assign(input, { type: 'range', id, min, max });
-    input.setAttribute('aria-label', label);
+    input.setAttribute('aria-label', Object.hasOwn(fireflyRanges, id) ? label + ' des lucioles' : label);
     value.setAttribute('for', id);
     row.append(label, value, input);
     byId(group).append(row);
@@ -308,6 +326,9 @@ slider('appearance', 'blend', 'Part de couleur', 0, 100, ' %');
 slider('appearance', 'saturation', 'Saturation', 0, 200, ' %');
 slider('strength', 'glow', 'Intensité', 0, 100, ' %');
 slider('density', 'count', 'Particules', 0, 32, '');
+slider('density', 'fireflySize', 'Taille', ...fireflyRanges.fireflySize, ' %');
+slider('density', 'fireflySpeed', 'Vitesse', ...fireflyRanges.fireflySpeed, ' %');
+slider('density', 'fireflyDistance', 'Distance', ...fireflyRanges.fireflyDistance, ' %');
 
 for (const [label, tint] of Object.entries({
     Jade: alphaDefaults.color, Givre: '#78c6ff', Améthyste: '#ba96ff',
@@ -327,6 +348,7 @@ function selectMode(particles) {
     if (settings.particles === particles) return;
     const patch = { particles };
     if (isFireflyMode(particles)) patch.count = fireflyPalettes[particles].count;
+    else if (isFireflyMode(settings.particles)) patch.count = DEFAULT_PARTICLE_COUNT;
     edit(patch);
 }
 palette.onchange = () => selectMode(palette.value);
@@ -337,7 +359,13 @@ function draw() {
     for (const update of inputs) update(settings);
     color.value = settings.color;
     const flies = isFireflyMode(settings.particles);
-    palette.value = flies ? settings.particles : 'fireflies';
+    byId('density').classList.toggle('fireflies', flies);
+    const reach = fireflyReach(settings.fireflySize / 100, settings.fireflyDistance / 100);
+    const zoom = flies && settings.count && settings.glow ? Math.min(1, fireflyReach() / reach) : 1;
+    stage.style.setProperty('--flight-zoom', zoom);
+    byId('framing').hidden = zoom >= .995;
+    byId('preview-zoom').textContent = Math.round(100 * zoom) + ' %';
+    palette.value = flies ? settings.particles : alphaDefaults.particles;
     palette.disabled = !flies;
     const active = flies ? 'fireflies' : settings.particles;
     for (const mode of modes) mode.setAttribute('aria-pressed', String(mode.dataset.mode === active));
@@ -445,7 +473,7 @@ byId('load').onclick = () => {
 byId('save').onclick = () => {
     try {
         const updated = { ...readSettings(), [current]: settings };
-        saveToLocalStorage(storageKey, updated);
+        saveAlphaPalettes(updated);
         saved = updated;
         drafts.delete(current);
         portraits.children[species.selectedIndex].dataset.saved = 'true';
@@ -466,7 +494,9 @@ function parsePalettes(text) {
         if (!Object.hasOwn(data, entity.class)) continue;
         const raw = data[entity.class];
         const normalized = normalizeAlphaAppearance(raw);
-        if (Object.keys(normalized).some(key => raw?.[key] !== normalized[key])) {
+        // Les exports sans réglages de vol prennent les valeurs de base.
+        if (Object.keys(normalized).some(key => raw?.[key] !== normalized[key]
+            && !(Object.hasOwn(fireflyRanges, key) && raw?.[key] === undefined))) {
             throw new Error('Réglages invalides pour ' + entity.name + '.');
         }
         entries.push([entity.class, normalized]);
@@ -506,7 +536,7 @@ importFile.onchange = async () => {
         if (importDialog.returnValue !== 'import') return;
         try {
             const updated = { ...readSettings(), ...Object.fromEntries(entries) };
-            saveToLocalStorage(storageKey, updated);
+            saveAlphaPalettes(updated);
             saved = updated;
         } catch {
             info('Impossible d’enregistrer le fichier dans ce navigateur.', 'error');

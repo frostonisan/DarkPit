@@ -3,6 +3,12 @@ import { scheduleProjectileFrame } from './projectileTrails.js';
 
 const TAU = Math.PI * 2;
 
+// Demi-envergure maximale rapportée au grand côté du sprite. L’oscillation
+// verticale atteint .55 + .06 + .05 et le halo vaut six fois le rayon.
+export function fireflyReach(scale = 1, distance = 1) {
+    return .66 * distance + .018 * 1.2 * 6 * scale;
+}
+
 function disc(ctx, x, y, radius, fill) {
     ctx.fillStyle = fill;
     ctx.beginPath();
@@ -14,6 +20,7 @@ function disc(ctx, x, y, radius, fill) {
 export class LuciolesShiny {
     constructor(count, saved) {
         this.lastTime = saved?.lastTime ?? null;
+        this.flightTime = saved?.flightTime ?? 0;
         this.lucioles = saved?.lucioles ?? Array.from({ length: count }, (_, i) => {
             const random = crypto.getRandomValues(new Uint32Array(3));
             return {
@@ -26,15 +33,21 @@ export class LuciolesShiny {
         });
     }
 
-    draw(ctx, x, y, width, height, time, { hues, color, strength }) {
-        const t = time / 1000;
+    draw(ctx, x, y, width, height, time, { hues, color, strength, scale = 1, speed = 1, distance = 1 }) {
         const dt = this.lastTime === null ? 0 : time - this.lastTime;
+        // Intégrer la vitesse sans décaler la phase lors d'un changement en vol.
+        this.flightTime += (this.lastTime === null ? time : dt) * speed;
+        const t = this.flightTime / 1000, lightTime = time / 1000;
         this.lastTime = time;
-        const follow = 1 - Math.exp(-dt / 120);
+        const follow = speed ? 1 - Math.exp(-dt / 120) : 0;
         const cx = x + width / 2, cy = y + height / 2;
         const size = Math.max(width, height);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
+        // La même projection s'applique à la trajectoire et à tout son historique,
+        // y compris à l'arrêt. Le rayon des points est compensé séparément.
+        if (distance !== 1) ctx.transform(distance, 0, 0, distance, cx * (1 - distance), cy * (1 - distance));
+        const radiusScale = scale / distance;
         for (const [i, fly] of this.lucioles.entries()) {
             const p = fly.phase;
             const angle = fly.angle + t * .35 + Math.sin(t * fly.vitesse + p) * .35;
@@ -43,7 +56,7 @@ export class LuciolesShiny {
             const tx = cx + Math.cos(angle) * rx;
             const ty = cy + Math.sin(angle) * ry + Math.sin(t * 1.7 + p) * size * .05;
             const trace = fly.trace;
-            if (fly.x === undefined || dt > 250 || Math.hypot(tx - fly.x, ty - fly.y) > size * 2) {
+            if (fly.x === undefined || (speed && dt > 250) || Math.hypot(tx - fly.x, ty - fly.y) > size * 2) {
                 fly.x = tx;
                 fly.y = ty;
                 trace.length = 0;
@@ -51,11 +64,11 @@ export class LuciolesShiny {
             fly.x += (tx - fly.x) * follow;
             fly.y += (ty - fly.y) * follow;
 
-            const alpha = (.58 + Math.sin(t * 2.2 * fly.vitesse + p) * .32) * strength;
-            const hue = hues ? hues[i % hues.length] : (t * 35 + i * 72) % 360;
+            const alpha = (.58 + Math.sin(lightTime * 2.2 * fly.vitesse + p) * .32) * strength;
+            const hue = hues ? hues[i % hues.length] : (lightTime * 35 + i * 72) % 360;
             const light = (level, opacity) => color
                 ? `rgba(${color},${opacity})` : `hsla(${hue},100%,${level}%,${opacity})`;
-            const r = Math.max(.9, size * .018 * fly.taille);
+            const r = Math.max(.9, size * .018 * fly.taille) * radiusScale;
             // Au plus huit positions par luciole, y compris à haute fréquence.
             if (!trace.length || time - trace.at(-1).time >= 25) {
                 trace.push({ x: fly.x, y: fly.y, time });
@@ -84,8 +97,8 @@ const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 
 function paint(view, time) {
     const { ctx, width, height, margin, effect, palette } = view;
-    ctx.clearRect(0, 0, width + 2 * margin, height + 2 * margin);
-    effect.draw(ctx, margin, margin, width, height, time, palette);
+    ctx.clearRect(-margin, -margin, width + 2 * margin, height + 2 * margin);
+    effect.draw(ctx, 0, 0, width, height, time, palette);
 }
 
 function tick(now, stamp) {
@@ -141,21 +154,29 @@ function resize(view, { width, height }) {
         return releaseFireflies(view.aura);
     }
     if (!width || !height) return hide(view);
-    const { ctx, effect } = view;
-    // Les rayons variables et le halo débordent de la boîte du sprite.
-    const margin = Math.ceil(Math.max(width, height) * .30 + 6);
+    const { ctx, effect, palette } = view;
+    const size = Math.max(width, height);
+    const { distance = 1, scale = 1 } = palette;
+    const horizontal = (.58 * width + .07 * size) * distance - width / 2;
+    const vertical = (.55 * height + .11 * size) * distance - height / 2;
+    const halo = Math.max(.9, .018 * 1.2 * size) * 6 * scale;
+    const margin = Math.ceil(Math.max(0, Math.max(horizontal, vertical) + halo) + 1);
     const w = width + 2 * margin, h = height + 2 * margin;
     const dpr = devicePixelRatio;
-    ctx.canvas.width = Math.ceil(w * dpr);
-    ctx.canvas.height = Math.ceil(h * dpr);
-    ctx.canvas.style.inset = -margin + 'px';
-    ctx.canvas.style.width = w + 'px';
-    ctx.canvas.style.height = h + 'px';
-    ctx.setTransform(ctx.canvas.width / w, 0, 0, ctx.canvas.height / h, 0, 0);
+    if (view.margin !== margin || view.width !== width || view.height !== height || view.dpr !== dpr) {
+        ctx.canvas.width = Math.ceil(w * dpr);
+        ctx.canvas.height = Math.ceil(h * dpr);
+        ctx.canvas.style.inset = -margin + 'px';
+        ctx.canvas.style.width = w + 'px';
+        ctx.canvas.style.height = h + 'px';
+        const sx = ctx.canvas.width / w, sy = ctx.canvas.height / h;
+        // Origine sur le sprite pour garder les positions lors d'un recadrage.
+        ctx.setTransform(sx, 0, 0, sy, margin * sx, margin * sy);
+    }
     if (view.width !== width || view.height !== height) {
         for (const fly of effect.lucioles) fly.x = undefined;
     }
-    Object.assign(view, { width, height, margin });
+    Object.assign(view, { width, height, margin, dpr });
     if (!visible.size) reducedMotion.addEventListener('change', motionChanged);
     visible.add(view);
     updateMotion(view);
@@ -174,12 +195,13 @@ export function showFireflies(aura, count, palette, saved) {
         view.observer = new ResizeObserver(([entry]) => resize(view, entry.contentRect));
         view.observer.observe(aura);
     } else if (count !== view.effect.lucioles.length) {
-        const time = view.effect.lastTime;
-        view.effect = new LuciolesShiny(count);
-        view.effect.lastTime = time;
+        const { lastTime, flightTime } = view.effect;
+        view.effect = new LuciolesShiny(count, { lastTime, flightTime });
     }
+    const reframe = view.palette && (palette.scale !== view.palette.scale || palette.distance !== view.palette.distance);
     view.palette = palette;
-    updateMotion(view);
+    if (reframe && visible.has(view)) resize(view, view);
+    else updateMotion(view);
 }
 
 // La capture des pixels du combat est complétée par la phase, les positions,

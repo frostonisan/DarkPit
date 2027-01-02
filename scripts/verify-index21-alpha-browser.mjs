@@ -3,10 +3,16 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { resolve, relative } from 'node:path';
 import { entitesNest } from '../docs/js/data/entityNest.js';
-import { alphaDefaults, normalizeAlphaAppearance } from '../docs/js/rendering/alphaAppearance.js';
+import { alphaDefaults, normalizeAlphaAppearance, DEFAULT_PARTICLE_COUNT } from '../docs/js/rendering/alphaAppearance.js';
 
 assert.equal(normalizeAlphaAppearance({ particles:'fireflies' }).count,4);
 assert.equal(normalizeAlphaAppearance({ particles:'fireflies-mythic', count:123 }).count,8);
+const tuningKeys = ['fireflySize','fireflySpeed','fireflyDistance'];
+const tuning = value => tuningKeys.map(key => value[key]);
+const flightDefaults = ['25','90','57'];
+assert.deepEqual(normalizeAlphaAppearance(),alphaDefaults);
+assert.deepEqual(tuning(normalizeAlphaAppearance({particles:'fireflies'})),flightDefaults.map(Number));
+assert.deepEqual(tuning(normalizeAlphaAppearance({fireflySize:-1,fireflySpeed:999,fireflyDistance:500})),[25,300,160]);
 
 const root = resolve('docs'), browser = await chromium.launch({channel: 'chrome', headless: true});
 const errors = [];
@@ -49,8 +55,66 @@ try {
   assert.ok(Math.abs(sample.position[1] - 132.452493) < .000001);
   assert.deepEqual(sample.trail,[125,150,175,200,225,250,275,300]);
   assert.deepEqual(sample.afterDelay,[551]);
+  // Mesurer la lumière peinte après projection, indépendamment de la taille du canvas.
+  const calibration = await page.evaluate(async () => {
+    const { LuciolesShiny } = await import('/js/rendering/alphaFireflies.js');
+    const effect = new LuciolesShiny(1);
+    const [fly] = effect.lucioles;
+    Object.assign(fly, { phase:0, vitesse:1, taille:1 });
+    const canvas = document.createElement('canvas');
+    canvas.width = 500;
+    canvas.height = 300;
+    const ctx = canvas.getContext('2d',{willReadFrequently:true});
+    const draw = (t, options) => {
+      ctx.clearRect(0,0,500,300);
+      effect.draw(ctx,150,50,200,200,t,{hues:[42], strength:1, ...options});
+    };
+    const measure = options => {
+      draw(0,options);
+      const pixels = ctx.getImageData(0,150,500,1).data;
+      const lit = [];
+      for (let x=0;x<500;x++) if (pixels[4*x+3] > 15) lit.push(x);
+      return { radius:(lit[0] + lit.at(-1) + 1)/2 - 250, width:lit.length };
+    };
+    const sizes = [measure({}), measure({scale:2}), measure({distance:1.5})];
+    draw(100,{speed:2});
+    const moving = [fly.x,fly.y];
+    draw(500,{speed:0});
+    const stopped = [fly.x,fly.y];
+    draw(600,{speed:.5});
+    return { sizes, moving, stopped, flightTime:effect.flightTime };
+  });
+  const [normal, bigger, farther] = calibration.sizes;
+  assert.equal(bigger.radius,normal.radius);
+  assert.ok(Math.abs(bigger.width - 2*normal.width) <= 2);
+  assert.equal(farther.radius,normal.radius*1.5);
+  assert.equal(farther.width,normal.width);
+  assert.deepEqual(calibration.stopped,calibration.moving);
+  assert.equal(calibration.flightTime,250);
   const species = [...new Set(entitesNest.map(t => t.class))];
   assert.equal(await page.locator('#portraits button').count(), species.length);
+  // Réglage initial demandé aussi pour les espèces déjà calibrées, une seule fois.
+  const stored = Object.fromEntries(species.map((key,i) => [key, {
+    ...alphaDefaults, size:110, hue:i+12, color:i%2 ? '#fbb441' : '#654321', glow:50,
+    particles:i%2 ? 'smoke':'orbs', count:12, fireflySize:130, fireflySpeed:35, fireflyDistance:115
+  }]));
+  await page.evaluate(async stored => {
+    const { ALPHA_PALETTES } = await import('/js/rendering/alphaAppearance.js');
+    (await import('/js/storage/valueStorage.js')).saveToLocalStorage(ALPHA_PALETTES,stored);
+  },stored);
+  await page.reload();
+  await page.waitForSelector('.stage[aria-busy=false] #variant');
+  const actual = await page.evaluate(async () => {
+    const { ALPHA_PALETTES } = await import('/js/rendering/alphaAppearance.js');
+    return (await import('/js/storage/valueStorage.js')).loadFromLocalStorage(ALPHA_PALETTES);
+  });
+  for (const key of species) assert.deepEqual(actual[key], {
+    ...stored[key], particles:'fireflies-custom', count:5, fireflySize:25, fireflySpeed:90, fireflyDistance:57
+  });
+  // Reprendre la suite dans un atelier vierge du profil Playwright.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('.stage[aria-busy=false] #variant');
   for (const key of species) {
     await page.selectOption('#species',key);
     await page.waitForSelector('.stage[aria-busy=false] #variant');
@@ -70,9 +134,14 @@ try {
     palette: document.getElementById('firefly-palette').value
   }));
   const defaults = await controls();
+  assert.ok(await page.isVisible('#fireflySize'));
+  assert.equal(defaults.particles,'fireflies');
+  assert.equal(defaults.palette,'fireflies-custom');
+  assert.equal(defaults.count,'5');
+  assert.deepEqual(tuning(defaults),flightDefaults);
   for (const type of ['none','sparks','shards','orbs','runes']) {
     await page.click('[data-mode=' + type + ']');
-    assert.equal(await page.locator('.alpha-aura i').count(), type === 'none' ? 0 : alphaDefaults.count);
+    assert.equal(await page.locator('.alpha-aura i').count(), type === 'none' ? 0 : DEFAULT_PARTICLE_COUNT);
   }
   await page.click('#pause');
   assert.equal(await page.locator('.alpha-aura i').first().evaluate(n => getComputedStyle(n).animationPlayState), 'paused');
@@ -173,6 +242,9 @@ try {
   await page.waitForSelector('#status[data-kind=error]');
   assert.deepEqual(await controls(), base);
   assert.ok(!await page.isVisible('#import-dialog'));
+  await upload({mimic:{...alphaDefaults, fireflySpeed:301}});
+  await page.waitForSelector('#status[data-kind=error]');
+  assert.ok(!await page.isVisible('#import-dialog'));
   await upload({mimic:{...alphaDefaults, size:121}, unknown:alphaDefaults});
   await page.click('#apply-import');
   await page.waitForFunction(() => document.getElementById('status').textContent.includes('importée'));
@@ -205,7 +277,7 @@ try {
   }));
   await page.click('#pause');
   await page.click('[data-mode=orbs]');
-  assert.equal(await page.locator('.alpha-aura i').count(), alphaDefaults.count);
+  assert.equal(await page.locator('.alpha-aura i').count(), DEFAULT_PARTICLE_COUNT);
   assert.equal(await page.locator('.alpha-aura i').first().evaluate(n => getComputedStyle(n).animationName),'alpha-rise');
   await page.click('[data-mode=smoke]');
   assert.equal(await wisps.count(),4);
@@ -226,6 +298,8 @@ try {
   assert.equal(await wisps.count(),8);
   await page.selectOption('#species','jeune-salamandron');
   await page.click('[data-mode=fireflies]');
+  for (const id of tuningKeys) assert.ok(await page.isVisible('#' + id));
+  assert.deepEqual(tuning(await controls()),flightDefaults);
   const flies = page.locator('.alpha-aura[data-particles^=fireflies] canvas');
   const picture = () => flies.evaluate(c => c.toDataURL());
   const rendered = () => page.waitForFunction(() => {
@@ -235,7 +309,8 @@ try {
   const nextPicture = previous => page.waitForFunction(previous =>
     document.querySelector('.alpha-aura canvas').toDataURL() !== previous, previous);
   await rendered();
-  assert.equal(await page.inputValue('#count'),'4');
+  assert.equal(await page.inputValue('#count'),'5');
+  assert.equal(await page.inputValue('#firefly-palette'),'fireflies-custom');
   assert.equal(await flies.count(),1);
   assert.equal(await flies.evaluate(c => getComputedStyle(c.parentElement).zIndex),'-1');
   await nextPicture(await picture());
@@ -243,6 +318,14 @@ try {
   const paused = await picture();
   await page.waitForTimeout(140);
   assert.equal(await picture(),paused);
+  await page.locator('#fireflySize').press('End');
+  const enlarged = await picture();
+  assert.notEqual(enlarged,paused);
+  await page.locator('#fireflyDistance').press('End');
+  const distant = await picture();
+  assert.notEqual(distant,enlarged);
+  await page.locator('#fireflySpeed').press('End');
+  assert.equal(await picture(),distant);
   for (const [mode, count] of [['ultra',5],['mythic',7],['custom',5],['legendary',6]]) {
     const previous = await picture();
     await page.selectOption('#firefly-palette','fireflies-' + mode);
@@ -260,19 +343,60 @@ try {
   await page.locator('#count').press('End');
   await rendered();
   assert.equal(await page.inputValue('#count'),'8');
+  const values = ['250','300','160'];
+  assert.deepEqual(tuning(await controls()),values);
+  const tunedDownload = page.waitForEvent('download');
+  await page.click('#export');
+  const tunedPath = await (await tunedDownload).path();
+  const tunedData = JSON.parse(await readFile(tunedPath,'utf8'));
+  assert.deepEqual(tuning(tunedData['jeune-salamandron']),values.map(Number));
+  const initial = {...tunedData['jeune-salamandron']};
+  for (const key of tuningKeys) delete initial[key];
+  await upload({'jeune-salamandron':initial});
+  await page.click('#apply-import');
+  await page.waitForFunction(() => document.getElementById('fireflySize').value === '25');
+  assert.deepEqual(tuning(await controls()),flightDefaults);
+  await upload(tunedPath);
+  await page.click('#apply-import');
+  await page.waitForFunction(() => document.getElementById('fireflySize').value === '250');
+  assert.deepEqual(tuning(await controls()),values);
   await page.click('#save');
+  await page.reload();
   await page.selectOption('#species','sangogne-viperine');
+  assert.ok(!await page.isVisible('#fireflySpeed'));
+  assert.deepEqual(tuning(await controls()),flightDefaults);
   assert.equal(await flies.count(),0);
   assert.equal(await wisps.count(),8);
   assert.equal(await wisps.first().evaluate(n => getComputedStyle(n).animationName),'alpha-smoke');
   await page.selectOption('#species','jeune-salamandron');
   await rendered();
+  assert.deepEqual(tuning(await controls()),values);
   assert.equal(await page.inputValue('#count'),'8');
   assert.equal(await page.inputValue('#firefly-palette'),'fireflies-legendary');
   await page.waitForFunction(() => {
     const sprite = document.getElementById('variant');
     const aura = document.querySelector('.alpha-aura').getBoundingClientRect();
     return Math.abs(aura.width / aura.height - sprite.naturalWidth / sprite.naturalHeight) < .001;
+  });
+  await page.locator('#size').press('End');
+  for (const [width,height] of [[320,720],[390,844],[844,390],[1366,768],[1536,940]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.evaluate(() => {
+      const aura = document.querySelector('.alpha-aura').getBoundingClientRect();
+      const scene = document.querySelector('.scene').getBoundingClientRect();
+      const size = Math.max(aura.width,aura.height);
+      const edgeX = (.58*aura.width+.07*size)*1.6 + .018*1.2*6*size*2.5;
+      const edgeY = (.55*aura.height+.11*size)*1.6 + .018*1.2*6*size*2.5;
+      return document.documentElement.scrollWidth <= innerWidth && aura.x+aura.width/2+edgeX <= scene.right+1
+        && aura.y+aura.height/2+edgeY <= scene.bottom+1 && aura.y+aura.height/2-edgeY >= scene.top-1;
+    }), 'Lucioles aux réglages maximaux à ' + width + ' px');
+  }
+  await page.locator('#reset').click();
+  assert.deepEqual(tuning(await controls()),flightDefaults);
+  await page.click('[data-mode=fireflies]');
+  for (const key of tuningKeys) await page.locator('#' + key).evaluate(input => {
+    input.value = '100';
+    input.dispatchEvent(new Event('input'));
   });
   await page.locator('#size').press('End');
   for (const [width,height] of [[390,844],[844,390],[1366,768]]) {
@@ -372,6 +496,7 @@ try {
   assert.equal(flight.length,1);
   assert.equal(flight[0].effect.lucioles.length,8);
   assert.deepEqual(flight[0].palette.hues,[270,285,45]);
+  assert.deepEqual([flight[0].palette.scale,flight[0].palette.speed,flight[0].palette.distance],[2.5,3,1.6]);
   const frozen = await picture();
   await page.waitForTimeout(120);
   assert.equal(await picture(),frozen);

@@ -2,7 +2,13 @@ import { showFireflies, releaseFireflies } from './alphaFireflies.js';
 
 export const ALPHA_PALETTES = 'DarkPitAlphaWorkshop';
 export const DENSITY_PER_WISP = 4;
+export const DEFAULT_PARTICLE_COUNT = 16;
 export const MAX_FIREFLIES = 8;
+export const fireflyRanges = Object.freeze({
+    fireflySize: [25, 250],
+    fireflySpeed: [0, 300],
+    fireflyDistance: [50, 160]
+});
 // Les variantes utilisent la même clé de particules que les autres effets.
 export const fireflyPalettes = Object.freeze({
     fireflies: { label: 'Dorées', count: 4, hues: [42, 48, 52] },
@@ -12,13 +18,19 @@ export const fireflyPalettes = Object.freeze({
     'fireflies-custom': { label: 'Couleur de l’aura', count: 5 }
 });
 export const isFireflyMode = mode => typeof mode === 'string' && Object.hasOwn(fireflyPalettes, mode);
+export const defaultAlphaEffect = Object.freeze({
+    particles: 'fireflies-custom', count: fireflyPalettes['fireflies-custom'].count,
+    fireflySize: 25, fireflySpeed: 90, fireflyDistance: 57
+});
 export const alphaDefaults = Object.freeze({
     size: 108, hue: 165, blend: 90, saturation: 115,
-    color: '#62f5d2', glow: 42, particles: 'sparks', count: 16
+    color: '#62f5d2', glow: 42, ...defaultAlphaEffect
 });
 
 export function normalizeAlphaAppearance(input) {
-    const preset = isFireflyMode(input?.particles) ? fireflyPalettes[input.particles] : null;
+    const particles = isFireflyMode(input?.particles) || ['sparks', 'orbs', 'shards', 'runes', 'smoke', 'none'].includes(input?.particles)
+        ? input.particles : alphaDefaults.particles;
+    const preset = fireflyPalettes[particles];
     const number = (key, min, max, fallback = alphaDefaults[key]) => Number.isFinite(input?.[key])
         ? Math.min(max, Math.max(min, Math.round(input[key]))) : fallback;
     return {
@@ -28,9 +40,11 @@ export function normalizeAlphaAppearance(input) {
         saturation: number('saturation', 0, 200),
         color: typeof input?.color === 'string' && /^#[a-f0-9]{6}$/i.test(input.color) ? input.color : alphaDefaults.color,
         glow: number('glow', 0, 100),
-        particles: preset || ['sparks', 'orbs', 'shards', 'runes', 'smoke', 'none'].includes(input?.particles)
-            ? input.particles : alphaDefaults.particles,
-        count: number('count', 0, preset ? MAX_FIREFLIES : 32, preset?.count)
+        particles,
+        count: number('count', 0, preset ? MAX_FIREFLIES : 32, preset?.count ?? DEFAULT_PARTICLE_COUNT),
+        fireflySize: number('fireflySize', ...fireflyRanges.fireflySize),
+        fireflySpeed: number('fireflySpeed', ...fireflyRanges.fireflySpeed),
+        fireflyDistance: number('fireflyDistance', ...fireflyRanges.fireflyDistance)
     };
 }
 
@@ -104,7 +118,10 @@ export function createAlphaAppearance(host, sprite) {
                 hues: fireflyPalettes[mode].hues ?? null,
                 color: mode === 'fireflies-custom'
                     ? settings.color.slice(1).match(/../g).map(hex => parseInt(hex, 16)).join(',') : null,
-                strength: settings.glow / alphaDefaults.glow
+                strength: settings.glow / alphaDefaults.glow,
+                scale: settings.fireflySize / 100,
+                speed: settings.fireflySpeed / 100,
+                distance: settings.fireflyDistance / 100
             });
             return;
         }
