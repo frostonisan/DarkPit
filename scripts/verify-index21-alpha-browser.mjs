@@ -127,9 +127,34 @@ try {
   assert.equal(await page.inputValue('#size'),String(alphaDefaults.size));
   await page.click('#previous');
   assert.equal(await page.inputValue('#size'),String(alphaDefaults.size));
+  await page.selectOption('#species','sangogne-viperine');
+  await page.click('[data-mode=smoke]');
+  const wisps = page.locator('.alpha-aura[data-particles=smoke] i');
+  assert.equal(await wisps.count(),4);
+  assert.equal(await page.inputValue('#count'),'4');
+  assert.equal(await wisps.first().evaluate(n => getComputedStyle(n).animationName),'alpha-smoke');
+  assert.match(await wisps.first().evaluate(n => getComputedStyle(n,'::after').maskImage),/alpha-smoke\.svg/);
+  await page.click('#pause');
+  assert.ok(await wisps.evaluateAll(nodes => nodes.every(n => getComputedStyle(n).animationPlayState === 'paused')));
+  await page.click('#pause');
+  await page.locator('#count').press('Home');
+  assert.equal(await wisps.count(),0);
+  await page.locator('#count').press('End');
+  assert.equal(await wisps.count(),8);
+  await page.locator('#glow').press('Home');
+  assert.equal(await wisps.count(),0);
+  await page.locator('#glow').press('End');
+  await page.click('#save');
+  await page.reload();
+  await page.selectOption('#species','sangogne-viperine');
+  await page.click('#load');
+  assert.equal(await wisps.count(),8);
+  await page.click('#next');
+  assert.equal(await wisps.count(),8);
   for (const [width,height] of [[390,844],[844,390],[1366,768]]) {
     await page.setViewportSize({width,height});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await page.locator('#modes button').evaluateAll(buttons => buttons.every(b => b.scrollWidth <= b.clientWidth)));
     assert.ok(await page.evaluate(() => document.querySelector('#variant').getBoundingClientRect().width > 100));
   }
   await page.goto(site + 'index.html');
@@ -191,6 +216,14 @@ try {
   assert.match(state.appearance[4],/alpha-tint/);
   assert.equal(state.dead,'none');
   assert.equal(state.overflow,0);
+  await page.getByText('< Retour entités',{exact:true}).click();
+  await page.locator('[aria-label="Stats Sangogne vipérine"]').click();
+  await level.locator('.admin-wild-alpha input').check();
+  await level.locator('.admin-wild-button').click();
+  await page.waitForSelector('[data-alpha=true] .alpha-aura[data-particles=smoke] i',{state:'attached'});
+  assert.equal(await wisps.count(),8);
+  assert.equal(await wisps.first().evaluate(n => getComputedStyle(n.parentElement).pointerEvents),'none');
+  await page.waitForFunction(() => !document.querySelector('.admin-wild-button').disabled);
   const campaign = await page.evaluate(async () => {
     const { selectRandomEntitiesForSideB } = await import('/js/entities/armies.js');
     const { entitesNestUp } = await import('/js/entities/catalog.js');
@@ -224,5 +257,5 @@ try {
   assert.equal(campaign.results.length,12);
   assert.ok(campaign.unmodified && campaign.shop);
   assert.deepEqual(errors,[]);
-  console.log('PASS: all species, palettes, particles, export, responsive, wild admin spawn and death.');
+  console.log('PASS: all species, retries, shared controls, saved smoke, particles, export, responsive, wild admin spawn and death.');
 } finally { await browser.close(); }

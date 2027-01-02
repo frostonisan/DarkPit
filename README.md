@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.110.0-dev — 1er janvier 2027
+## Version actuelle : 0.110.0.1-dev — 2 janvier 2027
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,14 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Fumée des Alpha — 0.110.0.1-dev — 2 janvier 2027
+
+L’atelier `index-21.html` permet de teinter une fumée et de régler son intensité
+et ses volutes. En jeu comme dans l’aperçu, chaque Alpha utilise au maximum huit
+volutes animées en CSS à partir du même masque `alpha-smoke.svg`. La sélection
+d’une autre espèce conserve les réglages en cours. Les boutons Charger et
+Enregistrer s’appliquent à l’espèce affichée.
 
 ### Paliers Broken et Mutations — 0.110.0-dev — 1er janvier 2027
 

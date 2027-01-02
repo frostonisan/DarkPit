@@ -1,6 +1,7 @@
 // Only the visual instance owns its filter and motes. No animation scheduler or
 // sprite copy is needed, and removing the instance removes the whole effect.
 export const ALPHA_PALETTES = 'DarkPitAlphaWorkshop';
+export const DENSITY_PER_WISP = 4;
 export const alphaDefaults = Object.freeze({
     size: 108, hue: 165, blend: 90, saturation: 115,
     color: '#62f5d2', glow: 42, particles: 'sparks', count: 16
@@ -16,7 +17,7 @@ export function normalizeAlphaAppearance(input) {
         saturation: number('saturation', 0, 200),
         color: /^#[a-f0-9]{6}$/i.test(input?.color) ? input.color : alphaDefaults.color,
         glow: number('glow', 0, 100),
-        particles: ['sparks', 'orbs', 'shards', 'runes', 'none'].includes(input?.particles)
+        particles: ['sparks', 'orbs', 'shards', 'runes', 'smoke', 'none'].includes(input?.particles)
             ? input.particles : alphaDefaults.particles,
         count: number('count', 0, 32)
     };
@@ -70,7 +71,9 @@ export function createAlphaAppearance(host, sprite) {
         host.style.setProperty('--alpha-color', settings.color);
         host.style.setProperty('--alpha-glow', settings.glow / 100);
         aura.dataset.particles = settings.particles;
-        const count = settings.particles === 'none' || !settings.glow ? 0 : settings.count;
+        // Une volute couvre davantage de surface qu'une étincelle. Au plus huit par Alpha.
+        const count = settings.particles === 'none' || !settings.glow ? 0
+            : settings.particles === 'smoke' ? Math.ceil(settings.count / DENSITY_PER_WISP) : settings.count;
         while (aura.childElementCount > count) aura.lastElementChild.remove();
         while (aura.childElementCount < count) aura.append(makeParticle(aura.childElementCount));
     };

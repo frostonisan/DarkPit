@@ -99,8 +99,8 @@ input#hue{--track:linear-gradient(90deg,#ed7164,#f1d970,#79da6d,#53e7df,#797de4,
 .palette input::-webkit-color-swatch-wrapper{padding:0}
 .palette input::-webkit-color-swatch{border:0}
 .palette button[aria-pressed=true]{outline:1px solid #ffebc1;outline-offset:2px}
-#modes{display:grid;grid-template-columns:repeat(5,1fr);margin:14px 0;gap:5px}
-#modes button{min-width:0;gap:5px;flex-direction:column;border:1px solid #49504e;border-radius:4px;color:#c6c8c0;background:#0c111366;font-size:11px;padding:8px 1px}
+#modes{display:grid;grid-template-columns:repeat(6,1fr);margin:14px 0;gap:4px}
+#modes button{min-width:0;gap:5px;flex-direction:column;border:1px solid #49504e;border-radius:4px;color:#c6c8c0;background:#0c111366;font-size:clamp(10px,.82vw,11px);padding:8px 1px}
 #modes svg{width:21px;height:21px}
 #modes button:hover,#modes button[aria-pressed=true]{border-color:var(--gold);color:#ffdc9c;background:#46352275}
 footer{padding:15px 0}
@@ -181,6 +181,7 @@ footer{padding:15px 0}
       <button data-mode="orbs"><svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="5"/><circle cx="17" cy="6" r="3"/><circle cx="19" cy="17" r="1.5"/></svg>Orbes</button>
       <button data-mode="shards"><svg viewBox="0 0 24 24"><path d="M2 15L8 5M7 21L17 3M15 20L21 10"/></svg>Éclats</button>
       <button data-mode="runes"><svg viewBox="0 0 24 24"><path d="M12 1L20 12L12 23L4 12ZM12 7L15 12L12 17L9 12Z"/></svg>Runes</button>
+      <button data-mode="smoke"><svg viewBox="0 0 24 24"><path d="M5 21C12 14 0 13 5 7M11 22C20 14 4 12 13 2M17 20C24 14 14 12 19 6"/></svg>Fumée</button>
     </div>
     <div id="density"></div>
   </section>
@@ -195,7 +196,7 @@ footer{padding:15px 0}
 </main>
 <script type="module">
 import { entitesNest } from './js/data/entityNest.js';
-import { alphaDefaults, normalizeAlphaAppearance, createAlphaAppearance, ALPHA_PALETTES as storageKey } from './js/rendering/alphaAppearance.js';
+import { alphaDefaults, normalizeAlphaAppearance, createAlphaAppearance, DENSITY_PER_WISP, ALPHA_PALETTES as storageKey } from './js/rendering/alphaAppearance.js';
 import { loadFromLocalStorage, saveToLocalStorage } from './js/storage/valueStorage.js';
 
 const byId = id => document.getElementById(id);
@@ -241,13 +242,22 @@ function slider(group, id, label, min, max, suffix) {
     value.setAttribute('for', id);
     row.append(label, value, input);
     byId(group).append(row);
-    input.addEventListener('input', () => edit({ [id]: input.valueAsNumber }));
+    let unit = 1;
+    input.addEventListener('input', () => edit({ [id]: input.valueAsNumber * unit }));
     inputs.push(settings => {
-        input.value = settings[id];
-        input.style.setProperty('--progress', (settings[id] - min) / (max - min) * 100 + '%');
-        value.value = settings[id] + suffix;
+        if (id === 'count') {
+            input.disabled = settings.particles === 'none';
+            const smoke = settings.particles === 'smoke';
+            const name = smoke ? 'Volutes' : label;
+            unit = smoke ? DENSITY_PER_WISP : 1;
+            input.max = max / unit;
+            row.firstChild.textContent = name;
+            input.setAttribute('aria-label', name);
+        }
+        input.value = Math.ceil(settings[id] / unit);
+        input.style.setProperty('--progress', (input.valueAsNumber - min) / (input.max - min) * 100 + '%');
+        value.value = input.value + suffix;
         input.setAttribute('aria-valuetext', value.value);
-        if (id === 'count') input.disabled = settings.particles === 'none';
     });
 }
 slider('appearance', 'size', 'Taille', 100, 125, ' %');

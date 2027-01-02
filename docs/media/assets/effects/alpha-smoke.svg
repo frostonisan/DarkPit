@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="180" viewBox="0 0 108 180">
+  <defs>
+    <linearGradient id="veil">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".25" stop-color="white" stop-opacity=".38"/>
+      <stop offset=".76" stop-color="white" stop-opacity=".12"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="curl" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".44" stop-color="white" stop-opacity=".45"/>
+      <stop offset=".8" stop-color="white" stop-opacity=".85"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#veil)">
+    <path d="M52 179C43 146 5 136 23 98S82 83 63 48Q40 15 71 1C60 34 106 40 95 76S40 104 61 138Q71 161 52 179"/>
+    <path d="M46 177C65 136 107 143 78 103S-5 72 9 40Q15 25 38 20C-4 60 81 53 97 91S66 144 46 177"/>
+  </g>
+  <g fill="url(#curl)">
+    <path d="M50 179C64 143 5 128 35 94S107 70 65 21C119 72 59 78 42 100S77 140 50 179"/>
+    <path d="M54 174C69 144 99 133 63 106S6 65 32 40C12 71 44 79 72 103S78 141 54 174" opacity=".65"/>
+    <path d="M52 163C37 138 2 146 6 115C8 93 34 94 27 109C31 96 10 101 10 116C10 137 42 136 52 163" opacity=".6"/>
+  </g>
+</svg>
