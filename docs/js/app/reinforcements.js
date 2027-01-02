@@ -4,7 +4,7 @@ import { clockNow, setTimeout, clearTimeout, registerCombatState, notifyCombatAc
 import { ensureMovementState } from '../combat/movementCharges.js';
 import { notifyCombatantMoved } from '../combat/movement.js';
 import { entiteTurn } from '../combat/turnRequests.js';
-import { reinforcementCells, reserveCells, restoreReservation } from '../board/reinforcementReservation.js';
+import { reinforcementCellRule, reinforcementCells, reserveCells, restoreReservation } from '../board/reinforcementReservation.js';
 import { refreshHexOccupancy } from '../board/occupancy.js';
 import { entites, removedEntities } from '../entities/battleRoster.js';
 import { isEntiteAlive } from '../entities/identity.js';
@@ -54,7 +54,7 @@ function request(id, hex) {
     const cells = preview(id, hex);
     if (!cells) {
         showGamePopupMessage({ mode: 'auto', tone: 'warning', key: 'reinforcement-call', duration: 1100, fadeMs: 300,
-            message: status(id) || 'Choisissez un emplacement libre pour ce renfort.' });
+            message: status(id) || 'Choisissez un emplacement libre dans le camp du renfort.' });
         return;
     }
     const { unit } = roster.get(id);
@@ -89,6 +89,7 @@ async function arrive(order, resourcesReady) {
     try {
         const spawned = await spawnEntiteIngame(entity, {
             resourcesReady, restoreHP: false, displaceOccupant: true, allowGroundConsumables: true,
+            allowedCell: reinforcementCellRule(entity),
             claimReservation(hex) {
                 if (!current() || !hex || present(id)) return false;
                 pending.get(id).release();

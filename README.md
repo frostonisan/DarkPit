@@ -4,7 +4,7 @@ Jeu web statique en JavaScript, HTML et CSS. Le jeu est servi directement depuis
 `docs/`, sans compilation. Les dépendances npm servent uniquement aux contrôles
 et aux tests ; elles ne sont pas publiées avec le jeu.
 
-## Version actuelle : 0.111.0-dev — 2 janvier 2027
+## Version actuelle : 0.111.1-dev — 2 janvier 2027
 
 Le numéro de version est défini par `GAME_VERSION` dans `docs/js/debug/admin.js`.
 Le même module admin injecte le libellé dans le DOM en mode normal et admin,
@@ -12,6 +12,12 @@ en remplaçant l'ancien texte du HTML ou en créant le libellé s'il manque.
 Il suffit de publier le JavaScript actualisé pour changer la version affichée :
 aucune modification d'`index.html` n'est nécessaire. Le vérificateur du projet
 contrôle la cohérence avec les métadonnées npm et cette note de version.
+
+### Placement des renforts — 0.111.1-dev — 2 janvier 2027
+
+Un renfort du camp A peut arriver uniquement dans le camp A, et un renfort
+du camp B uniquement dans le camp B. Toutes les cases occupées par une grande
+entité doivent appartenir à son camp. Les cases neutres sont exclues.
 
 ### Renforts et reliques — 0.111.0-dev — 2 janvier 2027
 

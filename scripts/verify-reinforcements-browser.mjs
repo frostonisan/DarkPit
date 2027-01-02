@@ -26,6 +26,12 @@ const shot = name => page.screenshot({path:resolve(output, name + '.jpg'), quali
 const slot = index => page.locator('[data-reinforcement="' + index + '"]');
 const entry = id => page.locator('.composition-army [data-unit="' + id + '"]');
 const ready = () => page.locator('.worldmap #map[data-pending="false"]').waitFor({ timeout: 50000 });
+const version = JSON.parse(await readFile('package.json', 'utf8')).gameVersion;
+async function checkVersion() {
+    const label = page.locator('#game-version');
+    assert.ok(await label.isVisible());
+    assert.equal(await label.textContent(), 'The Dark Pit v' + version);
+}
 const finger = await page.context().newCDPSession(page);
 async function touchDrag(from, to) {
     for (const [type, locator] of [['touchStart',from],['touchMove',to],['touchEnd',null]]) {
@@ -95,6 +101,7 @@ try {
     await entry(502).dragTo(slot(0));
     assert.equal(await slot(0).getAttribute('data-unit'),'502');
     await page.setViewportSize({width:390,height:844});
+    await checkVersion();
     await touchDrag(entry(503).locator('.codex-entity-sprite-container'), slot(1));
     assert.equal(await slot(1).getAttribute('data-unit'),'503');
     await shot('formation-mobile');
@@ -123,6 +130,7 @@ try {
     });
     await page.reload();
     await ready();
+    await checkVersion();
     await page.locator('.worldmap .level-button.scripted').first().click();
     await page.locator('.loading-h2.loaded').click({timeout:45000});
     await page.locator('.loading-screen').waitFor({state:'detached'});
@@ -140,12 +148,33 @@ try {
     console.log(await page.locator('.reinforcement-slot').evaluateAll(nodes=>nodes.map(n=>n.title)));
     assert.equal(await slot(2).getAttribute('draggable'),'false');
     assert.equal(await slot(3).getAttribute('draggable'),'false');
-    const target = page.locator('#hexGrid .hex:not(.occupied):not(:has(.entite-box))');
+    const free = zone => page.locator('#hexGrid .hex.' + zone + ':not(.occupied):not(:has(.entite-box, .battle-element, .reinforcement-marker))');
+    const campA = free('SideA'), campB = free('SideB');
+    await page.evaluate(async () => {
+        const { planEntityPlacements } = await import('/js/board/occupancy.js');
+        const { reinforcementCells } = await import('/js/board/reinforcementReservation.js');
+        for (const side of ['A','B']) {
+            const entity = { id: -1, side, sizeInCells: 2 };
+            const edge = [...document.querySelectorAll('#hexGrid .hex.Side' + side)].find(hex => {
+                const plan = planEntityPlacements([{entity,hex}]);
+                return plan.valid && plan.moves.get('-1').members.some(cell=>!cell.classList.contains('Side' + side));
+            });
+            if (!edge) throw new Error('Frontière libre introuvable pour le camp ' + side);
+            if (reinforcementCells(entity,edge) || reinforcementCells(entity,edge,{restoring:true})) {
+                throw new Error('La seconde case du renfort dépasse le camp ' + side);
+            }
+        }
+    });
     await slot(0).dragTo(page.locator('#hexGrid .hex.occupied').first());
     assert.equal(await page.locator('.reinforcement-marker').count(),0);
-    await slot(0).dragTo(target.nth(4));
+    for (const forbidden of [campB.nth(1),free('Neutral').first()]) {
+        await slot(0).dragTo(forbidden);
+        assert.match(await page.locator('[data-popup-key="reinforcement-call"]').innerText(),/dans le camp du renfort/);
+        assert.equal(await page.locator('.reinforcement-marker, .reinforcement-progress').count(),0);
+    }
+    await slot(0).dragTo(campA.nth(1));
     await shot('appel');
-    assert.equal(await page.locator('.reinforcement-marker').count(),1);
+    assert.equal(await page.locator('.hex.SideA > .reinforcement-marker').count(),1);
     assert.match(await page.locator('[data-popup-key="reinforcement-call"]').innerText(),/Vous avez demandé Jeune Salamandron en renfort/);
     const orderState = () => page.evaluate(async () => {
         const {captureCombatState} = await import('/js/combat/clock.js');
@@ -191,10 +220,13 @@ try {
     assert.equal(await page.locator('.reinforcement-progress').count(),1);
     await page.setViewportSize({width:390,height:844});
     await page.locator('.battle-reinforcements > button').tap();
-    await touchDrag(slot(1),target.nth(4));
+    await touchDrag(slot(1),page.locator('.hex.SideA:has(.reinforcement-marker)'));
     assert.equal((await orderState()).orders.length,1,'Une seule réservation par case');
-    await touchDrag(slot(1),target.nth(6));
+    await touchDrag(slot(1),campB.nth(1));
+    assert.equal((await orderState()).orders.length,1,'Camp adverse interdit sur mobile');
+    await touchDrag(slot(1),campA.nth(1));
     assert.equal((await orderState()).orders.length,2);
+    assert.equal(await page.locator('.hex.SideA > .reinforcement-marker').count(),2);
     await shot('double-appel-mobile');
     const second = (await orderState()).orders[1];
     await page.evaluate(async position => {
@@ -257,13 +289,15 @@ try {
     });
     const horn = page.locator('.battle-reinforcements > button');
     await horn.click();
-    await slot(2).dragTo(target.nth(2));
-    assert.equal(await page.locator('.reinforcement-marker').count(),2);
+    await slot(2).dragTo(campA.nth(1));
+    assert.equal(await page.locator('.reinforcement-marker, .reinforcement-progress').count(),0);
+    await slot(2).dragTo(campB.nth(1));
+    assert.equal(await page.locator('.hex.SideB > .reinforcement-marker').count(),2);
     await page.evaluate(async () => (await import('/js/app/state.js')).StopGame());
     assert.equal(await page.locator('.battle-reinforcements, .reinforcement-marker, .reinforcement-progress').count(),0);
     await page.evaluate(async () => (await import('/js/app/state.js')).startGame());
     await horn.click();
-    await slot(2).dragTo(target.nth(2));
+    await slot(2).dragTo(campB.nth(1));
     await page.waitForFunction(()=>window.arrivals.length===1);
     assert.deepEqual(await page.evaluate(()=>window.arrivals),[[504,'right',0]]);
     assert.equal(await page.locator('.reinforcement-marker').count(),0);

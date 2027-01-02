@@ -134,6 +134,7 @@ async function spawnEntiteIngameInternal(entity, options) {
     // A reservation owns the full footprint until this synchronous hand-off.
     if (options.claimReservation && !options.claimReservation(landingHex)) return null;
     const landingPlan = planEntityPlacements([{entity,hex:landingHex}], {
+        allowedCell: options.allowedCell,
         push: options.displaceOccupant === true, allowGroundConsumables: options.allowGroundConsumables === true
     });
     if (!landingPlan.valid) {

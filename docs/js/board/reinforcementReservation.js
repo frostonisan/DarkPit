@@ -1,10 +1,20 @@
 import { getBoardHex, planEntityPlacements, refreshHexOccupancy } from './occupancy.js';
+import { getOriginalCombatSide } from '../combat/control.js';
+
+export function reinforcementCellRule(entity) {
+    const side = getOriginalCombatSide(entity);
+    // The planner also checks displaced occupants. Only the reinforcement is deploying.
+    return (unit, cell) => unit !== entity
+        || ((side === 'A' || side === 'B') && cell.classList.contains('Side' + side));
+}
 
 // Reservations are fixed board objects, including every secondary cell. They
 // block ordinary moves, swaps and pushes through the same placement rules.
 export function reinforcementCells(entity, hex, { restoring = false } = {}) {
     if (!hex?.isConnected || !hex.matches('#hexGrid .hex[data-position]')) return null;
-    const plan = planEntityPlacements([{ entity, hex }], { allowGroundConsumables: true, push: restoring });
+    const plan = planEntityPlacements([{ entity, hex }], {
+        allowedCell: reinforcementCellRule(entity), allowGroundConsumables: true, push: restoring
+    });
     return plan.valid ? plan.moves.get(String(entity.id)).members : null;
 }
 
