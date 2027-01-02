@@ -136,7 +136,26 @@ try {
   assert.match(await wisps.first().evaluate(n => getComputedStyle(n,'::after').maskImage),/alpha-smoke\.svg/);
   await page.click('#pause');
   assert.ok(await wisps.evaluateAll(nodes => nodes.every(n => getComputedStyle(n).animationPlayState === 'paused')));
+  // À l’intensité de départ, une volute de chaque côté reste lisible sur tout le cycle.
+  assert.ok(await wisps.evaluateAll(nodes => {
+    const opacity = Number(getComputedStyle(nodes[0].parentElement).opacity);
+    for (let t = 0; t < 4800; t += 50) {
+      const strongest = [0, 0];
+      for (const n of nodes) {
+        n.getAnimations()[0].currentTime = t;
+        const side = parseFloat(n.style.left) < 50 ? 0 : 1;
+        strongest[side] = Math.max(strongest[side], Number(getComputedStyle(n).opacity) * opacity);
+      }
+      if (Math.min(...strongest) < .5) return false;
+    }
+    return true;
+  }));
   await page.click('#pause');
+  await page.click('[data-mode=orbs]');
+  assert.equal(await page.locator('.alpha-aura i').count(), alphaDefaults.count);
+  assert.equal(await page.locator('.alpha-aura i').first().evaluate(n => getComputedStyle(n).animationName),'alpha-rise');
+  await page.click('[data-mode=smoke]');
+  assert.equal(await wisps.count(),4);
   await page.locator('#count').press('Home');
   assert.equal(await wisps.count(),0);
   await page.locator('#count').press('End');

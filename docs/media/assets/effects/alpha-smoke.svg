@@ -2,17 +2,29 @@
   <defs>
     <linearGradient id="veil">
       <stop stop-color="white" stop-opacity="0"/>
-      <stop offset=".25" stop-color="white" stop-opacity=".38"/>
-      <stop offset=".76" stop-color="white" stop-opacity=".12"/>
+      <stop offset=".25" stop-color="white" stop-opacity=".6"/>
+      <stop offset=".76" stop-color="white" stop-opacity=".24"/>
       <stop offset="1" stop-color="white" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="curl" x2="0" y2="1">
       <stop stop-color="white" stop-opacity="0"/>
-      <stop offset=".44" stop-color="white" stop-opacity=".45"/>
-      <stop offset=".8" stop-color="white" stop-opacity=".85"/>
+      <stop offset=".35" stop-color="white" stop-opacity=".7"/>
+      <stop offset=".8" stop-color="white"/>
       <stop offset="1" stop-color="white" stop-opacity="0"/>
     </linearGradient>
+    <radialGradient id="mist">
+      <stop stop-color="white" stop-opacity=".58"/>
+      <stop offset=".56" stop-color="white" stop-opacity=".33"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
   </defs>
+  <g fill="url(#mist)">
+    <ellipse cx="57" cy="142" rx="33" ry="38"/>
+    <ellipse cx="40" cy="115" rx="40" ry="40"/>
+    <ellipse cx="70" cy="93" rx="38" ry="34"/>
+    <ellipse cx="63" cy="67" rx="39" ry="42"/>
+    <ellipse cx="33" cy="48" rx="31" ry="29"/>
+  </g>
   <g fill="url(#veil)">
     <path d="M52 179C43 146 5 136 23 98S82 83 63 48Q40 15 71 1C60 34 106 40 95 76S40 104 61 138Q71 161 52 179"/>
     <path d="M46 177C65 136 107 143 78 103S-5 72 9 40Q15 25 38 20C-4 60 81 53 97 91S66 144 46 177"/>

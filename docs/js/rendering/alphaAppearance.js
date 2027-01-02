@@ -30,8 +30,19 @@ function svgElement(name, attrs) {
     return node;
 }
 
-function makeParticle(i) {
-    const mote = document.createElement('i');
+function positionParticle(mote, i, smoke) {
+    if (smoke) {
+        // À quatre volutes, chaque côté garde deux panaches espacés d'un demi-cycle.
+        // Les suivants s'intercalent entre eux sans augmenter la cadence.
+        const right = i % 2;
+        const duration = right ? 4.6 : 4.2;
+        const phase = [0, .5, .25, .75][Math.floor(i / 2)] + (right ? .44 : .28);
+        const inset = [20, 13, 30, 24][Math.floor(i / 2)];
+        mote.style.left = (right ? 100 - inset : inset) + '%';
+        mote.style.animationDuration = duration + 's';
+        mote.style.animationDelay = (-duration * phase) + 's';
+        return;
+    }
     // Distribute across both edges of the silhouette, with staggered starts.
     const fraction = (i * 0.618034) % 1;
     mote.style.left = (i % 2 ? 68 + 30 * fraction : 32 - 30 * fraction) + '%';
@@ -40,7 +51,6 @@ function makeParticle(i) {
     mote.style.setProperty('--dot', (1.2 + (i * 13 % 9) * .17) + '%');
     mote.style.animationDuration = (2.9 + (i % 8) * .24) + 's';
     mote.style.animationDelay = (-.15 - fraction * (2.9 + (i % 8) * .24)) + 's';
-    return mote;
 }
 
 export function createAlphaAppearance(host, sprite) {
@@ -70,11 +80,17 @@ export function createAlphaAppearance(host, sprite) {
         host.style.setProperty('--alpha-size', settings.size / 100);
         host.style.setProperty('--alpha-color', settings.color);
         host.style.setProperty('--alpha-glow', settings.glow / 100);
+        const smoke = settings.particles === 'smoke';
+        const changeMotion = smoke !== (aura.dataset.particles === 'smoke');
         aura.dataset.particles = settings.particles;
         // Une volute couvre davantage de surface qu'une étincelle. Au plus huit par Alpha.
         const count = settings.particles === 'none' || !settings.glow ? 0
-            : settings.particles === 'smoke' ? Math.ceil(settings.count / DENSITY_PER_WISP) : settings.count;
+            : smoke ? Math.ceil(settings.count / DENSITY_PER_WISP) : settings.count;
         while (aura.childElementCount > count) aura.lastElementChild.remove();
-        while (aura.childElementCount < count) aura.append(makeParticle(aura.childElementCount));
+        for (let i = changeMotion ? 0 : aura.childElementCount; i < count; i++) {
+            const mote = aura.children[i] || document.createElement('i');
+            positionParticle(mote, i, smoke);
+            if (!mote.parentNode) aura.append(mote);
+        }
     };
 }
