@@ -2003,6 +2003,16 @@ position: absolute;
 .battle-reinforcements > .war-horn:is(:hover, [aria-expanded=true]) {
   background: #45301b; box-shadow: 0 0 12px #ecad4999;
 }
+.battle-reinforcements .reinforcement-count {
+  position: absolute; left: 60%; bottom: -5px; padding: 1px 5px;
+  border: 1px solid #b99455; border-radius: 12px; background: #150f08;
+  color: #ffe4a0; box-shadow: 0 1px 4px #000b; white-space: nowrap;
+  font: bold 14px/16px Arial, sans-serif; font-variant-numeric: tabular-nums;
+}
+/* On resuming a fight, the day indicator may share this corner with the horn. */
+.Game-UI:has(> .battle-reinforcements) > .player-bar:not(:has(> .menu-player-icons)) > .day-counter {
+  left: 150px; top: 9px;
+}
 .battle-reinforcements .reinforcement-slots {
   position: absolute; top: 56px; left: -52px; max-height: calc(var(--game-height) - 194px);
   flex-direction: column; padding: 8px; background: #100c08dc;

@@ -24,6 +24,20 @@ page.on('console', msg => { if (msg.type() === 'error' || msg.text().startsWith(
 page.setDefaultTimeout(15000);
 const shot = name => page.screenshot({path:resolve(output, name + '.jpg'), quality:85});
 const slot = index => page.locator('[data-reinforcement="' + index + '"]');
+const horn = page.locator('.battle-reinforcements > button');
+async function checkCount(available) {
+    const counter = horn.locator('.reinforcement-count');
+    await counter.filter({hasText:available + '/4'}).waitFor();
+    assert.equal(await counter.textContent(),available + '/4');
+    assert.equal(await horn.getAttribute('aria-label'),'Renforts disponibles, ' + available + ' sur 4');
+    assert.equal(await page.locator('.battle-reinforcements .reinforcement-slot[draggable=true]').count(),available);
+    assert.ok(await counter.evaluate(badge => {
+        const day = badge.closest('.Game-UI').querySelector('.day-counter');
+        if (!day?.getClientRects().length) return true;
+        const a = badge.getBoundingClientRect(), b = day.getBoundingClientRect();
+        return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+    }), 'Le compteur du cor doit laisser le jour lisible');
+}
 const entry = id => page.locator('.composition-army [data-unit="' + id + '"]');
 const ready = () => page.locator('.worldmap #map[data-pending="false"]').waitFor({ timeout: 50000 });
 const version = JSON.parse(await readFile('package.json', 'utf8')).gameVersion;
@@ -177,7 +191,9 @@ try {
         }
     });
     await page.locator('#startButton').click();
-    await page.locator('.battle-reinforcements > button').click();
+    await checkCount(2);
+    await shot('compteur');
+    await horn.click();
     await shot('combat');
     console.log(await page.locator('.reinforcement-slot').evaluateAll(nodes=>nodes.map(n=>n.title)));
     assert.equal(await slot(2).getAttribute('draggable'),'false');
@@ -228,7 +244,9 @@ try {
         assert.match(await page.locator('[data-popup-key="reinforcement-call"]').innerText(),/dans le camp du renfort/);
         assert.equal(await page.locator('.reinforcement-marker, .reinforcement-progress').count(),0);
     }
+    await checkCount(2);
     await slot(0).dragTo(campA.nth(1));
+    await checkCount(1);
     await shot('appel');
     assert.equal(await page.locator('.hex.SideA > .reinforcement-marker').count(),1);
     assert.match(await page.locator('[data-popup-key="reinforcement-call"]').innerText(),/Vous avez demandé Jeune Salamandron en renfort/);
@@ -275,11 +293,14 @@ try {
     assert.equal(await page.locator('.reinforcement-marker').count(),1);
     assert.equal(await page.locator('.reinforcement-progress').count(),1);
     await page.setViewportSize({width:390,height:844});
-    await page.locator('.battle-reinforcements > button').tap();
+    assert.ok(await page.locator('.Game-UI .day-counter').isVisible());
+    await checkCount(1);
+    await horn.tap();
     await touchDrag(slot(1),page.locator('.hex.SideA:has(.reinforcement-marker)'));
     assert.equal((await orderState()).orders.length,1,'Une seule réservation par case');
     await touchDrag(slot(1),campB.nth(1));
     assert.equal((await orderState()).orders.length,1,'Camp adverse interdit sur mobile');
+    await checkCount(1);
     await touchDrag(slot(1),campA.nth(1),async () => {
         await page.locator('.hex.reinforcement-target').first().waitFor();
         await checkHighlights(503);
@@ -287,6 +308,7 @@ try {
     });
     assert.equal(await hints.count(),0);
     assert.equal((await orderState()).orders.length,2);
+    await checkCount(0);
     assert.equal(await page.locator('.hex.SideA > .reinforcement-marker').count(),2);
     await shot('double-appel-mobile');
     const second = (await orderState()).orders[1];
@@ -321,6 +343,7 @@ try {
     assert.notEqual(result.army.find(([id])=>id===506)[1],second.position);
     assert.equal(await page.locator('.reinforcement-marker, .reinforcement-progress').count(),0);
     assert.equal(await page.locator('.reinforcement-slot[draggable=true]').count(),0);
+    await checkCount(0);
     assert.ok(await page.locator('.spawn-charge').count(), 'Pause pendant la charge');
     await page.reload();
     await page.waitForFunction(()=>document.querySelector('#combat-pause-control')?.textContent.includes('Pause tactique')
@@ -330,6 +353,7 @@ try {
     assert.equal(await page.locator('#Box_Entite_503').evaluate(n=>n.style.pointerEvents),'');
     assert.equal(await page.locator('#Box_Entite_503').count(),1);
     assert.deepEqual((await orderState()).orders,[]);
+    await checkCount(0);
     await page.setViewportSize({width:1366,height:768});
     await page.evaluate(async () => {
         const game = await import('/js/app/state.js');
@@ -348,7 +372,7 @@ try {
             window.arrivals.push([detail.entityId,detail.direction,detail.entity.stats.shift.current]);
         });
     });
-    const horn = page.locator('.battle-reinforcements > button');
+    await checkCount(1);
     await horn.click();
     await slot(2).dragTo(campA.nth(1));
     assert.equal(await page.locator('.reinforcement-marker, .reinforcement-progress').count(),0);
@@ -359,13 +383,16 @@ try {
     await page.mouse.up();
     await hints.first().waitFor({state:'detached'});
     assert.equal(await page.locator('.hex.SideB > .reinforcement-marker').count(),2);
+    await checkCount(0);
     await page.evaluate(async () => (await import('/js/app/state.js')).StopGame());
     assert.equal(await page.locator('.battle-reinforcements, .reinforcement-marker, .reinforcement-progress').count(),0);
     await page.evaluate(async () => (await import('/js/app/state.js')).startGame());
+    await checkCount(1);
     await horn.click();
     await slot(2).dragTo(campB.nth(1));
     await page.waitForFunction(()=>window.arrivals.length===1);
     assert.deepEqual(await page.evaluate(()=>window.arrivals),[[504,'right',0]]);
+    await checkCount(0);
     assert.equal(await page.locator('.reinforcement-marker').count(),0);
     await page.evaluate(async () => (await import('/js/app/state.js')).StopGame());
     assert.equal(await page.locator('.battle-reinforcements').count(),0);

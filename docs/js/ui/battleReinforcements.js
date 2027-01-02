@@ -2,15 +2,23 @@ import { createReinforcementSlot, displayReinforcementSlot } from './reinforceme
 import { bindTouchDrag, cancelTouchDrag } from './touchDrag.js';
 import { cachedResourceUrl } from '../data/loaderList.js';
 import { clockNow, requestAnimationFrame, cancelAnimationFrame } from '../combat/clock.js';
-import { setDisplayStyle, toggleDisplayClass } from '../rendering/displayBatch.js';
+import { setDisplayStyle, setDisplayText, setDOMAttribute, toggleDisplayClass } from '../rendering/displayBatch.js';
 
 export function mountReinforcements(capacity, preview, request) {
     const host = document.querySelector('.Game-UI');
     const control = document.createElement('div');
     control.className = 'battle-reinforcements';
-    control.innerHTML = '<button type="button" class="war-horn" title="Renforts" aria-label="Renforts" aria-expanded="false"></button>'
+    control.innerHTML = '<button type="button" class="war-horn" title="Renforts" aria-expanded="false">'
+        + '<span class="reinforcement-count" aria-hidden="true"></span></button>'
         + '<div class="reinforcement-slots" hidden></div>';
     const [toggle, panel] = control.children;
+    const counter = toggle.firstElementChild;
+    let available = 0;
+    function showCount() {
+        setDisplayText(counter, available + '/' + capacity);
+        setDOMAttribute(toggle, 'aria-label', 'Renforts disponibles, ' + available + ' sur ' + capacity);
+    }
+    showCount();
     const slots = Array.from({ length: capacity }, (_, i) => createReinforcementSlot(i));
     panel.append(...slots);
     toggle.onclick = () => {
@@ -96,7 +104,15 @@ export function mountReinforcements(capacity, preview, request) {
         frame = tracks.size ? requestAnimationFrame(paint) : null;
     }
     return {
-        update(index, unit, state) { displayReinforcementSlot(slots[index], unit, state); },
+        update(index, unit, state) {
+            const slot = slots[index];
+            const wasAvailable = slot.draggable;
+            displayReinforcementSlot(slot, unit, state);
+            if (slot.draggable !== wasAvailable) {
+                available += slot.draggable ? 1 : -1;
+                showCount();
+            }
+        },
         add(order, unit) {
             const row = document.createElement('div');
             row.className = 'reinforcement-progress';
